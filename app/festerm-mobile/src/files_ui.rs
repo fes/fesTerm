@@ -1105,6 +1105,9 @@ fn connecting_body(
     ui.add_space(space::XL * 2.0);
     ui.vertical_centered(|ui| match &session.link {
         Link::Failed(message) => {
+            // A retry may be refused before replacing the old connection.
+            // Its error belongs in this workspace, above the retry action.
+            let message = session.reconnect_error.as_ref().unwrap_or(message);
             ui.label(
                 egui::RichText::new("Could not open files")
                     .size(type_scale::TITLE)

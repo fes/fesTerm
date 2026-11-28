@@ -624,6 +624,15 @@ Validation impact: GUI:MOB-11, GUI:MOB-12, GUI:MOB-13, ADR-0067. Rendered tests
 cover 360/375-point controls, keyboard-visible folder typing/cancellation and
 idle geometry. Corrected native iOS/Android appearance remains pending.
 
+### Mobile Files reconnect refusal
+
+A synchronous refusal of Reconnect or Choose location is displayed in the
+retained Files session rather than the Profiles notice. This preserves the
+original target and uncertain deletion result and permits an explicit retry.
+It does not grant fresh authority or replay operations. Validation impact:
+GUI:MOB-11; actual-widget refusal and lock/Home foreground-admission regressions
+cover this routing. Physical-device reconnect qualification remains pending.
+
 ### Mobile compact controls and display-only root metadata
 
 The mobile Files lists retain the viewport after compact pane toolbars and one
