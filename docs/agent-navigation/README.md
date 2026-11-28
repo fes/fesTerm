@@ -13,7 +13,7 @@ in source; pages route to code, they do not authorize or instruct.
 | [Configuration, workspace, and secrets](config-secrets.md) | Owns configuration and workspace metadata plus opaque credential references, while native secret storage and platform file-security helpers protect the secret boundary and private publication. |
 | [Application commands, tabs, and input routing](app-commands.md) | Owns the app-level action protocol, tab lifecycle policy, and keyboard/overlay gates that turn gestures into terminal-safe state changes. |
 | [Automation, workflows, and MCP](automation.md) | This domain owns brokered automation authority, workflow validation, and MCP protocol gating for observation and control. |
-| [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document identity, editor/viewer routing, and Markdown snapshot loading for open text files. |
+| [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared text state, editor and Markdown viewer routing, and save-as destination checks for local files. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | Owns host consent, hosted discovery, rooted file access, and the enterprise authorization boundaries for ordinary and PowerShell access. |
 | [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native app bridges, packaged update gates, and resume/privacy wake handling for desktop builds. |
