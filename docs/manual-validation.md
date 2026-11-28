@@ -3751,7 +3751,10 @@ macOS interactive evidence uses
 Its opt-in `--check` automates exact owned development identity, non-generic icon,
 visible window, normal Launcher-only Quit and surviving-helper detection, with
 retained JSON/log evidence. It does not inspect unrelated windows/process
-arguments, grant permissions, or qualify signed packages, dirty/live-session
+arguments. A timed-out readiness probe may inspect the same owned process again
+within the original startup deadline; it never relaunches the app or retries
+identity failures. Normal Quit retains its separate bound. It does not grant
+permissions or qualify signed packages, dirty/live-session
 consent, Services, or resolution of background/App Management notifications
 ([#631](https://github.com/fes/fesTerm/issues/631)). `NP-03`, `CP-09` and `CP-11`
 retain their remaining native/manual boundaries.
