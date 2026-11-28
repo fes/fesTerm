@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "269d77e2a4b1c5bd7b9d9a003e7d8389ccc845428d14998102595ea6e9387d68"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "22ada76818a80adb09f1144ed3a0d28ae132cbd8a37af99dcb2112a0f2508db7"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,11 +12,12 @@ Canonical docs: [docs/application-command-model.md](../../docs/application-comma
 
 Use for: A widget or launcher needs a gesture turned into a state-changing app intent.
 
-- [`dispatch`](../../app/festerm/src/tabs.rs) — Single mutation path from AppCommand to tab and session state.
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — product action enum every invocation surface dispatches
+- [`dispatch`](../../app/festerm/src/tabs.rs) — single mutation path from command to tab and session state
 
 Evidence:
-- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Open-from fallback beats adjacent-tab fallback.
-- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — Singleton surfaces are excluded from return-to logic.
+- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — open-from fallback beats adjacent-tab fallback
+- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — singleton surfaces are excluded from return-to logic
 
 Caveats:
 - Widgets emit commands; they do not own tab or session policy.
@@ -27,11 +28,11 @@ Caveats:
 
 Use for: A tab is closing and the fallback focus target must be chosen.
 
-- [`close`](../../app/festerm/src/tabs.rs) — Removes the tab and selects the next active tab.
+- [`close`](../../app/festerm/src/tabs.rs) — removes a tab and selects the next active tab
 
 Evidence:
-- [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — Neighbor fallback when activation history is empty.
-- [`closing_the_leftmost_tab_without_a_history_falls_back_to_the_rightmost`](../../app/festerm/src/tabs.rs) — Wrap-around fallback preserves a non-empty root state.
+- [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — neighbor fallback when activation history is empty
+- [`closing_the_leftmost_tab_without_a_history_falls_back_to_the_rightmost`](../../app/festerm/src/tabs.rs) — wrap-around fallback preserves a non-empty root state
 
 Caveats:
 - Only remembered tabs are recorded; singleton surfaces are skipped.
@@ -42,11 +43,12 @@ Caveats:
 
 Use for: A raw key event is checked for eligibility, capture, and exact-match dispatch.
 
-- [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — Scope gate for terminal, markdown, document, and global actions.
+- [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — scope gate for terminal, markdown, document, and global actions
+- [`consume_exact`](../../app/festerm/src/keyboard.rs) — exact-match key capture clears repeated and released events
 
 Evidence:
-- [`keyboard_cancellation_and_consumption_share_contextual_eligibility`](../../app/festerm/src/keyboard.rs) — Scope gating and capture stay aligned.
-- [`keyboard_clipboard_pairing_preserves_unrelated_explicit_paste`](../../app/festerm/src/keyboard.rs) — Clipboard-derived events do not spoof terminal input.
+- [`keyboard_cancellation_and_consumption_share_contextual_eligibility`](../../app/festerm/src/keyboard.rs) — scope gating and capture stay aligned
+- [`keyboard_clipboard_pairing_preserves_unrelated_explicit_paste`](../../app/festerm/src/keyboard.rs) — clipboard-derived events do not spoof terminal input
 
 Caveats:
 - Exact modifier and key matching is enforced.
@@ -57,11 +59,12 @@ Caveats:
 
 Use for: A modal or confirmation blocks terminal input while app state remains authoritative.
 
-- [`OverlayState`](../../app/festerm/src/overlay_state.rs) — Single state holder for confirmations and modal blockers.
+- [`OverlayState`](../../app/festerm/src/overlay_state.rs) — single state holder for confirmation and modal blockers
+- [`blocks_terminal_input`](../../app/festerm/src/overlay_state.rs) — returns true for destructive or modal overlays that intercept input
 
 Evidence:
-- [`blocks_terminal_input_is_false_with_no_pending_overlays`](../../app/festerm/src/overlay_state.rs) — Default is open and non-blocking.
-- [`blocks_terminal_input_ignores_password_store_and_transient_notice`](../../app/festerm/src/overlay_state.rs) — Background lookup and notices do not block input.
+- [`blocks_terminal_input_is_false_with_no_pending_overlays`](../../app/festerm/src/overlay_state.rs) — default is open and non-blocking
+- [`blocks_terminal_input_ignores_password_store_and_transient_notice`](../../app/festerm/src/overlay_state.rs) — background lookup and notices do not block input
 
 Caveats:
 - Password-store lookups and transient notices are excluded from blocking.
@@ -72,11 +75,12 @@ Caveats:
 
 Use for: A user types a Vim-style command in the command area and needs it mapped to app behavior.
 
-- [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command semantics mapped to save, close, and refresh.
+- [`ViCommand`](../../app/festerm/src/vi_command.rs) — typed Ex command semantics mapped to save, close, and refresh
+- [`parse`](../../app/festerm/src/vi_command.rs) — turns a command line into the supported action or a refusal
 
 Evidence:
-- [`write_without_a_destination_is_the_ordinary_save`](../../app/festerm/src/vi_command.rs) — Plain save resolves through normal save logic.
-- [`the_wider_ex_environment_is_refused_by_name`](../../app/festerm/src/vi_command.rs) — Unsupported Vim configuration commands are rejected.
+- [`write_without_a_destination_is_the_ordinary_save`](../../app/festerm/src/vi_command.rs) — plain save resolves through normal save logic
+- [`the_wider_ex_environment_is_refused_by_name`](../../app/festerm/src/vi_command.rs) — unsupported Vim configuration commands are rejected
 
 Caveats:
 - Unsupported commands are refused with no side effects.

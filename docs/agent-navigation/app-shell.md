@@ -1,22 +1,22 @@
-<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "5e3a70c70e7dfc6445be688b6d1cf1087f903fa1e7b92f4c304da80d0811740d"} -->
+<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "81c61f2ebe3c212166295442b2856e2d7fa9dc25b766314afa1654e5c5119cdd"} -->
 # Desktop application shell and screens
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop app shell owns startup, the egui frame lifecycle, and stateful screen commands for terminal panes and settings.
+The desktop shell owns startup, egui frame scheduling, command dispatch, and recovered host-file connections across windows and panes.
 
 Canonical docs: [docs/gui-design.md](../../docs/gui-design.md), [docs/ui-state-narrative.md](../../docs/ui-state-narrative.md)
 
 ## Startup flow
 
-Use for: When the app boots, restores windows, or handles startup recovery.
+Use for: When the app boots, restores windows, or rehydrates startup recovery.
 
-- [`main`](../../app/festerm/src/main.rs) — launches the native app and chooses startup mode
-- [`restore_windows`](../../app/festerm/src/application.rs) — reopens saved windows after the primary view exists
+- [`main`](../../app/festerm/src/main.rs) — Chooses native startup mode and exits worker/MCP-only entry paths.
+- [`restore_windows`](../../app/festerm/src/application.rs) — Reopens saved secondary windows only after the primary window exists.
 
 Evidence:
-- [`aging_fixture_notifies_and_pumps_all_six_owned_sessions`](../../app/festerm/src/app/tests/session_aging.rs) — startup and recovery keep six owned sessions alive
+- [`aging_fixture_notifies_and_pumps_all_six_owned_sessions`](../../app/festerm/src/app/tests/session_aging.rs) — startup recovery keeps six owned sessions alive through a fixture
 
 Caveats:
 - Primary window owns quit, wake, and secret-store policy.
@@ -25,13 +25,13 @@ Caveats:
 
 ## Frame loop
 
-Use for: When frame logic runs each pass or a pane UI is rendered.
+Use for: When frame logic runs each pass or the pane UI is rendered.
 
-- [`frame_logic`](../../app/festerm/src/app.rs) — runs input, session pumping, geometry writes, and wake checks
-- [`ui_content`](../../app/festerm/src/app.rs) — renders the app chrome, panes, and terminal surfaces
+- [`frame_logic`](../../app/festerm/src/app.rs) — Runs input handling, session pumping, geometry writes, and wake checks.
+- [`ui_content`](../../app/festerm/src/app.rs) — Renders chrome, panes, terminal surfaces, and font setup/repaint hooks.
 
 Evidence:
-- [`panes_render_both_live_terminals_and_route_input_only_to_focused_view`](../../app/festerm/src/app/panes_tests.rs) — confirms pane rendering and focused-input routing
+- [`panes_render_both_live_terminals_and_route_input_only_to_focused_view`](../../app/festerm/src/app/panes_tests.rs) — renders live terminals and routes focus input only to the active pane
 
 Caveats:
 - Pane overlays consume input before terminal adapters see raw events.
@@ -42,8 +42,8 @@ Caveats:
 
 Use for: When profiles or settings screens open and dispatch AppCommand actions.
 
-- [`show_profiles`](../../app/festerm/src/screens/profiles.rs) — edits profile drafts and emits profile actions as commands
-- [`show_settings`](../../app/festerm/src/screens/settings.rs) — builds the settings view and tracks page navigation state
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — Global product actions from launcher, screens, and profile workflows.
+- [`show_profiles`](../../app/festerm/src/screens/profiles.rs) — Builds profile drafts and emits AppCommand actions for profile edits.
 
 Evidence:
 - [`profiles_row_menu_dispatches_profile_actions`](../../app/festerm/src/screens/profiles.rs) — profile menu actions dispatch to AppCommand handlers
@@ -51,19 +51,19 @@ Evidence:
 Caveats:
 - Screen actions emit AppCommand events, not direct mutation.
 - Draft state is keyed by tab or context; stale UI can leak across editors.
-- Bindings and preference updates are committed outside the screen render itself.
+- Preferences and bindings are committed outside the screen render itself.
 
-## Lifecycle diagnostics
+## Host files
 
-Use for: When app lifecycle, exits, and recovery evidence are recorded.
+Use for: When a Files profile or recovered tab opens a controlled host connection.
 
-- [`init`](../../app/festerm/src/diagnostics.rs) — initializes the diagnostics guard used during startup and shutdown
-- [`record_exit_intent`](../../app/festerm/src/diagnostics.rs) — captures why the app is exiting so recovery can preserve evidence
+- [`start_host_files`](../../app/festerm/src/host_files.rs) — Starts a Files session from a validated launch target and secure-store state.
+- [`open_host_files`](../../app/festerm/src/host_files.rs) — Validates account, profile, and recovery metadata before connecting.
 
 Evidence:
-- [`panic_artifact_without_final_record_survives_recovery_and_retention`](../../app/festerm/src/diagnostics.rs) — exit diagnostics persist evidence across recovery flows
+- [`desktop_files_start_directory_snapshot_errors_sanitize_details`](../../app/festerm/src/sftp_file_manager/host_files.rs) — host file errors sanitize selector and path details before surfacing to users
 
 Caveats:
-- Diagnostics preserve evidence, not runtime authority.
-- Journal writes are best-effort and degrade gracefully when unavailable.
-- Window shutdown intent is separate from the session runtime state.
+- A Files launch validates account, host, and secure-store state before opening.
+- Recovery pins must match the original account and host authority or they are refused.
+- Open Files connections are worker-owned and cancel independently from parent tabs.

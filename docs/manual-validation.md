@@ -7528,6 +7528,20 @@ Portable/owned native fixtures do not qualify a managed HOST or physical device.
 
 ### Files first-failure diagnosis
 
+DTFILES-01 native account preparation: synchronous privacy monitoring, vault
+reads and possible account renewal run on an existing blocking worker, before
+host resolution or either Files stream. Closing the tab cancels its request
+without waiting for a blocked native call; the actual job retains its existing
+connection-budget charge until it drains. Late cancelled preparation cannot
+start network work. Worker join failures use fixed content-free feedback.
+Deterministic connector-adapter regressions cover nested runtime use by a
+controlled SecretStore, actual tab-owner close during a blocked read, retained
+capacity through drain, and late-result refusal. This corrects the source's
+blocking-in-async boundary; it does not identify the blocked stage or cause of
+the separately observed cold Linux Files connection hang. Fresh cold native
+connection/cancellation qualification remains pending; no vault setting,
+credential fallback or automatic retry is implied.
+
 For DTFILES-03 / DT-07, preserve #883's signed21 upload failure before Cancel
 and its original unchanged-state evidence. On a separately admitted corrected
 client, retain the first failure details and finite diagnostic event before any

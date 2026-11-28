@@ -8114,6 +8114,9 @@
         "desktop_files_choose_location_requires_fresh_metadata_without_start_or_folder_rpc",
         "desktop_files_choose_location_recovery_is_an_explicit_host_command_only",
         "desktop_files_recovery_refuses_remapped_provider_account_before_preparation",
+        "desktop_files_preparation_runs_native_store_outside_async_context",
+        "desktop_files_preparation_owner_close_keeps_blocked_job_budget_until_drain",
+        "desktop_files_preparation_rejects_late_success_and_sanitizes_worker_failure",
         "saved_files_route_pin_refuses_changed_host_or_key_before_native_index_action",
         "saved_files_challenge_pin_refuses_changed_issuer_before_proof_but_allows_new_epoch"
       ],

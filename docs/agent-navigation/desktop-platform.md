@@ -1,16 +1,16 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "31b9e7c29dfffd59db9729923bcea895d2a484c3617081f66d0532ab93b34860"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "7a1f61592dc24729af7d47ddd0945f802e26cf38c10e1b789a75e0a0d66b5f5c"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native app bridges, packaged update gating, and wake/privacy event handling for the desktop app.
+Desktop platform integration owns native app bridges, packaged update gating, and resume/privacy wake handling for the desktop app.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
 ## Packaging gate
 
-Use for: How does a packaged build decide whether self-update is available and which install kind it is?
+Use for: How does a packaged build decide self-update availability and install kind?
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Maps build markers to developer, managed, and self-updating states.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and the gated update flow.
