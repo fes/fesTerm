@@ -451,6 +451,12 @@ adoption route and both frontend/collector oracles pass; the original a13a
 links but was not launched. Exact source/tool/helper attribution and remaining
 gates are in [the qualification receipt](milestone-progress.md#qualifying-the-combined-executable-mobile-host-client).
 
+The native mobile adoption fixture keeps post-cancellation Capabilities and
+inventory observations within one existing deadline. Only these read-only
+observations may be repeated after typed Busy or OutcomeUncertain; uncertainty
+never proves a persistent target absent or permits mutation replay. The retained
+macOS CI handshake refusal does not identify the inner contention boundary.
+
 The lifecycle child adds explicit, separate End confirmation from authorized
 inventory or the adopted HOST tab menu. Exact protected owner/account/endpoint,
 logical/native generation, original operation and native/request epochs are
