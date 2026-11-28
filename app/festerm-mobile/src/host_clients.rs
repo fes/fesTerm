@@ -82,6 +82,27 @@ fn files_account_guard(
     )
 }
 
+fn files_open_error(stage: &'static str, error: host_client::ordinary::FilesError) -> String {
+    use festerm_tunnel_client::host_control::Error;
+    use host_client::{ordinary::FilesError, Failure};
+
+    let detail = match &error {
+        FilesError::Host(Failure::Control(Error::Contract(
+            festerm_host_protocol::ContractError::Busy,
+        ))) => "Local connection resources are busy. Try reconnecting shortly.".to_owned(),
+        FilesError::Host(Failure::Control(Error::Contract(
+            festerm_host_protocol::ContractError::Limit,
+        ))) => "A connection or protocol resource limit was reached.".to_owned(),
+        FilesError::Host(Failure::Control(Error::Refused(
+            festerm_host_protocol::Refusal::Busy,
+        ))) => "The host is busy. Try reconnecting shortly.".to_owned(),
+        // Display preserves the typed cause without exposing remote recovery
+        // paths, raw responses, tokens or native credential references.
+        _ => error.to_string(),
+    };
+    format!("{stage}: {detail}")
+}
+
 fn same_files_host(
     expected: &super::host_files_profiles::FilesHostIdentity,
     current: &festerm_tunnel_bridge::ordinary_auth::OrdinaryHostInfo,
@@ -1982,7 +2003,7 @@ impl MobileApp {
                         None,
                         &expected.as_expected_host(),
                     ))
-                    .map_err(|_| "Could not connect to files".to_owned())?
+                    .map_err(|error| files_open_error("Could not connect to files", error))?
                     .ok_or_else(|| "Files are disabled on this host".to_owned())?;
                 if !same_files_host(&expected, files.host_info()) {
                     return Err("The selected host changed. Choose it again.".into());
@@ -2002,7 +2023,9 @@ impl MobileApp {
                             Some(&scope),
                             &expected.as_expected_host(),
                         ))
-                        .map_err(|_| "Could not open the Files transfer channel")?
+                        .map_err(|error| {
+                            files_open_error("Could not open the Files transfer channel", error)
+                        })?
                         .ok_or("Files are disabled on this host")?;
                     if transfer.client().capabilities().write != write
                         || !same_files_host(&expected, transfer.host_info())

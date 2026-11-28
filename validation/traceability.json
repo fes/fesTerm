@@ -7963,6 +7963,7 @@
         "host_files_worker_drops_ssh_channel_on_close_and_startup_error",
         "files_admitted_initial_listing_is_used_once_and_mismatched_path_refuses_ready",
         "files_failed_view_offers_explicit_location_choice_only_for_host_context",
+        "files_open_failure_keeps_stage_and_typed_cause_without_remote_paths",
         "files_reconnect_renders_changed_profile_refusal_and_preserves_uncertain_delete",
         "files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch",
         "readable_link_wire_variants_are_additive_and_strict",
