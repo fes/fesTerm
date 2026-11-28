@@ -241,6 +241,39 @@ class MacOSDevelopmentTests(unittest.TestCase):
         with self.assertRaisesRegex(launcher.LaunchError, "before readiness: 0"):
             launcher.wait_ready(process, Path("/owned/app"))
 
+    def test_readiness_probe_timeout_keeps_waiting_for_the_same_owned_process(self):
+        process = Mock(pid=123)
+        process.poll.return_value = None
+        ready = {"regular": True, "windows": [1], "genericIcon": False,
+                 "name": launcher.PRODUCT_NAME}
+        with patch.object(launcher, "native_application", side_effect=[
+            subprocess.TimeoutExpired("osascript", 5), ready,
+        ]) as inspect:
+            self.assertEqual(launcher.wait_ready(process, Path("/owned/app")), ready)
+        self.assertEqual(inspect.call_count, 2)
+        for call in inspect.call_args_list:
+            self.assertEqual(call.args, (123, Path("/owned/app"), "inspect"))
+
+    def test_readiness_probe_timeouts_do_not_reset_the_startup_deadline(self):
+        process = Mock(pid=123)
+        process.poll.return_value = None
+        with patch.object(launcher.time, "monotonic", side_effect=[0, 0, 5, 30]), \
+                patch.object(launcher, "native_application", side_effect=
+                             subprocess.TimeoutExpired("osascript", 5)) as inspect, \
+                self.assertRaisesRegex(launcher.LaunchError, "timed out"):
+            launcher.wait_ready(process, Path("/owned/app"))
+        self.assertEqual(inspect.call_count, 2)
+
+    def test_readiness_does_not_retry_failed_native_identity_inspection(self):
+        process = Mock(pid=123)
+        process.poll.return_value = None
+        error = subprocess.CalledProcessError(1, "osascript")
+        with patch.object(launcher, "native_application", side_effect=error) as inspect, \
+                self.assertRaises(subprocess.CalledProcessError) as raised:
+            launcher.wait_ready(process, Path("/owned/app"))
+        self.assertIs(raised.exception, error)
+        inspect.assert_called_once()
+
     def test_readiness_has_a_deadline(self):
         process = Mock()
         process.poll.return_value = None
