@@ -781,6 +781,11 @@ parent before acting.
 Negotiate the new scope explicitly using existing helper/opening seams. Old
 helpers/clients refuse it clearly before effects or disclosure; historical peers
 retain their bytes. Preserve observation and other service authority unchanged.
+The `files-locations` helper probe also checks the native macOS containment
+floor used by directory opens. Below that floor it reports unsupported, so the
+existing exact-helper admission refuses before host consent or native setup.
+The base capability, legacy singleton and separate Start probe are unchanged.
+Platform eligibility never substitutes for validation of each allowed location.
 
 The actual Storage APFS local/nodev/nosuid/noowners evidence includes five owned
 directory prerequisites and seven isolated file-API cases on macOS 27.2.1.

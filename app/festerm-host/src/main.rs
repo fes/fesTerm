@@ -11,7 +11,7 @@ const HELP: &str = "\
 festerm-host — ADR 0084 headless lifecycle boundary
 
 capabilities [files-start|files-locations|files-delete|mac-host-access]
-    Read static compiled helper capabilities only; no state, account or service is accessed.
+    Read helper features and native platform eligibility; no host state, account or service is accessed.
 start-desktop --state-dir PATH --installation UUID --epoch U64 --scope-digest SHA256 --nonce UUID --consent start
     macOS authenticated registered helper only, noninteractive one-shot native start with parent-lifetime pipe; Running is not Ready.
 configure --state-dir PATH --name NAME [--creation allow|deny] [--startup manual|sign-in] [--ordinary-access owner-only|provider-owner]
@@ -127,6 +127,17 @@ fn initialize_serving_store(
     Ok(())
 }
 
+fn files_locations_supported() -> bool {
+    #[cfg(feature = "owner-routing")]
+    {
+        festerm_tunnel_bridge::filesystem::allowed_locations_platform_supported()
+    }
+    #[cfg(not(feature = "owner-routing"))]
+    {
+        false
+    }
+}
+
 fn execute(args: impl IntoIterator<Item = OsString>) -> io::Result<String> {
     let mut args = args.into_iter();
     let command = args.next().ok_or_else(invalid)?;
@@ -142,7 +153,7 @@ fn execute(args: impl IntoIterator<Item = OsString>) -> io::Result<String> {
             )),
             Some(feature) if feature == "files-locations" => Ok(format!(
                 "{{\"schema\":1,\"host_files_locations_v1\":{}}}\n",
-                cfg!(feature = "owner-routing")
+                files_locations_supported()
             )),
             Some(feature) if feature == "files-start" => Ok(format!(
                 "{{\"schema\":1,\"host_files_start_v1\":{}}}\n",

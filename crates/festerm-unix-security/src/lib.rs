@@ -11,15 +11,15 @@ pub use private_diagnostic::private_storage_diagnostic;
 mod contained_data;
 #[cfg(target_os = "linux")]
 pub use contained_data::open_mutation_file_nofollow;
+#[cfg(target_os = "macos")]
+pub use contained_data::{
+    macos_data_containment_supported, ownership_enforcing_data_filesystem,
+    qualify_private_data_parent, qualify_private_data_parent_checked, PrivateDataParent,
+};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use contained_data::{
     open_contained_data_directory, open_contained_data_file, pin_data_link,
     qualify_data_mutation_ancestor, same_data_object, RetainedDataLink,
-};
-#[cfg(target_os = "macos")]
-pub use contained_data::{
-    ownership_enforcing_data_filesystem, qualify_private_data_parent,
-    qualify_private_data_parent_checked, PrivateDataParent,
 };
 
 #[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]

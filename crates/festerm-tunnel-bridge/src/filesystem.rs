@@ -26,6 +26,19 @@ use reviewed_delete::ReviewedEntry;
 
 const RESERVED: &str = ".festerm-transfer-";
 
+/// Whether the platform meets the native floor for explicit allowed locations.
+/// Each configured location still needs its ordinary filesystem validation.
+pub fn allowed_locations_platform_supported() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        festerm_unix_security::macos_data_containment_supported()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        true
+    }
+}
+
 pub struct Filesystem {
     root: Option<Dir>,
     locations: Option<Vec<locations::Location>>,
