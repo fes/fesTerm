@@ -718,6 +718,10 @@ fn host_start_directory_capability_is_separate_and_has_no_state_effects() {
 
 #[test]
 fn host_allowed_locations_capability_is_separate_and_has_no_state_effects() {
+    #[cfg(feature = "owner-routing")]
+    let supported = festerm_tunnel_bridge::filesystem::allowed_locations_platform_supported();
+    #[cfg(not(feature = "owner-routing"))]
+    let supported = false;
     let root = festerm_sessiond::private_storage::private_test_directory();
     let output = Command::new(env!("CARGO_BIN_EXE_festerm-host"))
         .args(["capabilities", "files-locations"])
@@ -730,7 +734,7 @@ fn host_allowed_locations_capability_is_separate_and_has_no_state_effects() {
         output.stdout,
         format!(
             "{{\"schema\":1,\"host_files_locations_v1\":{}}}\n",
-            cfg!(feature = "owner-routing")
+            supported
         )
         .as_bytes()
     );

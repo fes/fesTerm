@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9bb906f8b7ca22b06b7db1bd28eed12c49256b06086e073d4d26ba7842974700"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "22f67e327f7c734097a99db2e6522b304296b33acec6a59de2633bfc5587ed4a"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native app bridges, packaged update gates, and wake/privacy handling for the desktop app.
+Desktop platform integration owns native app bridges, packaged update gates, and resume/privacy wake handling for desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 

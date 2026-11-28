@@ -8360,6 +8360,13 @@ and preserve legacy singleton operation; do not substitute a weaker lookup to
 make a native test pass. The dedicated Mac VM reports 27.2.1; the last observed
 main CI Mac runner reports 26.7.2, so its unsupported-platform result is separate
 from positive native qualification.
+The helper's `files-locations` capability now uses that same native floor,
+rather than compiled protocol support alone. The actual CLI regression checks
+the platform-dependent boolean without creating host state; the existing
+helper-admission regression checks that unsupported replies cannot reserve
+consent or alter native services. The separate HOME test proves runtime refusal
+on an older platform, not the earlier setup-admission result. Base, Start and
+legacy singleton capability checks remain separate.
 
 
 For DTFILES-05 / DT-07 and MOB-11, the scoped corrected iOS result above

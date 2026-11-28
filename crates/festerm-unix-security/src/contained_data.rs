@@ -132,6 +132,12 @@ fn current_proc_fd_directory() -> io::Result<File> {
 }
 
 #[cfg(target_os = "macos")]
+/// Checks the same native API floor used by contained data opens, without opening a path.
+pub fn macos_data_containment_supported() -> bool {
+    mac_available().is_ok()
+}
+
+#[cfg(target_os = "macos")]
 fn mac_available() -> io::Result<()> {
     // These flags are qualified only on the recorded deployment floor. Older
     // kernels must not silently ignore an unfamiliar open flag.
