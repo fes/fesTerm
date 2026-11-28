@@ -858,12 +858,21 @@ mod tests {
         directory: &TemporaryDirectory,
         suggested: &str,
     ) -> Harness<'static, (SaveAsPicker, Option<SaveAsOutcome>)> {
-        let picker = SaveAsPicker::new(
+        let mut harness = pending_harness_for(directory, suggested);
+        settle(&mut harness);
+        harness
+    }
+
+    fn pending_harness_for(
+        directory: &TemporaryDirectory,
+        suggested: &str,
+    ) -> Harness<'static, (SaveAsPicker, Option<SaveAsOutcome>)> {
+        let picker = SaveAsPicker::new_for_test(
             directory.path.clone(),
             suggested.to_owned(),
             egui::Context::default(),
         );
-        let mut harness = Harness::builder()
+        Harness::builder()
             .with_size(egui::vec2(900.0, 700.0))
             .build_ui_state(
                 move |ui, state: &mut (SaveAsPicker, Option<SaveAsOutcome>)| {
@@ -874,25 +883,18 @@ mod tests {
                     }
                 },
                 (picker, None),
-            );
-        settle(&mut harness);
-        harness
+            )
     }
 
-    /// The listing loads on a background thread, so run frames until the
-    /// directory's contents are actually in the accessibility tree before a
-    /// test asserts anything that depends on them.
+    /// Complete the controlled real filesystem load before rendering assertions.
+    /// Synthetic frames alone do not establish that a listing has arrived.
     fn settle(harness: &mut Harness<'static, (SaveAsPicker, Option<SaveAsOutcome>)>) {
-        for _ in 0..40 {
-            harness.state_mut().0.poll();
-            harness.run();
-            if harness.state().0.current_directory().is_some() && !harness.state().0.pane.loading {
-                // A couple more frames so the newly-arrived rows are laid out.
-                harness.run();
-                harness.run();
-                return;
-            }
-        }
+        harness.state_mut().0.complete_pending_for_test();
+        harness.run_steps(3);
+        assert!(
+            !harness.state().0.pane.loading,
+            "the controlled directory load must settle before inspecting the picker"
+        );
     }
 
     fn type_name(
@@ -1217,7 +1219,14 @@ mod tests {
     fn save_as_matching_an_existing_file_states_the_overwrite_and_still_saves() {
         let directory = TemporaryDirectory::new("overwrite");
         directory.file("NOTES.md", "notes\n");
-        let mut harness = harness_for(&directory, "NOTES.md");
+        let mut harness = pending_harness_for(&directory, "NOTES.md");
+
+        harness.run_steps(3);
+        assert!(harness.state().0.pane.loading);
+        assert!(harness.query_by_label(OVERWRITE_NOTICE).is_none());
+        assert!(harness.state().1.is_none());
+
+        settle(&mut harness);
 
         assert!(
             harness.query_by_label(OVERWRITE_NOTICE).is_some(),
