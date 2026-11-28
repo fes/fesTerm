@@ -412,6 +412,8 @@ mod tests {
         use egui_kittest::{kittest::Queryable, Harness};
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+        const FAILURE: &str = "Couldn’t confirm whether the file operation completed or transfer cleanup finished. Check the files before trying again.";
+
         #[derive(Default)]
         struct Deleted {
             commits: AtomicUsize,
@@ -456,7 +458,7 @@ mod tests {
             fn connection_error(&self) -> Option<String> {
                 self.disconnected
                     .load(Ordering::SeqCst)
-                    .then(|| "Connection closed".into())
+                    .then(|| FAILURE.into())
             }
             fn rows(&self) -> Vec<files::TransferRow> {
                 Vec::new()
@@ -508,7 +510,7 @@ mod tests {
         assert!(uncertainty.contains("1 of 3 removals confirmed"));
         transfers.disconnected.store(true, Ordering::SeqCst);
         session.notice = Some("Could not download the document".into());
-        session.link = files::Link::Failed("Connection closed".into());
+        session.link = files::Link::Failed(FAILURE.into());
         app.files = Some(Box::new(session));
         app.files_ctx.host = Some(target.clone());
         app.workspace = workspaces::Workspace::Files;
@@ -535,7 +537,7 @@ mod tests {
                 app,
             );
         harness.run();
-        harness.get_by_label("Connection closed");
+        harness.get_by_label(FAILURE);
         assert!(harness
             .query_by_label("Could not download the document")
             .is_none());
@@ -566,6 +568,7 @@ mod tests {
         harness.get_by_label(
             "The saved Files destination changed. Open its current profile separately.",
         );
+        harness.get_by_label(FAILURE);
         harness.get_by_label(&format!("Last deletion: {uncertainty}"));
     }
 

@@ -629,6 +629,8 @@ idle geometry. Corrected native iOS/Android appearance remains pending.
 A synchronous refusal of Reconnect or Choose location is displayed in the
 retained Files session rather than the Profiles notice. This preserves the
 original target and uncertain deletion result and permits an explicit retry.
+The original connection warning also remains visible, including uncertainty
+about a transfer's publication or cleanup.
 It does not grant fresh authority or replay operations. Validation impact:
 GUI:MOB-11; actual-widget refusal and lock/Home foreground-admission regressions
 cover this routing. Physical-device reconnect qualification remains pending.
