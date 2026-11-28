@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "f39cf3fea8a163ed687a24cc3204e654a00a4f3f2b250e94b06daf174cce737f"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "dd6b7b0d99878da0b6e916f184de44a04006b4b78b00d140a356977cc70dc590"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -14,7 +14,6 @@ Use for: How does a packaged build decide whether self-update is available and w
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Maps build markers to developer, managed, and self-updating states.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Holds install kind, verification key, and the gated update flow.
-- [`packaging/README.md`](../../packaging/README.md) — Documents the install markers and updater public key requirement.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject update checks without a verification key.
@@ -30,7 +29,7 @@ Caveats:
 Use for: What does CI prove for a live native window and PTY in the app event loop?
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY smoke flow inside the production app event loop.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and enforces required result paths.
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and required result paths.
 
 Evidence:
 - [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Enforces the one-of env-var contract for native smoke mode.
