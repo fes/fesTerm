@@ -239,7 +239,11 @@ def wait_ready(process: subprocess.Popen, executable: Path) -> dict:
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise LaunchError(f"Frontend exited before readiness: {process.returncode}")
-        info = native_application(process.pid, executable, "inspect")
+        try:
+            info = native_application(process.pid, executable, "inspect")
+        except subprocess.TimeoutExpired:
+            # A slow inspection does not restart the app or its startup budget.
+            continue
         if (info and info["regular"] and info["windows"] and not info["genericIcon"]
                 and info["name"] == PRODUCT_NAME):
             return info
