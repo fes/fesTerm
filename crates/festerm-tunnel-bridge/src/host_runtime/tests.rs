@@ -1447,9 +1447,12 @@ async fn native_mobile_host_session_adopts_actual_pty_and_retains_original_until
     session.cancel();
     assert!(session.try_send_input(b"never-replay").is_err());
     drop(session);
-    let mut control = fixture.control().await;
     let operation = OperationId::new();
     tokio::time::timeout(native_timeout, async {
+        // Capabilities and inventory are read-only observations. Cancellation
+        // cleanup can make either uncertain; neither outcome proves absence.
+        // Stream replacement and every observation share this one deadline.
+        let mut control = fixture.observation_control().await;
         lock_generation(&lease_lock).await;
         // Cancellation cleanup can contend with observation. Exercise that
         // exact outcome without treating an Unknown generation as absent.
@@ -1465,7 +1468,9 @@ async fn native_mobile_host_session_adopts_actual_pty_and_retains_original_until
                 .unwrap();
             match response.body {
                 Response::Refused {
-                    reason: festerm_host_protocol::Refusal::Busy,
+                    reason:
+                        festerm_host_protocol::Refusal::Busy
+                        | festerm_host_protocol::Refusal::OutcomeUncertain,
                 } => tokio::time::sleep(Duration::from_millis(25)).await,
                 Response::Inventory { page } => {
                     assert!(page.next.is_none(), "two-target fixture must fit one page");
@@ -1506,7 +1511,6 @@ async fn native_mobile_host_session_adopts_actual_pty_and_retains_original_until
     })
     .await
     .unwrap();
-    drop(control);
     drop(foreign);
     fixture.shutdown().await;
 }
@@ -1545,13 +1549,44 @@ impl NativeRuntimeFixture {
     }
 
     async fn control(&mut self) -> ControlClient<ClientConnection> {
+        self.try_control().await.unwrap()
+    }
+
+    async fn try_control(&mut self) -> Result<ControlClient<ClientConnection>, Error> {
         let (client, permit) = self.stream(StreamRole::Control).await;
         let mut control = ControlClient::on_authenticated_stream(client, self.binding(), permit);
-        let capabilities = control.handshake(&CancellationToken::new()).await.unwrap();
+        let capabilities = control.handshake(&CancellationToken::new()).await?;
         assert!(capabilities.ensure && capabilities.create && capabilities.explicit_end);
         assert!(capabilities.attach && capabilities.detach && capabilities.temporary);
         assert!(capabilities.issuance_epoch.is_some());
-        control
+        Ok(control)
+    }
+
+    // Only the post-cancellation read-only observer uses this. In particular,
+    // uncertain Create/Ensure/Attach operations must never enter this loop.
+    // The caller owns the original bounded observation deadline.
+    async fn observation_control(&mut self) -> ControlClient<ClientConnection> {
+        loop {
+            match self.try_control().await {
+                Ok(control) => return control,
+                Err(Error::Refused(
+                    festerm_host_protocol::Refusal::Busy
+                    | festerm_host_protocol::Refusal::OutcomeUncertain,
+                )) => {
+                    // A framed refusal can leave the server awaiting another
+                    // frame. Retire this exact stream and SSH task before a
+                    // fresh authenticated permit; do not await a natural exit.
+                    let server = self.servers.pop().unwrap();
+                    server.abort();
+                    let _ = server.await;
+                    let ssh = self.connections.pop().unwrap();
+                    ssh.abort();
+                    let _ = ssh.await;
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+                Err(error) => panic!("native read-only observation failed: {error:?}"),
+            }
+        }
     }
 
     async fn pending(
