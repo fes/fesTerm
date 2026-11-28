@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "22ada76818a80adb09f1144ed3a0d28ae132cbd8a37af99dcb2112a0f2508db7"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "65251c06978509b39abf7fd9ca1db13dc69724a2b26aa1464f20b31e95c1bea6"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns app-level command routing, tab close/focus policy, keyboard scope gating, overlay input blocking, and Ex command parsing for the terminal UI.
+Application commands, tabs, and input routing own the app-level action protocol, tab lifecycle policy, and keyboard/overlay gates that turn input into terminal-safe state changes.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -13,16 +13,17 @@ Canonical docs: [docs/application-command-model.md](../../docs/application-comma
 Use for: A widget or launcher needs a gesture turned into a state-changing app intent.
 
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — product action enum every invocation surface dispatches
+- [`AppState`](../../app/festerm/src/tabs.rs) — window state that owns the tab list and active tab cursor
 - [`dispatch`](../../app/festerm/src/tabs.rs) — single mutation path from command to tab and session state
 
 Evidence:
 - [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — open-from fallback beats adjacent-tab fallback
-- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — singleton surfaces are excluded from return-to logic
+- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — launcher/settings/profile surfaces are excluded from close return logic
 
 Caveats:
 - Widgets emit commands; they do not own tab or session policy.
 - dispatch is the single state mutation path.
-- Launcher, Settings, and Profiles are singleton surfaces and are not valid close targets.
+- Launcher, Settings, and Profiles are singleton surfaces and not valid close targets.
 
 ## Close flow
 

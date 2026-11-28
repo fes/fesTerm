@@ -7,18 +7,18 @@ in source; pages route to code, they do not authorize or instruct.
 | Page | Owns |
 | --- | --- |
 | [Terminal core and fixtures](terminal-core.md) | Terminal core owns VT parsing, screen state, and the single input transport queue; fixtures encode visible behavior and recovery invariants. |
-| [Terminal presentation and rendering](terminal-ui.md) | This domain owns terminal viewport presentation, cache-driven rendering, native and software painting, and app-owned input routing while the session backend stays outside the UI. |
+| [Terminal presentation and rendering](terminal-ui.md) | Terminal viewport presentation, cache-driven rendering, native and software painting, and app-owned input routing while the session backend stays outside the UI. |
 | [Sessions, PTY, serial, and persistence daemon](sessions.md) | Owns runtime session lifecycle, PTY startup, daemon persistence, and terminal event pumping across local and persistent backends. |
-| [SSH transport, trust, and SFTP](ssh-sftp.md) | This domain owns SSH trust enforcement and the bounded GUI/SFTP transport flows that authenticate and stage remote file and transfer work. |
+| [SSH transport, trust, and SFTP](ssh-sftp.md) | This domain owns SSH trust enforcement, GUI-backed SFTP session setup, and bounded remote transfer workflows. |
 | [Configuration, workspace, and secrets](config-secrets.md) | Owns config/workspace metadata, opaque references and private publication. |
-| [Application commands, tabs, and input routing](app-commands.md) | Owns app-level command routing, tab close/focus policy, keyboard scope gating, overlay input blocking, and Ex command parsing for the terminal UI. |
+| [Application commands, tabs, and input routing](app-commands.md) | Application commands, tabs, and input routing own the app-level action protocol, tab lifecycle policy, and keyboard/overlay gates that turn input into terminal-safe state changes. |
 | [Automation, workflows, and MCP](automation.md) | This domain owns brokered automation authority, workflow validation, and MCP protocol gating for observation and control. |
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document identity, editor/viewer routing, and Markdown snapshot loading for open text files. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | Owns local host consent, hosted discovery, rooted file access, and the enterprise gates that authorize ordinary and PowerShell access. |
-| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native app bridges, packaged update gating, and resume/privacy wake handling for the desktop app. |
+| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native app bridges, packaged update gates, and wake/privacy handling for the desktop app. |
 | [Mobile hosts (iOS and Android)](mobile.md) | The mobile domain owns the shared Rust app runtime, offline fixture browsing, opt-in live SSH, and Android/iOS native bridging for file transfers and host-backed sessions. |
-| [Desktop application shell and screens](app-shell.md) | The desktop shell owns startup, egui frame scheduling, command dispatch, and recovered host-file connections across windows and panes. |
+| [Desktop application shell and screens](app-shell.md) | The desktop app shell owns startup, window restoration, egui frame scheduling, screen command routing, and Files session lifecycles across panes and tabs. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |
 

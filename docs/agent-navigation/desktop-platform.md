@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "7a1f61592dc24729af7d47ddd0945f802e26cf38c10e1b789a75e0a0d66b5f5c"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9bb906f8b7ca22b06b7db1bd28eed12c49256b06086e073d4d26ba7842974700"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native app bridges, packaged update gating, and resume/privacy wake handling for the desktop app.
+Desktop platform integration owns native app bridges, packaged update gates, and wake/privacy handling for the desktop app.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,12 +12,12 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: How does a packaged build decide self-update availability and install kind?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Maps build markers to developer, managed, and self-updating states.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and the gated update flow.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Maps build markers to developer, managed, and self-updating states
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and the gated update flow
 
 Evidence:
-- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject update checks without a verification key.
-- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers are installable.
+- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject update checks without a verification key
+- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers are installable
 
 Caveats:
 - Install markers gate update availability, not code signing.
@@ -28,12 +28,12 @@ Caveats:
 
 Use for: What does CI prove for a live native window and PTY in the app event loop?
 
-- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the live PTY smoke flow inside the production event loop.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and enforces required paths.
+- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the live PTY smoke flow inside the production event loop
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and requires explicit result paths
 
 Evidence:
-- [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Enforces the one-of env-var contract for smoke mode.
-- [`native_emoji_fixture_requires_double_width_clusters_and_trailing_ascii`](../../app/festerm/src/native_smoke.rs) — Validates emoji width and trailing ASCII in the smoke fixture.
+- [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Enforces the one-of env-var contract for smoke mode
+- [`native_emoji_fixture_requires_double_width_clusters_and_trailing_ascii`](../../app/festerm/src/native_smoke.rs) — Validates emoji width and trailing ASCII in the smoke fixture
 
 Caveats:
 - Exactly one smoke mode and result path may be active.
@@ -44,15 +44,15 @@ Caveats:
 
 Use for: How do Finder or AppKit events enter the macOS app and turn into commands?
 
-- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open events until the app drains and routes them.
-- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits shared app commands from native AppKit menu selectors.
+- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Queues Finder open events until the app drains and routes them
+- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits shared app commands from native AppKit menu selectors
 
 Evidence:
-- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises queued Finder opens through a real AppleEvent file URL flow.
-- [`native_menu_actions_map_to_shared_commands`](../../crates/festerm-macos-window/src/lib.rs) — Confirms AppKit menu actions map to shared app commands.
+- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises queued Finder opens through a real AppleEvent file URL flow
+- [`native_menu_actions_map_to_shared_commands`](../../crates/festerm-macos-window/src/lib.rs) — Confirms AppKit menu actions map to shared app commands
 
 Caveats:
-- The bridge queues Finder opens until the app drains and routes them.
+- Finder opens are buffered until the app drains and routes them.
 - Menu semantics stay in app policy; the bridge only emits commands.
 - Native payloads are bounded and dropped instead of silently stored.
 
@@ -60,12 +60,12 @@ Caveats:
 
 Use for: Which wake or privacy events trigger resume and lost-state handling?
 
-- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for Linux logind resume notifications and wakes once per resume.
-- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for Windows power resume broadcasts and wakes once per resume.
+- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for Linux logind resume notifications and wakes once per resume
+- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for Windows power resume broadcasts and wakes once per resume
 
 Evidence:
-- [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Only resume edges wake; suspend is intentionally ignored.
-- [`automatic_and_user_visible_resume_events_wake`](../../crates/festerm-windows-power/src/lib.rs) — Treats resume broadcasts as actual wake events.
+- [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Only resume edges wake; suspend is intentionally ignored
+- [`automatic_and_user_visible_resume_events_wake`](../../crates/festerm-windows-power/src/lib.rs) — Treats resume broadcasts as actual wake events
 
 Caveats:
 - Resume counts as wake; suspend is intentionally ignored.

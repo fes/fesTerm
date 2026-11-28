@@ -888,7 +888,7 @@ mod tests {
                         request.operation,
                         rpc::Operation::ReadDirectory { handle: 2, .. }
                     ));
-                    let page = serde_json::json!({"id":request.id,"result":{"type":"readable_entries","entries":[{"name":"notes.md","kind":"file","read_only":true}],"done":true,"skipped":0}});
+                    let page = serde_json::json!({"id":request.id,"result":{"type":"readable_entries","entries":[{"name":"notes.md","kind":"file","read_only":true},{"name":"escape","kind":"unsupported","read_only":true}],"done":true,"skipped":0}});
                     write_frame(
                         &mut peer,
                         rpc::RESPONSE,
@@ -975,6 +975,7 @@ mod tests {
                     SftpPath::remote(format!("{raw}/notes.md"))
                 );
                 assert_eq!(snapshot.entries[0].permissions, Some(0o500));
+                super::super::tests::assert_framed_unavailable_entry_actions(snapshot);
                 tokio::time::timeout(std::time::Duration::from_secs(3), server)
                     .await
                     .unwrap()
