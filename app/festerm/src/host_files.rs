@@ -31,6 +31,30 @@ pub(crate) type ConnectFiles = Pin<
     Box<dyn Future<Output = Result<FilesConnection, super::host_browser::RequestFailure>> + Send>,
 >;
 
+// Keep synchronous privacy/vault preparation separate from protocol I/O.
+async fn prepare_files_account<T: Send + 'static>(
+    request: &CancellationToken,
+    prepare: impl FnOnce() -> Result<T, super::host_browser::RequestFailure> + Send + 'static,
+) -> Result<T, super::host_browser::RequestFailure> {
+    if request.is_cancelled() {
+        return Err("Files connection cancelled.".into());
+    }
+    // A started native call cannot be cancelled by dropping its JoinHandle.
+    // The closure retains its existing connection permit until it really drains.
+    let job = tokio::task::spawn_blocking(prepare);
+    let prepared = tokio::select! {
+        biased;
+        _ = request.cancelled() => return Err("Files connection cancelled.".into()),
+        result = job => result.map_err(|_| {
+            super::host_browser::RequestFailure::from("Files account preparation could not complete.")
+        })??,
+    };
+    if request.is_cancelled() {
+        return Err("Files connection cancelled.".into());
+    }
+    Ok(prepared)
+}
+
 impl super::FesTermApp {
     pub(super) fn start_configured_files(
         &mut self,
@@ -173,17 +197,22 @@ impl super::FesTermApp {
             if request.is_cancelled() {
                 return Err("Files connection cancelled.".into());
             }
-            let (identity, guard) = super::host_browser::prepare_ordinary_account(
-                &account,
-                store.as_ref(),
-                account_cancel,
-                permit,
-                super::host_browser::PrivacyPreparationDiagnostic::new(1),
-                request.clone(),
-                wake,
-                #[cfg(test)]
-                std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            )?;
+            let prepared_account = account.clone();
+            let preparation_cancel = request.clone();
+            let (identity, guard) = prepare_files_account(&request, move || {
+                super::host_browser::prepare_ordinary_account(
+                    &prepared_account,
+                    store.as_ref(),
+                    account_cancel,
+                    permit,
+                    super::host_browser::PrivacyPreparationDiagnostic::new(1),
+                    preparation_cancel,
+                    wake,
+                    #[cfg(test)]
+                    std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                )
+            })
+            .await?;
             if request.is_cancelled() {
                 return Err("Files connection cancelled.".into());
             }
@@ -362,5 +391,225 @@ mod tests {
                 assert_eq!(app.state.tabs().len(), tab_count);
             }
         }
+    }
+
+    struct PreparationStore {
+        entered: std::sync::mpsc::Sender<()>,
+        release: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    }
+
+    impl festerm_secret_store::SecretStore for PreparationStore {
+        fn put(
+            &self,
+            _: &festerm_secret_store::SecretBytes,
+        ) -> Result<SecretReference, SecretStoreError> {
+            Err(SecretStoreError::Unsupported)
+        }
+        fn get(
+            &self,
+            _: &SecretReference,
+        ) -> Result<festerm_secret_store::SecretBytes, SecretStoreError> {
+            // Native blocking APIs and expired-identity renewal may drive their
+            // own runtime. This must not execute inside the Files async poll.
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            runtime.block_on(async {});
+            self.entered.send(()).unwrap();
+            if let Some(release) = self.release.lock().unwrap().take() {
+                release
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap();
+            }
+            Err(SecretStoreError::Missing)
+        }
+        fn update(
+            &self,
+            _: &SecretReference,
+            _: &festerm_secret_store::SecretBytes,
+        ) -> Result<(), SecretStoreError> {
+            Err(SecretStoreError::Unsupported)
+        }
+        fn delete(&self, _: &SecretReference) -> Result<bool, SecretStoreError> {
+            Err(SecretStoreError::Unsupported)
+        }
+    }
+
+    fn preparation(
+        store: PreparationStore,
+        request: CancellationToken,
+        permit: std::sync::Arc<festerm_tunnel_client::host_control::ConnectionPermit>,
+    ) -> impl FnOnce() -> Result<(), super::super::host_browser::RequestFailure> + Send {
+        move || {
+            let account = DevTunnelAccount::new(
+                "owned-preparation",
+                AccountProvider::Github,
+                42,
+                "owned-login",
+                SecretReference::generate(),
+            )
+            .unwrap();
+            super::super::host_browser::prepare_ordinary_account(
+                &account,
+                &store,
+                CancellationToken::new(),
+                permit,
+                super::super::host_browser::PrivacyPreparationDiagnostic::new(1),
+                request,
+                eframe::egui::Context::default(),
+                std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            )
+            .map(|_| ())
+        }
+    }
+
+    #[test]
+    fn desktop_files_preparation_runs_native_store_outside_async_context() {
+        let (entered, observed) = std::sync::mpsc::channel();
+        let budgets = festerm_host_protocol::Budgets::default();
+        let permit = std::sync::Arc::new(
+            festerm_tunnel_client::host_control::ConnectionPermit::reserve(&budgets).unwrap(),
+        );
+        let request = CancellationToken::new();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result = runtime.block_on(prepare_files_account(
+            &request,
+            preparation(
+                PreparationStore {
+                    entered,
+                    release: std::sync::Mutex::new(None),
+                },
+                request.clone(),
+                permit,
+            ),
+        ));
+        assert!(result.is_err()); // Missing fixture credentials never reach a resolver.
+        observed.try_recv().unwrap();
+    }
+
+    struct ReleaseOnDrop(Option<std::sync::mpsc::Sender<()>>);
+    impl Drop for ReleaseOnDrop {
+        fn drop(&mut self) {
+            if let Some(sender) = self.0.take() {
+                let _ = sender.send(());
+            }
+        }
+    }
+    struct SignalOnDrop(std::sync::mpsc::Sender<()>);
+    impl Drop for SignalOnDrop {
+        fn drop(&mut self) {
+            let _ = self.0.send(());
+        }
+    }
+
+    #[test]
+    fn desktop_files_preparation_owner_close_keeps_blocked_job_budget_until_drain() {
+        use festerm_tunnel_client::host_control::ConnectionPermit;
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc, Arc,
+        };
+        let budgets = festerm_host_protocol::Budgets::default();
+        let permit = Arc::new(ConnectionPermit::reserve(&budgets).unwrap());
+        let retained = Arc::downgrade(&permit);
+        let others: Vec<_> = (1..festerm_host_protocol::MAX_CLIENTS)
+            .map(|_| ConnectionPermit::reserve(&budgets).unwrap())
+            .collect();
+        let (entered, observed) = mpsc::channel();
+        let (release, blocked) = mpsc::channel();
+        let release = ReleaseOnDrop(Some(release));
+        let (closed, closed_observed) = mpsc::channel();
+        let request = CancellationToken::new();
+        let pending = request.clone();
+        let resolver_called = Arc::new(AtomicBool::new(false));
+        let resolver = resolver_called.clone();
+        let connect: ConnectFiles = Box::pin(async move {
+            let _closed = SignalOnDrop(closed);
+            prepare_files_account(
+                &pending,
+                preparation(
+                    PreparationStore {
+                        entered,
+                        release: std::sync::Mutex::new(Some(blocked)),
+                    },
+                    pending.clone(),
+                    permit,
+                ),
+            )
+            .await?;
+            resolver.store(true, Ordering::Release);
+            Err("Owned resolver sentinel must remain unused.".into())
+        });
+        let tab = crate::sftp_file_manager::SftpFileManagerTab::new_files(
+            HostFilesLaunchTarget {
+                label: "Owned preparation".into(),
+                profile_id: None,
+                account: None,
+                locator: "owned.use".into(),
+            },
+            connect,
+            request.clone(),
+            std::env::temp_dir(),
+            Default::default(),
+            &eframe::egui::Context::default(),
+        );
+        observed
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap();
+        drop(tab); // Actual tab Drop signals its owner and cancels this request.
+        closed_observed
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .unwrap();
+        assert!(request.is_cancelled());
+        assert!(retained.upgrade().is_some());
+        assert!(ConnectionPermit::reserve(&budgets).is_err());
+        assert!(!resolver_called.load(Ordering::Acquire));
+        drop(release);
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while retained.upgrade().is_some() && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(retained.upgrade().is_none());
+        assert!(ConnectionPermit::reserve(&budgets).is_ok());
+        assert!(!resolver_called.load(Ordering::Acquire));
+        drop(others);
+    }
+
+    #[test]
+    fn desktop_files_preparation_rejects_late_success_and_sanitizes_worker_failure() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let request = CancellationToken::new();
+            let retired = request.clone();
+            let result = prepare_files_account(&request, move || {
+                retired.cancel();
+                Ok(())
+            })
+            .await;
+            assert_eq!(result.unwrap_err().message, "Files connection cancelled.");
+            let result = prepare_files_account::<()>(&CancellationToken::new(), || {
+                panic!("OWNED_PANIC_PAYLOAD_MUST_NOT_ENTER_CONNECTION_FEEDBACK")
+            })
+            .await;
+            let error = result.unwrap_err();
+            assert_eq!(
+                error.message,
+                "Files account preparation could not complete."
+            );
+            assert!(!error.needs_sign_in);
+            let cancelled = CancellationToken::new();
+            cancelled.cancel();
+            let result = prepare_files_account::<()>(&cancelled, || {
+                panic!("Cancelled preparation must not start")
+            })
+            .await;
+            assert_eq!(result.unwrap_err().message, "Files connection cancelled.");
+        });
     }
 }
