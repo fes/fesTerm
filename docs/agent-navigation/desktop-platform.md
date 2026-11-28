@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "905ada6c12aca4240a53e4e50a478e78d6a86ed36d4a35c49b4d4f13948ef69b"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "f39cf3fea8a163ed687a24cc3204e654a00a4f3f2b250e94b06daf174cce737f"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -14,8 +14,7 @@ Use for: How does a packaged build decide whether self-update is available and w
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Maps build markers to developer, managed, and self-updating states.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Holds install kind, verification key, and the gated update flow.
-- [`packaging/linux.toml`](../../packaging/linux.toml) — Linux package metadata and installation marker configuration.
-- [`packaging/windows.toml`](../../packaging/windows.toml) — Windows installer metadata and signed-update packaging inputs.
+- [`packaging/README.md`](../../packaging/README.md) — Documents the install markers and updater public key requirement.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject update checks without a verification key.
@@ -40,13 +39,14 @@ Evidence:
 Caveats:
 - Exactly one smoke mode and result path may be active.
 - This exercises the live app and PTY, not mocks.
-- Platform focus expectations are OS-specific.
+- Platform-specific focus expectations are OS-specific.
 
 ## macOS bridge
 
 Use for: How do Finder or AppKit events enter the macOS app and turn into commands?
 
 - [`install_open_document_bridge`](../../crates/festerm-macos-window/src/lib.rs) — Installs the Finder AppleEvent bridge before app activation.
+- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder opens and flushes them to app callbacks.
 - [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits shared app commands from native AppKit menu selectors.
 
 Evidence:
