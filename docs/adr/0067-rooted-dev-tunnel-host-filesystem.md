@@ -915,3 +915,12 @@ replacement proof retain their no-follow rules; readable handles cannot become
 expected replacement proof even after same-inode name cutover. Neither caller
 UI state nor a descriptive Stat grants mutation authority. Native whole-workflow
 qualification and screenshots remain required separately from component tests.
+
+### Unavailable-entry presentation validation
+
+The existing framed Desktop directory regression composes the server's explicit
+Unsupported row with the rendered manager and central transfer admission. Host
+Files remote rows retain that unavailable meaning even though the shared SFTP
+item uses Other; generic SFTP Other behavior is unchanged. Whole mixed selections
+are refused before enqueue, with no server or wire-policy change. Corrected
+native rendering remains separate from this deterministic regression.

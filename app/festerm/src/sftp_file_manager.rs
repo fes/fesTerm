@@ -2554,6 +2554,15 @@ impl SftpFileManagerTab {
         if let WorkerCommand::Enqueue(requests) = &command {
             if requests
                 .iter()
+                .any(|request| self.files_unavailable_path(&request.source))
+            {
+                let reason = "The selected remote entry is unavailable. Nothing was queued.";
+                self.operation_error =
+                    Some(("Could not queue the transfer.".into(), reason.into()));
+                return Err(reason.into());
+            }
+            if requests
+                .iter()
                 .any(|request| request.direction() == SftpTransferDirection::Upload)
             {
                 if let Some(reason) = self.files_upload_refusal() {
@@ -3789,7 +3798,9 @@ impl SftpFileManagerTab {
                                                                 egui::vec2(15.0, 15.0),
                                                                 egui::Sense::hover(),
                                                             );
-                                                        paint_sftp_glyph(
+                                                        if host_files_remote && item.file_type == SftpEntryType::Other {
+                                                            icon::paint(ui.painter(), Icon::Warning, icon_rect, theme::TEXT_SECONDARY);
+                                                        } else { paint_sftp_glyph(
                                                             ui.painter(),
                                                             item_glyph(item),
                                                             icon_rect,
@@ -3798,7 +3809,7 @@ impl SftpFileManagerTab {
                                                             } else {
                                                                 theme::TEXT_SECONDARY
                                                             },
-                                                        );
+                                                        ); }
                                                         ui.add_space(5.0);
                                                         ui.add(
                                                             egui::Label::new(
@@ -3846,7 +3857,7 @@ impl SftpFileManagerTab {
                                                     ui,
                                                     columns[3],
                                                     CellAlign::Left,
-                                                    RichText::new(item_type_label(item))
+                                                    RichText::new(if host_files_remote && item.file_type == SftpEntryType::Other { "Unavailable" } else { item_type_label(item) })
                                                         .font(font_for_text_role(
                                                             SftpTextRole::TableBody,
                                                         ))
@@ -3859,7 +3870,11 @@ impl SftpFileManagerTab {
                                             });
                                         });
                                     let response = row.response.interact(Sense::click_and_drag());
-                                    if interactions_enabled {
+                                    let unavailable = host_files_remote && item.file_type == SftpEntryType::Other;
+                                    let response = if unavailable {
+                                        response.on_hover_text("This remote entry is unavailable. It cannot be opened or transferred.")
+                                    } else { response };
+                                    if interactions_enabled && !unavailable {
                                         // Dragging an item that isn't part of
                                         // the current selection starts a
                                         // fresh single-item drag (matching
@@ -4546,6 +4561,9 @@ impl SftpFileManagerTab {
     }
 
     fn open_item(&mut self, focus: PaneFocus, item: &SftpDirectoryItem) {
+        if focus == PaneFocus::Remote && self.files_unavailable_path(&item.path) {
+            return;
+        }
         if item.file_type == SftpEntryType::Directory {
             load_path(self, focus, item.path.clone(), true);
             return;
@@ -4638,6 +4656,23 @@ impl SftpFileManagerTab {
     }
 
     fn pane_transfer_action(&self, source: PaneFocus) -> TransferActionState {
+        if source == PaneFocus::Remote
+            && matches!(self.launch_target, FileManagerLaunchTarget::HostFiles(_))
+            && self.remote_pane.snapshot.as_ref().is_some_and(|snapshot| {
+                snapshot.entries.iter().any(|item| {
+                    item.file_type == SftpEntryType::Other
+                        && self
+                            .remote_pane
+                            .selected_paths
+                            .contains(&path_key(&item.path))
+                })
+            })
+        {
+            return TransferActionState {
+                enabled: false,
+                reason: Some("The selected remote entry is unavailable.".into()),
+            };
+        }
         if source == PaneFocus::Local {
             if let Some(reason) = self.files_upload_refusal() {
                 return TransferActionState {
@@ -4652,6 +4687,19 @@ impl SftpFileManagerTab {
             pane_ref(self, source.opposite()),
             &self.connection_state,
         )
+    }
+
+    // Only the authenticated Files adapter maps a server Unsupported entry to
+    // Other. Generic SFTP Other may merely lack type attributes and keeps its
+    // existing behavior. This is presentation/admission, never server authority.
+    fn files_unavailable_path(&self, path: &SftpPath) -> bool {
+        matches!(self.launch_target, FileManagerLaunchTarget::HostFiles(_))
+            && self.remote_pane.snapshot.as_ref().is_some_and(|snapshot| {
+                snapshot
+                    .entries
+                    .iter()
+                    .any(|entry| &entry.path == path && entry.file_type == SftpEntryType::Other)
+            })
     }
 
     fn queue_transfer(&mut self, source_focus: PaneFocus) {
@@ -8800,6 +8848,109 @@ pub(crate) mod tests {
         tab.command_sender = sender;
         tab.connection_state = SftpConnectionState::Ready;
         (tab, receiver)
+    }
+
+    #[cfg(feature = "experimental-dev-tunnels")]
+    pub(super) fn assert_framed_unavailable_entry_actions(snapshot: SftpDirectorySnapshot) {
+        use egui_kittest::kittest::{By, Queryable};
+        let unavailable = snapshot
+            .entries
+            .iter()
+            .find(|entry| entry.name == "escape")
+            .unwrap()
+            .clone();
+        let regular = snapshot
+            .entries
+            .iter()
+            .find(|entry| entry.name == "notes.md")
+            .unwrap()
+            .clone();
+        assert_eq!(unavailable.file_type, SftpEntryType::Other);
+        for rooted in [true, false] {
+            let (mut tab, mut commands) = tab_with_command_receiver();
+            tab.local_pane.current_path = SftpPath::local(std::env::temp_dir());
+            if rooted {
+                tab.launch_target = FileManagerLaunchTarget::HostFiles(HostFilesLaunchTarget {
+                    label: "Owned Files".into(),
+                    profile_id: None,
+                    account: None,
+                    locator: "owned.use".into(),
+                });
+            }
+            tab.remote_pane.current_path = snapshot.path.clone();
+            tab.remote_pane.set_snapshot(snapshot.clone(), None);
+            tab.remote_pane.select_single(&unavailable.path);
+            let mut harness = egui_kittest::Harness::builder()
+                .with_size(egui::vec2(1000.0, 900.0))
+                .build_ui_state(
+                    |ui, tab: &mut SftpFileManagerTab| {
+                        ui.allocate_ui(egui::vec2(950.0, 650.0), |ui| {
+                            tab.show_pane(ui, PaneFocus::Remote)
+                        });
+                        tab.show_transfer_rail(ui, 100.0, TransferRailLayout::Horizontal);
+                    },
+                    tab,
+                );
+            harness.run();
+            harness.get_by_label(if rooted { "Unavailable" } else { "Other" });
+            harness.get(
+                By::new()
+                    .label("Download to Local")
+                    .predicate(move |node| node.is_disabled() == rooted),
+            );
+            let tab = harness.state_mut();
+            let path = tab.remote_pane.current_path.clone();
+            tab.open_item(PaneFocus::Remote, &unavailable);
+            assert_eq!(tab.remote_pane.current_path, path);
+            assert!(
+                commands.try_recv().is_err(),
+                "unsupported row must not open or preview"
+            );
+            tab.queue_transfer(PaneFocus::Remote);
+            if rooted {
+                assert!(
+                    commands.try_recv().is_err(),
+                    "no button/drag transfer for unavailable entry"
+                );
+                tab.remote_pane
+                    .selected_paths
+                    .insert(path_key(&regular.path));
+                tab.queue_transfer(PaneFocus::Remote);
+                assert!(
+                    commands.try_recv().is_err(),
+                    "mixed selection must be rejected whole"
+                );
+                let requests = [&regular, &unavailable]
+                    .map(|entry| {
+                        SftpTransferRequest::new(
+                            entry.path.clone(),
+                            tab.local_pane.current_path.clone(),
+                        )
+                        .unwrap()
+                    })
+                    .to_vec();
+                assert!(tab
+                    .submit_worker_command(WorkerCommand::Enqueue(requests))
+                    .is_err());
+                assert!(
+                    commands.try_recv().is_err(),
+                    "central command must not partially enqueue"
+                );
+            } else {
+                assert!(
+                    matches!(commands.try_recv().unwrap(), WorkerCommand::Enqueue(_)),
+                    "generic SFTP Other behavior must remain unchanged"
+                );
+            }
+            tab.remote_pane.select_single(&regular.path);
+            assert!(tab.pane_transfer_action(PaneFocus::Remote).enabled);
+            tab.queue_transfer(PaneFocus::Remote);
+            let WorkerCommand::Enqueue(requests) = commands.try_recv().unwrap() else {
+                panic!("expected regular file transfer")
+            };
+            assert_eq!(requests.len(), 1);
+            assert_eq!(requests[0].source, regular.path);
+        }
     }
 
     fn fill_command_bridge(tab: &mut SftpFileManagerTab) {

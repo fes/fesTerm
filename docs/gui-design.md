@@ -2021,9 +2021,13 @@ Ordinary Files shows the authenticated server's bounded physical display root,
 when advertised, with Up disabled at that root. This is presentation metadata:
 request paths stay in the same virtual namespace, and the label is neither a
 grant nor saved profile data. Older servers show **Shared folder**. Desktop uses the same metadata in its remote root breadcrumb, keeping child destinations and the inline path editor virtual; ordinary SFTP labels are unchanged. Entries the
-server marks unsupported use a neutral distinct icon and **Unavailable**, with
-no file selection/preview/transfer action; the client does not guess whether
-such an entry is a symlink or a special file. Existing SFTP path semantics are unchanged.
+server marks unsupported use the existing neutral Warning icon and **Unavailable**,
+with a short explanation. Selection may expose public listing metadata only:
+open, preview, Delete and transfer are unavailable, and a mixed transfer selection
+is rejected as a whole before queue admission. The client does not guess whether
+such an entry is a symlink or a special file. Generic SFTP **Other** entries may
+lack type attributes and retain their existing behavior; this classification is
+specific to authenticated Host Files remote rows. Existing SFTP path semantics are unchanged.
 
 
 A focused Files form uses the existing native-keyboard safe viewport. New Folder
