@@ -16,9 +16,9 @@ in source; pages route to code, they do not authorize or instruct.
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document identity, editor/viewer routing, and Markdown snapshot loading for open text files. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | Owns local host consent, hosted discovery, rooted file access, and the enterprise gates that authorize ordinary and PowerShell access. |
-| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native app bridges, packaged update gating, and wake/privacy event handling for the desktop app. |
+| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native app bridges, packaged update gating, and resume/privacy wake handling for the desktop app. |
 | [Mobile hosts (iOS and Android)](mobile.md) | The mobile domain owns the shared Rust app runtime, offline fixture browsing, opt-in live SSH, and Android/iOS native bridging for file transfers and host-backed sessions. |
-| [Desktop application shell and screens](app-shell.md) | Desktop app shell owns startup, the egui frame lifecycle, and stateful screen commands for terminal panes and settings. |
+| [Desktop application shell and screens](app-shell.md) | The desktop shell owns startup, egui frame scheduling, command dispatch, and recovered host-file connections across windows and panes. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |
 
