@@ -73,6 +73,124 @@ fn files_privacy_invalidation_between_admission_and_registration_never_mints_a_n
 }
 
 #[test]
+fn files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch() {
+    use festerm_ios_lock::{
+        AppLock, Availability, BiometryKind, FakeLocker, LifecycleEvent, ManualClock,
+    };
+
+    for device_lock in [false, true] {
+        let profiles = crate::profiles::testing::profiles();
+        let store = profiles.store_handle();
+        let account_id = festerm_mobile_tunnels::testing::seed_account(&store, 7, "owner", false);
+        let original = festerm_mobile_profiles::DevTunnelFilesProfile {
+            account: account_id.clone(),
+            locator: "controlled.fixture".into(),
+            host_id: HostId::new().to_string(),
+            host_key_fingerprint: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into(),
+            installation: HostId::new().to_string(),
+            principal: festerm_host_protocol::PrincipalId::new().to_string(),
+        };
+        let mut app = app().with_profiles(profiles);
+        let id = app
+            .profiles
+            .as_mut()
+            .unwrap()
+            .save_host_files(None, "Remote files", original.clone())
+            .unwrap();
+        let account = store.lock().unwrap().account(&account_id).unwrap().clone();
+        let target = crate::files_shell::HostFilesTarget {
+            account,
+            locator: original.locator.clone(),
+            label: "Remote files".into(),
+            expected: crate::host_files_profiles::FilesHostIdentity::try_from(&original).unwrap(),
+            profile: Some(id.clone()),
+            profile_name_hint: None,
+        };
+        let suspension = app.sink.live.clone();
+        let lock = AppLock::new_with_content_lock_reason_callback(
+            None,
+            FakeLocker::new(Availability::Available(BiometryKind::FaceId)),
+            Arc::new(ManualClock::new()),
+            || {},
+            suspension.content_lock_reason_callback(),
+        );
+        app = app.with_lock(lock.clone(), None);
+        let mut native = crate::NativeLifecycle::new(app.lifecycle.clone(), suspension)
+            .with_app_lock(lock.clone());
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                focused: true,
+                ..Default::default()
+            },
+            |_| {},
+        );
+        output.textures_delta.clear();
+        let old_epoch = app.files_admission_epoch(&ctx).unwrap();
+        let old_token = app.files_admitted_token(old_epoch).unwrap();
+        app.files_ctx.host = Some(target.clone());
+        app.files_ctx.host_cancel = Some(old_token.clone());
+
+        lock.handle_lifecycle(LifecycleEvent::WillResignActive);
+        assert!(native.suspended(false));
+        lock.handle_lifecycle(LifecycleEvent::DidEnterBackground);
+        if device_lock {
+            lock.handle_lifecycle(LifecycleEvent::DeviceLocked);
+        }
+        assert!(old_token.is_cancelled());
+        assert!(app.files_admission_epoch(&ctx).is_err());
+        assert!(native.resumed());
+        lock.handle_lifecycle(LifecycleEvent::DidBecomeActive);
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                focused: true,
+                ..Default::default()
+            },
+            |ui| {
+                app.poll_hosts(ui.ctx());
+            },
+        );
+        output.textures_delta.clear();
+        let fresh_epoch = app.files_admission_epoch(&ctx).unwrap();
+        assert_ne!(fresh_epoch, old_epoch);
+        assert_eq!(fresh_epoch, app.sink.live.host.epoch());
+        let fresh_token = app.files_admitted_token(fresh_epoch).unwrap();
+        assert!(!fresh_token.is_cancelled());
+        assert!(!Arc::ptr_eq(&fresh_token, &old_token));
+        // Verify the same retry target after the real lifecycle boundary.
+        // Account preparation and network opening are separate fixtures;
+        // do not create a live client or fabricate a Ready event here.
+        app.check_saved_host_files_target(app.files_ctx.host.as_ref().unwrap())
+            .unwrap();
+        assert_eq!(
+            app.files_ctx.host.as_ref().unwrap().locator,
+            original.locator
+        );
+        assert_eq!(
+            app.files_ctx.host.as_ref().unwrap().expected,
+            target.expected
+        );
+        assert_eq!(
+            app.profiles
+                .as_ref()
+                .unwrap()
+                .host_files_spec(&id)
+                .unwrap()
+                .destination,
+            original
+        );
+        assert_eq!(app.files_ctx.host.as_ref().unwrap().account, target.account);
+        assert_eq!(
+            app.files_ctx.host.as_ref().unwrap().profile.as_deref(),
+            Some(id.as_str())
+        );
+        assert!(app.hosts.pending.is_none() && app.hosts.worker.is_none());
+        assert!(app.tabs.is_empty() && app.files.is_none());
+        assert!(app.tunnel.client.is_none());
+    }
+}
+
+#[test]
 fn files_host_picker_hides_pairing_history_and_terminal_import_on_failed_connection() {
     use egui_kittest::{kittest::Queryable, Harness};
     let mut app = app();

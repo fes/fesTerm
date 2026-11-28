@@ -230,7 +230,7 @@ impl MobileApp {
 mod tests {
     use super::*;
     use festerm_mobile_profiles::{ProfileKind as StoredKind, SshProfile};
-    use std::{cell::Cell, rc::Rc};
+    use std::{cell::Cell, rc::Rc, sync::Arc};
 
     fn fixture() -> (MobileApp, String, DevTunnelFilesProfile) {
         let profiles = profiles::testing::profiles();
@@ -404,6 +404,172 @@ mod tests {
             Some(id.as_str()),
             "never quietly downgrade a saved-origin retry"
         );
+    }
+
+    #[test]
+    fn files_reconnect_renders_changed_profile_refusal_and_preserves_uncertain_delete() {
+        use crate::{files, files_fixture};
+        use egui_kittest::{kittest::Queryable, Harness};
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        const FAILURE: &str = "Couldn’t confirm whether the file operation completed or transfer cleanup finished. Check the files before trying again.";
+
+        #[derive(Default)]
+        struct Deleted {
+            commits: AtomicUsize,
+            disconnected: AtomicBool,
+        }
+        impl files::Transfers for Deleted {
+            fn delete_available(&self) -> bool {
+                true
+            }
+            fn review_delete(
+                &self,
+                paths: Vec<String>,
+                _: tokio_util::sync::CancellationToken,
+            ) -> Result<files::deletion::Reply<files::deletion::Review>, String> {
+                assert_eq!(paths, ["/public.txt"]);
+                let (send, receive) = std::sync::mpsc::sync_channel(1);
+                send.send(Ok(files::deletion::Review {
+                    id: 51,
+                    names: vec!["public.txt".into()],
+                    details: Some(vec![files::deletion::ReviewDetail::File(Some(13))]),
+                }))
+                .unwrap();
+                Ok(receive)
+            }
+            fn commit_delete(
+                &self,
+                id: u64,
+            ) -> Result<files::deletion::Reply<files::deletion::Outcome>, String> {
+                assert_eq!(id, 51);
+                self.commits.fetch_add(1, Ordering::SeqCst);
+                let (send, receive) = std::sync::mpsc::sync_channel(1);
+                send.send(Ok(files::deletion::Outcome {
+                    confirmed: 1,
+                    total: 3,
+                    unknown: true,
+                    failed: true,
+                    recovery: None,
+                }))
+                .unwrap();
+                Ok(receive)
+            }
+            fn connection_error(&self) -> Option<String> {
+                self.disconnected
+                    .load(Ordering::SeqCst)
+                    .then(|| FAILURE.into())
+            }
+            fn rows(&self) -> Vec<files::TransferRow> {
+                Vec::new()
+            }
+            fn enqueue(&self, _: festerm_sftp::Direction, _: &str, _: &str) -> Result<u64, String> {
+                panic!("Reconnect must not replay a transfer")
+            }
+            fn cancel(&self, _: u64) {}
+            fn resolve(&self, _: u64, _: festerm_sftp::ConflictPolicy, _: bool) {}
+            fn clear_finished(&self) {}
+        }
+
+        let (mut app, id, original) = fixture();
+        let target = app.saved_host_files_target(&id).unwrap();
+        let ctx = egui::Context::default();
+        let remote = Arc::new(files_fixture::FixtureFs {
+            kind: festerm_sftp::PaneKind::Remote,
+            home: "/",
+            entries: vec![files_fixture::fixture_entry("public.txt", false, 13, 1)],
+        });
+        let transfers = Arc::new(Deleted::default());
+        let local = tempfile::tempdir().unwrap();
+        let mut session = files::FilesSession::ready(
+            "Remote files".into(),
+            "Dev Tunnels Files".into(),
+            files::Ready {
+                remote_write: true,
+                remote,
+                local: Arc::new(festerm_sftp::LocalFs::new(local.path()).unwrap()),
+                local_root: local.path().into(),
+                transfers: transfers.clone(),
+                start_dir: None,
+                initial_remote_listing: None,
+            },
+            &ctx,
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while session.remote.as_ref().unwrap().listing.is_none() {
+            session.poll(&ctx);
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        session.remote.as_mut().unwrap().toggle("public.txt");
+        session.review_delete();
+        session.poll_delete(&ctx);
+        session.commit_delete();
+        session.poll_delete(&ctx);
+        let uncertainty = session.deletion_result().unwrap().to_owned();
+        assert!(uncertainty.contains("1 of 3 removals confirmed"));
+        transfers.disconnected.store(true, Ordering::SeqCst);
+        session.notice = Some("Could not download the document".into());
+        session.link = files::Link::Failed(FAILURE.into());
+        app.files = Some(Box::new(session));
+        app.files_ctx.host = Some(target.clone());
+        app.workspace = workspaces::Workspace::Files;
+        let mut changed = original.clone();
+        changed.locator = "changed.fixture".into();
+        let store = app.profiles.as_ref().unwrap().store_handle();
+        store
+            .lock()
+            .unwrap()
+            .update(
+                &festerm_mobile_profiles::ProfileId::parse(&id).unwrap(),
+                "Changed",
+                StoredKind::DevTunnelFiles(changed.clone()),
+            )
+            .unwrap();
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(390.0, 844.0))
+            .build_ui_state(
+                |ui, app: &mut MobileApp| {
+                    app.poll_hosts(ui.ctx());
+                    app.poll_files(ui.ctx());
+                    app.show_files_body(ui);
+                },
+                app,
+            );
+        harness.run();
+        harness.get_by_label(FAILURE);
+        assert!(harness
+            .query_by_label("Could not download the document")
+            .is_none());
+        harness.get_by_label("Reconnect").click();
+        harness.run_steps(3);
+        let app = harness.state();
+        assert_eq!(destination(app.files_ctx.host.as_ref().unwrap()), original);
+        assert_eq!(app.files_ctx.host.as_ref().unwrap().account, target.account);
+        assert_eq!(
+            app.profiles
+                .as_ref()
+                .unwrap()
+                .host_files_spec(&id)
+                .unwrap()
+                .destination,
+            changed
+        );
+        assert_eq!(
+            app.files.as_ref().unwrap().deletion_result(),
+            Some(uncertainty.as_str())
+        );
+        assert_eq!(transfers.commits.load(Ordering::SeqCst), 1);
+        assert!(app.files_ctx.host_cancel.is_none());
+        assert!(
+            app.tunnel.client.is_none(),
+            "profile refusal must precede client or network preparation"
+        );
+        harness.get_by_label(
+            "The saved Files destination changed. Open its current profile separately.",
+        );
+        harness.get_by_label(FAILURE);
+        harness.get_by_label(&format!("Last deletion: {uncertainty}"));
     }
 
     #[test]

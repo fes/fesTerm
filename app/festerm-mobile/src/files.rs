@@ -647,6 +647,8 @@ pub(crate) struct FilesSession {
     pub(crate) transfers_sheet: bool,
     pub(crate) remember: bool,
     pub(crate) notice: Option<String>,
+    /// A foreground recovery refusal, separate from ordinary pane notices.
+    pub(crate) reconnect_error: Option<String>,
     pub(crate) password: PasswordBuffer,
     connector: Option<Box<dyn Connector>>,
     local_root: Option<PathBuf>,
@@ -720,6 +722,7 @@ impl FilesSession {
             transfers_sheet: false,
             remember: false,
             notice: None,
+            reconnect_error: None,
             password: PasswordBuffer::default(),
             connector: Some(connector),
             local_root: None,

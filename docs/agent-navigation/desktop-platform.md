@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "22f67e327f7c734097a99db2e6522b304296b33acec6a59de2633bfc5587ed4a"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8749bc866e779bab112a5d73cd0e5bd6fda3761658cbb91720de4d2723ff6f3a"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to

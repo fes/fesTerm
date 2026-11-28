@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "65251c06978509b39abf7fd9ca1db13dc69724a2b26aa1464f20b31e95c1bea6"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "0e88af7c1404e69042972eefa2b7e35e98d8f05aee738574d506c44c6d2c02b8"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Application commands, tabs, and input routing own the app-level action protocol, tab lifecycle policy, and keyboard/overlay gates that turn input into terminal-safe state changes.
+This domain owns the app-level action protocol, tab lifecycle policy, and keyboard/overlay gates that turn gestures into terminal-safe state changes.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -30,6 +30,7 @@ Caveats:
 Use for: A tab is closing and the fallback focus target must be chosen.
 
 - [`close`](../../app/festerm/src/tabs.rs) — removes a tab and selects the next active tab
+- [`AppState`](../../app/festerm/src/tabs.rs) — tracks activation history and fallback order for close decisions
 
 Evidence:
 - [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — neighbor fallback when activation history is empty
@@ -46,6 +47,7 @@ Use for: A raw key event is checked for eligibility, capture, and exact-match di
 
 - [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — scope gate for terminal, markdown, document, and global actions
 - [`consume_exact`](../../app/festerm/src/keyboard.rs) — exact-match key capture clears repeated and released events
+- [`prepare_terminal_events`](../../app/festerm/src/keyboard.rs) — filters input events derived from clipboard key pairing
 
 Evidence:
 - [`keyboard_cancellation_and_consumption_share_contextual_eligibility`](../../app/festerm/src/keyboard.rs) — scope gating and capture stay aligned

@@ -1105,6 +1105,11 @@ fn connecting_body(
     ui.add_space(space::XL * 2.0);
     ui.vertical_centered(|ui| match &session.link {
         Link::Failed(message) => {
+            // A retry may be refused before replacing the old connection.
+            // Keep the original failure visible: it may describe uncertainty
+            // about publication or cleanup, independently of the new refusal.
+            let original = message;
+            let message = session.reconnect_error.as_ref().unwrap_or(original);
             ui.label(
                 egui::RichText::new("Could not open files")
                     .size(type_scale::TITLE)
@@ -1120,6 +1125,9 @@ fn connecting_body(
                 )
                 .wrap(),
             );
+            if message != original {
+                footnote(ui, original);
+            }
             #[cfg(feature = "host-clients")]
             if let Some(result) = session
                 .deletion_result()

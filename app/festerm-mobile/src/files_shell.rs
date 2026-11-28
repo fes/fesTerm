@@ -117,7 +117,7 @@ impl MobileApp {
         #[cfg(feature = "host-clients")]
         if let Some(target) = self.files_ctx.host.clone() {
             if let Err(error) = self.open_host_files_target(target, ctx) {
-                self.notice = Some(error);
+                self.files_recovery_error(error);
             }
             return;
         }
@@ -140,6 +140,17 @@ impl MobileApp {
             festerm_tunnel_bridge::file_client::NavigationPreference::ChooseLocation,
             ctx,
         ) {
+            self.files_recovery_error(error);
+        }
+    }
+
+    #[cfg(feature = "host-clients")]
+    fn files_recovery_error(&mut self, error: String) {
+        if let Some(session) = self.files.as_mut() {
+            // The Files workspace does not render the Profiles notice. Keep
+            // its target and uncertain operations, and show the refusal here.
+            session.reconnect_error = Some(error);
+        } else {
             self.notice = Some(error);
         }
     }

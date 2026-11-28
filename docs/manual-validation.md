@@ -2268,6 +2268,16 @@ reached and remains untested. Normal client exit, exact operator fixture cleanup
 and all three host preservation checks closed; operator cleanup is not product
 Delete credit. The duplex regression reproduces diagnostic loss only.
 
+MOB-11 reconnect after lock: open Files, lock for 15 seconds, unlock and return.
+Reconnect must reopen the same destination with fresh authority and an empty
+transfer queue. A refused attempt must show its error in Files, keep Reconnect
+available and preserve any uncertain deletion result.
+The original connection warning, including uncertain file publication or
+cleanup, must remain visible alongside the refusal. Changed or removed saved
+destinations must refuse without opening a connection. Widget and lifecycle
+regressions cover error visibility and fresh foreground admission; the reported
+physical-iPhone reconnect failure remains under investigation.
+
 MOB-11–13 failed Refresh: hold an owned folder outside its original name and
 refresh that pane. Require the visible error, no stale selectable rows, and
 unavailable Preview, Download and remote mutation actions. The other pane keeps
