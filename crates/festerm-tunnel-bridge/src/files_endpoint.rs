@@ -314,7 +314,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RemoteTransferEndpoint
                     code: rpc::ErrorCode::NotFound,
                     ..
                 }) => Ok(None),
-                Err(error) => Err(Self::error(path, "stat", error)),
+                Err(error) => {
+                    self.record_failure("stat", &error);
+                    Err(Self::error(path, "stat", error))
+                }
             }
         })
     }
@@ -382,6 +385,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RemoteTransferEndpoint
             }
             let (_, handle, path) = self.directory.take().expect("checked directory");
             self.client.close(&handle).await.map_err(|error| {
+                self.record_failure("close directory", &error);
                 self.client.cancel();
                 Self::error(&path, "close directory", error)
             })
@@ -523,6 +527,11 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> FilesEndpoint<S> {
                         ..
                     }
                 );
+                // Authenticated NotFound is recoverable navigation, not the
+                // first failure that retires this Files tab.
+                if !missing {
+                    self.record_failure("open directory", &error);
+                }
                 let error = Self::error(path, "open directory", error);
                 if missing {
                     DirectorySnapshotError::Missing(error)
@@ -595,7 +604,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> FilesEndpoint<S> {
             let mut skipped = 0usize;
             for _ in 0..FILES_DIRECTORY_PAGE_LIMIT {
                 let limit = self.client.capabilities().page_limit;
-                let page = self.client.read_directory(wire_handle, limit).await.map_err(|error| Self::error(path, "list directory", error))?;
+                let page = self.client.read_directory(wire_handle, limit).await.map_err(|error| {
+                    self.record_failure("read directory", &error);
+                    Self::error(path, "list directory", error)
+                })?;
                 skipped = skipped.checked_add(usize::from(page.skipped)).ok_or(SftpSessionError::SessionClosed)?;
                 for entry in page.entries {
                     let child = if path == "/" { format!("/{}", entry.name) } else { format!("{path}/{}", entry.name) };
@@ -827,6 +839,122 @@ mod tests {
         assert!(!lifetime.is_cancelled());
         manager.shutdown().await.unwrap();
         joined(server).await;
+    }
+
+    #[tokio::test]
+    async fn files_browsing_directory_failure_retains_stage_and_class_before_cancellation() {
+        for stage in [
+            "stat",
+            "open directory",
+            "read directory",
+            "close directory",
+        ] {
+            for refused in [true, false] {
+                let (stream, mut peer) = tokio::io::duplex(8192);
+                let server = tokio::spawn(async move {
+                    opened(&mut peer).await;
+                    for current in [
+                        "stat",
+                        "open directory",
+                        "read directory",
+                        "close directory",
+                    ] {
+                        let call = request(&mut peer).await;
+                        let success = match (current, &call.operation) {
+                            ("stat", rpc::Operation::Stat { .. }) => rpc::Result::Stat {
+                                metadata: rpc::Metadata {
+                                    kind: rpc::Kind::Directory,
+                                    size: "0".into(),
+                                    modified_ms: None,
+                                },
+                            },
+                            ("open directory", rpc::Operation::OpenDirectory { .. }) => {
+                                rpc::Result::Directory { handle: 2 }
+                            }
+                            ("read directory", rpc::Operation::ReadDirectory { handle: 2, .. }) => {
+                                rpc::Result::Entries {
+                                    entries: Vec::new(),
+                                    done: true,
+                                    skipped: 0,
+                                }
+                            }
+                            ("close directory", rpc::Operation::Close { handle: 2 }) => {
+                                rpc::Result::Closed
+                            }
+                            _ => panic!("unexpected directory stage: {current}"),
+                        };
+                        if current != stage {
+                            reply(&mut peer, call.id, Some(success), None).await;
+                            continue;
+                        }
+                        if !refused {
+                            return;
+                        } // Drop only this peer: an actual wire EOF.
+                        reply(&mut peer, call.id, None, Some(rpc::ErrorCode::Denied)).await;
+                        if stage == "read directory" {
+                            let close = request(&mut peer).await;
+                            assert!(matches!(
+                                close.operation,
+                                rpc::Operation::Close { handle: 2 }
+                            ));
+                            reply(&mut peer, close.id, Some(rpc::Result::Closed), None).await;
+                        }
+                        if stage != "close directory" {
+                            let ping = request(&mut peer).await;
+                            assert!(matches!(ping.operation, rpc::Operation::Ping {}));
+                            reply(&mut peer, ping.id, Some(rpc::Result::Pong), None).await;
+                        }
+                        let mut eof = [0];
+                        assert_eq!(peer.read(&mut eof).await.unwrap(), 0);
+                        return;
+                    }
+                    panic!("failed stage was not reached");
+                });
+                let lifetime = CancellationToken::new();
+                let mut endpoint = endpoint(stream, lifetime.clone()).await;
+                endpoint.channel = FilesChannel::Browsing;
+                let first = endpoint.first_failure.clone();
+                assert!(endpoint
+                    .directory_snapshot("/private-name-must-not-appear")
+                    .await
+                    .is_err());
+                let fact = first.diagnostic_for_test();
+                assert!(fact.contains("Browsing"), "{stage}: {fact}");
+                assert!(fact.contains(stage), "{fact}");
+                assert!(
+                    fact.contains(if refused {
+                        "class: \"remote\""
+                    } else {
+                        "class: \"transport\""
+                    }),
+                    "{fact}"
+                );
+                assert!(
+                    fact.contains(if refused {
+                        "Some(Denied)"
+                    } else {
+                        "Some(UnexpectedEof)"
+                    }),
+                    "{fact}"
+                );
+                assert!(!fact.contains("private-name"), "{fact}");
+                if refused && stage != "close directory" {
+                    assert!(endpoint.client.available());
+                    endpoint.ping().await.unwrap(); // Refusal did not consume the protocol stream.
+                } else {
+                    assert!(!endpoint.client.available());
+                }
+                lifetime.cancel();
+                assert!(endpoint.ping().await.is_err());
+                assert_eq!(
+                    first.diagnostic_for_test(),
+                    fact,
+                    "later cancellation masked first failure"
+                );
+                endpoint.client.cancel();
+                joined(server).await;
+            }
+        }
     }
 
     #[tokio::test]
@@ -2760,6 +2888,7 @@ mod tests {
             Err(DirectorySnapshotError::Missing(_))
         ));
         assert!(endpoint.directory.is_none());
+        assert_eq!(endpoint.first_failure.diagnostic_for_test(), "None");
         endpoint.check_current().unwrap();
         endpoint.ping().await.unwrap();
         endpoint.client.cancel();
@@ -2800,6 +2929,7 @@ mod tests {
             let result = endpoint.open_snapshot_directory("/missing").await;
             if missing {
                 assert!(matches!(result, Err(DirectorySnapshotError::Missing(_))));
+                assert_eq!(endpoint.first_failure.diagnostic_for_test(), "None");
                 endpoint.check_current().unwrap();
                 endpoint.ping().await.unwrap();
             } else {

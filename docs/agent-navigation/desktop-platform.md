@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "905ada6c12aca4240a53e4e50a478e78d6a86ed36d4a35c49b4d4f13948ef69b"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "dd6b7b0d99878da0b6e916f184de44a04006b4b78b00d140a356977cc70dc590"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -14,8 +14,6 @@ Use for: How does a packaged build decide whether self-update is available and w
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Maps build markers to developer, managed, and self-updating states.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Holds install kind, verification key, and the gated update flow.
-- [`packaging/linux.toml`](../../packaging/linux.toml) — Linux package metadata and installation marker configuration.
-- [`packaging/windows.toml`](../../packaging/windows.toml) — Windows installer metadata and signed-update packaging inputs.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject update checks without a verification key.
@@ -31,7 +29,7 @@ Caveats:
 Use for: What does CI prove for a live native window and PTY in the app event loop?
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY smoke flow inside the production app event loop.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and enforces required result paths.
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and required result paths.
 
 Evidence:
 - [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Enforces the one-of env-var contract for native smoke mode.
@@ -40,13 +38,14 @@ Evidence:
 Caveats:
 - Exactly one smoke mode and result path may be active.
 - This exercises the live app and PTY, not mocks.
-- Platform focus expectations are OS-specific.
+- Platform-specific focus expectations are OS-specific.
 
 ## macOS bridge
 
 Use for: How do Finder or AppKit events enter the macOS app and turn into commands?
 
 - [`install_open_document_bridge`](../../crates/festerm-macos-window/src/lib.rs) — Installs the Finder AppleEvent bridge before app activation.
+- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder opens and flushes them to app callbacks.
 - [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits shared app commands from native AppKit menu selectors.
 
 Evidence:
