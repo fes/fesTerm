@@ -661,3 +661,17 @@ new, tmux/screen profiles reattach by name. Touching and holding a saved
 profile lifts it so it can be dragged into a new order, which is saved at once;
 reordering is off while a search filters the list. Bottom sheets grow in place up to
 88% of the screen and scroll beyond that.
+
+## Files viewport and account controls
+
+The shared mobile Files body stays inside the visible viewport. Only the local
+and remote entry lists scroll vertically; pane toolbars, Upload/Download and
+the complete Transfers control stay visible. A short body uses the existing
+focused-pane design: choose Remote or This iPhone/This device from the pane
+heading; Upload, Download and Transfers share one row. When height is tight,
+breadcrumb navigation, selection counts and Markdown Open remain available
+in the pane menu instead of displacing the file list. List space is measured after
+the actual pane chrome, including the optional filter, rather than assuming
+text-only row heights. Bottom safe-area and header space remain reserved.
+Dev Tunnels account controls use 16-point card insets and 8-point vertical
+gaps, preserving the existing 48-point buttons and account-specific actions.

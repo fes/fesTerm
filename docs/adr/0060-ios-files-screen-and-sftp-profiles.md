@@ -43,6 +43,11 @@ Large-file cancel is covered by the crate tests, not by the simulator run.
 
 ## Validation impact
 
+The Files viewport regression checks independent list scrolling and complete,
+stationary transfer controls within header/safe-area bounds. An opt-in
+`capture_files_viewport_review` renders phone/landscape/tablet normal and filtered
+layouts; native touch scrolling remains a usability check.
+
 `files_*` tests in `app/festerm-mobile/src/files.rs`, the SFTP profile and
 Files-only tab tests in `lib.rs`, and the Markdown `from_text` test cover the
 shell; transfer semantics stay covered by `festerm-sftp`. Simulator runs

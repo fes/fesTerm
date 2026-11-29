@@ -1344,6 +1344,209 @@ mod tests {
     }
 
     #[test]
+    fn files_viewport_keeps_transfers_and_toolbars_fixed_while_each_list_scrolls() {
+        use egui_kittest::{kittest::Queryable, Harness};
+        for (width, height, bottom) in [
+            (360.0, 640.0, 34.0),
+            (375.0, 853.0, 34.0),
+            (430.0, 932.0, 34.0),
+            (667.0, 375.0, 34.0),
+            (844.0, 390.0, 34.0),
+            (834.0, 1194.0, 34.0),
+            (375.0, 853.0, 400.0),
+        ] {
+            let ctx = egui::Context::default();
+            let mut data = ready(Arc::new(FixtureTransfers::new(Vec::new())));
+            for (slot, kind, prefix) in [
+                (&mut data.remote, PaneKind::Remote, "remote"),
+                (&mut data.local, PaneKind::Local, "local"),
+            ] {
+                *slot = Arc::new(FixtureFs {
+                    kind,
+                    home: "/",
+                    entries: (0..40)
+                        .map(|i| fixture_entry(&format!("{prefix}-{i:02}.md"), false, 5, 1))
+                        .collect(),
+                });
+            }
+            let mut session = FilesSession::ready("Files".into(), "Host".into(), data, &ctx);
+            settle(&mut session, &ctx);
+            let mut harness = Harness::builder()
+                .with_size(egui::vec2(width, height))
+                .build_ui_state(
+                    move |ui, session: &mut FilesSession| {
+                        ui.set_style(crate::mobile_style(ui.style()));
+                        // Simulate header and native bottom safe area, not a full-window body.
+                        ui.add_space(64.0);
+                        let mut bounds = ui.available_rect_before_wrap();
+                        bounds.max.y -= bottom;
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(bounds), |ui| {
+                            ui.set_clip_rect(bounds);
+                            crate::files_ui::show(ui, session);
+                        });
+                    },
+                    session,
+                );
+            harness.run_steps(5);
+            let transfers = harness.get_by_label("Transfers").rect();
+            assert!(
+                transfers.bottom() <= height - bottom,
+                "{width}×{height}: {transfers:?}"
+            );
+            if harness.query_by_label("Choose Files pane").is_some() {
+                for (row, next) in [
+                    ("remote-00.md", "Show local files"),
+                    ("local-00.md", "Show remote files"),
+                ] {
+                    let before = harness.get_by_label(row).rect();
+                    harness.event(egui::Event::PointerMoved(egui::pos2(
+                        before.center().x,
+                        before.top() + 2.0,
+                    )));
+                    harness.event(egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, -80.0),
+                        phase: egui::TouchPhase::Move,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                    harness.run_steps(10);
+                    assert!(harness.get_by_label(row).rect().top() < before.top());
+                    assert_eq!(harness.get_by_label("Transfers").rect(), transfers);
+                    harness.get_by_label("Choose Files pane").click();
+                    harness.run_steps(3);
+                    harness.get_by_label(next).click();
+                    harness.run_steps(3);
+                }
+                // Filter controls do not push Transfers out of the viewport.
+                let pane = harness.state_mut().remote.as_mut().unwrap();
+                pane.filter_open = true;
+                pane.selected.insert("remote-00.md".into());
+                harness.run_steps(3);
+                assert_eq!(harness.get_by_label("Transfers").rect(), transfers);
+                if harness.query_by_label("Open").is_none() {
+                    harness.get_by_label("Sort and view options").click();
+                    harness.run_steps(3);
+                }
+                let open = harness.get_all_by_label("Open").last().unwrap();
+                assert!(open.rect().bottom() <= height - bottom);
+                open.click();
+                harness.run_steps(3);
+                assert_eq!(
+                    harness.state().cache_counter,
+                    1,
+                    "one explicit preview action"
+                );
+            } else {
+                let controls = [
+                    "New remote folder",
+                    "New local folder",
+                    "Upload",
+                    "Download",
+                    "Transfers",
+                ];
+                let fixed: Vec<_> = controls
+                    .iter()
+                    .map(|label| harness.get_by_label(label).rect())
+                    .collect();
+                for (row, other) in [
+                    ("remote-00.md", "local-00.md"),
+                    ("local-00.md", "remote-00.md"),
+                ] {
+                    let before = harness.get_by_label(row).rect();
+                    let other_before = harness.get_by_label(other).rect();
+                    harness.event(egui::Event::PointerMoved(egui::pos2(
+                        before.center().x,
+                        before.top() + 2.0,
+                    )));
+                    harness.event(egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, -80.0),
+                        phase: egui::TouchPhase::Move,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                    harness.run_steps(10);
+                    assert!(
+                        harness.get_by_label(row).rect().top() < before.top(),
+                        "list must scroll at {width}×{height}"
+                    );
+                    assert_eq!(
+                        harness.get_by_label(other).rect(),
+                        other_before,
+                        "other list must stay put"
+                    );
+                    for (label, rect) in controls.iter().zip(&fixed) {
+                        assert_eq!(harness.get_by_label(label).rect(), *rect, "{label} moved");
+                    }
+                }
+            }
+            harness.get_by_label("Transfers").click();
+            harness.run_steps(3);
+            assert!(harness.state().transfers_sheet);
+        }
+    }
+
+    #[test]
+    fn files_local_filter_keeps_focus_and_transfer_actions_through_keyboard_occlusion() {
+        use egui_kittest::{kittest::Queryable, Harness};
+        let ctx = egui::Context::default();
+        let mut session = FilesSession::ready(
+            "Files".into(),
+            "Host".into(),
+            ready(Arc::new(FixtureTransfers::new(Vec::new()))),
+            &ctx,
+        );
+        settle(&mut session, &ctx);
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(375.0, 853.0))
+            .build_ui_state(
+                |ui, (session, bottom): &mut (FilesSession, f32)| {
+                    ui.set_style(crate::mobile_style(ui.style()));
+                    ui.add_space(64.0);
+                    let mut bounds = ui.available_rect_before_wrap();
+                    bounds.max.y -= *bottom;
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(bounds), |ui| {
+                        ui.set_clip_rect(bounds);
+                        crate::files_ui::show(ui, session);
+                    });
+                },
+                (session, 34.0),
+            );
+        harness.run_steps(3);
+        harness.get_all_by_label("Filter").last().unwrap().click();
+        harness.run_steps(3);
+        harness
+            .get_by_role_and_label(egui::accesskit::Role::TextInput, "Filter local files")
+            .click();
+        harness.event(egui::Event::Text("README".into()));
+        harness.run_steps(3);
+        assert_eq!(harness.state().0.local.as_ref().unwrap().filter, "README");
+        // The visible Local editor must survive reparenting into focused mode.
+        harness.state_mut().1 = 400.0;
+        harness.run_steps(3);
+        harness.get_by_role_and_label(egui::accesskit::Role::TextInput, "Filter local files");
+        assert!(harness.query_by_label("New remote folder").is_none());
+        harness.event(egui::Event::Text(" next".into()));
+        harness.run_steps(3);
+        assert_eq!(
+            harness.state().0.local.as_ref().unwrap().filter,
+            "README next"
+        );
+        assert!(harness.state().0.remote.as_ref().unwrap().filter.is_empty());
+        // Extreme occlusion retains the field where possible and always reserves
+        // the fixed actions, even when no entry row can reasonably be displayed.
+        for bottom in [650.0, 710.0] {
+            harness.state_mut().1 = bottom;
+            harness.run_steps(3);
+            let transfers = harness.get_by_label("Transfers").rect();
+            assert!(transfers.bottom() <= 853.0 - bottom);
+            assert!(transfers.height() >= 44.0);
+        }
+        harness.get_by_label("Transfers").click();
+        harness.run_steps(3);
+        assert!(harness.state().0.transfers_sheet);
+    }
+
+    #[test]
     fn files_admitted_initial_listing_is_used_once_and_mismatched_path_refuses_ready() {
         let ctx = egui::Context::default();
         for matching in [true, false] {

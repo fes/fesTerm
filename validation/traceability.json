@@ -6002,6 +6002,7 @@
         "ADR-0063"
       ],
       "automated_tests": [
+        "tunnel_account_buttons_have_card_insets_and_separate_touch_targets",
         "sign_in_finishes_native_copy_before_browser_handoff",
         "background_poll_waits_and_repeated_resume_uses_same_challenge_once",
         "progress_distinguishes_paused_poll_from_issued_and_returned",
@@ -7949,6 +7950,8 @@
         "ADR-0086"
       ],
       "automated_tests": [
+        "files_local_filter_keeps_focus_and_transfer_actions_through_keyboard_occlusion",
+        "files_viewport_keeps_transfers_and_toolbars_fixed_while_each_list_scrolls",
         "host_files_share_two_stream_slots_across_authenticated_connections",
         "rooted_host_busy_opening_refuses_revoked_disclosure_without_releasing_slots",
         "rooted_host_busy_disclosure_retains_aggregate_charge_after_timeout_or_abort",
@@ -8029,6 +8032,7 @@
         "ADR-0086"
       ],
       "automated_tests": [
+        "files_viewport_keeps_transfers_and_toolbars_fixed_while_each_list_scrolls",
         "files_folder_keyboard_warning_is_current_visible_and_never_creates",
         "host_files_upload_source_replacement_and_size_change_refuse_held_authority",
         "host_files_upload_source_refuses_alias_before_admission_and_parent_cutover",

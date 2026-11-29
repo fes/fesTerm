@@ -1,5 +1,28 @@
 # Manual and Usability Validation Registry
 
+## Mobile Files viewport and account spacing
+
+Automated: `files_viewport_keeps_transfers_and_toolbars_fixed_while_each_list_scrolls`
+checks populated phone, landscape and tablet layouts with reserved header/bottom
+safe area and keyboard-sized occlusion, independent list scrolling, stationary controls and an actionable
+Transfers control. Short-body cases exercise both focused panes and filtered
+Markdown selection/Open. `files_local_filter_keeps_focus_and_transfer_actions_through_keyboard_occlusion`
+opens and focuses the actual Local filter, changes the visible body bounds, types
+into that same field and checks the transfer actions at extreme short heights.
+The full-app saved-profile test also checks Transfers remains
+inside the phone viewport. `tunnel_account_buttons_have_card_insets_and_separate_touch_targets`
+checks two-account card insets, button gaps, touch sizes and account-specific
+reauthentication dispatch. `capture_files_viewport_review` provides an opt-in
+actual-widget review of normal and filtered Files layouts with synthetic data.
+
+Manual/usability: on iOS and Android, swipe populated lists and near their
+boundaries, rotate, open/close a filter and open Transfers. Confirm fixed chrome,
+fully visible Transfers above the native bottom safe area, and platform touch
+scrolling. Inspect Dev Tunnels settings with multiple accounts. Headless
+geometry/rendering does not qualify native touch physics or OS safe-area reports.
+These are focused MOB-01/MOB-11 checks, not a rerun of the terminal matrix or
+a new physical-phone gate for the previously accepted item25 scope.
+
 ## UI review screenshot refresh
 
 **Automated reviewer inputs:** [desktop gallery](state-of-the-ui.md),

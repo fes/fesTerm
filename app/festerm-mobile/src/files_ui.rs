@@ -14,7 +14,9 @@ use eframe::egui::{self, Align2, CornerRadius, Pos2, Rect, Sense, Stroke, Stroke
 use festerm_sftp::{ConflictPolicy, Direction, Entry, EntryKind, SortKey};
 
 const ROW_HEIGHT: f32 = 50.0;
-const PANE_CHROME: f32 = 44.0 + 44.0 + 32.0;
+// Three touch-height rows plus the card border; egui horizontal rows keep
+// the theme's 44-point minimum even when their text is shorter.
+const PANE_CHROME: f32 = 3.0 * space::TOUCH + 2.0;
 
 #[derive(Default)]
 pub(crate) struct FilesOutcome {
@@ -335,6 +337,7 @@ struct PaneControls {
     create: bool,
     select_folders: bool,
     delete: Option<bool>,
+    focused: bool,
 }
 
 #[derive(Default)]
@@ -342,6 +345,7 @@ struct PaneOutcome {
     open: bool,
     create: bool,
     delete: bool,
+    focus_local: Option<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -360,6 +364,29 @@ impl PaneLocation<'_> {
     }
 }
 
+fn filter_field_id(local: bool) -> egui::Id {
+    egui::Id::new(("mobile-files-filter", local))
+}
+
+fn pane_filter(ui: &mut Ui, pane: &mut Pane) {
+    let local = pane.fs.kind() == festerm_sftp::PaneKind::Local;
+    let response = ui.add(
+        egui::TextEdit::singleline(&mut pane.filter)
+            .id(filter_field_id(local))
+            .hint_text("Filter this folder")
+            .desired_width((ui.available_width() - space::MD).max(0.0))
+            .char_limit(80),
+    );
+    super::widgets::name_field(
+        response,
+        if local {
+            "Filter local files"
+        } else {
+            "Filter remote files"
+        },
+    );
+}
+
 fn pane_card(
     ui: &mut Ui,
     pane: &mut Pane,
@@ -370,7 +397,17 @@ fn pane_card(
     controls: PaneControls,
 ) -> PaneOutcome {
     let mut outcome = PaneOutcome::default();
+    if height < space::TOUCH {
+        return outcome;
+    }
+    if pane.filter_open && height < 2.0 * space::TOUCH {
+        // Keep the active editor mounted through extreme keyboard occlusion.
+        pane_filter(ui, pane);
+        return outcome;
+    }
     let select_folders = controls.select_folders;
+    let compact_navigation =
+        height < PANE_CHROME + ROW_HEIGHT + if pane.filter_open { space::TOUCH } else { 0.0 };
     let size = egui::vec2(ui.available_width(), height);
     let layout = egui::Layout::top_down(egui::Align::Min);
     ui.scope_builder(
@@ -385,17 +422,73 @@ fn pane_card(
         |ui| {
             ui.set_min_height(height);
             ui.set_max_height(height);
+            let content_bottom = ui.cursor().top() + height - 1.0;
             card(ui, |ui| {
-                ui.set_min_height(height - 2.0);
+                ui.set_min_height((height - 2.0).max(0.0));
                 ui.horizontal(|ui| {
                     ui.set_height(44.0);
                     ui.add_space(space::MD);
-                    ui.label(
-                        egui::RichText::new(title)
-                            .size(type_scale::NAV_TITLE)
-                            .strong()
-                            .color(color::TEXT),
-                    );
+                    if controls.focused {
+                        let width = (ui.available_width()
+                            - 4.0 * space::TOUCH
+                            - 4.0 * ui.spacing().item_spacing.x
+                            - 4.0)
+                            .clamp(44.0, 140.0);
+                        let choose =
+                            ui.add_sized(egui::vec2(width, space::TOUCH), egui::Button::new(""));
+                        paint_fit(
+                            ui.painter(),
+                            egui::pos2(choose.rect.left() + 10.0, choose.rect.center().y),
+                            Align2::LEFT_CENTER,
+                            title,
+                            type_scale::font(type_scale::BODY),
+                            color::TEXT,
+                            width - 36.0,
+                        );
+                        festerm_ui_egui::icon::paint(
+                            ui.painter(),
+                            festerm_ui_egui::icon::Icon::Disclosure,
+                            Rect::from_center_size(
+                                egui::pos2(choose.rect.right() - 14.0, choose.rect.center().y),
+                                egui::vec2(14.0, 14.0),
+                            ),
+                            color::TEXT_MUTED,
+                        );
+                        let choose =
+                            labelled(choose.on_hover_text(title), "Choose Files pane", true);
+                        egui::Popup::menu(&choose).show(|ui| {
+                            for (local, label) in [
+                                (false, "Remote"),
+                                (true, super::platform_text("This iPhone", "This device")),
+                            ] {
+                                let response = ui.add(
+                                    egui::Button::new(label)
+                                        .min_size(egui::vec2(0.0, space::TOUCH)),
+                                );
+                                if labelled(
+                                    response,
+                                    if local {
+                                        "Show local files"
+                                    } else {
+                                        "Show remote files"
+                                    },
+                                    true,
+                                )
+                                .clicked()
+                                {
+                                    outcome.focus_local = Some(local);
+                                    ui.close();
+                                }
+                            }
+                        });
+                    } else {
+                        ui.label(
+                            egui::RichText::new(title)
+                                .size(type_scale::NAV_TITLE)
+                                .strong()
+                                .color(color::TEXT),
+                        );
+                    }
                     if pane.loading() {
                         ui.add(egui::Spinner::new().size(14.0));
                     }
@@ -408,6 +501,37 @@ fn pane_card(
                                 }
                             });
                         egui::Popup::menu(&menu).show(|ui| {
+                            ui.label(footer_text(pane));
+                            if compact_navigation {
+                                crumb_row(ui, pane, location.label, location.root, ctx);
+                                if pane.can_go_up()
+                                    && pane.path != location.root
+                                    && ui
+                                        .add(
+                                            egui::Button::new("Parent folder")
+                                                .min_size(egui::vec2(0.0, space::TOUCH)),
+                                        )
+                                        .clicked()
+                                {
+                                    pane.go_up(ctx);
+                                    ui.close();
+                                }
+                            }
+                            if pane.selected_files().len() == 1
+                                && pane
+                                    .selected_files()
+                                    .first()
+                                    .is_some_and(|entry| is_markdown(&entry.name))
+                                && ui
+                                    .add(
+                                        egui::Button::new("Open")
+                                            .min_size(egui::vec2(0.0, space::TOUCH)),
+                                    )
+                                    .clicked()
+                            {
+                                outcome.open = true;
+                                ui.close();
+                            }
                             if location.choices.is_some() {
                                 if ui
                                     .add(
@@ -494,30 +618,27 @@ fn pane_card(
                         }
                     });
                 });
-                ui.horizontal(|ui| {
-                    ui.set_height(30.0);
-                    ui.add_space(space::MD);
-                    let up = ui
-                        .add_enabled_ui(pane.can_go_up() && pane.path != location.root, |ui| {
-                            icon_button(ui, "Parent folder", false, |painter, c, tint| {
-                                arrow_glyph(painter, c, true, tint);
+                if !compact_navigation {
+                    ui.horizontal(|ui| {
+                        ui.set_height(30.0);
+                        ui.add_space(space::MD);
+                        let up = ui
+                            .add_enabled_ui(pane.can_go_up() && pane.path != location.root, |ui| {
+                                icon_button(ui, "Parent folder", false, |painter, c, tint| {
+                                    arrow_glyph(painter, c, true, tint);
+                                })
                             })
-                        })
-                        .inner;
-                    if up.clicked() {
-                        pane.go_up(ctx);
-                    }
-                    crumb_row(ui, pane, location.label, location.root, ctx);
-                });
+                            .inner;
+                        if up.clicked() {
+                            pane.go_up(ctx);
+                        }
+                        crumb_row(ui, pane, location.label, location.root, ctx);
+                    });
+                }
                 if pane.filter_open {
                     ui.horizontal(|ui| {
                         ui.add_space(space::MD);
-                        ui.add(
-                            egui::TextEdit::singleline(&mut pane.filter)
-                                .hint_text("Filter this folder")
-                                .desired_width(ui.available_width() - space::MD)
-                                .char_limit(80),
-                        );
+                        pane_filter(ui, pane);
                     });
                 }
                 ui.painter().hline(
@@ -525,9 +646,16 @@ fn pane_card(
                     ui.cursor().top(),
                     Stroke::new(1.0, color::DIVIDER),
                 );
-                let list_height =
-                    (height - PANE_CHROME - if pane.filter_open { 36.0 } else { 0.0 })
-                        .max(ROW_HEIGHT);
+                let single_markdown = pane.selected_files().len() == 1
+                    && pane
+                        .selected_files()
+                        .first()
+                        .is_some_and(|entry| is_markdown(&entry.name));
+                // On short viewports prioritize an entry row over the redundant
+                // item count. Counts and Markdown Open remain in the pane menu.
+                let show_footer = content_bottom - ui.cursor().top() >= ROW_HEIGHT + space::TOUCH;
+                let footer_height = if show_footer { space::TOUCH } else { 0.0 };
+                let list_height = (content_bottom - footer_height - ui.cursor().top()).max(0.0);
                 let mut tapped = None;
                 egui::ScrollArea::vertical()
                     .id_salt(("rows", title))
@@ -621,42 +749,47 @@ fn pane_card(
                         pane.toggle(&name);
                     }
                 }
-                ui.horizontal(|ui| {
-                    ui.set_height(32.0);
-                    ui.add_space(space::MD);
-                    ui.label(
-                        egui::RichText::new(if pane.path == "/" && location.choices.is_some() {
-                            format!("{} locations", location.choices.unwrap_or_default().len())
-                        } else {
-                            footer_text(pane)
-                        })
-                        .size(type_scale::CAPTION)
-                        .color(color::TEXT_MUTED),
-                    );
-                    let single_markdown = pane.selected_files().len() == 1
-                        && pane
-                            .selected_files()
-                            .first()
-                            .is_some_and(|entry| is_markdown(&entry.name));
-                    if single_markdown {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.add_space(space::MD);
-                            if ui
-                                .add(
-                                    egui::Label::new(
-                                        egui::RichText::new("Open")
-                                            .size(type_scale::CAPTION + 1.0)
-                                            .color(color::ACCENT_TEXT),
+                if show_footer {
+                    ui.horizontal(|ui| {
+                        ui.set_height(space::TOUCH);
+                        ui.add_space(space::MD);
+                        ui.label(
+                            egui::RichText::new(
+                                if pane.path == "/" && location.choices.is_some() {
+                                    format!(
+                                        "{} locations",
+                                        location.choices.unwrap_or_default().len()
                                     )
-                                    .sense(Sense::CLICK),
-                                )
-                                .clicked()
-                            {
-                                outcome.open = true;
-                            }
-                        });
-                    }
-                });
+                                } else {
+                                    footer_text(pane)
+                                },
+                            )
+                            .size(type_scale::CAPTION)
+                            .color(color::TEXT_MUTED),
+                        );
+                        if single_markdown {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.add_space(space::MD);
+                                    if ui
+                                        .add(
+                                            egui::Label::new(
+                                                egui::RichText::new("Open")
+                                                    .size(type_scale::CAPTION + 1.0)
+                                                    .color(color::ACCENT_TEXT),
+                                            )
+                                            .sense(Sense::CLICK),
+                                        )
+                                        .clicked()
+                                    {
+                                        outcome.open = true;
+                                    }
+                                },
+                            );
+                        }
+                    });
+                }
             });
         },
     );
@@ -679,7 +812,7 @@ fn transfer_summary(session: &FilesSession) -> (String, bool) {
 }
 
 /// Upload / Download buttons for the selections on either pane.
-fn transfer_buttons(ui: &mut Ui, session: &mut FilesSession) {
+fn transfer_buttons(ui: &mut Ui, session: &mut FilesSession, minimal: bool) {
     let upload_count = session
         .local
         .as_ref()
@@ -690,7 +823,8 @@ fn transfer_buttons(ui: &mut Ui, session: &mut FilesSession) {
         .map_or(0, |pane| pane.selected_files().len());
     ui.horizontal(|ui| {
         let gap = ui.spacing().item_spacing.x;
-        let width = (ui.available_width() - gap) / 2.0;
+        let count = if minimal { 3.0 } else { 2.0 };
+        let width = (ui.available_width() - (count - 1.0) * gap) / count;
         let size = egui::vec2(width, 48.0);
         let upload = if upload_count == 0 {
             "Upload".to_owned()
@@ -721,6 +855,13 @@ fn transfer_buttons(ui: &mut Ui, session: &mut FilesSession) {
         }
         if down.clicked() {
             session.start_transfer(false);
+        }
+        if minimal {
+            let transfers = button_sized(ui, ButtonKind::Secondary, "Transfers", true, size);
+            let (summary, _) = transfer_summary(session);
+            if transfers.on_hover_text(summary).clicked() {
+                session.transfers_sheet = true;
+            }
         }
     });
 }
@@ -782,136 +923,208 @@ pub(crate) fn show_with_location_choice(
     let wide = width >= WIDE_FILES_WIDTH;
     let side = ((width - FILES_MAX_WIDTH) / 2.0).clamp(16.0, 200.0) as i8;
     let margin = egui::Margin::symmetric(side, 0);
-    egui::ScrollArea::vertical()
-        .id_salt("files-short-viewport")
-        .max_height(modal_bounds.height())
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            egui::Frame::new().inner_margin(margin).show(ui, |ui| {
-                if let Some(notice) = session.notice.clone() {
-                    ui.horizontal(|ui| {
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(&notice)
-                                    .size(type_scale::CAPTION)
-                                    .color(color::WARNING),
-                            )
-                            .wrap(),
-                        );
-                    });
-                }
-                #[cfg(feature = "host-clients")]
-                if let Some(path) = session.deletion_recovery() {
-                    footnote(ui, &format!("Recovery copy in {}: {path}. Keep this copy until recovery is complete.", crate::platform_text("This iPhone", "This device")));
-                }
-                #[cfg(feature = "host-clients")]
-                let delete = select_folders.then(|| session.can_review_delete());
-                #[cfg(not(feature = "host-clients"))]
-                let delete = None;
-                let remote_controls = PaneControls {
-                    create: session.can_upload(),
-                    select_folders,
-                    delete,
-                };
-                #[cfg(feature = "host-clients")]
-                let local_delete = session
-                    .local_deletion_available()
-                    .then(|| session.can_review_delete_side(true));
-                #[cfg(not(feature = "host-clients"))]
-                let local_delete: Option<bool> = None;
-                let local_controls = PaneControls {
-                    create: true,
-                    select_folders: local_delete.is_some(),
-                    delete: local_delete,
-                };
-                let (mut remote, mut local) = (PaneOutcome::default(), PaneOutcome::default());
-                // Keep the lists in the actual visible body. On a very short screen the
-                // outer scroll area retains usable rows and 44-point controls.
-                let remaining = (modal_bounds.bottom() - ui.cursor().top()).max(0.0);
-                if wide {
-                    let pane_height = (remaining - 48.0 - 52.0 - 2.0 * space::SM)
-                        .clamp(PANE_CHROME + ROW_HEIGHT + 2.0, 720.0);
-                    let gap = space::MD;
-                    let half = (ui.available_width() - gap) / 2.0;
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = gap;
-                        ui.vertical(|ui| {
-                            ui.set_width(half);
-                            if let Some(pane) = session.remote.as_mut() {
-                                remote = pane_card(
-                                    ui,
-                                    pane,
-                                    "Remote",
-                                    remote_navigation,
-                                    pane_height,
-                                    &ctx,
-                                    remote_controls,
-                                );
-                            }
-                        });
-                        ui.vertical(|ui| {
-                            ui.set_width(half);
-                            if let Some(pane) = session.local.as_mut() {
-                                local = pane_card(
-                                    ui,
-                                    pane,
-                                    "This device",
-                                    PaneLocation::local(),
-                                    pane_height,
-                                    &ctx,
-                                    local_controls,
-                                );
-                            }
-                        });
-                    });
-                    transfer_buttons(ui, session);
+    ui.scope(|ui| {
+        egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+            if let Some(notice) = session.notice.clone() {
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&notice)
+                                .size(type_scale::CAPTION)
+                                .color(color::WARNING),
+                        )
+                        .wrap(),
+                    );
+                });
+            }
+            #[cfg(feature = "host-clients")]
+            if let Some(path) = session.deletion_recovery() {
+                footnote(
+                    ui,
+                    &format!(
+                        "Recovery copy in {}: {path}. Keep this copy until recovery is complete.",
+                        crate::platform_text("This iPhone", "This device")
+                    ),
+                );
+            }
+            #[cfg(feature = "host-clients")]
+            let delete = select_folders.then(|| session.can_review_delete());
+            #[cfg(not(feature = "host-clients"))]
+            let delete = None;
+            let remote_controls = PaneControls {
+                create: session.can_upload(),
+                select_folders,
+                delete,
+                focused: false,
+            };
+            #[cfg(feature = "host-clients")]
+            let local_delete = session
+                .local_deletion_available()
+                .then(|| session.can_review_delete_side(true));
+            #[cfg(not(feature = "host-clients"))]
+            let local_delete: Option<bool> = None;
+            let local_controls = PaneControls {
+                create: true,
+                select_folders: local_delete.is_some(),
+                delete: local_delete,
+                focused: false,
+            };
+            let (mut remote, mut local) = (PaneOutcome::default(), PaneOutcome::default());
+            // Only the pane lists scroll; the transfer controls stay in view.
+            let remaining = (modal_bounds.bottom() - ui.cursor().top()).max(0.0);
+            let minimal = remaining < 430.0;
+            if minimal {
+                let side_id = ui.id().with("files-focused-local");
+                let mut show_local = if ctx.memory(|memory| memory.has_focus(filter_field_id(true)))
+                {
+                    true
+                } else if ctx.memory(|memory| memory.has_focus(filter_field_id(false))) {
+                    false
                 } else {
-                    let pane_height = ((remaining - 48.0 - 52.0 - 3.0 * space::SM) / 2.0)
-                        .clamp(PANE_CHROME + ROW_HEIGHT + 2.0, 520.0);
-                    if let Some(pane) = session.remote.as_mut() {
-                        remote = pane_card(
-                            ui,
-                            pane,
-                            "Remote",
-                            remote_navigation,
-                            pane_height,
-                            &ctx,
-                            remote_controls,
-                        );
-                    }
-                    transfer_buttons(ui, session);
+                    ctx.data(|data| data.get_temp::<bool>(side_id))
+                        .unwrap_or(false)
+                };
+                // Reserve actions independently: even a keyboard-short pane must
+                // never grow its minimum size over the fixed transfer row.
+                let action_bottom = modal_bounds.bottom() - space::SM;
+                let actions_rect = Rect::from_min_max(
+                    egui::pos2(ui.cursor().left(), action_bottom - 48.0),
+                    egui::pos2(ui.max_rect().right(), action_bottom),
+                );
+                let pane_rect = Rect::from_min_max(
+                    ui.cursor().left_top(),
+                    egui::pos2(
+                        ui.max_rect().right(),
+                        (actions_rect.top() - space::SM).max(ui.cursor().top()),
+                    ),
+                );
+                let pane_height = pane_rect.height();
+                let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane_rect));
+                pane_ui.set_clip_rect(ui.clip_rect().intersect(pane_rect));
+                if show_local {
                     if let Some(pane) = session.local.as_mut() {
                         local = pane_card(
-                            ui,
+                            &mut pane_ui,
                             pane,
                             super::platform_text("This iPhone", "This device"),
                             PaneLocation::local(),
                             pane_height,
                             &ctx,
-                            local_controls,
+                            PaneControls {
+                                focused: true,
+                                ..local_controls
+                            },
                         );
                     }
+                } else if let Some(pane) = session.remote.as_mut() {
+                    remote = pane_card(
+                        &mut pane_ui,
+                        pane,
+                        "Remote",
+                        remote_navigation,
+                        pane_height,
+                        &ctx,
+                        PaneControls {
+                            focused: true,
+                            ..remote_controls
+                        },
+                    );
                 }
-                if remote.create {
-                    session.new_folder(true);
+                if let Some(local) = remote.focus_local.or(local.focus_local) {
+                    show_local = local;
                 }
-                if local.create {
-                    session.new_folder(false);
+                ctx.data_mut(|data| data.insert_temp(side_id, show_local));
+                let mut actions_ui = ui.new_child(egui::UiBuilder::new().max_rect(actions_rect));
+                transfer_buttons(&mut actions_ui, session, true);
+                ui.advance_cursor_after_rect(Rect::from_min_max(
+                    ui.cursor().left_top(),
+                    actions_rect.right_bottom(),
+                ));
+            } else if wide {
+                let pane_height =
+                    (remaining - 48.0 - 52.0 - 3.0 * space::SM).clamp(PANE_CHROME, 720.0);
+                let gap = space::MD;
+                let half = (ui.available_width() - gap) / 2.0;
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    ui.vertical(|ui| {
+                        ui.set_width(half);
+                        if let Some(pane) = session.remote.as_mut() {
+                            remote = pane_card(
+                                ui,
+                                pane,
+                                "Remote",
+                                remote_navigation,
+                                pane_height,
+                                &ctx,
+                                remote_controls,
+                            );
+                        }
+                    });
+                    ui.vertical(|ui| {
+                        ui.set_width(half);
+                        if let Some(pane) = session.local.as_mut() {
+                            local = pane_card(
+                                ui,
+                                pane,
+                                "This device",
+                                PaneLocation::local(),
+                                pane_height,
+                                &ctx,
+                                local_controls,
+                            );
+                        }
+                    });
+                });
+                transfer_buttons(ui, session, false);
+            } else {
+                let pane_height =
+                    ((remaining - 48.0 - 52.0 - 4.0 * space::SM) / 2.0).clamp(PANE_CHROME, 520.0);
+                if let Some(pane) = session.remote.as_mut() {
+                    remote = pane_card(
+                        ui,
+                        pane,
+                        "Remote",
+                        remote_navigation,
+                        pane_height,
+                        &ctx,
+                        remote_controls,
+                    );
                 }
-                #[cfg(feature = "host-clients")]
-                if remote.delete {
-                    session.review_delete();
+                transfer_buttons(ui, session, false);
+                if let Some(pane) = session.local.as_mut() {
+                    local = pane_card(
+                        ui,
+                        pane,
+                        super::platform_text("This iPhone", "This device"),
+                        PaneLocation::local(),
+                        pane_height,
+                        &ctx,
+                        local_controls,
+                    );
                 }
-                #[cfg(feature = "host-clients")]
-                if local.delete {
-                    session.review_delete_side(true);
-                }
-                if remote.open {
-                    outcome.events.extend(session.open_markdown(true));
-                }
-                if local.open {
-                    outcome.events.extend(session.open_markdown(false));
-                }
+            }
+            if remote.create {
+                session.new_folder(true);
+            }
+            if local.create {
+                session.new_folder(false);
+            }
+            #[cfg(feature = "host-clients")]
+            if remote.delete {
+                session.review_delete();
+            }
+            #[cfg(feature = "host-clients")]
+            if local.delete {
+                session.review_delete_side(true);
+            }
+            if remote.open {
+                outcome.events.extend(session.open_markdown(true));
+            }
+            if local.open {
+                outcome.events.extend(session.open_markdown(false));
+            }
+            if !minimal {
                 let (summary, active) = transfer_summary(session);
                 let (rect, response) =
                     ui.allocate_exact_size(egui::vec2(ui.available_width(), 52.0), Sense::CLICK);
@@ -954,8 +1167,9 @@ pub(crate) fn show_with_location_choice(
                 if labelled(response, "Transfers", true).clicked() {
                     session.transfers_sheet = true;
                 }
-            });
+            }
         });
+    });
     if session.folder.is_some() {
         let mut create = false;
         let mut cancel = false;
