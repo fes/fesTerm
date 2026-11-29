@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e9008fa856803216faf9f0765a64e0418cbe8e8e9f8bbf87d81e40d853a10115"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9aebf94ddb0007420ed14ce46dda4fa19ee7b6894c97f60e5c3cb380e98a4408"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Application commands route gestures into a single window state, while keyboard and modal gates keep terminal input safe.
+This domain owns the app-level action pipeline, tab-selection policy, staged input gates, and editor command parsing that turn user gestures into safe state changes.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -18,7 +18,7 @@ Use for: A widget or launcher needs a gesture turned into a state-changing app i
 
 Evidence:
 - [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — open-from fallback wins over adjacent-tab fallback
-- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — launcher/settings/profile views are excluded as close targets
+- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — launcher/settings/profile surfaces are excluded as close targets
 
 Caveats:
 - Widgets emit commands; they do not own tab or session policy.
@@ -30,7 +30,7 @@ Caveats:
 Use for: A tab is closing and the fallback focus target must be chosen.
 
 - [`AppState`](../../app/festerm/src/tabs.rs) — tracks activation history and fallback order for close decisions
-- [`close`](../../app/festerm/src/tabs.rs) — removes a tab and selects the next active tab
+- [`close`](../../app/festerm/src/tabs.rs) — removes the tab and selects the next active tab
 
 Evidence:
 - [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — neighbor fallback when activation history is empty
@@ -38,7 +38,7 @@ Evidence:
 
 Caveats:
 - Only remembered tabs are recorded; singleton surfaces are skipped.
-- A closed tab is evicted from activation history before fallback selection.
+- A closed tab is removed from activation history before fallback selection.
 - The root window never goes empty; it reopens the launcher.
 
 ## Keyboard route
@@ -47,7 +47,7 @@ Use for: A raw key event is checked for eligibility, capture, and exact-match di
 
 - [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — scope gate for terminal, markdown, document, and global actions
 - [`consume_exact`](../../app/festerm/src/keyboard.rs) — exact-match capture strips repeats and releases before dispatch
-- [`prepare_terminal_events`](../../app/festerm/src/keyboard.rs) — removes clipboard-paired synthetic events before terminal input
+- [`prepare_terminal_events`](../../app/festerm/src/keyboard.rs) — drops clipboard-paired synthetic events before terminal input
 
 Evidence:
 - [`keyboard_cancellation_and_consumption_share_contextual_eligibility`](../../app/festerm/src/keyboard.rs) — scope gating and capture stay aligned
@@ -63,7 +63,7 @@ Caveats:
 Use for: A modal or confirmation blocks terminal input while app state remains authoritative.
 
 - [`OverlayState`](../../app/festerm/src/overlay_state.rs) — single state holder for confirmation and modal blockers
-- [`blocks_terminal_input`](../../app/festerm/src/overlay_state.rs) — returns true for destructive or modal overlays that intercept input
+- [`blocks_terminal_input`](../../app/festerm/src/overlay_state.rs) — true when destructive or modal overlays intercept input
 
 Evidence:
 - [`blocks_terminal_input_is_false_with_no_pending_overlays`](../../app/festerm/src/overlay_state.rs) — default is open and non-blocking
@@ -79,7 +79,7 @@ Caveats:
 Use for: A user types a Vim-style command in the command area and needs it mapped to app behavior.
 
 - [`ViCommand`](../../app/festerm/src/vi_command.rs) — typed Ex-command semantics mapped to save, close, and refresh
-- [`parse`](../../app/festerm/src/vi_command.rs) — turns one command line into the supported action or a refusal
+- [`parse`](../../app/festerm/src/vi_command.rs) — turns one command line into a supported action or a refusal
 
 Evidence:
 - [`write_without_a_destination_is_the_ordinary_save`](../../app/festerm/src/vi_command.rs) — plain save resolves through normal save logic
