@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "227c4a4780b6e6716b5eaf00206e6b0ceda680b337fa87673807961b03f5cbeb"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "baba9a00072d03470bcc5c99d9bbdfd74f16f3cd16d40ada830fd1bb4bd62d0e"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -22,6 +22,7 @@ Evidence:
 Caveats:
 - Lock and window bridge must exist before the first draw.
 - Privacy invalidation may retire the active epoch without a fresh native frame.
+- Native shell and hardware keys are installed before app UI is painted.
 
 ## Files pipeline
 
@@ -37,6 +38,7 @@ Evidence:
 Caveats:
 - Listings stay stale until generation matches the current request.
 - Remote writes require explicit admission before upload or folder mutation.
+- Transfer owners must refresh after lock/home rather than reusing stale admissions.
 
 ## Host policy
 
@@ -51,7 +53,8 @@ Evidence:
 
 Caveats:
 - Resume and attach compare exact logical generation and authority.
-- Selection stays offline until discovery is explicitly re-enabled.
+- Saved selection stays offline until discovery is explicitly re-enabled.
+- Selection must not retarget to a different logical session or generation.
 
 ## Native trust
 
@@ -67,3 +70,4 @@ Evidence:
 Caveats:
 - Live session state must not leak across hidden or background transitions.
 - JNI ownership checks reject stale or covered sequences instead of reusing them.
+- Android keyboard and IME ownership remain native even during secure-mode transitions.
