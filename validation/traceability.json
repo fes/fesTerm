@@ -8029,6 +8029,7 @@
         "ADR-0086"
       ],
       "automated_tests": [
+        "files_folder_keyboard_warning_is_current_visible_and_never_creates",
         "host_files_upload_source_replacement_and_size_change_refuse_held_authority",
         "host_files_upload_source_refuses_alias_before_admission_and_parent_cutover",
         "host_files_upload_refuses_documents_root_alias_before_admission",

@@ -974,9 +974,22 @@ pub(crate) fn show_with_location_choice(
             );
             ui.add_enabled_ui(!draft.busy(), |ui| {
                 let width = ui.available_width();
-                super::widgets::text_field(ui, "Folder name", &mut draft.name, "New folder", width);
+                let field = super::widgets::text_field(
+                    ui,
+                    "Folder name",
+                    &mut draft.name,
+                    "New folder",
+                    width,
+                );
+                draft.keyboard_field = field.has_focus().then_some(field.id);
+                if draft.keyboard_field.is_none() {
+                    draft.keyboard_error = None;
+                }
             });
             if let Some(error) = &draft.error {
+                footnote(ui, error);
+            }
+            if let Some(error) = draft.keyboard_error {
                 footnote(ui, error);
             }
             if draft.busy() {

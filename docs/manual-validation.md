@@ -2328,6 +2328,16 @@ reached and remains untested. Normal client exit, exact operator fixture cleanup
 and all three host preservation checks closed; operator cleanup is not product
 Delete credit. The duplex regression reproduces diagnostic loss only.
 
+MOB-12 folder keyboard feedback: if a native keyboard-mode request fails, the
+current focused New folder field shows concise recovery guidance alongside any
+folder-operation error. The callback-result/widget regression automates current
+field binding, success/context clearing, stale terminal-notice exclusion and no
+Create. Actual native refusal feedback, other Files forms and the Simulator's
+XCTest focus failure remain separately unqualified. The same-data d596 check
+reached Linux Files and its intended parent but name entry failed once; no
+Create ran and Windows creation was not attempted. This is not a product
+folder-creation failure or a keyboard-focus cure claim.
+
 MOB-11 reconnect after lock: open Files, lock for 15 seconds, unlock and return.
 Reconnect must reopen the same destination with fresh authority and an empty
 transfer queue. A refused attempt must show its error in Files, keep Reconnect
