@@ -55,10 +55,11 @@ Pinned [iOS Simulator components](validation/dev-tunnels/mobile-files-ios-native
 retain their build attribution. Reuse accepted restart and active-transfer retirement
 after switching to the home screen, explicit Reconnect components, supported
 mkdir/layout, UIKit Save and Android lock-callback composition. iOS folder
-creation on Linux and Windows has not been observed. Item25 remains
-open for the reported iPhone post-lock Files recovery failure, normal native
-sign-out/re-auth delivery and named Windows filesystem/Linux mount-identity
-prerequisites. These are scoped components, not combined-release acceptance. The grant is off by default and can be changed/revoked on
+creation on Linux and Windows has not been observed.
+[Scoped native sign-out/same-account re-authentication](validation/dev-tunnels/mobile-account-signout-reauth-native-components.json)
+is accepted on iOS and by composed Android components. Item25 remains open
+for the reported iPhone post-lock Files recovery failure and named Windows
+filesystem/Linux mount-identity prerequisites. These are scoped components, not combined-release acceptance. The grant is off by default and can be changed/revoked on
 an existing host. A [pinned Mac-to-Linux native check](validation/dev-tunnels/linux-files-native-readwrite.json)
 qualifies a reviewed read/write grant, small upload/download, preview and mkdir
 with Delete off. The [signed 0.17.24 component record](validation/dev-tunnels/files-native-0.17.24.json)

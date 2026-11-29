@@ -1,0 +1,88 @@
+{
+  "record_version": 1,
+  "tracker": "https://github.com/fes/fesTerm/issues/938",
+  "date_utc": "2026-11-29",
+  "status": "Accepted scoped native account-delivery components",
+  "mobile_files_item25_complete": false,
+  "combined_release_qualified": false,
+  "not_a_new_terminal_matrix_case": true,
+  "scope": "Normal native second-account sign-in/store delivery, sign-out and same-account reacquisition; Android acceptance composes qualified components across runs",
+  "main_at_review": "a3e473c3bd02ad9c0b321b28ea5488496435d570",
+  "components": [
+    {
+      "client_build": {
+        "platform": "iOS Simulator",
+        "kind": "Development host-clients SDK app",
+        "commit": "d596c9f15a06c45ad3a259756ede0d26a09dac11",
+        "tree": "6b599a5a994fe26a9d106c34ebd59d746209e4ed",
+        "private_manifest_sha256": "15f826a4b94e532797a249cb7f5d8a67f0b3da34a5d3f075a0a88fdde04ed0b0"
+      },
+      "status": "Accepted scoped native component",
+      "accepted_components": [
+        "One normal Add account completed native account/store delivery after the corresponding browser authorization; normal Sign out removed only the controlled second account.",
+        "A second distinct device flow reauthenticated the same controlled account; native account/store delivery completed again, followed by normal final Sign out."
+      ],
+      "preservation": "Original first account, zero ordinary profiles, five HOST recipes and original Documents preserved; controlled second account absent at final readback. Normal product close exited with status 0.",
+      "controller_history": {
+        "original_owner_exit": 1,
+        "failure": "Unused Files-fixture cleanup hook refusal retained; no directory fixture or Create occurred.",
+        "cleanup_classification": "NOT_APPLICABLE_NO_CREATE_ACTIONS_OR_FIXTURES; no product Delete or artificial cleanup credit",
+        "distinct_resource_closure_sha256": "d1ed815ba9d675fdcae7aa3995f1f6af8a1292a3f1fe8e25a40d29efbdaa12a9"
+      },
+      "private_acceptance_sha256": "6df74c6796ba7939884d56c1c9a935984ec2bda5a3cf9bea7634510e54987e34"
+    },
+    {
+      "client_build": {
+        "platform": "Android emulator",
+        "kind": "Development host-clients APK",
+        "commit": "b85df44b884a345853a594c5c8667a8252e725af",
+        "tree": "284494761256b601e72de0acc22542c2fa680299",
+        "abi": "arm64-v8a",
+        "apk_bytes": 44041046,
+        "apk_sha256": "74db5b252dd64a396b9ab29385100395153d127f25d0dbbf681238103c54b792",
+        "private_manifest_sha256": "9c033f5a6432c61bd548825e25e1f5a7c95923f1f9d926fc507b46d65df49456"
+      },
+      "status": "Accepted cross-run native sign-in/sign-out/same-account reacquisition",
+      "accepted_components": [
+        "Qualified R5 first native account/store callback and normal Sign out are reused at their recorded scope.",
+        "R6 second native callback persisted the same public identity as the qualified R5 added-account receipt. Normal final Sign out restored the original account/recipes/Documents."
+      ],
+      "preservation": "Final readback preserved the original first account with all fields, five recipes and original Documents under the recorded data-boundary checks; normal release and owner exit 0, browser/emulator/Simulator closure, original host guards and VM states preserved with no resource debt.",
+      "private_acceptance_sha256": "703c32ec56eb00dd4e45b8262a894206e230015fae28a86f58a9cde2585b9f46",
+      "reacquisition": "R5 second begin failed with Network before a second code and remains failed. In R6 both begin operations yielded codes; only the second callback has qualified added-account metadata. No historical Network or frame-order causal branch is asserted.",
+      "controller_history": {
+        "R5_owner_exit": 0,
+        "R5_resource_closure_sha256": "2bf4247950e4929c342fc46d62d702c78b459cf3874e7162e61184724bd5d2c7",
+        "R6_first_callback_metadata": "Unavailable; not used as a qualified first-cycle proof.",
+        "R6_owner_exit": 0,
+        "R6_resource_closure_sha256": "2301104971eb23e65222b89ec53dd92a15466ae05c41e95aa6cb07741c471b64",
+        "R6_Root_independent_closure_sha256": "c6d5dfdb978a86342b321c195175e780c314dbee6025cebbfc76af2c05eeb7e4"
+      },
+      "acceptance_method": "Compose qualified R5 first-cycle persistence/sign-out with qualified R6 second-callback metadata and final sign-out; not two fully qualified R6 cycles.",
+      "private_composition_proofs": {
+        "R5_native_result_sha256": "06e3590ece9c993f962b202fce34f1a817e5be8b22dd96b5fcd3e151351147e4",
+        "R5_added_and_R6_second_added_sha256": "75616e4bcb43a9356a4945d4491eebfc92a24e7d6491c5c7849b9902bf276471",
+        "R6_second_identity_sha256": "08a24eed4ce930256172370330fa16b7a1d25aad6c827ed6f3d7262216551ab8",
+        "R6_signed_out_and_final_sha256": "29169ee31aec6e2ac07c9be5046a6284ee759855522d3ee83da6bed8a7f6ed4e",
+        "R6_selected_proof_sha256": "eb6919f36f55e7f869308a873c36e371c75d5f6876ea49f28ceee215b889f361"
+      }
+    }
+  ],
+  "source_correction": {
+    "pull_request": "https://github.com/fes/fesTerm/pull/978",
+    "scope": "Delayed UI suspension-counter reconciliation repeats transport cleanup without pausing sign-in again after native resume. Native lifecycle/AppLock remain responsible for pause/cancellation.",
+    "validation": "Two exact frame-order/privacy controls passed; full mobile library: 435 passed, 8 existing ignored; mobile-tunnels library: 23 passed. Strict affected checks and actual main CI passed.",
+    "native_attribution_limit": "The source-proven ordering defect and later native outcome do not prove the causal branch of earlier browser-success/native-waiting failures."
+  },
+  "retained_history": [
+    "The earlier iOS R7 browser-approval/native-waiting failure remains a failure with cause UNKNOWN.",
+    "The earlier Android R3 browser-approval/native-waiting/no-account callback failure remains a failure with cause UNCLASSIFIED. No old binary, protected-data, transport or other historical cause is asserted."
+  ],
+  "limits": [
+    "Each development artifact retains its actual build commit; the rebased/merged source is not substituted into either manifest.",
+    "Simulator/emulator evidence only; no physical-device native credential-store delivery or production-release qualification.",
+    "No transfer, Files mutation, new host enrollment, background-network policy cure or AppLock-only-positive-callback edge qualification.",
+    "The physical-iPhone Files transfer-channel error, named Windows filesystem negatives and blocked Linux mount-identity case remain separate; item25 stays open.",
+    "R6 first added-account metadata was unqualified; only the qualified second-callback receipt is used. No two-full-cycle R6 acceptance."
+  ]
+}
