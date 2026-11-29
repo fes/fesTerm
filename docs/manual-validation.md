@@ -2256,7 +2256,10 @@ The [current scoped record](../validation/dev-tunnels/files-native-boundary-reco
 adds actual Windows backend CI refusal and cleanup for AF_UNIX, ReFS and an
 NTFS-mounted folder, plus the user's recovered iPhone Files opening and one
 post-lock Reconnect pass. These do not imply deployed Windows GUI/mobile or
-uniform combined-release qualification. Item25 retains two native gates:
+uniform combined-release qualification. On 29 November 2026 the owner accepted
+item 25 using the existing attributed components: the following native checks
+are deferred and do not block that scope. Neither check is relabelled as passed;
+physical-phone checks are not currently required for this closeout.
 
 - Direct iOS Linux/Windows Create and duplicate refusal remain UNOBSERVED. The
   same-data d596 Simulator attempt reached Linux Files Ready, but its one name
@@ -2266,6 +2269,14 @@ uniform combined-release qualification. Item25 retains two native gates:
 - The named Linux same-inode/different-mount-ID whole case remains partial, with
   failed normal restoration and safety-blocked continuation; no retry or
   transfer is authorized. Its accepted narrower predicate evidence is separate.
+  The whole case stays open under #938 as non-blocking follow-up validation.
+
+A later same-installed d596/R9 attempt opened ordinary Files on both Linux119
+and Windows96 and accepted one folder-field tap per host. Neither displayed
+software keys, so no name, Create or duplicate request was sent; both forms
+cancelled and Files closed normally. This supports the deferred classification,
+not a native creation pass. The attributed record retains the original Mac
+after-check mismatch and the later independent preservation confirmation.
 
 Retained history: the iPhone previously reported UnexpectedEof and both recovery
 choices failed after more than 60 seconds. Normal same-identity HOST29 recovery
@@ -2284,8 +2295,9 @@ cover fresh disclosure, unchanged stream capacity and real native-job ownership.
 `host_opening_eof_before_description_keeps_the_receiving_phase` and
 `host_opening_eof_after_validated_open_keeps_the_ready_phase` distinguish the two
 receiving boundaries without changing cancellation or error recovery. These
-regressions do not establish the historical phone failure cause or retire the
-two remaining native gates above; item25 remains incomplete.
+regressions do not establish the historical phone failure cause or qualify the
+two deferred native checks above. Item 25 closes by the owner's scoped acceptance,
+not by inferring new test results.
 
 [Native second-account delivery](../validation/dev-tunnels/mobile-account-signout-reauth-native-components.json)
 qualifies iOS sign-in/sign-out/re-authentication and a composed Android R5 first
@@ -8327,6 +8339,11 @@ entry failed with XCTest NoKeyboardFocus: caret/empty field, no software keyboar
 and Create disabled. It made zero Create/duplicate attempts; Windows was not
 attempted. Normal close and preservation passed. Actual iOS Linux/Windows
 folder creation remains unobserved; this is not a proven product focus cause.
+A later d596/R9 visible-key attempt opened Files on both servers, but each
+single field tap showed no software keys. Neither sent a Create or duplicate
+request. The owner subsequently accepted the existing component coverage and
+deferred these direct checks without requiring physical-phone validation for
+the current item-25 closeout; they remain unobserved.
 
 ### Scoped iOS Local Delete integration
 

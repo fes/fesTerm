@@ -60,8 +60,11 @@ creation on Linux and Windows has not been observed.
 is accepted on iOS and by composed Android components. The user reported Files opening and one post-lock Reconnect passing after normal
 HOST recovery; the prior failure cause remains unknown. [Scoped Windows backend
 CI evidence](validation/dev-tunnels/files-native-boundary-recovery-components.json)
-qualifies AF_UNIX, ReFS and mounted-NTFS refusal. Item25 remains open for actual
-iOS folder creation on Linux/Windows and the blocked Linux mount-identity case. These are scoped components, not combined-release acceptance. The grant is off by default and can be changed/revoked on
+qualifies AF_UNIX, ReFS and mounted-NTFS refusal. The owner accepted item 25 at
+this attributed component scope on 29 November. Direct iOS folder creation on
+Linux/Windows and the blocked Linux mount-identity whole case remain deferred,
+non-blocking checks, not passed tests. These are scoped components, not
+combined-release acceptance. The grant is off by default and can be changed/revoked on
 an existing host. A [pinned Mac-to-Linux native check](validation/dev-tunnels/linux-files-native-readwrite.json)
 qualifies a reviewed read/write grant, small upload/download, preview and mkdir
 with Delete off. The [signed 0.17.24 component record](validation/dev-tunnels/files-native-0.17.24.json)
