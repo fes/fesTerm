@@ -778,6 +778,17 @@ their qualified parent's mount; qualification precedes data acquisition. Support
 directory mounts remain available. The new Windows namespace admits local NTFS and
 refuses ReFS. Legacy filesystem routes retain their previous support.
 
+The Windows-only native regression
+`rooted_files_list_native_af_unix_as_unsupported_without_opening_data` uses an
+opt-in test-support fixture in the existing Windows security boundary. SDK
+WinSock Bind creates an actual AF_UNIX reparse file without listening or
+connecting; the test closes the socket, verifies the persistent tag/identity,
+then exercises production listing and read refusal alongside a regular-file
+positive control and identity-bound cleanup. Default production exports and
+policy are unchanged. Required Windows CI must execute this backend test;
+cross-compilation and existing Unsupported-row widget coverage do not qualify
+ReFS, mounted folders or a deployed client workflow.
+
 For the new read contract, qualify OS-contained, no-follow complete-root lookup
 for metadata, directories and regular files. Admit ordinary object kind and
 supported filesystem before disclosure: contained metadata/type checks, contained

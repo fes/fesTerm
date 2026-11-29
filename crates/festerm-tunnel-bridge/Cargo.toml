@@ -77,3 +77,6 @@ winresource = "0.1"
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 nix = { version = "0.31", default-features = false, features = ["dir", "mount"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+festerm-windows-security = { path = "../festerm-windows-security", features = ["test-support"] }

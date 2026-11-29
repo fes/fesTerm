@@ -2254,9 +2254,11 @@ remain unchanged. Item25 retains three current gates:
   diagnostics below do not prove that the personal HOST29 exhausted its pool or
   cure the phone failure. A cached Listening record is not reachability.
 - Windows ReFS, unsupported-reparse-tag and mounted-folder negatives remain
-  UNOBSERVED. The qualified Python lacks AF_UNIX and the expected PowerShell 7
-  executable was absent; three NTFS/one FAT32 volumes were observed, with no ReFS. No fixture
-  was created; actual mounted-folder delivery remains unqualified.
+  UNOBSERVED in the deployed-client cohort. The qualified Python lacks AF_UNIX
+  and the expected PowerShell 7 executable was absent; three NTFS/one FAT32
+  volumes were observed, with no ReFS. No fixture was created in that run.
+  The Windows-native backend regression described below awaits required CI
+  execution; it does not qualify ReFS or actual mounted-folder delivery.
 - The named Linux same-inode/different-mount-ID case remains partial, with failed
   restoration and safety-blocked continuation; no retry or transfer is authorized.
 
@@ -8377,7 +8379,17 @@ ignored can serve supported reads and refuses Mkdir, upload staging and Delete
 review. Verify Linux refuses mutations through an unsupported subordinate
 filesystem and supports the permitted control. On Windows, test local NTFS
 identity and root replacement and verify ReFS and reparse/mounted-folder routes
-are refused. Missing locations or Start in must leave unrelated HOST/shell
+are refused. The Windows-only production-service regression
+`rooted_files_list_native_af_unix_as_unsupported_without_opening_data` creates a
+real SDK AF_UNIX socket file under an owned private NTFS parent, closes the
+socket before listing, verifies its native tag and retained identity, and
+requires an Unsupported/read-only row plus file/directory read refusal. A
+regular canary must still list and read, and exact owned cleanup must succeed.
+Required Windows CI execution is pending; host cross-compilation is not native
+qualification. This automates only that unsupported-reparse backend case;
+existing shared-widget Unsupported-row tests compose presentation, while ReFS,
+mounted folders and deployed GUI/mobile qualification remain separate.
+Missing locations or Start in must leave unrelated HOST/shell
 service available. Move or replace a parent after staging upload or reviewing
 Delete and verify further writes/publication/deletion refuse with recovery
 and originals preserved. Mutation controls and failures must reflect current

@@ -4688,6 +4688,98 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn rooted_files_list_native_af_unix_as_unsupported_without_opening_data() {
+        let path = crate::test_support::private_directory("afux");
+        let canary = b"public ordinary-file control";
+        std::fs::write(path.join("public.md"), canary).unwrap();
+        let mut socket = festerm_windows_security::AfUnixFixture::create(&path).unwrap();
+        let mut session = locations_session(rpc::Policy {
+            root: path.clone(),
+            start_in: None,
+            locations: Some(rpc::AllowedLocations {
+                roots: vec![path.clone()],
+                start: None,
+            }),
+            write: true,
+            delete: true,
+        });
+        let root = session.filesystem.location_metadata().unwrap()[0].virtual_root();
+        let cursor = handle(run(
+            &mut session,
+            Operation::OpenReadableDirectory { path: root.clone() },
+        ));
+        let Reply::ReadableEntries {
+            entries,
+            done,
+            skipped,
+            ..
+        } = run(
+            &mut session,
+            Operation::ReadDirectory {
+                handle: cursor,
+                limit: rpc::PAGE_LIMIT,
+            },
+        )
+        else {
+            panic!("native directory listing");
+        };
+        assert!(done && skipped == 0);
+        assert_eq!(entries.len(), 2);
+        let unsupported = entries.iter().find(|entry| entry.name == "socket").unwrap();
+        assert!(matches!(unsupported.kind, rpc::Kind::Unsupported));
+        assert!(unsupported.read_only);
+        assert!(entries
+            .iter()
+            .any(|entry| entry.name == "public.md" && matches!(entry.kind, rpc::Kind::File)));
+        run(&mut session, Operation::Close { handle: cursor });
+        let socket_path = format!("{root}/socket");
+        for operation in [
+            Operation::OpenRead {
+                path: socket_path.clone(),
+            },
+            Operation::OpenReadableFile {
+                path: socket_path.clone(),
+            },
+            Operation::OpenReadableDirectory { path: socket_path },
+        ] {
+            assert!(session
+                .execute(operation, vec![], &CancellationToken::new())
+                .is_err());
+        }
+        assert!(
+            session.handles.is_empty(),
+            "refusal must not retain a readable socket handle"
+        );
+        let file = handle(run(
+            &mut session,
+            Operation::OpenReadableFile {
+                path: format!("{root}/public.md"),
+            },
+        ));
+        let (_, bytes) = session
+            .execute(
+                Operation::Read {
+                    handle: file,
+                    offset: "0".into(),
+                    length: 64,
+                },
+                vec![],
+                &CancellationToken::new(),
+            )
+            .unwrap();
+        assert_eq!(bytes, canary);
+        run(&mut session, Operation::Close { handle: file });
+        socket.check().unwrap();
+        drop(session);
+        socket.cleanup().unwrap();
+        assert!(std::fs::symlink_metadata(path.join("socket")).is_err());
+        assert_eq!(std::fs::read(path.join("public.md")).unwrap(), canary);
+        std::fs::remove_file(path.join("public.md")).unwrap();
+        std::fs::remove_dir(path).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn rooted_files_refuse_windows_junction_escape() {
         let (path, mut session) = session(true);
         let outside = crate::test_support::private_directory("festerm-files-outside");
