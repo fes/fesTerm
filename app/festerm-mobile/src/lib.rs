@@ -529,8 +529,14 @@ impl SuspensionHandle {
         let host = self.host.clone();
         move |reason| {
             match reason {
-                festerm_ios_lock::ContentLockReason::Inactive => sign_in.set_foreground(false),
-                festerm_ios_lock::ContentLockReason::Locked => sign_in.cancel(),
+                festerm_ios_lock::ContentLockReason::Inactive => {
+                    tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeInactive);
+                    sign_in.set_foreground(false);
+                }
+                festerm_ios_lock::ContentLockReason::Locked => {
+                    tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeLocked);
+                    sign_in.cancel();
+                }
             }
             #[cfg(feature = "host-clients")]
             host.invalidate();
@@ -812,6 +818,7 @@ impl SuspensionHandle {
     }
 
     pub fn suspend(&self) {
+        tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeSuspended);
         self.sign_in.set_foreground(false);
         #[cfg(feature = "host-clients")]
         {
@@ -879,7 +886,10 @@ impl NativeLifecycle {
     /// Returns whether the renderer should also be resumed.
     pub fn resumed(&mut self) -> bool {
         #[cfg(feature = "live-ssh")]
-        self.suspension.sign_in.set_foreground(true);
+        {
+            tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeResumed);
+            self.suspension.sign_in.set_foreground(true);
+        }
         if std::mem::take(&mut self.deferred) {
             return false;
         }

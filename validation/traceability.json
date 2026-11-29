@@ -6001,6 +6001,10 @@
       "automated_tests": [
         "sign_in_finishes_native_copy_before_browser_handoff",
         "background_poll_waits_and_repeated_resume_uses_same_challenge_once",
+        "progress_distinguishes_paused_poll_from_issued_and_returned",
+        "progress_cancelled_paused_poll_has_no_issued_request",
+        "labels_are_closed_and_output_failure_is_ignored",
+        "persist_progress_distinguishes_store_completion_from_pre_write_cancellation",
         "provider_expiry_remains_live_while_background_paused",
         "user_cancel_and_privacy_cancel_refuse_paused_and_not_yet_started_flows",
         "already_resumed_activity_captured_later_does_not_miss_resume",

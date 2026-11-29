@@ -2779,6 +2779,24 @@ unattributed; these source tests do not identify their cause or replace a new
 APK and native stage capture. Timeouts, polling, cancellation and retry behavior
 are unchanged.
 
+When native sign-in remains waiting after browser approval, reuse the owned
+process stderr capture and retain the fixed `festerm-sign-in event=` labels.
+They distinguish native inactive/locked/suspended/resumed callbacks, foreground
+watch transitions, poll wait/admission/request entry and wrapper outcome, identity
+verification completion, store admission/credential/account writes and published
+worker result versus UI adoption. `poll-issued` means the existing transport
+request boundary was entered, not that HTTP reached GitHub; `poll-returned-ok`
+means response bytes arrived, not that OAuth authorization or persistence
+succeeded. `poll-returned-err` is the wrapper outcome and may report early or
+paused cancellation before transport entry; absence of `poll-issued` is not a
+transport failure. Only `identity-ready`, the subsequent store stages, `state-done` and
+`ui-adopt-done` establish their respective boundaries. Worker publication releases
+the state lock before logging `state-done`, so UI adoption can log first on another
+thread; the records do not establish a total cross-thread order. No code, account name,
+credential reference, token, URL, body or formatted error enters these labels.
+Retain the actual browser-success/native-waiting failure separately; these
+diagnostics do not identify its cause or qualify native sign-out/re-authentication.
+
 For the foreground-aware mobile sign-in candidate, the controlled Android b9
 flow remained pending without a new connection error in foreground; moving the
 same flow to background reproduced device-token/send-connect while the owned
