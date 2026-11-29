@@ -1,0 +1,55 @@
+{
+  "record_version": 1,
+  "date_utc": "2026-11-29",
+  "tracker": "https://github.com/fes/fesTerm/issues/938",
+  "status": "Scoped accepted native components; item25 and combined-release acceptance remain open",
+  "mobile_files_item25_complete": false,
+  "combined_release_qualified": false,
+  "windows_backend_ci": {
+    "source_author": "a34db798adb98572c1284ede90b0cf31b0e04581",
+    "tested_head": "f0af45b7bf7f37474b06fd59d4e8bda95ad34eb6",
+    "run": 46238432376,
+    "job": 141269752979,
+    "url": "https://github.com/fes/fesTerm/actions/runs/46238432376/job/141269752979",
+    "accepted_components": [
+      "Actual AF_UNIX Unsupported/read-only listing, production read refusal, ordinary file control and cleanup",
+      "Actual NTFS-mounted-child and ReFS OS reads, production refusal and ordinary NTFS read control",
+      "Native VolumeGUID-root parser classification; both exact images detached and owned fixture absent with zero cleanup failures"
+    ],
+    "test_names": [
+      "rooted_files_list_native_af_unix_as_unsupported_without_opening_data",
+      "volume_guid_roots_are_unsupported_without_relaxing_other_target_forms",
+      "rooted_files_decline_native_refs_and_volume_mounts"
+    ],
+    "raw_log_sha256": "cf71091c6d96ec274325a11c287bce12aa381267a37283434062e10f277dc936",
+    "volume_artifact_id": 15300983580,
+    "volume_artifact_zip_sha256": "400c7a87444b46e35a5221a8e107bed034b9e4aaaee06c98da0543a1a26fe15d",
+    "volume_receipts_jsonl_sha256": "5aca269d9acea49a88ae67720270004cc8c474e76b337cc12daf0376773f37a0",
+    "limits": "Backend CI only. Earlier unlabeled Invalid operation/payload and cause remain unproven; no deployed client qualification."
+  },
+  "phone_post_recovery": {
+    "observation": "User reported Files opening and one 15-second device lock/unlock explicit Reconnect opening after normal HOST29 recovery",
+    "client_context": "Prompted 0.17.31(2611290352); no independent About/build capture",
+    "server": "Same signed HOST29, identity and settings; Listening20 after normal recovery",
+    "private_user_report_sha256": "62d22c28e8b545e679ad1672fb7daada263cd9f53a1026c707cf5f7b311bfd2e",
+    "limits": "Replies arrived together, not independent execution of three builds. Prior persistent EOF retained; cause and permanent cure unproven."
+  },
+  "ios_simulator_folder_attempt": {
+    "source": "d596c9f15a06c45ad3a259756ede0d26a09dac11",
+    "sdk_manifest_sha256": "15f826a4b94e532797a249cb7f5d8a67f0b3da34a5d3f075a0a88fdde04ed0b0",
+    "frozen_runner_manifest_sha256": "1b030cbd989252ec5c88ec1dbc3f2f5ada8a6f920f5afcd2a263432689edd85e",
+    "linux": "Files Ready; one name-entry XCTest NoKeyboardFocus refusal, caret/empty field, no software keyboard, Create disabled",
+    "create_attempts": 0,
+    "duplicate_attempts": 0,
+    "windows": "Not attempted after caller failure",
+    "preservation": "Normal product/owner close0; original accounts/profiles/Documents and full host guards preserved",
+    "private_native_result_sha256": "21af999bb5e87c6b3000e9bdeaf0be2576d9cf27d1802e167a8e4800b85f9441",
+    "resource_closure_sha256": "869b6b089680684943037c45326027abad374dd348922813a438d16f1c53b9db",
+    "limits": "Both product mkdir outcomes unobserved; neither product focus cause nor harness-only cause proved."
+  },
+  "item25_remaining": [
+    "Actual iOS Remote folder creation and duplicate refusal on Linux and Windows",
+    "Linux same-inode/different-mount-identity whole case remains safety-blocked; no retry or substitute native pass"
+  ],
+  "history": "Existing attributed registries and accepted compositions remain unchanged; these entries add scope-specific outcomes only."
+}

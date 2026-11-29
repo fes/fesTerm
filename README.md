@@ -57,9 +57,11 @@ after switching to the home screen, explicit Reconnect components, supported
 mkdir/layout, UIKit Save and Android lock-callback composition. iOS folder
 creation on Linux and Windows has not been observed.
 [Scoped native sign-out/same-account re-authentication](validation/dev-tunnels/mobile-account-signout-reauth-native-components.json)
-is accepted on iOS and by composed Android components. Item25 remains open
-for the reported iPhone post-lock Files recovery failure and named Windows
-filesystem/Linux mount-identity prerequisites. These are scoped components, not combined-release acceptance. The grant is off by default and can be changed/revoked on
+is accepted on iOS and by composed Android components. The user reported Files opening and one post-lock Reconnect passing after normal
+HOST recovery; the prior failure cause remains unknown. [Scoped Windows backend
+CI evidence](validation/dev-tunnels/files-native-boundary-recovery-components.json)
+qualifies AF_UNIX, ReFS and mounted-NTFS refusal. Item25 remains open for actual
+iOS folder creation on Linux/Windows and the blocked Linux mount-identity case. These are scoped components, not combined-release acceptance. The grant is off by default and can be changed/revoked on
 an existing host. A [pinned Mac-to-Linux native check](validation/dev-tunnels/linux-files-native-readwrite.json)
 qualifies a reviewed read/write grant, small upload/download, preview and mkdir
 with Delete off. The [signed 0.17.24 component record](validation/dev-tunnels/files-native-0.17.24.json)
@@ -82,8 +84,9 @@ transfers. Existing singleton settings retain their encoding shape and read
 rules when only Start in changes.
 The new read route admits supported ordinary data directories while preserving
 strict mutation/publication checks and the separate Write/Delete controls.
-Wider mounted-volume, starting-directory and allowlist native qualification
-remains pending under [the native Files boundary work](https://github.com/fes/fesTerm/issues/938). A pinned
+The [native Files boundary work](https://github.com/fes/fesTerm/issues/938)
+retains separately scoped backend and client evidence; Windows backend CI
+components do not imply deployed GUI/mobile or combined-release qualification. A pinned
 [Linux-to-Mac mounted-volume component](validation/dev-tunnels/macos-noowners-host-client-native-component.json)
 passed discovery of a later-mounted APFS/noowners volume, private/shared-folder
 preview, exact-hash download and a refused write, with complete cleanup.
