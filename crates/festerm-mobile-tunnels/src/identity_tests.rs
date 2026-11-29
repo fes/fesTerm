@@ -435,3 +435,29 @@ fn selected_identity_changed_native_pair_after_exchange_is_not_overwritten() {
     assert_eq!(store.writes.load(Ordering::SeqCst), 1);
     assert!(!load(&store, &record).needs_sign_in());
 }
+
+#[test]
+fn persist_progress_distinguishes_store_completion_from_pre_write_cancellation() {
+    use crate::sign_in_progress::{take, Event};
+    let (client, store, _, record) = fixture(false, false, None);
+    let identity = load(&store, &record);
+    take();
+    let account = persist(&client.store, &identity, || false).unwrap();
+    assert_eq!(account.id, record.id);
+    assert_eq!(
+        take(),
+        vec![
+            Event::PersistEnter,
+            Event::StoreAcquired,
+            Event::VaultStored,
+            Event::AccountStored,
+            Event::PersistExit
+        ]
+    );
+    assert!(matches!(
+        persist(&client.store, &identity, || true),
+        Err(TunnelError::Cancelled)
+    ));
+    assert_eq!(take(), vec![Event::PersistEnter, Event::StoreAcquired]);
+    assert_eq!(client.accounts().len(), 1);
+}

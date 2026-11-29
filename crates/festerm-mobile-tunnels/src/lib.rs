@@ -16,6 +16,7 @@ mod error;
 #[cfg(test)]
 mod identity_tests;
 mod sign_in_activity;
+mod sign_in_progress;
 pub use sign_in_activity::{SignInActivity, SignInForeground};
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
@@ -553,22 +554,33 @@ impl TunnelClient {
             })
             .await;
             let outcome = match result {
-                Ok(identity) => transport
-                    .commit(&task_cancel, || {
-                        persist(&store, &identity, || transport.cancelled(&task_cancel))
-                    })
-                    .map_err(TunnelError::from)
-                    .and_then(|result| result),
+                Ok(identity) => {
+                    sign_in_progress::emit(sign_in_progress::Event::IdentityReady);
+                    transport
+                        .commit(&task_cancel, || {
+                            persist(&store, &identity, || transport.cancelled(&task_cancel))
+                        })
+                        .map_err(TunnelError::from)
+                        .and_then(|result| result)
+                }
                 Err(error) => Err(TunnelError::from(error)),
             };
             // Reaches the caller only when the flow failed before a code existed.
             if let Err(error) = &outcome {
                 let _ = early.send(Err(error.clone()));
             }
-            *lock(&task_state) = match outcome {
-                Ok(account) => SignInState::Done(account),
-                Err(error) => SignInState::Failed(error),
+            let (state, event) = match outcome {
+                Ok(account) => (
+                    SignInState::Done(account),
+                    sign_in_progress::Event::StateDone,
+                ),
+                Err(error) => (
+                    SignInState::Failed(error),
+                    sign_in_progress::Event::StateFailed,
+                ),
             };
+            *lock(&task_state) = state;
+            sign_in_progress::emit(event);
         });
         match ready.recv_timeout(PROMPT_WAIT) {
             Ok(Ok(user_code)) => Ok(SignIn {
@@ -1135,20 +1147,25 @@ fn persist(
     identity: &Identity,
     cancelled: impl FnOnce() -> bool,
 ) -> Result<AccountInfo, TunnelError> {
+    sign_in_progress::emit(sign_in_progress::Event::PersistEnter);
     let encoded = identity.encode_private()?;
     let mut store = lock(store);
+    sign_in_progress::emit(sign_in_progress::Event::StoreAcquired);
     // Another operation may have held this mutex in native vault IO. Recheck
     // after admission so cancelled queued work cannot start a fresh write.
     if cancelled() {
         return Err(TunnelError::Cancelled);
     }
     let secret = store.store_secret(&SecretBytes::copy_from_slice(&encoded))?;
+    sign_in_progress::emit(sign_in_progress::Event::VaultStored);
     let id = store.upsert_account(
         AccountProvider::Github,
         identity.account.id,
         &identity.account.login,
         secret,
     )?;
+    sign_in_progress::emit(sign_in_progress::Event::AccountStored);
+    sign_in_progress::emit(sign_in_progress::Event::PersistExit);
     Ok(AccountInfo {
         id,
         login: identity.account.login.clone(),

@@ -16,6 +16,27 @@ use super::widgets::{
     bottom_sheet, button, caption_label, card, footnote, sheet_title, ButtonKind,
 };
 
+/// Only closed, value-free lifecycle/UI labels may enter native process logs.
+pub(super) enum SignInProgress {
+    NativeInactive,
+    NativeLocked,
+    NativeSuspended,
+    NativeResumed,
+    UiAdoptDone,
+}
+
+pub(super) fn sign_in_progress(event: SignInProgress) {
+    use std::io::Write as _;
+    let label = match event {
+        SignInProgress::NativeInactive => "native-content-inactive",
+        SignInProgress::NativeLocked => "native-content-locked",
+        SignInProgress::NativeSuspended => "native-suspended",
+        SignInProgress::NativeResumed => "native-resumed",
+        SignInProgress::UiAdoptDone => "ui-adopt-done",
+    };
+    let _ = writeln!(std::io::stderr(), "festerm-sign-in event={label}");
+}
+
 pub(super) enum Poll<T> {
     Pending,
     Done(T),

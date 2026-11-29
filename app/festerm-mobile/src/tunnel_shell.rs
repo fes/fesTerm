@@ -532,6 +532,7 @@ impl MobileApp {
                             self.select_tunnel_account(account.id.clone());
                         }
                     }
+                    tunnel_link::sign_in_progress(tunnel_link::SignInProgress::UiAdoptDone);
                     return;
                 }
             }

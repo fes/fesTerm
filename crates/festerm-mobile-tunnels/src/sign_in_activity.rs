@@ -5,6 +5,8 @@ use festerm_tunnel_client::{Error, IdentityRequest, IdentityTransport, ResponseF
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use crate::sign_in_progress::{emit, Event};
+
 /// Native lifecycle owner. Ordinary background pauses admission; privacy cancellation
 /// invalidates captured flows, including a worker that has not started yet.
 #[derive(Clone)]
@@ -24,7 +26,14 @@ impl Default for SignInActivity {
 
 impl SignInActivity {
     pub fn set_foreground(&self, foreground: bool) {
-        self.foreground.send_replace(foreground);
+        let previous = self.foreground.send_replace(foreground);
+        if previous != foreground {
+            emit(if foreground {
+                Event::ForegroundOn
+            } else {
+                Event::ForegroundOff
+            });
+        }
     }
 
     pub fn cancel(&self) {
@@ -96,36 +105,60 @@ impl<T: IdentityTransport> IdentityTransport for ForegroundIdentity<T> {
         cancel: &'a CancellationToken,
     ) -> ResponseFuture<'a> {
         Box::pin(async move {
-            let Some(activity) = &self.activity else {
-                return self.transport.request(operation, cancel).await;
-            };
-            if activity.cancelled.is_cancelled() || cancel.is_cancelled() {
-                return Err(Error::Cancelled);
-            }
-            // The identity layer's existing expiry select surrounds this wait.
-            // An already-issued request is allowed to finish; never replay it.
-            if matches!(operation, IdentityRequest::Poll { .. }) {
-                let mut foreground = activity.foreground.clone();
-                loop {
-                    if *foreground.borrow_and_update() {
-                        break;
+            let is_poll = matches!(&operation, IdentityRequest::Poll { .. });
+            let outcome = async {
+                let Some(activity) = &self.activity else {
+                    if is_poll {
+                        emit(Event::PollIssued);
                     }
-                    tokio::select! {
-                        biased;
-                        _ = activity.cancelled.cancelled() => return Err(Error::Cancelled),
-                        _ = cancel.cancelled() => return Err(Error::Cancelled),
-                        changed = foreground.changed() => {
-                            if changed.is_err() { return Err(Error::Cancelled); }
+                    return self.transport.request(operation, cancel).await;
+                };
+                if activity.cancelled.is_cancelled() || cancel.is_cancelled() {
+                    return Err(Error::Cancelled);
+                }
+                // The identity layer's existing expiry select surrounds this wait.
+                // An already-issued request is allowed to finish; never replay it.
+                if matches!(operation, IdentityRequest::Poll { .. }) {
+                    let mut foreground = activity.foreground.clone();
+                    let mut paused = false;
+                    loop {
+                        if *foreground.borrow_and_update() {
+                            emit(Event::PollAdmitted);
+                            break;
+                        }
+                        if !paused {
+                            emit(Event::PollPaused);
+                            paused = true;
+                        }
+                        tokio::select! {
+                            biased;
+                            _ = activity.cancelled.cancelled() => return Err(Error::Cancelled),
+                            _ = cancel.cancelled() => return Err(Error::Cancelled),
+                            changed = foreground.changed() => {
+                                if changed.is_err() { return Err(Error::Cancelled); }
+                            }
                         }
                     }
                 }
+                if is_poll {
+                    emit(Event::PollIssued);
+                }
+                tokio::select! {
+                    biased;
+                    _ = activity.cancelled.cancelled() => Err(Error::Cancelled),
+                    _ = cancel.cancelled() => Err(Error::Cancelled),
+                    result = self.transport.request(operation, cancel) => result,
+                }
             }
-            tokio::select! {
-                biased;
-                _ = activity.cancelled.cancelled() => Err(Error::Cancelled),
-                _ = cancel.cancelled() => Err(Error::Cancelled),
-                result = self.transport.request(operation, cancel) => result,
+            .await;
+            if is_poll {
+                emit(if outcome.is_ok() {
+                    Event::PollReturnedOk
+                } else {
+                    Event::PollReturnedErr
+                });
             }
+            outcome
         })
     }
 }
@@ -185,6 +218,78 @@ mod tests {
             };
             identity::sign_in(&transport, SERVICE_CLIENT_ID, Some(7), &cancel, |_| {}).await
         })
+    }
+
+    #[tokio::test]
+    async fn progress_distinguishes_paused_poll_from_issued_and_returned() {
+        crate::sign_in_progress::take();
+        let activity = SignInActivity::default();
+        activity.set_foreground(false);
+        let script = Script::default();
+        let transport = ForegroundIdentity {
+            transport: script.clone(),
+            activity: Some(activity.capture()),
+        };
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(async move {
+            transport
+                .request(
+                    IdentityRequest::Poll {
+                        client_id: SERVICE_CLIENT_ID,
+                        device_code: "PRIVATE_DEVICE_CANARY",
+                    },
+                    &cancel,
+                )
+                .await
+        });
+        settle().await;
+        let paused = crate::sign_in_progress::take();
+        assert!(paused.contains(&Event::PollPaused));
+        assert!(!paused.contains(&Event::PollIssued));
+        assert_eq!(script.polls.load(Ordering::SeqCst), 0);
+        activity.set_foreground(true);
+        assert!(task.await.unwrap().is_ok());
+        assert_eq!(
+            crate::sign_in_progress::take(),
+            vec![
+                Event::ForegroundOn,
+                Event::PollAdmitted,
+                Event::PollIssued,
+                Event::PollReturnedOk
+            ]
+        );
+        assert_eq!(script.polls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn progress_cancelled_paused_poll_has_no_issued_request() {
+        crate::sign_in_progress::take();
+        let activity = SignInActivity::default();
+        activity.set_foreground(false);
+        let transport = ForegroundIdentity {
+            transport: Script::default(),
+            activity: Some(activity.capture()),
+        };
+        let cancel = CancellationToken::new();
+        let token = cancel.clone();
+        let task = tokio::spawn(async move {
+            transport
+                .request(
+                    IdentityRequest::Poll {
+                        client_id: SERVICE_CLIENT_ID,
+                        device_code: "PRIVATE_DEVICE_CANARY",
+                    },
+                    &token,
+                )
+                .await
+        });
+        settle().await;
+        cancel.cancel();
+        assert!(matches!(task.await.unwrap(), Err(Error::Cancelled)));
+        let events = crate::sign_in_progress::take();
+        assert!(events.contains(&Event::PollPaused));
+        assert!(events.contains(&Event::PollReturnedErr));
+        assert!(!events.contains(&Event::PollIssued));
     }
 
     #[tokio::test(start_paused = true)]
