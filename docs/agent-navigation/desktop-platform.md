@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e90fd67ea7592feb5d2a3b46c01f22531810017b39ec1470fcd0669d64cbe594"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "bc7d5997ee2254fe39cf566ba20f22d66aff93063f6c72d713da935566282ad1"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native app bridges, packaged update gates, and OS wake/privacy hooks for desktop builds.
+Desktop platform integration owns native app bridges, packaged self-update gates, and OS wake/privacy hooks for desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,26 +12,25 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: When packaged releases decide whether they may check or install updates.
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker chooses developer, managed, or self-update.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and update flow.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-update gating.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and the update worker flow.
 
 Evidence:
-- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a verification key.
+- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a public verification key.
 
 Caveats:
 - Developer builds disable update checks by design.
 - Package-managed installs may check but cannot self-install.
-- Verification key presence gates the update backend, not app identity.
+- The verification key gates the backend, not app identity.
 
 ## Native smoke
 
 Use for: When CI proves a live native window and PTY still work in the app event loop.
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the live PTY smoke flow inside the production event loop.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and requires explicit result paths.
 
 Evidence:
-- [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Enforces the one-of env-var contract for smoke mode.
+- [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Enforces the one-of env-var contract for native smoke mode.
 
 Caveats:
 - Exactly one smoke kind and result path may be active.
@@ -46,7 +45,7 @@ Use for: When Finder or AppKit events turn into app commands and opened files.
 - [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits app commands from native AppKit menu selectors.
 
 Evidence:
-- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises Finder file-open AppleEvents through URL conversion.
+- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises Finder file-open AppleEvents through file URL conversion.
 
 Caveats:
 - Finder opens are buffered until app callbacks drain them.

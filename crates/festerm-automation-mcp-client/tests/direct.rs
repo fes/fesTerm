@@ -465,6 +465,7 @@ async fn temporary_admission_contention_wakes_and_idle_disconnect_closes() {
     let mut harness = Harness::with_admission(None, false);
     let mut host = harness.host.take().unwrap();
     let (established_tx, established_rx) = tokio::sync::oneshot::channel();
+    let (closed_tx, closed_rx) = std_mpsc::sync_channel(1);
     let worker = thread::spawn(move || {
         let deadline = Instant::now() + TEST_TIMEOUT;
         let mut established_tx = Some(established_tx);
@@ -473,10 +474,17 @@ async fn temporary_admission_contention_wakes_and_idle_disconnect_closes() {
             match host.poll(|| Ok(())) {
                 Ok(Progress::Established) => {
                     established_tx.take().unwrap().send(()).unwrap();
+                    closed_rx.recv_timeout(TEST_TIMEOUT).unwrap();
                 }
                 Ok(Progress::Frame(_)) => panic!("unexpected application frame"),
                 Ok(_) => thread::sleep(Duration::from_millis(1)),
                 Err(festerm_automation_mcp::secure_transport::Error::PeerClosed) => break,
+                // Linux can reset the peer when an explicit close discards
+                // the unread final confirmation receipt. The host established
+                // and the client reported successful disconnect before this.
+                Err(festerm_automation_mcp::secure_transport::Error::Io(
+                    io::ErrorKind::ConnectionReset,
+                )) if cfg!(target_os = "linux") && established_tx.is_none() => break,
                 Err(error) => panic!("synthetic host failed: {error}"),
             }
         }
@@ -501,6 +509,7 @@ async fn temporary_admission_contention_wakes_and_idle_disconnect_closes() {
         timeout(TEST_TIMEOUT, harness.status.wait()).await.unwrap(),
         Ok(())
     );
+    closed_tx.send(()).unwrap();
     worker.join().unwrap();
     assert!(harness.client_cancelled.load(Ordering::Acquire));
     assert!(harness.host_cancelled.load(Ordering::Acquire));

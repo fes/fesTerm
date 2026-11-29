@@ -2271,13 +2271,17 @@ remains blocked on this gate and a hosting go/no-go decision.
 | MOB-14 | Physical iOS 26+ (owner phone reports 27.2.1), older-iOS finite fallback, owned Android API29+/35+ device/emulator; controlled SFTP and supporting HOST | Opt in from Settings. In one owned batch, test upload/download progress while switching apps, native Cancel, device/AppLock loss, network loss/return, process termination and foreground recovery, and closing/reopening Files. Verify data hashes, native time acquisition before I/O, one current attempt, original pins/scope/prepared-root and local root/source/parent checks, strict no-clobber, bounded retries, private recorded stage cleanup, sticky lost publication ack, corrupt storage refusal and sign-out revocation. Explicit iOS transfer may use continued processing; automatic cold recovery must use finite time. Exercise Android notification denial/availability, timeout and START_NOT_STICKY without force-stop bypass. Keep preview/browse/Delete/mkdir/shell privacy behavior separate. Package/Simulator/unit passes do not qualify physical iOS background execution. |
 
 MOB-14 has [scoped Android SFTP components](../validation/dev-tunnels/mobile-background-transfer-native-components.json):
-background upload/download with matching hashes, warm Activity recreation, and
-manual foreground recovery after process termination. The same batch found
-stale partial-file custody after Cancel/lock; its correction needs fresh native
-validation. True network loss, Dev Tunnels background transfers and physical iOS
-background execution remain open. Use Settings → Transfer queue, or
-Files → Transfers → Transfer queue, for shared Resume/Cancel controls; the
-latter route is a source increment awaiting native verification.
+background upload/download with matching hashes, warm Activity recreation,
+manual foreground recovery after process termination, verified Cancel/lock
+cleanup, shared Resume from Files, and retry after an owned server transfer
+channel closes. A separate pinned batch exercised the real notification Cancel
+action and Android's OS timeout callback with an explicitly approved temporary
+timeout; original permission flags and timeout settings were restored. Preserve
+the first startup and cleanup failures and the resource-aborted component at
+their recorded source. Full device network outage and uniform client/server
+background cross-products are not claimed. Dev Tunnels background runtime and
+physical iOS continued processing remain open. Use Settings → Transfer queue,
+or Files → Transfers → Transfer queue, for shared Resume/Cancel controls.
 
 MOB-11–13 current disposition: reuse the attributed [iOS](../validation/dev-tunnels/mobile-files-ios-native-components.json)
 and [Android](../validation/dev-tunnels/mobile-files-android-native-components.json)
