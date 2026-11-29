@@ -339,14 +339,32 @@ Files uses fresh private preview directories and leaves those copies in app
 Documents; it does not reclaim preexisting caches on close. Preview reads are
 bounded through retained regular no-follow files.
 
-Transfers require the foreground app. Switching away, locking or suspending
-retires the Files connection; no background transfer service or resume is
-provided. Closing/lock/suspension/account changes fence both streams. Inert target metadata
-supports explicit **Reconnect**, with fresh authority and an empty queue. Lost
-publication or unconfirmed cleanup remains uncertainty, never automatic retry.
-This slice has no durable mobile recovery ledger, crash-resume, recursive local
-upload, rename, chmod or links. Native iOS/Android
-Files qualification remains pending; source tests do not establish device use.
+Ordinary transfers retain their foreground lifetime. The default-off
+**Background transfers** setting admits explicit uploads/downloads to a bounded,
+private durable queue; previews and destructive actions retain foreground
+lifetimes. Changing the setting applies after reconnecting Files and does not
+cancel already admitted jobs. The global **Transfer queue** retains progress,
+Cancel, explicit Resume and visible staging/publication warnings after a view
+closes. Recovery restarts interrupted data from zero after revalidating the
+original source, destination, account and trust; it does not resume a byte offset
+or replay an uncertain publication. See [ADR 0090](../../docs/adr/0090-mobile-background-transfer-jobs.md).
+
+iOS 26+ explicit jobs may request continued processing, with an acknowledged
+finite UIKit assertion first. Older iOS and automatic recovery after a fresh
+authorized foreground launch use finite time only. Android uses an acknowledged
+application-owned dataSync foreground service. OS expiration, device/AppLock
+loss, native Cancel or revoked authority pauses or cancels work; neither platform
+promises indefinite runtime or bypasses force-stop policy.
+
+Opted-in Files views attempt one automatic foreground reconnection after
+retirement, preserving the exact folders and the process-owned queue. HOST
+requires its original account, host/key/installation/principal/scope and prepared
+filesystem binding. SFTP requires saved credentials and the original trusted
+host key, without authentication or trust prompts. Missing proof, pending unsafe
+operations or a refused attempt retains explicit **Reconnect**. Native Android
+background/lifecycle and physical iOS continued-processing qualification remain
+pending; source and package tests do not establish device use. Recursive local
+upload, rename and chmod remain separate capabilities.
 
 Files forms reuse the native-keyboard safe viewport: New Folder input and
 Create/Cancel stay visible while typing, without shrinking idle Files for a

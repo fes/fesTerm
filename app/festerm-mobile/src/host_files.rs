@@ -23,6 +23,8 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
+#[cfg(unix)]
+pub(crate) mod background;
 mod deletion;
 mod local_delete;
 #[cfg(unix)]
@@ -48,6 +50,7 @@ enum Command {
 }
 #[derive(Default)]
 struct State {
+    recovery: Option<(rpc::HostScope, Option<rpc::RecoveryBinding>)>,
     next: u64,
     rows: Vec<TransferRow>,
     cancels: HashMap<u64, CancellationToken>,
@@ -237,14 +240,23 @@ async fn initial_listing<S: AsyncRead + AsyncWrite + Unpin>(
     client: &mut file_client::Client<S>,
     start: &str,
 ) -> Result<Option<Listing>, &'static str> {
-    if client.location_metadata().is_none() {
+    starting_listing(client, start, false).await
+}
+
+async fn starting_listing<S: AsyncRead + AsyncWrite + Unpin>(
+    client: &mut file_client::Client<S>,
+    start: &str,
+    require_listing: bool,
+) -> Result<Option<Listing>, &'static str> {
+    let namespaced = client.location_metadata().is_some();
+    if !namespaced && !require_listing {
         return Ok(None);
     }
     client
         .check_current()
         .map_err(|_| "Files connection cancelled")?;
     let options = ListOptions::default();
-    let snapshot = if start == "/" {
+    let snapshot = if namespaced && start == "/" {
         finish_listing(start.into(), Vec::new(), false, &options)
     } else {
         match tokio::time::timeout(DEADLINE, listing(client, start, &options)).await {
@@ -260,6 +272,35 @@ async fn initial_listing<S: AsyncRead + AsyncWrite + Unpin>(
         .check_current()
         .map_err(|_| "Files connection cancelled")?;
     Ok(Some(snapshot))
+}
+
+#[cfg(unix)]
+async fn restored_directory<S: AsyncRead + AsyncWrite + Unpin>(
+    client: &mut file_client::Client<S>,
+    directory: &str,
+    binding: &rpc::RecoveryBinding,
+) -> Result<String, &'static str> {
+    let binding_current = client
+        .recovery_binding()
+        .await
+        .map_err(|_| "Files recovery information unavailable")?;
+    if binding_current.as_ref() != Some(binding) {
+        return Err("The original Files location changed. Reconnect to choose it again.");
+    }
+    let directory = rooted(directory).map_err(|_| "The original Files folder is unavailable")?;
+    let locations = client
+        .locations()
+        .await
+        .map_err(|_| "Files locations unavailable")?;
+    if locations.as_ref().is_some_and(|locations| {
+        directory != "/"
+            && !locations
+                .iter()
+                .any(|location| location.available && location.contains(&directory))
+    }) {
+        return Err("The original Files folder is unavailable");
+    }
+    Ok(directory)
 }
 
 fn rooted(p: &str) -> Result<String, SftpError> {
@@ -385,6 +426,9 @@ async fn listing<S: AsyncRead + AsyncWrite + Unpin>(
 }
 struct HostTransfers(Arc<Lease>);
 impl Transfers for HostTransfers {
+    fn recovery_scope(&self) -> Option<(rpc::HostScope, Option<rpc::RecoveryBinding>)> {
+        self.0.state.lock().ok()?.recovery.clone()
+    }
     fn remote_locations(&self) -> Option<Vec<super::files::RemoteLocation>> {
         let locations = self.0.locations.lock().unwrap();
         let locations = locations.as_ref()?;
@@ -859,10 +903,58 @@ pub(super) struct HostConnector {
     events: mpsc::Receiver<LinkEvent>,
     lease: Arc<Lease>,
 }
+
+enum ViewStart {
+    Navigation(file_client::NavigationPreference),
+    #[cfg(unix)]
+    Restore(super::files::FilesViewFolders, rpc::RecoveryBinding),
+}
+
 impl HostConnector {
     pub(super) fn start(
         local_root: std::path::PathBuf,
         navigation: file_client::NavigationPreference,
+        cancel: CancellationToken,
+        wake: &egui::Context,
+        publish_guard: Arc<dyn Fn() -> Result<(), SftpError> + Send + Sync>,
+        prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<(Files, Option<Files>), String>
+            + Send
+            + 'static,
+    ) -> Self {
+        Self::start_view(
+            local_root,
+            ViewStart::Navigation(navigation),
+            cancel,
+            wake,
+            publish_guard,
+            prepare,
+        )
+    }
+
+    #[cfg(unix)]
+    pub(super) fn start_restoring(
+        folders: super::files::FilesViewFolders,
+        binding: rpc::RecoveryBinding,
+        cancel: CancellationToken,
+        wake: &egui::Context,
+        publish_guard: Arc<dyn Fn() -> Result<(), SftpError> + Send + Sync>,
+        prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<(Files, Option<Files>), String>
+            + Send
+            + 'static,
+    ) -> Self {
+        Self::start_view(
+            folders.local_root.clone(),
+            ViewStart::Restore(folders, binding),
+            cancel,
+            wake,
+            publish_guard,
+            prepare,
+        )
+    }
+
+    fn start_view(
+        local_root: std::path::PathBuf,
+        start: ViewStart,
         cancel: CancellationToken,
         wake: &egui::Context,
         publish_guard: Arc<dyn Fn() -> Result<(), SftpError> + Send + Sync>,
@@ -897,6 +989,7 @@ impl HostConnector {
                         .scope()
                         .validate()
                         .map_err(|_| "Invalid Files scope")?;
+                    let scope = files.scope().clone();
                     let mut endpoint = festerm_tunnel_bridge::files_endpoint::FilesEndpoint::new(
                         files,
                         cancel.clone(),
@@ -911,12 +1004,30 @@ impl HostConnector {
                     let local = root
                         .local_fs()
                         .map_err(|_| "App Documents unavailable or changed")?;
-                    let start_dir = rt.block_on(initial_directory(client, navigation))?;
-                    let initial_remote_listing = rt.block_on(initial_listing(client, &start_dir))?;
+                    let (start_dir, initial_remote_listing) = match &start {
+                        ViewStart::Navigation(navigation) => {
+                            let directory = rt.block_on(initial_directory(client, *navigation))?;
+                            let listing = rt.block_on(initial_listing(client, &directory))?;
+                            (directory, listing)
+                        }
+                        #[cfg(unix)]
+                        ViewStart::Restore(folders, binding) => {
+                            folders.validate_local()?;
+                            let directory = rt.block_on(restored_directory(client, &folders.remote, binding))?;
+                            let listing = rt.block_on(starting_listing(client, &directory, true))?;
+                            (directory, listing)
+                        }
+                    };
                     let locations = client.location_metadata().map(|locations| locations.to_vec());
                     let display_root = rt
                         .block_on(client.display_root())
                         .map_err(|_| "Files folder information unavailable")?;
+                    let recovery_binding = match &start {
+                        ViewStart::Navigation(_) => rt.block_on(client.recovery_binding())
+                            .map_err(|_| "Files recovery information unavailable")?,
+                        #[cfg(unix)]
+                        ViewStart::Restore(_, binding) => Some(binding.clone()),
+                    };
                     let write = client.capabilities().write;
                     let delete = client.delete_advertised();
                     let Some(lease) = weak.upgrade() else {
@@ -925,6 +1036,7 @@ impl HostConnector {
                     *lease.display_root.lock().unwrap() = display_root;
                     *lease.locations.lock().unwrap() = locations;
                     *lease.root.lock().unwrap() = Some(root.clone());
+                    lease.state.lock().unwrap().recovery = Some((scope, recovery_binding));
                     lease
                         .delete
                         .store(delete, std::sync::atomic::Ordering::SeqCst);
@@ -2584,6 +2696,176 @@ mod tests {
                     .unwrap()
                     .unwrap();
             });
+        }
+    }
+
+    #[test]
+    fn host_files_restore_checks_binding_and_the_exact_selector_before_listing() {
+        use festerm_tunnel_bridge::wire::{read_frame, write_frame};
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            for (same_binding, same_selector) in [(false, true), (true, false), (true, true)] {
+                let captured = "0123456789ab4def8123456789abcdef";
+                let requested = format!("/{captured}/folder");
+                let scope = rpc::HostScope { host: Default::default(), installation: Default::default(), epoch: "1".into() };
+                let peer_scope = scope.clone();
+                let (stream, mut peer) = tokio::io::duplex(8192);
+                let server = tokio::spawn(async move {
+                    let limits = rpc::Capabilities { version: rpc::VERSION, write: false, chunk_limit: rpc::CHUNK_LIMIT, page_limit: rpc::PAGE_LIMIT, handle_limit: rpc::HANDLE_LIMIT };
+                    let description = rpc::HostDescription { version: rpc::HOST_LOCATIONS_VERSION, scope: peer_scope, filesystem: Some(limits) };
+                    write_frame(&mut peer, rpc::HOST_DESCRIPTION, &serde_json::to_vec(&description).unwrap()).await.unwrap();
+                    assert_eq!(read_frame(&mut peer).await.unwrap().0, rpc::OPEN);
+                    let ready = serde_json::json!({"id":0,"result":{"type":"ready_v3","capabilities":{"version":rpc::HOST_REVIEWED_VERSION,"write":false,"operations":["locations","start_directory","recovery_binding"],"chunk_limit":rpc::CHUNK_LIMIT,"page_limit":rpc::PAGE_LIMIT,"handle_limit":rpc::HANDLE_LIMIT}}});
+                    write_frame(&mut peer, rpc::RESPONSE, &serde_json::to_vec(&ready).unwrap()).await.unwrap();
+                    let (_, request) = read_frame(&mut peer).await.unwrap();
+                    let request: rpc::Request = serde_json::from_slice(&request).unwrap();
+                    assert!(matches!(request.operation, rpc::Operation::RecoveryBinding {}));
+                    let changed = "1123456789ab4def8123456789abcdef";
+                    let reply = serde_json::json!({"id":request.id,"result":{"type":"recovery_binding","binding":if same_binding { captured } else { changed }}});
+                    write_frame(&mut peer, rpc::RESPONSE, &serde_json::to_vec(&reply).unwrap()).await.unwrap();
+                    if same_binding {
+                        let (_, request) = read_frame(&mut peer).await.unwrap();
+                        let request: rpc::Request = serde_json::from_slice(&request).unwrap();
+                        assert!(matches!(request.operation, rpc::Operation::Locations {}));
+                        let reply = serde_json::json!({"id":request.id,"result":{"type":"locations","locations":[{"selector":if same_selector { captured } else { changed },"label":"/same-label","available":true,"mutations_available":false}]}});
+                        write_frame(&mut peer, rpc::RESPONSE, &serde_json::to_vec(&reply).unwrap()).await.unwrap();
+                    }
+                    assert!(read_frame(&mut peer).await.is_err(), "never query Start or a replacement selector");
+                });
+                let (mut client, _) = file_client::Client::open_host_reviewed(stream, &scope.host, &scope.installation, CancellationToken::new()).await.unwrap().unwrap();
+                let expected = rpc::RecoveryBinding::try_from(captured.to_owned()).unwrap();
+                let result = restored_directory(&mut client, &requested, &expected).await;
+                if same_binding && same_selector { assert_eq!(result.unwrap(), requested); } else { assert!(result.is_err()); }
+                drop(client);
+                server.await.unwrap();
+            }
+        });
+    }
+
+    #[test]
+    fn host_files_automatic_reconnect_is_once_and_preserves_a_retired_draft() {
+        use crate::{
+            files::FilesSession, files_fixture::FixtureFs, files_shell::HostFilesTarget,
+            host_files_profiles::FilesHostIdentity, workspaces::Workspace, Lifecycle, MobileApp,
+        };
+        use festerm_mobile_profiles::{AccountProvider, SecretRef, TunnelAccount};
+        use std::{cell::Cell, rc::Rc};
+
+        for (has_binding, draft) in [(true, false), (false, false), (true, true)] {
+            let ctx = egui::Context::default();
+            ctx.begin_pass(egui::RawInput {
+                focused: true,
+                ..Default::default()
+            });
+            let local = tempfile::tempdir().unwrap();
+            let scope = rpc::HostScope {
+                host: Default::default(),
+                installation: Default::default(),
+                epoch: "1".into(),
+            };
+            let binding = has_binding.then(|| {
+                rpc::RecoveryBinding::try_from("0123456789ab4def8123456789abcdef".to_owned())
+                    .unwrap()
+            });
+            let account = TunnelAccount {
+                id: "fixture".into(),
+                provider: AccountProvider::Github,
+                account_id: 1,
+                login: "fixture".into(),
+                credential: SecretRef::from_reference(
+                    &festerm_secret_store::SecretReference::generate(),
+                ),
+            };
+            let token = Arc::new(CancellationToken::new());
+            let (commands, _receiver) = tokio::sync::mpsc::channel(QUEUE);
+            let lease = Arc::new(Lease {
+                commands,
+                cancel: token.as_ref().clone(),
+                state: Arc::new(Mutex::new(State {
+                    recovery: Some((scope.clone(), binding)),
+                    ..Default::default()
+                })),
+                wake: ctx.clone(),
+                current: Arc::new(|| Ok(())),
+                write: std::sync::atomic::AtomicBool::new(false),
+                delete: std::sync::atomic::AtomicBool::new(false),
+                uploads: Mutex::new(None),
+                root: Mutex::new(None),
+                locations: Mutex::new(None),
+                display_root: Mutex::new(None),
+            });
+            let mut app = MobileApp::new_terminal(Rc::new(Cell::new(Lifecycle {
+                active: true,
+                ..Default::default()
+            })));
+            app.lock = None;
+            app.profiles = None;
+            app.workspace = Workspace::Files;
+            app.shell.background_transfers_enabled = true;
+            app.files_ctx.background_ready = true;
+            app.files_ctx.host = Some(HostFilesTarget {
+                account,
+                locator: "fixture".into(),
+                label: "Original Files".into(),
+                expected: FilesHostIdentity {
+                    host: festerm_tunnel_bridge::owner_auth::PinnedHost {
+                        host: scope.host,
+                        host_key_fingerprint: format!("SHA256:{}", "A".repeat(43)),
+                    },
+                    installation: scope.installation,
+                    principal: Default::default(),
+                },
+                profile: None,
+                profile_name_hint: None,
+            });
+            app.files_ctx.host_cancel = Some(token.clone());
+            let fs = |kind| {
+                Arc::new(FixtureFs {
+                    kind,
+                    home: "/",
+                    entries: Vec::new(),
+                })
+            };
+            let mut session = FilesSession::ready(
+                "Original Files".into(),
+                "HOST".into(),
+                Ready {
+                    remote: fs(PaneKind::Remote),
+                    local: fs(PaneKind::Local),
+                    local_root: local.path().to_owned(),
+                    transfers: Arc::new(HostTransfers(lease)),
+                    start_dir: Some("/".into()),
+                    initial_remote_listing: None,
+                    remote_write: false,
+                },
+                &ctx,
+            );
+            if draft {
+                session.new_folder(false);
+            }
+            app.files = Some(Box::new(session));
+            token.cancel();
+            app.poll_files(&ctx);
+            assert!(app.files_ctx.host_auto_attempted);
+            let session = app.files.as_mut().unwrap();
+            let expected = if draft {
+                None
+            } else if has_binding {
+                Some("Account storage unavailable")
+            } else {
+                Some("This host requires an explicit Reconnect to reopen Files.")
+            };
+            assert_eq!(session.reconnect_error.as_deref(), expected);
+            session.reconnect_error = Some("User-visible failure kept".into());
+            app.poll_files(&ctx);
+            assert_eq!(
+                app.files.as_ref().unwrap().reconnect_error.as_deref(),
+                Some("User-visible failure kept")
+            );
+            ctx.end_pass().textures_delta.clear();
         }
     }
 

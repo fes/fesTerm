@@ -93,8 +93,8 @@ def require_local_identity(identity: str) -> None:
 
 
 def device_bundle_info(bundle_id: str, live_ssh: bool = False) -> dict:
-    info = spike.bundle_info(live_ssh)
-    info.update(CFBundleIdentifier=bundle_id, CFBundleSupportedPlatforms=["iPhoneOS"],
+    info = spike.bundle_info(live_ssh, bundle_id=bundle_id)
+    info.update(CFBundleSupportedPlatforms=["iPhoneOS"],
                 UIRequiredDeviceCapabilities=["arm64"])
     return info
 

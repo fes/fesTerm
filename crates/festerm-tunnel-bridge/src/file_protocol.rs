@@ -293,6 +293,45 @@ pub const HOST_LOCATIONS_VERSION: u16 = 4;
 pub const OPERATION_LIMIT: usize = 16;
 pub const OPERATION_NAME_LIMIT: usize = 32;
 pub const READ_LINKS_OPERATION: &str = "read_links";
+pub const RECOVERY_BINDING_OPERATION: &str = "recovery_binding";
+
+/// Equality constraint for a freshly authenticated prepared Files namespace.
+/// This value does not authorize an operation or identify a native path.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct RecoveryBinding(String);
+impl RecoveryBinding {
+    #[cfg(feature = "relay")]
+    pub(crate) fn new() -> Self {
+        Self(uuid::Uuid::new_v4().simple().to_string())
+    }
+}
+impl std::fmt::Debug for RecoveryBinding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RecoveryBinding([redacted])")
+    }
+}
+impl TryFrom<String> for RecoveryBinding {
+    type Error = &'static str;
+    fn try_from(value: String) -> std::result::Result<Self, Self::Error> {
+        let bytes = value.as_bytes();
+        if bytes.len() != 32
+            || !bytes
+                .iter()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            || bytes[12] != b'4'
+            || !matches!(bytes[16], b'8' | b'9' | b'a' | b'b')
+        {
+            return Err("invalid recovery binding");
+        }
+        Ok(Self(value))
+    }
+}
+impl From<RecoveryBinding> for String {
+    fn from(value: RecoveryBinding) -> Self {
+        value.0
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -355,6 +394,11 @@ impl OperationCapabilities {
             .iter()
             .any(|name| name == READ_LINKS_OPERATION)
     }
+    pub fn allows_recovery_binding(&self) -> bool {
+        self.operations
+            .iter()
+            .any(|name| name == RECOVERY_BINDING_OPERATION)
+    }
     pub fn validate(&self, base: &Capabilities) -> bool {
         self.version == HOST_REVIEWED_VERSION
             && self.write == base.write
@@ -389,6 +433,12 @@ impl OperationCapabilities {
                 .operations
                 .iter()
                 .filter(|name| name.as_str() == READ_LINKS_OPERATION)
+                .count()
+                <= 1
+            && self
+                .operations
+                .iter()
+                .filter(|name| name.as_str() == RECOVERY_BINDING_OPERATION)
                 .count()
                 <= 1
             && (!self.allows_read_links() || self.allows_locations())
@@ -525,6 +575,7 @@ pub struct Request {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
+    RecoveryBinding {},
     Locations {},
     StartDirectory {},
     DisplayRoot {},
@@ -618,6 +669,9 @@ pub struct ReadableEntry {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Result {
+    RecoveryBinding {
+        binding: RecoveryBinding,
+    },
     Locations {
         locations: Vec<FileLocation>,
     },

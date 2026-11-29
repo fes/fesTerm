@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8ce5fd8fca65f883e2f2ed4076c88fb6512087642a16be07f316a626fb03f370"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "5d76e47535d99a577fdf0f32597b7bab3f20c918a0fe4b46fc92952530b4f92e"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the app-level action pipeline, tab close fallback policy, staged input gates, and editor Ex-command parsing that turn gestures into safe state transitions.
+This domain owns the app-level action pipeline, tab close fallback policy, modal input gates, and editor command parsing that route gestures into safe state changes.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -13,10 +13,11 @@ Canonical docs: [docs/application-command-model.md](../../docs/application-comma
 Use for: A widget or launcher needs a gesture turned into a state-changing app intent.
 
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — canonical app action emitted by widgets and menus
+- [`AppState`](../../app/festerm/src/tabs.rs) — tracks active tab, history, and singleton surface rules
 - [`dispatch`](../../app/festerm/src/tabs.rs) — single mutation path from command to tab and session state
 
 Evidence:
-- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — open-from fallback outranks adjacent-tab fallback
+- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — open-from fallback outranks the adjacent tab fallback
 - [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — launcher/settings/profile surfaces are excluded from close targets
 
 Caveats:
@@ -29,7 +30,7 @@ Caveats:
 Use for: A tab is closing and the fallback focus target must be chosen.
 
 - [`close`](../../app/festerm/src/tabs.rs) — removes the tab and resolves the next active tab
-- [`AppState`](../../app/festerm/src/tabs.rs) — tracks activation history and fallback order for close decisions
+- [`AppState`](../../app/festerm/src/tabs.rs) — holds activation history and fallback ordering for close decisions
 
 Evidence:
 - [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — neighbor fallback when activation history is empty
@@ -45,7 +46,7 @@ Caveats:
 Use for: A raw key event or modal overlay must be checked for eligibility, capture, and input blocking.
 
 - [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — scope gate for terminal, markdown, document, and global actions
-- [`OverlayState`](../../app/festerm/src/overlay_state.rs) — single holder for modal blockers and confirmation prompts
+- [`OverlayState`](../../app/festerm/src/overlay_state.rs) — single holder for pending confirmations and notices that block input
 
 Evidence:
 - [`keyboard_cancellation_and_consumption_share_contextual_eligibility`](../../app/festerm/src/keyboard.rs) — scope gating and capture stay aligned

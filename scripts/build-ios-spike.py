@@ -67,12 +67,16 @@ def bundle_entitlements() -> dict:
     return {"keychain-access-groups": [group]}
 
 
-def bundle_info(live_ssh: bool = False) -> dict:
+def file_transfer_task_identifier(bundle_id: str) -> str:
+    return f"{bundle_id}.file-transfer.*"
+
+
+def bundle_info(live_ssh: bool = False, *, bundle_id: str = BUNDLE_ID) -> dict:
     info = {
         "CFBundleDevelopmentRegion": "en",
         "CFBundleDisplayName": "fesTerm Spike",
         "CFBundleExecutable": "festerm-mobile",
-        "CFBundleIdentifier": BUNDLE_ID,
+        "CFBundleIdentifier": bundle_id,
         "CFBundleInfoDictionaryVersion": "6.0",
         "CFBundleName": "fesTerm Spike",
         "CFBundlePackageType": "APPL",
@@ -113,6 +117,7 @@ def bundle_info(live_ssh: bool = False) -> dict:
     }
     if live_ssh:
         info["NSLocalNetworkUsageDescription"] = "Connect to SSH hosts you choose on your local network."
+        info["BGTaskSchedulerPermittedIdentifiers"] = [file_transfer_task_identifier(bundle_id)]
     return info
 
 

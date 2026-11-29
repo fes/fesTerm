@@ -1,0 +1,205 @@
+//! OS runtime for a user-initiated file transfer. The caller owns authorization,
+//! cancellation of I/O, and durable job state.
+
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BackgroundTransferCapability {
+    Unsupported,
+    Finite,
+    Continued,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BackgroundTransferStop {
+    /// The OS ended the assertion. Some platforms use this for system UI Cancel too.
+    SystemStopped,
+    UserCancelled,
+    DeviceLocked,
+}
+
+type StopCallback = Arc<dyn Fn(BackgroundTransferStop) + Send + Sync>;
+
+#[cfg(target_os = "ios")]
+#[path = "background_transfer_ios.rs"]
+mod ios;
+
+#[cfg(target_os = "android")]
+use festerm_android_platform::background_transfer as platform;
+#[cfg(target_os = "ios")]
+use ios as platform;
+
+/// Holds one OS assertion. Drop releases an unfinished assertion as failed.
+pub struct BackgroundTransferTask {
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    native: platform::BackgroundTransferTask,
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    _unsupported: (),
+}
+
+impl BackgroundTransferTask {
+    /// Requests runtime immediately after an explicit foreground transfer action.
+    /// Call on a worker thread. The stop callback must return promptly and may
+    /// run before `start` returns.
+    pub fn start(stop: StopCallback) -> Result<Self, &'static str> {
+        #[cfg(target_os = "ios")]
+        return platform::BackgroundTransferTask::start(stop, true).map(|native| Self { native });
+        #[cfg(target_os = "android")]
+        return platform::BackgroundTransferTask::start(Arc::new(move |reason| {
+            stop(match reason {
+                platform::BackgroundTransferStop::SystemStopped => {
+                    BackgroundTransferStop::SystemStopped
+                }
+                platform::BackgroundTransferStop::UserCancelled => {
+                    BackgroundTransferStop::UserCancelled
+                }
+                platform::BackgroundTransferStop::DeviceLocked => {
+                    BackgroundTransferStop::DeviceLocked
+                }
+            })
+        }))
+        .map(|native| Self { native });
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            drop(stop);
+            Err("Background transfers are unavailable on this platform")
+        }
+    }
+
+    /// Requests runtime for recovery admitted in the foreground after a process
+    /// restart. iOS uses a finite UIKit assertion for this automatic workload.
+    pub fn start_recovery(stop: StopCallback) -> Result<Self, &'static str> {
+        #[cfg(target_os = "ios")]
+        return platform::BackgroundTransferTask::start(stop, false).map(|native| Self { native });
+        #[cfg(not(target_os = "ios"))]
+        Self::start(stop)
+    }
+
+    /// Describes the OS mechanism available to the app. Each request can still fail.
+    pub fn capability() -> BackgroundTransferCapability {
+        #[cfg(target_os = "ios")]
+        return platform::capability();
+        #[cfg(target_os = "android")]
+        return match platform::capability() {
+            platform::BackgroundTransferCapability::Unsupported => {
+                BackgroundTransferCapability::Unsupported
+            }
+            platform::BackgroundTransferCapability::Finite => BackgroundTransferCapability::Finite,
+            platform::BackgroundTransferCapability::Continued => {
+                BackgroundTransferCapability::Continued
+            }
+        };
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        BackgroundTransferCapability::Unsupported
+    }
+
+    /// Reports actual transferred bytes. Unknown totals remain indeterminate.
+    pub fn update_progress(&self, completed: u64, total: Option<u64>) {
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        self.native.update_progress(completed, total);
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        let _ = (completed, total);
+    }
+
+    pub fn finish(&self, success: bool) {
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        self.native.finish(success);
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        let _ = success;
+    }
+}
+
+#[cfg(any(target_os = "ios", test))]
+mod lease {
+    use super::StopCallback;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct State {
+        stop: Option<StopCallback>,
+        outcome: Option<bool>,
+        progress: (u64, Option<u64>),
+        progress_pending: bool,
+    }
+
+    /// Taking the callback is the single transition out of a live lease.
+    pub(super) struct Lease(Mutex<State>);
+
+    impl Lease {
+        pub(super) fn new(stop: StopCallback) -> Self {
+            Self(Mutex::new(State {
+                stop: Some(stop),
+                ..State::default()
+            }))
+        }
+
+        pub(super) fn is_live(&self) -> bool {
+            self.0.lock().unwrap().stop.is_some()
+        }
+
+        pub(super) fn end(&self, success: bool) -> Option<StopCallback> {
+            let mut state = self.0.lock().unwrap();
+            let callback = state.stop.take()?;
+            state.outcome = Some(success);
+            Some(callback)
+        }
+
+        pub(super) fn outcome(&self) -> Option<bool> {
+            self.0.lock().unwrap().outcome
+        }
+
+        pub(super) fn queue_progress(&self, completed: u64, total: Option<u64>) -> bool {
+            let mut state = self.0.lock().unwrap();
+            if state.stop.is_none() {
+                return false;
+            }
+            state.progress = (completed, total);
+            !std::mem::replace(&mut state.progress_pending, true)
+        }
+
+        pub(super) fn take_progress(&self) -> Option<(u64, Option<u64>)> {
+            let mut state = self.0.lock().unwrap();
+            state.progress_pending = false;
+            state.stop.as_ref().map(|_| state.progress)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::BackgroundTransferStop;
+        use std::sync::{Arc, Barrier};
+
+        #[test]
+        fn expiration_and_worker_completion_can_only_end_the_lease_once() {
+            let lease = Arc::new(Lease::new(Arc::new(|_| {})));
+            let barrier = Barrier::new(2);
+            std::thread::scope(|scope| {
+                let expiration = scope.spawn(|| {
+                    barrier.wait();
+                    lease
+                        .end(false)
+                        .map(|stop| stop(BackgroundTransferStop::SystemStopped))
+                });
+                barrier.wait();
+                let completed = lease.end(true).is_some();
+                assert_ne!(completed, expiration.join().unwrap().is_some());
+                assert_eq!(lease.outcome(), Some(completed));
+            });
+            assert!(!lease.is_live());
+            assert!(lease.end(false).is_none());
+        }
+
+        #[test]
+        fn progress_is_coalesced_and_ends_with_the_lease() {
+            let lease = Lease::new(Arc::new(|_| {}));
+            assert!(lease.queue_progress(1, None));
+            assert!(!lease.queue_progress(2, Some(7)));
+            assert_eq!(lease.take_progress(), Some((2, Some(7))));
+            assert!(lease.queue_progress(3, Some(7)));
+            drop(lease.end(false));
+            assert!(!lease.queue_progress(4, Some(7)));
+            assert_eq!(lease.take_progress(), None);
+        }
+    }
+}

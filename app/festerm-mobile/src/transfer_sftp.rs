@@ -1,0 +1,363 @@
+//! Fresh pinned SFTP channels for journal-owned jobs; no interactive prompts.
+
+use super::{transfer_jobs::*, transfer_owner::*};
+use festerm_mobile_profiles::{ProfileKind, ProfileStore, SshAuth};
+use festerm_sftp::{
+    TransferPublicationCheckpoint as Checkpoint, TransferPublicationObserver,
+    TransferPublicationOutcome as Outcome,
+};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+pub(super) struct SftpJobs {
+    pub store: Arc<Mutex<ProfileStore>>,
+    pub documents: PathBuf,
+}
+
+struct Observer {
+    context: AttemptContext,
+    recipe: TransferRecipe,
+    store: Arc<Mutex<ProfileStore>>,
+}
+
+impl TransferPublicationObserver for Observer {
+    fn stage_begin(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = festerm_sftp::Result<()>> + Send + '_>>
+    {
+        Box::pin(async move {
+            self.check_current()?;
+            self.context
+                .checkpoint(JobUpdate::BeginStage)
+                .map_err(|_| festerm_sftp::SftpError::Cancelled)
+        })
+    }
+    fn check_remote_source(&self, source: &festerm_sftp::Entry) -> festerm_sftp::Result<()> {
+        self.check_current()?;
+        if self
+            .recipe
+            .source_size
+            .is_some_and(|size| source.size != Some(size))
+        {
+            return Err(festerm_sftp::SftpError::Io(
+                "The selected source changed. Review it again.".into(),
+            ));
+        }
+        Ok(())
+    }
+    fn local_stage_created<'a>(
+        &'a self,
+        name: &'a str,
+        file: &'a std::fs::File,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = festerm_sftp::Result<()>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            self.check_current()?;
+            let identity =
+                LocalIdentity::capture(file).map_err(|_| festerm_sftp::SftpError::Cancelled)?;
+            self.context
+                .checkpoint(JobUpdate::LocalStage(LocalStage {
+                    name: name.into(),
+                    identity,
+                }))
+                .map_err(|_| {
+                    festerm_sftp::SftpError::Io(
+                        "Could not retain the partial file checkpoint".into(),
+                    )
+                })?;
+            self.context
+                .checkpoint(JobUpdate::Streaming)
+                .map_err(|_| festerm_sftp::SftpError::Cancelled)
+        })
+    }
+    fn local_stage_removed<'a>(
+        &'a self,
+        name: &'a str,
+        file: &'a std::fs::File,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = festerm_sftp::Result<()>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            let identity =
+                LocalIdentity::capture(file).map_err(|_| festerm_sftp::SftpError::Cancelled)?;
+            self.context
+                .checkpoint(JobUpdate::LocalStageRemoved(LocalStage {
+                    name: name.into(),
+                    identity,
+                }))
+                .map_err(|_| {
+                    festerm_sftp::SftpError::Io(
+                        "Could not settle the partial file checkpoint".into(),
+                    )
+                })
+        })
+    }
+    fn check_current(&self) -> festerm_sftp::Result<()> {
+        self.context
+            .check(&self.recipe)
+            .map_err(|_| festerm_sftp::SftpError::Cancelled)?;
+        let store = self
+            .store
+            .lock()
+            .map_err(|_| festerm_sftp::SftpError::Cancelled)?;
+        if !profile_current(&store, &self.recipe.target) {
+            return Err(festerm_sftp::SftpError::Cancelled);
+        }
+        Ok(())
+    }
+    fn check_local_source(&self, source: &std::fs::File) -> festerm_sftp::Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        self.check_current()?;
+        let metadata = source
+            .metadata()
+            .map_err(|_| festerm_sftp::SftpError::Cancelled)?;
+        if LocalSource::capture(source).ok() != self.recipe.local_source
+            || metadata.nlink() != 1
+            || metadata.mode() & 0o022 != 0
+            || Some(metadata.uid()) != festerm_unix_security::current_user_id().ok()
+        {
+            return Err(festerm_sftp::SftpError::Cancelled);
+        }
+        Ok(())
+    }
+    fn check_local_destination(
+        &self,
+        root: &std::fs::File,
+        parent: &std::fs::File,
+    ) -> festerm_sftp::Result<()> {
+        self.check_current()?;
+        if LocalIdentity::capture(root).ok() != Some(self.recipe.local_root)
+            || LocalIdentity::capture(parent).ok() != Some(self.recipe.local_parent)
+        {
+            return Err(festerm_sftp::SftpError::Cancelled);
+        }
+        Ok(())
+    }
+    fn checkpoint(
+        &self,
+        checkpoint: Checkpoint,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = festerm_sftp::Result<()>> + Send + '_>>
+    {
+        Box::pin(async move {
+            let (target, update) = match checkpoint {
+                Checkpoint::Intent(target) => {
+                    self.check_current()?;
+                    if self.context.phase() == Some(JobPhase::StagePending) {
+                        self.context
+                            .checkpoint(JobUpdate::Streaming)
+                            .map_err(|_| festerm_sftp::SftpError::Cancelled)?;
+                    }
+                    (target, JobUpdate::ArmPublication)
+                }
+                Checkpoint::Result { target, outcome } => (
+                    target,
+                    match outcome {
+                        Outcome::Published => JobUpdate::Published,
+                        Outcome::Refused => JobUpdate::PublicationRefused,
+                        Outcome::Uncertain => JobUpdate::Uncertain,
+                    },
+                ),
+            };
+            if TransferDirection::from(target.direction) != self.recipe.direction
+                || target.destination_dir != self.recipe.destination
+                || target.name != self.recipe.final_name
+            {
+                return Err(festerm_sftp::SftpError::PublicationUncertain);
+            }
+            self.context
+                .checkpoint(update)
+                .map_err(|_| festerm_sftp::SftpError::PublicationUncertain)
+        })
+    }
+}
+
+#[cfg(any(target_os = "ios", target_os = "android"))]
+struct WriteAdmission(AttemptContext);
+
+#[cfg(any(target_os = "ios", target_os = "android"))]
+impl std::fmt::Debug for WriteAdmission {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TransferWriteAdmission")
+    }
+}
+
+#[cfg(any(target_os = "ios", target_os = "android"))]
+impl festerm_sftp::LocalWriteAdmission for WriteAdmission {
+    fn acquire(&self) -> festerm_sftp::Result<Box<dyn Send>> {
+        let wake = self.0.clone();
+        festerm_ios_window::try_local_file_mutation(Arc::new(move || wake.repaint()))
+            .map(|permit| Box::new(permit) as Box<dyn Send>)
+            .map_err(|_| festerm_sftp::SftpError::Io("Local files are in use".into()))
+    }
+}
+
+impl JobEngine for SftpJobs {
+    fn run(&self, recipe: &TransferRecipe, context: &AttemptContext) -> Result<(), AttemptFailure> {
+        context.check(recipe)?;
+        let (profile, host, port, username, auth, pin) = match &recipe.target {
+            TransferTarget::Sftp {
+                profile,
+                host,
+                port,
+                username,
+                auth,
+                pin,
+            } => (profile, host, port, username, auth, pin),
+            #[cfg(feature = "host-clients")]
+            _ => return Err(AttemptFailure::Authority),
+        };
+        if matches!(auth, SshAuth::Ask) {
+            return Err(AttemptFailure::Review);
+        }
+        let authentication = {
+            let store = self.store.lock().map_err(|_| AttemptFailure::Authority)?;
+            if let Some(id) = profile {
+                let original = store.get(id).is_some_and(|profile| match &profile.kind {
+                    ProfileKind::Sftp(spec) => {
+                        spec.host == *host
+                            && spec.port == *port
+                            && spec.username == *username
+                            && spec.auth == *auth
+                    }
+                    ProfileKind::Ssh(spec) => {
+                        spec.host == *host
+                            && spec.port == *port
+                            && spec.username == *username
+                            && spec.auth == *auth
+                    }
+                    _ => false,
+                });
+                if !original {
+                    return Err(AttemptFailure::Authority);
+                }
+            }
+            store.ssh_authentication(auth)
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| AttemptFailure::Review)?;
+        let result = runtime.block_on(async {
+            let host = festerm_ssh::HostIdentity::new(host, *port).map_err(|_| AttemptFailure::Authority)?;
+            let size = festerm_session::TerminalSize::new(80, 24).map_err(|_| AttemptFailure::Authority)?;
+            let profile = festerm_ssh::SshConnectionProfile::new(host, username, festerm_ssh::SshConnectionProfile::DEFAULT_TERMINAL_TYPE, size)
+                .map_err(|_| AttemptFailure::Authority)?;
+            let connection = tokio::select! {
+                _ = context.cancel.cancelled() => return Err(AttemptFailure::Authority),
+                _ = context.batch_cancel.cancelled() => return Err(context.check(recipe).err().unwrap_or(AttemptFailure::Authority)),
+                connection = festerm_ssh::connect_gui_sftp_session(profile, authentication, None, Some(pin.clone())) => connection,
+            }.map_err(|error| match error {
+                festerm_ssh::GuiSftpSessionConnectError::TransportUnavailable(_) if recipe.direction == TransferDirection::Download => AttemptFailure::Transport,
+                _ => AttemptFailure::Review,
+            })?;
+            let session = match connection {
+                festerm_ssh::GuiSftpSessionConnectOutcome::Connected(session) => session,
+                // A new or changed host key requires ordinary foreground review.
+                festerm_ssh::GuiSftpSessionConnectOutcome::NeedsHostKeyDecision { resolver, prompt, .. } => {
+                    let _ = resolver.resolve(&prompt, festerm_ssh::HostTrustDecision::Reject);
+                    return Err(AttemptFailure::Review);
+                },
+            };
+            context.check(recipe)?;
+            let (client, keepalive) = session.into_transport();
+            let client = festerm_sftp::SftpClient::from_russh(client, keepalive, festerm_sftp::ClientConfig {
+                request_timeout: Duration::from_secs(30), operation_timeout: Duration::from_secs(60),
+            }).map_err(|error| classify(&error, recipe.direction))?;
+            let local = festerm_sftp::LocalFs::new(&self.documents).map_err(|_| AttemptFailure::Review)?;
+            #[cfg(any(target_os = "ios", target_os = "android"))]
+            let local = local.with_write_admission(Arc::new(WriteAdmission(context.clone())));
+            let manager = festerm_sftp::TransferManager::new(client, local, festerm_sftp::TransferConfig {
+                max_concurrent: 1, max_queued: 1, ..Default::default()
+            });
+            let changed = Arc::new(tokio::sync::Notify::new());
+            let notify = changed.clone();
+            let progress = context.clone();
+            manager.set_event_callback(move |event| {
+                if let festerm_sftp::TransferEvent::Progress { progress: bytes, .. } = event {
+                    progress.progress(bytes.bytes_done, bytes.bytes_total);
+                }
+                notify.notify_one();
+            });
+            let mut request = match recipe.direction {
+                TransferDirection::Download => festerm_sftp::TransferRequest::download(&recipe.source, &recipe.destination),
+                TransferDirection::Upload => festerm_sftp::TransferRequest::upload(&recipe.source, &recipe.destination),
+            };
+            request.name = Some(recipe.final_name.clone());
+            let id = manager.enqueue_checkpointed(request, Arc::new(Observer { context: context.clone(), recipe: recipe.clone(), store: self.store.clone() }))
+                .map_err(|error| classify(&error, recipe.direction))?;
+            let result = loop {
+                drop(manager.poll_events());
+                let info = manager.snapshot().into_iter().find(|info| info.id == id);
+                if info.as_ref().is_some_and(|info| info.leftover_remote_temp.is_some()) {
+                    let _ = context.checkpoint(JobUpdate::CleanupUncertain);
+                }
+                let state = info.map(|info| info.state);
+                match state {
+                    Some(festerm_sftp::TransferState::Completed) => break Ok(()),
+                    Some(festerm_sftp::TransferState::Failed(error)) => break Err(classify(&error, recipe.direction)),
+                    Some(festerm_sftp::TransferState::Cancelled) => break Err(AttemptFailure::Authority),
+                    Some(festerm_sftp::TransferState::AwaitingConflict(_) | festerm_sftp::TransferState::Skipped) | None => break Err(AttemptFailure::Review),
+                    _ => {},
+                }
+                tokio::select! {
+                    _ = changed.notified() => {},
+                    _ = context.cancel.cancelled() => { manager.cancel(id); break Err(AttemptFailure::Authority); },
+                    _ = context.batch_cancel.cancelled() => { manager.cancel(id); break Err(context.check(recipe).err().unwrap_or(AttemptFailure::Authority)); },
+                }
+                if context.check(recipe).is_err() { manager.cancel(id); break Err(AttemptFailure::Authority); }
+            };
+            manager.cancel_all();
+            result
+        });
+        // The SSH backend may retain parked blocking tasks; never wait for
+        // them when retiring this attempt's single-use runtime.
+        runtime.shutdown_background();
+        result
+    }
+}
+
+fn profile_current(store: &ProfileStore, target: &TransferTarget) -> bool {
+    let (profile, host, port, username, auth) = match target {
+        TransferTarget::Sftp {
+            profile,
+            host,
+            port,
+            username,
+            auth,
+            ..
+        } => (profile, host, port, username, auth),
+        #[cfg(feature = "host-clients")]
+        _ => return false,
+    };
+    profile.as_ref().is_none_or(|id| {
+        store.get(id).is_some_and(|profile| match &profile.kind {
+            ProfileKind::Sftp(spec) => {
+                spec.host == *host
+                    && spec.port == *port
+                    && spec.username == *username
+                    && spec.auth == *auth
+            }
+            ProfileKind::Ssh(spec) => {
+                spec.host == *host
+                    && spec.port == *port
+                    && spec.username == *username
+                    && spec.auth == *auth
+            }
+            _ => false,
+        })
+    })
+}
+
+fn classify(error: &festerm_sftp::SftpError, direction: TransferDirection) -> AttemptFailure {
+    match error {
+        festerm_sftp::SftpError::PublicationUncertain => AttemptFailure::Uncertain,
+        // Standard SFTP has no prepared-root generation proof. Downloads can
+        // restart into a freshly guarded local stage. Writes need fresh review.
+        error if error.is_connection_lost() && direction == TransferDirection::Download => {
+            AttemptFailure::Transport
+        }
+        _ => AttemptFailure::Review,
+    }
+}

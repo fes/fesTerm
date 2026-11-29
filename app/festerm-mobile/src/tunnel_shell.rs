@@ -46,6 +46,10 @@ impl MobileApp {
     }
 
     pub(super) fn sign_out_account(&mut self, id: &str) {
+        self.sink
+            .live
+            .transfer_time
+            .invalidate(super::transfer_time::Stop::AuthorityChanged);
         if self
             .tunnel
             .sign_in

@@ -33,11 +33,18 @@ class TestFlightTests(unittest.TestCase):
         info = tf.testflight_info("0.13.0", "7")
         tf.validate_info(info, "0.13.0")
         self.assertEqual(info["CFBundleIdentifier"], "com.feslabs.fesTerm")
+        self.assertEqual(info["BGTaskSchedulerPermittedIdentifiers"], ["com.feslabs.fesTerm.file-transfer.*"])
         self.assertIs(info["ITSAppUsesNonExemptEncryption"], False)
         with self.assertRaises(ValueError):
             tf.validate_info(info, "0.14.0")
         info["UIDeviceFamily"] = [1]
         with self.assertRaises(ValueError):
+            tf.validate_info(info, "0.13.0")
+
+    def test_info_plist_rejects_simulator_task_identifier(self):
+        info = tf.testflight_info("0.13.0", "7")
+        info["BGTaskSchedulerPermittedIdentifiers"] = ["org.festerm.mobile-spike.file-transfer.*"]
+        with self.assertRaisesRegex(ValueError, "BGTaskSchedulerPermittedIdentifiers"):
             tf.validate_info(info, "0.13.0")
 
     def test_entitlements_reject_development_or_foreign_groups(self):

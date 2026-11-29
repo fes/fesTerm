@@ -1,0 +1,189 @@
+# ADR 0090: Mobile background transfer jobs and recovery
+
+- **Status:** Proposed
+- **Date:** 2026-11-29
+- **Supersedes:** None; extends ADRs 0055, 0060 and 0067
+
+## Context
+
+The owner authorized backlog item 26: mobile background uploads/downloads,
+automatic file-channel reconnection and recovery of interrupted work. Both
+mobile transfer engines currently belong to a Files view/connection. Native
+inactivity invalidates the ordinary foreground authority, and dropping a view
+or process loses the queue. Existing transfer temporaries are not recovery
+capabilities. A path, size/mtime, matching contents, old review or saved account
+reference cannot authorize replacing an object after reconnection.
+
+This changes lifetime and durable-state ownership, so it requires an explicit
+decision. It does not authorize background terminal input or shell continuity
+(item 27), change Keychain accessibility, or broaden filesystem grants.
+
+## Decision
+
+### One bounded job owner
+
+The shared mobile composition root owns a bounded transfer-job owner independent
+of the currently displayed Files panes. Only an explicit transfer action, with
+the background preference enabled and current foreground/unlocked admission,
+can create a background job. Preview, browse, Delete, mkdir, host/session
+actions and recording retain their existing foreground lifetimes. A background
+time assertion is not network, account or filesystem authority.
+
+Each job has a random ID, a monotonically increasing attempt, a captured inert
+target/credential reference, exact source/destination bindings and a durable
+phase. Native notifications contain generic transfer text and actual aggregate
+byte progress, never paths, account names, credentials or terminal output.
+Only one current attempt can own publication; late native/transport callbacks
+cannot complete, cancel or publish its successor. Queue, history, retry budget,
+staging bytes and event storage stay bounded.
+
+### Native time owners
+
+iOS 26 and later use an immediate `BGContinuedProcessingTask` request. Arm a
+finite UIKit assertion before submission and acknowledge its acquisition before
+I/O. Older iOS retains that finite, expiration-controlled fallback. Use the
+final bundle identifier's permitted wildcard and real progress/completion.
+The OS expiration callback can also mean user cancellation: retire the attempt
+and require explicit recovery rather than automatically fighting that decision.
+Cold recovery on a fresh authorized foreground launch uses only finite UIKit time; it never submits a new continued-processing request without an explicit transfer action. Force-quitting does not authorize a background relaunch.
+
+Android uses a real, non-exported `dataSync` foreground service on the supported
+API range, started by the visible user action and acknowledged after foreground
+promotion. Its application-context/task owner must outlive the Activity, use
+attempt-fenced callbacks, and stop when work settles. Honor Android timeouts,
+device/privacy loss and explicit notification cancellation. `START_NOT_STICKY`
+does not pretend to run a cold Rust owner before initialization; persisted jobs
+can recover after a fresh authorized foreground launch. Do not request a new
+notification permission merely to pass a test.
+
+UIDT was evaluated. It requires per-job scheduler-selected DNS/socket routing
+through account HTTP, relay WebSocket and SFTP connection setup. Globally binding
+the process would also move unrelated shells and is rejected. A supported
+foreground transfer service preserves the existing transport and provides the
+bounded behavior required here; Android 15+ shares a six-hour dataSync budget per 24 hours. Notification denial can hide drawer controls while service execution remains possible. It is not represented as UIDT or unlimited
+background execution. HTTP-only iOS background URLSession does not transport the
+existing protocols and is not a reason to replace them with HTTP.
+
+Native API references: Apple's [continued-processing guidance](https://developer.apple.com/documentation/BackgroundTasks/performing-long-running-tasks-on-ios-and-ipados)
+and Android's [foreground-service timeout policy](https://developer.android.com/develop/background-work/services/fgs/timeout).
+
+### Process and view lifetime
+
+Retain one process-owned profile store, transfer-time owner and journal owner
+under the original private directory identity. Android credential/root services
+use the application context and a retained JVM reference, independently of the
+Activity. The narrow vendored winit patch exits a destroyed Activity event loop
+and permits sequential recreation only after the old loop is dropped; it does
+not allow concurrent loops or change other platforms.
+
+An opted-in Files view may make one automatic attempt on a fresh unlocked,
+focused foreground return. It retains the exact remote and local folders and
+the independent transfer owner. HOST restoration requires the original host
+scope and prepared binding before listing the old selector. SFTP restoration
+requires saved credentials and the still-current original pin, with prompts
+disabled. Pending mutations, uncertain deletion, changed preference or failed
+proof retain explicit Reconnect. Native retirement cancels a reconnect without
+waiting for another UI frame. An already admitted request or best-effort
+handle CLOSE may drain within the existing request/operation deadlines; it may
+not fetch another page or install a Ready view after cancellation. This grants
+no background browse lifetime.
+
+### Authority and privacy
+
+Keep foreground host/inventory and destructive actions fenced as before. An
+admitted byte-transfer attempt has a distinct cancellation lease: background
+inactivity alone may retain it only while the native time owner and configured
+privacy grace remain valid. Actual AppLock/device-protection loss, account
+removal/sign-out, host/key/installation/scope/root changes, permission revocation,
+Cancel and native expiration retire it independently of UI frames. Lock callbacks
+only fence/cancel; they never reenter an AppLock mutex held by the callback.
+
+Fresh authentication requiring a when-unlocked Keychain item waits for unlock.
+Never persist or export its secret, silently change its accessibility, invent
+trust, or open authentication UI in the background. Reconnection uses fresh
+authority for the exact captured account and pinned destination. A separately
+negotiated opaque prepared-filesystem binding prevents automatic mutation from
+adopting a re-prepared singleton root even when its host epoch is unchanged.
+Old servers remain usable in the ordinary foreground flow; missing recovery
+proof pauses automatic mutation instead of guessing from a display path.
+
+### Durable phases and recovery
+
+Use a strict, versioned, bounded private journal, with a single writer, exclusive
+staging, file sync, atomic rename and directory sync. Failed or corrupt storage
+is a visible refusal, not permission to start an empty queue over uncertain
+history. Public target recipes/opaque credential references are inert metadata;
+secrets, live handles and replacement approvals are never serialized.
+
+Persist admission before I/O and publication intent immediately before a remote
+FINISH/rename or local publication. Persist a definitive observed result before
+retiring that intent. An armed publication without a durable definitive result
+is sticky uncertainty after crash, transport loss, cancellation or checkpoint
+failure. No automatic retry, matching-hash adoption, destination removal or
+replacement follows it. A fresh replacement needs foreground review.
+
+Before publication is armed, a failed upload may restart from zero into a new
+exclusive stage after source, parent, account and destination revalidation.
+Track an unacknowledged OPEN/BEGIN or incomplete cleanup separately; do not
+claim old staging disappeared or scavenge by filename/age.
+
+This increment restarts interrupted downloads from zero after exact conditional cleanup of recorded private stages. No byte-offset resumption is implemented. A future implementation may reuse only a recorded private, read/write stage with verified
+native identity, owner/mode/link count, parent and committed-prefix digest.
+Sync bytes before advancing the journal's offset. On a fresh authenticated
+source handle, verify the complete committed prefix before appending, and keep
+that handle through the remaining coherent read. Changed source facts/prefix or
+destination identity require attention. Where the transport cannot supply the
+necessary proof, restart safely from zero rather than claim byte resumption.
+This does not promise an immutable original remote version from size/mtime.
+Background publication uses no-clobber and the existing native Save exclusion
+through actual completion. Replacing an existing destination requires a new
+reviewed foreground operation.
+
+Retries run on the job worker, with bounded exponential backoff and attempt
+budget, cancellation and deadlines. A lost connection may reconnect; revoked
+authority, changed identity, trust/auth prompts, unsafe staging and uncertain
+publication do not become retryable merely because the network returns.
+Explicit Cancel is durable and never automatically resumes. Process termination
+retains recoverable state; no platform force-stop policy is bypassed.
+
+## Alternatives considered
+
+- Let the whole foreground privacy epoch survive backgrounding: grants unrelated
+  browse, preview, terminal and destructive work a lifetime it was not given.
+- Retain views/handles or replay the old queue after reconnect: neither survives
+  process death safely and neither revalidates publication or credentials.
+- Blind append, matching-hash adoption or filename cleanup: cannot prove stage
+  ownership or settle uncertain publication.
+- A parallel Java/Swift file-transfer implementation: duplicates authentication,
+  boundaries, conflict decisions and queue behavior. Native adapters own time,
+  notifications and cancellation; existing Rust transports own data operations.
+
+## Consequences
+
+The preference is off by default and existing foreground transfers remain
+available. Background support is OS-dependent and bounded. Unsupported/expired
+execution, locked credentials and cases requiring review retain visible jobs.
+Safe reconnect does not guarantee unattended completion after every interruption.
+The optional HOST recovery binding needs a supporting helper for automatic
+mutation; ordinary older-peer connections do not gain new semantics.
+
+## Validation impact
+
+- **Invariants introduced or changed:** independent admitted transfer lifetime;
+  bounded durable single-writer jobs; exactly-once native lease completion;
+  publication write-ahead barrier; no replay of uncertainty; fresh target and
+  credential validation; existing privacy, root and native Save protections.
+- **GUI/action edges affected:** MOB-01, MOB-11, MOB-12, MOB-13; add a focused
+  background-transfer edge MOB-14.
+- **Automated tests required:** journal corruption/size/link/identity and sync
+  failures; process restore before/after publication; callback/attempt races;
+  retries, changed accounts/roots/sources/destinations, locked authentication;
+  expired native owner/Cancel; private-stage identity and no-clobber; native
+  adapter state machines and package identifier/manifest checks.
+- **Native/manual evidence required:** real iOS 26+ background task runtime,
+  progress, cancellation, lock, app switch and reopen on a physical device;
+  real Android foreground service/notification and lifecycle/recovery on an
+  owned emulator/device. Simulator build/foreground evidence cannot qualify
+  OS-granted iOS background time. Preserve failures and scope attribution.
+- **Coverage superseded:** None. Earlier foreground/native component passes
+  retain their attribution and do not qualify the new background owner.

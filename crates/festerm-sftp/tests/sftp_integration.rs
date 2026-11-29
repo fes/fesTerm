@@ -11,9 +11,10 @@
 
 use festerm_session::TerminalSize;
 use festerm_sftp::{
-    CancelToken, ClientConfig, ConflictPolicy, Direction, EntryKind, ListOptions, LocalFs,
+    CancelToken, ClientConfig, ConflictPolicy, Direction, Entry, EntryKind, ListOptions, LocalFs,
     LocalWriteAdmission, PaneFs, SftpClient, SftpError, SortKey, SortOrder, TransferConfig,
-    TransferEvent, TransferInfo, TransferManager, TransferRequest, TransferState,
+    TransferEvent, TransferInfo, TransferManager, TransferPublicationCheckpoint,
+    TransferPublicationObserver, TransferPublicationOutcome, TransferRequest, TransferState,
 };
 use festerm_ssh::{
     connect_gui_sftp_session, GuiSftpSessionConnectOutcome, HostIdentity, HostTrustDecision,
@@ -21,10 +22,12 @@ use festerm_ssh::{
 };
 use std::{
     fs,
+    future::Future,
     io::{Read, Write},
     net::{Shutdown, TcpListener, TcpStream},
-    os::unix::fs::{symlink, PermissionsExt},
+    os::unix::fs::{symlink, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
+    pin::Pin,
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex,
@@ -685,6 +688,145 @@ fn download_and_upload_round_trip_with_progress_and_mtime() {
     assert!(events.load(Ordering::SeqCst) >= 4);
     assert_eq!(manager.snapshot().len(), 2);
     assert_eq!(manager.snapshot()[0].direction, Direction::Download);
+}
+
+struct UploadJournal {
+    target: PathBuf,
+    admitted_source: fs::File,
+    stage_intents: AtomicUsize,
+    checkpoints: Mutex<Vec<TransferPublicationCheckpoint>>,
+    refuse_result: bool,
+}
+
+impl TransferPublicationObserver for UploadJournal {
+    fn check_current(&self) -> festerm_sftp::Result<()> {
+        Ok(())
+    }
+
+    fn check_local_source(&self, file: &fs::File) -> festerm_sftp::Result<()> {
+        let admitted = self.admitted_source.metadata().unwrap();
+        let actual = file.metadata().unwrap();
+        if actual.dev() == admitted.dev() && actual.ino() == admitted.ino() {
+            Ok(())
+        } else {
+            Err(SftpError::PermissionDenied("upload source changed".into()))
+        }
+    }
+
+    fn check_local_destination(&self, _: &fs::File, _: &fs::File) -> festerm_sftp::Result<()> {
+        unreachable!("upload has no local destination")
+    }
+
+    fn check_remote_source(&self, _: &Entry) -> festerm_sftp::Result<()> {
+        unreachable!("upload has no remote source")
+    }
+
+    fn stage_begin(&self) -> Pin<Box<dyn Future<Output = festerm_sftp::Result<()>> + Send + '_>> {
+        Box::pin(async move {
+            assert!(partials(self.target.parent().unwrap()).is_empty());
+            self.stage_intents.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        })
+    }
+
+    fn local_stage_created<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a fs::File,
+    ) -> Pin<Box<dyn Future<Output = festerm_sftp::Result<()>> + Send + 'a>> {
+        unreachable!("upload does not create a local stage")
+    }
+
+    fn local_stage_removed<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a fs::File,
+    ) -> Pin<Box<dyn Future<Output = festerm_sftp::Result<()>> + Send + 'a>> {
+        unreachable!("upload does not create a local stage")
+    }
+
+    fn checkpoint(
+        &self,
+        checkpoint: TransferPublicationCheckpoint,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = festerm_sftp::Result<()>> + Send + '_>>
+    {
+        Box::pin(async move {
+            self.checkpoints.lock().unwrap().push(checkpoint.clone());
+            match checkpoint {
+                TransferPublicationCheckpoint::Intent(intent) => {
+                    assert_eq!(intent.name, "admitted.txt");
+                    assert!(!self.target.exists());
+                }
+                TransferPublicationCheckpoint::Result { outcome, .. } => {
+                    assert_eq!(outcome, TransferPublicationOutcome::Published);
+                    assert_eq!(fs::read(&self.target).unwrap(), b"owned upload bytes");
+                    if self.refuse_result {
+                        return Err(SftpError::Io("journal acknowledgement lost".into()));
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
+#[test]
+#[ignore = "needs scripts/run-sftp-integration.sh"]
+fn checkpointed_upload_reports_undurable_result_and_ignores_remembered_replace() {
+    let scratch = Scratch::new("checkpointed-upload");
+    let client = connect();
+    let manager = manager(&client, &scratch);
+    manager.set_default_policy(Some(ConflictPolicy::Replace));
+    fs::write(scratch.sandbox.join("source.txt"), b"owned upload bytes").unwrap();
+    let mut request = TransferRequest::upload("source.txt", scratch.remote_dir());
+    request.name = Some("admitted.txt".into());
+    let journal = Arc::new(UploadJournal {
+        target: scratch.server.join("admitted.txt"),
+        admitted_source: fs::File::open(scratch.sandbox.join("source.txt")).unwrap(),
+        stage_intents: AtomicUsize::new(0),
+        checkpoints: Mutex::new(Vec::new()),
+        refuse_result: true,
+    });
+    let id = manager
+        .enqueue_checkpointed(request.clone(), journal.clone())
+        .unwrap();
+    assert_eq!(
+        wait_finished(&manager, id).state,
+        TransferState::Failed(SftpError::PublicationUncertain)
+    );
+    assert_eq!(journal.checkpoints.lock().unwrap().len(), 2);
+    assert_eq!(fs::read(&journal.target).unwrap(), b"owned upload bytes");
+
+    fs::write(scratch.sandbox.join("source.txt"), b"must not replace").unwrap();
+    let id = manager
+        .enqueue_checkpointed(request.clone(), journal.clone())
+        .unwrap();
+    assert!(matches!(
+        wait_finished(&manager, id).state,
+        TransferState::Failed(SftpError::AlreadyExists(_))
+    ));
+    assert_eq!(fs::read(&journal.target).unwrap(), b"owned upload bytes");
+    assert_eq!(journal.checkpoints.lock().unwrap().len(), 2);
+    assert!(partials(&scratch.server).is_empty());
+
+    fs::rename(
+        scratch.sandbox.join("source.txt"),
+        scratch.sandbox.join("original.txt"),
+    )
+    .unwrap();
+    fs::write(scratch.sandbox.join("source.txt"), b"substituted source").unwrap();
+    fs::remove_file(&journal.target).unwrap();
+    let id = manager
+        .enqueue_checkpointed(request, journal.clone())
+        .unwrap();
+    assert!(matches!(
+        wait_finished(&manager, id).state,
+        TransferState::Failed(SftpError::PermissionDenied(_))
+    ));
+    assert!(!journal.target.exists());
+    assert!(partials(&scratch.server).is_empty());
+    assert_eq!(journal.checkpoints.lock().unwrap().len(), 2);
+    assert_eq!(journal.stage_intents.load(Ordering::SeqCst), 1);
 }
 
 #[test]

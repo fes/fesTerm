@@ -54,7 +54,7 @@ members = [
     "crates/festerm-syntax",
 ]
 resolver = "2"
-exclude = ["vendor/dev-tunnels", "vendor/egui", "vendor/egui-winit", "vendor/egui-wgpu", "vendor/epaint", "vendor/psrp-rs", "vendor/russh", "vendor/russh-sftp", "vendor/winrm-rs", "fuzz"]
+exclude = ["vendor/dev-tunnels", "vendor/egui", "vendor/egui-winit", "vendor/egui-wgpu", "vendor/epaint", "vendor/psrp-rs", "vendor/russh", "vendor/russh-sftp", "vendor/winit", "vendor/winrm-rs", "fuzz"]
 
 [patch.crates-io]
 accesskit_android = { path = "vendor/accesskit_android" }
@@ -64,6 +64,7 @@ egui-wgpu = { path = "vendor/egui-wgpu" }
 epaint = { path = "vendor/epaint" }
 russh = { path = "vendor/russh" }
 russh-sftp = { path = "vendor/russh-sftp" }
+winit = { path = "vendor/winit" }
 
 [workspace.package]
 version = "0.17.31"

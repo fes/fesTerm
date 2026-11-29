@@ -8,6 +8,15 @@ use festerm_ssh::{
 use festerm_tunnel_bridge::files_endpoint::{FilesChannel, FilesEndpoint, FirstFailure};
 use std::path::PathBuf;
 
+#[cfg(unix)]
+mod checkpoint;
+#[cfg(unix)]
+pub(in crate::host_files) use checkpoint::{
+    download_checkpointed, upload_checkpointed, CheckpointedDownload, CheckpointedDownloadError,
+    CheckpointedUpload, CheckpointedUploadError, DownloadCheckpoint, DownloadCheckpointError,
+    DownloadCheckpointEvent, DownloadCheckpointFuture,
+};
+
 fn failure_message(
     direction: Direction,
     kind: Option<SftpTransferFailureKind>,

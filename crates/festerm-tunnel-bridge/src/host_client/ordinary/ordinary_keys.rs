@@ -191,6 +191,30 @@ impl OrdinaryKeyIndex {
         public_key: [u8; 32],
         guard: &OrdinaryAccountGuard,
     ) -> Result<NativeKey, KeyError> {
+        self.reopen_bound_with(vault, binding, Some((reference, public_key)), guard)
+    }
+
+    // Journaled Files destinations have a stable host identity but no live
+    // OrdinaryContext. Reopen only a ready record for the verified account and
+    // route. The host still has to accept that native device key's fresh proof.
+    pub(super) fn reopen_bound(
+        &self,
+        binding: &KeyBinding,
+        guard: &OrdinaryAccountGuard,
+    ) -> Result<NativeKey, Failure> {
+        guard.check()?;
+        let vault = native_store().map_err(|e| key_failure(e.into()))?;
+        self.reopen_bound_with(Arc::from(vault), binding, None, guard)
+            .map_err(key_failure)
+    }
+
+    pub(super) fn reopen_bound_with(
+        &self,
+        vault: Arc<dyn SecretStore>,
+        binding: &KeyBinding,
+        expected: Option<(&SecretReference, [u8; 32])>,
+        guard: &OrdinaryAccountGuard,
+    ) -> Result<NativeKey, KeyError> {
         let check = || {
             guard
                 .check()
@@ -215,21 +239,26 @@ impl OrdinaryKeyIndex {
         })?;
         let _lease = Lease(file);
         let record = Self::read(&directory, binding)?;
-        if !record.ready || record.reference != reference.to_persisted_string() {
+        if !record.ready
+            || expected
+                .is_some_and(|(reference, _)| record.reference != reference.to_persisted_string())
+        {
             return Err(KeyError::BindingMismatch.at_stage(KeyStage::RecordBinding));
         }
+        let reference = SecretReference::parse(&record.reference)
+            .map_err(|_| KeyError::Storage.at_stage(KeyStage::RecordDecode))?;
         check()?;
-        let secret = vault.get(reference)?;
+        let secret = vault.get(&reference)?;
         let seed =
             decode_key(&secret, binding).map_err(|error| error.at_stage(KeyStage::SeedBinding))?;
         let key = OrdinaryDeviceKey::from_seed(&seed);
-        if key.public_key() != public_key {
+        if expected.is_some_and(|(_, public_key)| key.public_key() != public_key) {
             return Err(KeyError::BindingMismatch.at_stage(KeyStage::SeedBinding));
         }
         check()?;
         Ok(NativeKey {
             key: Arc::new(key),
-            reference: reference.duplicate_for_transport(),
+            reference,
             index: self.clone(),
             vault,
         })

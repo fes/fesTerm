@@ -132,6 +132,55 @@ mod platform {
                 permissions: None,
             })
         }
+
+        fn stage_directory<'a>(&self, destination: &'a Path) -> Result<&'a str, SftpSessionError> {
+            Path::new(self.relative(destination)?)
+                .parent()
+                .and_then(Path::to_str)
+                .ok_or_else(refused)
+        }
+
+        fn output(
+            &self,
+            stage: local_download::Stage,
+            destination: &Path,
+            review: Option<Arc<Review>>,
+        ) -> Result<Box<dyn LocalDownloadFile>, SftpSessionError> {
+            let name = destination
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(refused)?
+                .to_owned();
+            let file = stage.writer().map_err(|_| refused())?;
+            Ok(Box::new(Output {
+                stage,
+                file,
+                name,
+                destination: destination.to_owned(),
+                root: self.root.clone(),
+                current: self.current.clone(),
+                cancel: self.cancel.clone(),
+                review,
+                written: 0,
+            }))
+        }
+
+        #[cfg(unix)]
+        pub(in crate::host_files) fn create_checkpointed(
+            &self,
+            destination: &Path,
+        ) -> Result<(Box<dyn LocalDownloadFile>, crate::transfer_jobs::LocalStage), SftpSessionError>
+        {
+            self.check()?;
+            let stage = local_download::Stage::create_private(
+                &self.root,
+                self.stage_directory(destination)?,
+            )
+            .map_err(|_| refused())?;
+            let record = stage.recovery_record().map_err(|_| refused())?;
+            let output = self.output(stage, destination, None)?;
+            Ok((output, record))
+        }
     }
     impl LocalDownloadDestinations for Destinations {
         fn validate_source(&self, metadata: &SftpPathMetadata) -> Result<(), SftpSessionError> {
@@ -209,16 +258,7 @@ mod platform {
             expected: Option<LocalReplacementReview>,
         ) -> Result<Box<dyn LocalDownloadFile>, SftpSessionError> {
             self.check()?;
-            let relative = self.relative(destination)?;
-            let parent = Path::new(relative)
-                .parent()
-                .and_then(Path::to_str)
-                .ok_or_else(refused)?;
-            let name = destination
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or_else(refused)?
-                .to_owned();
+            let parent = self.stage_directory(destination)?;
             let review = if let Some(expected) = expected {
                 let (id, review) = self.review.as_ref().ok_or_else(refused)?;
                 if *id != expected || review.path != destination {
@@ -229,18 +269,7 @@ mod platform {
                 None
             };
             let stage = local_download::Stage::create(&self.root, parent).map_err(|_| refused())?;
-            let file = stage.writer().map_err(|_| refused())?;
-            Ok(Box::new(Output {
-                stage,
-                file,
-                name,
-                destination: destination.to_owned(),
-                root: self.root.clone(),
-                current: self.current.clone(),
-                cancel: self.cancel.clone(),
-                review,
-                written: 0,
-            }))
+            self.output(stage, destination, review)
         }
     }
     struct Output {

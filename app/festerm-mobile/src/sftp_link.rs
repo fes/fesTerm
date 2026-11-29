@@ -60,27 +60,69 @@ enum Reply {
 pub(crate) struct SftpConnector {
     events: mpsc::Receiver<LinkEvent>,
     replies: UnboundedSender<Reply>,
+    foreground: Option<festerm_sftp::CancelToken>,
 }
 
 /// The app sandbox's Documents directory, which the Files app can show.
 pub(crate) fn documents_dir() -> Option<PathBuf> {
-    #[cfg(target_os = "android")]
-    let directory = super::Profiles::default_directory()?.join("Documents");
-    #[cfg(not(target_os = "android"))]
-    let directory = PathBuf::from(std::env::var_os("HOME")?).join("Documents");
+    let directory = documents_path()?;
     std::fs::create_dir_all(&directory).ok()?;
     Some(directory)
 }
 
+pub(crate) fn documents_path() -> Option<PathBuf> {
+    #[cfg(target_os = "android")]
+    let directory = super::Profiles::default_directory()?.join("Documents");
+    #[cfg(not(target_os = "android"))]
+    let directory = PathBuf::from(std::env::var_os("HOME")?).join("Documents");
+    Some(directory)
+}
+
+enum PromptPolicy {
+    Interactive,
+    #[cfg(unix)]
+    ExistingOnly(super::files::FilesViewFolders, festerm_sftp::CancelToken),
+}
+
+impl PromptPolicy {
+    fn foreground(&self) -> Option<&festerm_sftp::CancelToken> {
+        match self {
+            Self::Interactive => None,
+            #[cfg(unix)]
+            Self::ExistingOnly(_, foreground) => Some(foreground),
+        }
+    }
+}
+
 impl SftpConnector {
     pub(crate) fn start(request: SftpRequest, wake: &egui::Context) -> Self {
+        Self::start_with(request, PromptPolicy::Interactive, wake)
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn start_existing(
+        request: SftpRequest,
+        folders: super::files::FilesViewFolders,
+        foreground: festerm_sftp::CancelToken,
+        wake: &egui::Context,
+    ) -> Self {
+        Self::start_with(
+            request,
+            PromptPolicy::ExistingOnly(folders, foreground),
+            wake,
+        )
+    }
+
+    fn start_with(request: SftpRequest, policy: PromptPolicy, wake: &egui::Context) -> Self {
+        let foreground = policy.foreground().cloned();
         let (sender, events) = mpsc::channel();
+        let failed = sender.clone();
         let (replies, receiver) = unbounded_channel();
         let wake = wake.clone();
-        std::thread::Builder::new()
+        if std::thread::Builder::new()
             .name("festerm-sftp-connect".to_owned())
             .spawn(move || {
-                let outcome = run(request, &sender, receiver, &wake);
+                let outcome = run(request, policy, &sender, receiver, &wake);
                 let event = match outcome {
                     Ok(ready) => LinkEvent::Ready(Box::new(ready)),
                     Err(message) => LinkEvent::Failed(message),
@@ -88,14 +130,31 @@ impl SftpConnector {
                 let _ = sender.send(event);
                 wake.request_repaint();
             })
-            .ok();
-        Self { events, replies }
+            .is_err()
+        {
+            let _ = failed.send(LinkEvent::Failed("Files worker unavailable".into()));
+        }
+        Self {
+            events,
+            replies,
+            foreground,
+        }
     }
 }
 
 impl Connector for SftpConnector {
     fn poll(&mut self) -> Vec<LinkEvent> {
+        if let Some(message) = self.installation_error() {
+            return vec![LinkEvent::Failed(message)];
+        }
         self.events.try_iter().collect()
+    }
+
+    fn installation_error(&self) -> Option<String> {
+        self.foreground
+            .as_ref()
+            .is_some_and(festerm_sftp::CancelToken::is_cancelled)
+            .then(|| "SFTP reconnect was cancelled".into())
     }
 
     fn resolve_host(&mut self, decision: HostDecision) {
@@ -107,6 +166,9 @@ impl Connector for SftpConnector {
     }
 
     fn cancel(&mut self) {
+        if let Some(foreground) = &self.foreground {
+            foreground.cancel();
+        }
         // Closing the reply channel ends a worker that is waiting on the user.
         let (closed, _) = unbounded_channel();
         self.replies = closed;
@@ -120,7 +182,8 @@ fn describe(error: &GuiSftpSessionConnectError) -> String {
         GuiSftpSessionConnectError::InteractiveAuthenticationUnsupported => {
             "Interactive authentication is not available for files".to_owned()
         }
-        GuiSftpSessionConnectError::ConnectionFailed(detail) => {
+        GuiSftpSessionConnectError::TransportUnavailable(detail)
+        | GuiSftpSessionConnectError::ConnectionFailed(detail) => {
             let mut chars = detail.chars();
             chars
                 .next()
@@ -158,10 +221,22 @@ impl Drop for BackgroundRuntime {
 
 fn run(
     request: SftpRequest,
+    policy: PromptPolicy,
     sender: &mpsc::Sender<LinkEvent>,
     mut replies: UnboundedReceiver<Reply>,
     wake: &egui::Context,
 ) -> Result<Ready, String> {
+    let foreground = policy.foreground();
+    let existing_only = foreground.is_some();
+    #[cfg(unix)]
+    let restore = match &policy {
+        PromptPolicy::ExistingOnly(folders, _) => Some(folders),
+        PromptPolicy::Interactive => None,
+    };
+    #[cfg(unix)]
+    if let Some(folders) = restore {
+        folders.validate_local()?;
+    }
     let SftpRequest {
         host,
         port,
@@ -171,6 +246,17 @@ fn run(
         start_dir,
         local_root,
     } = request;
+    if existing_only
+        && (pin.is_none()
+            || !matches!(
+                &authentication,
+                SshAuthentication::StoredPassword(_) | SshAuthentication::StoredPrivateKey(_)
+            ))
+    {
+        return Err(
+            "SFTP reconnect requires saved credentials and the original trusted host key".into(),
+        );
+    }
     let identity = HostIdentity::new(&host, port).map_err(|_| "Invalid SSH host or port")?;
     let runtime = BackgroundRuntime(Some(
         tokio::runtime::Builder::new_current_thread()
@@ -210,19 +296,28 @@ fn run(
         )
         .map_err(|_| "Invalid SSH username".to_owned())?;
         let pin = pin.clone();
-        let result = runtime.block_on(connect_once(
-            profile,
-            credential,
-            pin,
-            &identity,
-            sender,
-            wake,
-            &mut replies,
-        ));
+        let result = if let Some(foreground) = foreground {
+            runtime.block_on(connect_before_cut(
+                foreground,
+                &mut replies,
+                connect_existing(profile, credential, pin),
+            ))
+        } else {
+            runtime.block_on(connect_once(
+                profile,
+                credential,
+                pin,
+                &identity,
+                sender,
+                wake,
+                &mut replies,
+            ))
+        };
         match result {
             Ok(session) => break session,
             Err(GuiSftpSessionConnectError::ConnectionFailed(detail))
                 if interactive
+                    && !existing_only
                     && attempt < MAX_PASSWORD_ATTEMPTS
                     && detail.to_lowercase().contains("authentication") =>
             {
@@ -233,13 +328,14 @@ fn run(
     };
     send(sender, wake, LinkEvent::Status("Opening files".to_owned()));
     let (client, keepalive) = session.into_transport();
-    let client = SftpClient::from_russh(
+    let client = SftpClient::from_russh_with_cancel(
         client,
         keepalive,
         ClientConfig {
             request_timeout: Duration::from_secs(30),
             operation_timeout: Duration::from_secs(60),
         },
+        foreground,
     )
     .map_err(|error| super::files::describe_error(&error))?;
     let local = LocalFs::new(&local_root).map_err(|error| super::files::describe_error(&error))?;
@@ -249,6 +345,33 @@ fn run(
     let wake_transfers = wake.clone();
     manager.set_event_callback(move |_| wake_transfers.request_repaint());
     let start_dir = start_dir.map(|dir| expand_home(&dir, &client.home()));
+    #[cfg(unix)]
+    let (start_dir, initial_remote_listing) = if let Some(folders) = restore {
+        let cancelled = || {
+            replies.is_closed() || foreground.is_some_and(festerm_sftp::CancelToken::is_cancelled)
+        };
+        if cancelled() {
+            return Err("SFTP reconnect was cancelled".into());
+        }
+        let listing = client
+            .list(
+                &folders.remote,
+                &festerm_sftp::ListOptions {
+                    cancel: foreground.cloned(),
+                    ..festerm_sftp::ListOptions::default()
+                },
+            )
+            .map_err(|error| super::files::describe_error(&error))?;
+        if cancelled() {
+            return Err("SFTP reconnect was cancelled".into());
+        }
+        folders.validate_local()?;
+        (Some(folders.remote.clone()), Some(listing))
+    } else {
+        (start_dir, None)
+    };
+    #[cfg(not(unix))]
+    let initial_remote_listing = None;
     let remote: Arc<dyn PaneFs> = Arc::new(client);
     let local: Arc<dyn PaneFs> = Arc::new(local);
     Ok(Ready {
@@ -258,8 +381,68 @@ fn run(
         local_root,
         transfers: Arc::new(ManagerTransfers::new(manager)),
         start_dir,
-        initial_remote_listing: None,
+        initial_remote_listing,
     })
+}
+
+async fn connect_before_cut<T>(
+    foreground: &festerm_sftp::CancelToken,
+    replies: &mut UnboundedReceiver<Reply>,
+    connect: impl std::future::Future<Output = Result<T, GuiSftpSessionConnectError>>,
+) -> Result<T, GuiSftpSessionConnectError> {
+    tokio::select! {
+        biased;
+        _ = foreground.cancelled() => Err(GuiSftpSessionConnectError::Cancelled),
+        _ = replies.recv() => Err(GuiSftpSessionConnectError::Cancelled),
+        result = connect => result,
+    }
+}
+
+async fn connect_existing(
+    profile: SshConnectionProfile,
+    credential: SshAuthentication,
+    pin: Option<String>,
+) -> Result<festerm_ssh::SftpSession, GuiSftpSessionConnectError> {
+    match connect_gui_sftp_session(profile, credential, None, pin).await? {
+        GuiSftpSessionConnectOutcome::Connected(session) => Ok(session),
+        GuiSftpSessionConnectOutcome::NeedsHostKeyDecision {
+            prompt, resolver, ..
+        } => {
+            let _ = resolver.resolve(&prompt, HostTrustDecision::Reject);
+            Err(GuiSftpSessionConnectError::HostKeyRejected)
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn sftp_automatic_connect_is_cancelled_by_native_privacy_without_a_frame() {
+        let live = crate::SuspensionHandle::default();
+        let epoch = live.sftp_view.epoch().unwrap();
+        let foreground = live.sftp_view.begin(epoch).unwrap();
+        let (_view, mut replies) = unbounded_channel();
+        let (arrived, started) = tokio::sync::oneshot::channel();
+        let connect = async {
+            arrived.send(()).unwrap();
+            std::future::pending::<Result<(), GuiSftpSessionConnectError>>().await
+        };
+        let mut opening = std::pin::pin!(connect_before_cut(&foreground, &mut replies, connect));
+        tokio::select! {
+            result = &mut opening => panic!("connection settled before privacy cut: {result:?}"),
+            result = started => result.unwrap(),
+        }
+        live.content_lock_callback()();
+        assert!(matches!(
+            tokio::time::timeout(Duration::from_secs(1), opening)
+                .await
+                .unwrap(),
+            Err(GuiSftpSessionConnectError::Cancelled)
+        ));
+        assert!(live.sftp_view.begin(epoch).is_none());
+    }
 }
 
 fn expand_home(dir: &str, home: &str) -> String {

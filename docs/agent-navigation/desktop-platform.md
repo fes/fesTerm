@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "b3b205d14033d29e632d441fc0b6ec270ae1c68dc14f46921950acf70b9da9b7"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "21e599a6b93724b21f0f88ca1dcc7f3cb69473c790db1d8d1cc2b2781a40e850"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -13,11 +13,10 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 Use for: When a packaged app decides whether it may check or install updates.
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker chooses developer, managed, or self-update.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, key, and the gated update flow.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and the gated update flow.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a verification key.
-- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers self-install.
 
 Caveats:
 - Install markers gate availability, not code signing.
@@ -33,7 +32,6 @@ Use for: When CI must prove a live native window and PTY work in the app event l
 
 Evidence:
 - [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Enforces the one-of env-var contract for smoke mode.
-- [`native_emoji_fixture_requires_double_width_clusters_and_trailing_ascii`](../../app/festerm/src/native_smoke.rs) — Validates emoji width and trailing ASCII in the smoke fixture.
 
 Caveats:
 - Exactly one smoke mode and result path may be active.
@@ -49,7 +47,6 @@ Use for: When Finder and AppKit events turn into app commands and opened files.
 
 Evidence:
 - [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises Finder file-open AppleEvents through URL conversion.
-- [`native_menu_actions_map_to_shared_commands`](../../crates/festerm-macos-window/src/lib.rs) — Confirms AppKit menu actions map to shared app commands.
 
 Caveats:
 - Finder opens are buffered until the app drains and routes them.
@@ -65,7 +62,6 @@ Use for: When resume or privacy signals should wake the app or count as loss.
 
 Evidence:
 - [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Only resume edges wake; suspend is intentionally ignored.
-- [`automatic_and_user_visible_resume_events_wake`](../../crates/festerm-windows-power/src/lib.rs) — Treats resume broadcasts as actual wake events.
 
 Caveats:
 - Resume counts as wake; suspend is intentionally ignored.

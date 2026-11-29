@@ -233,6 +233,55 @@ mod tests {
         }
     }
     #[tokio::test]
+    async fn recovery_binding_matches_channels_and_changes_on_equal_scope_reprepare() {
+        let root = crate::test_support::private_directory("festerm-files-recovery-binding");
+        let policy = HostPolicy {
+            scope: rpc::HostScope {
+                host: Default::default(),
+                installation: Default::default(),
+                epoch: "1".into(),
+            },
+            filesystem: Some(rpc::Policy {
+                root: root.clone(),
+                locations: None,
+                start_in: None,
+                write: false,
+                delete: false,
+            }),
+        };
+        let prepared = Prepared::open(policy.clone()).unwrap();
+        let (first, first_server) = location_channel(prepared.clone(), true).await;
+        let (second, second_server) = location_channel(prepared.clone(), true).await;
+        let (mut first, first_scope) = first.unwrap().unwrap();
+        let (mut second, second_scope) = second.unwrap().unwrap();
+        assert_eq!(first_scope, second_scope);
+        let binding = first.recovery_binding().await.unwrap().unwrap();
+        assert_eq!(
+            second.recovery_binding().await.unwrap(),
+            Some(binding.clone())
+        );
+        drop(first);
+        drop(second);
+        drain_location_channel(first_server).await;
+        drain_location_channel(second_server).await;
+
+        let (legacy, legacy_server) = location_channel(prepared, false).await;
+        let (mut legacy, _) = legacy.unwrap().unwrap();
+        assert_eq!(legacy.recovery_binding().await.unwrap(), None);
+        legacy.ping().await.unwrap();
+        drop(legacy);
+        drain_location_channel(legacy_server).await;
+
+        let (fresh, fresh_server) = location_channel(Prepared::open(policy).unwrap(), true).await;
+        let (mut fresh, scope) = fresh.unwrap().unwrap();
+        assert_eq!(scope, first_scope);
+        assert_ne!(fresh.recovery_binding().await.unwrap().unwrap(), binding);
+        drop(fresh);
+        drain_location_channel(fresh_server).await;
+        std::fs::remove_dir(root).unwrap();
+    }
+
+    #[tokio::test]
     async fn allowed_locations_current_transfer_guard_retirement_sends_no_open_or_metadata_request()
     {
         use std::sync::atomic::{AtomicUsize, Ordering};

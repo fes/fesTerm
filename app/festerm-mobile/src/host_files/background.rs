@@ -1,0 +1,442 @@
+//! Fresh ordinary Files authority for one journaled mobile transfer attempt.
+use super::{local_download_queue, local_root, local_upload, rooted, uploads};
+use crate::{
+    host_files_profiles::FilesHostIdentity,
+    transfer_jobs::{JobUpdate, TransferDirection, TransferRecipe, TransferTarget},
+    transfer_owner::{AttemptContext, AttemptFailure, JobEngine},
+};
+use festerm_host_protocol::ContractError;
+use festerm_mobile_profiles::{ProfileStore, TunnelAccount};
+use festerm_mobile_tunnels::{TunnelClient, TunnelError};
+use festerm_sftp::{path, SftpError};
+use festerm_tunnel_bridge::{
+    file_client::{
+        self, UploadCheckpoint, UploadCheckpointError, UploadCheckpointEvent,
+        UploadCheckpointFuture,
+    },
+    file_protocol::{ErrorCode, RecoveryBinding},
+    host_client::{
+        ordinary::{self, FilesError, KeyError, OrdinaryAccountGuard, OrdinaryKeyIndex},
+        Budgets, Failure,
+    },
+};
+use festerm_tunnel_client::host_control::Error as ControlError;
+use std::{
+    io,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+use tokio_util::sync::CancellationToken;
+
+pub(crate) struct HostJobs {
+    pub client: Arc<TunnelClient>,
+    pub store: Arc<Mutex<ProfileStore>>,
+    pub index: OrdinaryKeyIndex,
+    pub budgets: Budgets,
+    pub documents: PathBuf,
+}
+
+struct Authority {
+    context: AttemptContext,
+    recipe: TransferRecipe,
+    account: TunnelAccount,
+    store: Arc<Mutex<ProfileStore>>,
+}
+impl Authority {
+    fn check(&self) -> Result<(), AttemptFailure> {
+        self.context.check(&self.recipe)?;
+        let store = self.store.lock().map_err(|_| AttemptFailure::Authority)?;
+        if store.account(&self.account.id) != Some(&self.account) {
+            return Err(AttemptFailure::Authority);
+        }
+        Ok(())
+    }
+
+    fn cancelled(&self) -> AttemptFailure {
+        self.check().err().unwrap_or(AttemptFailure::Authority)
+    }
+}
+
+impl JobEngine for HostJobs {
+    fn run(&self, recipe: &TransferRecipe, context: &AttemptContext) -> Result<(), AttemptFailure> {
+        let TransferTarget::Host { account, .. } = &recipe.target else {
+            return Err(AttemptFailure::Authority);
+        };
+        let authority = Arc::new(Authority {
+            context: context.clone(),
+            recipe: recipe.clone(),
+            account: account.clone(),
+            store: self.store.clone(),
+        });
+        authority.check()?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| AttemptFailure::Review)?;
+        let lifetime = CancellationToken::new();
+        let cancel = lifetime.clone();
+        let job = context.cancel.clone();
+        let batch = context.batch_cancel.clone();
+        let watcher = runtime.spawn(async move {
+            tokio::select! {
+                _ = job.cancelled() => {},
+                _ = batch.cancelled() => {},
+            }
+            cancel.cancel();
+        });
+        let result = {
+            // Channel destruction may schedule its final close on this runtime.
+            let _entered = runtime.enter();
+            runtime.block_on(self.attempt(authority, &lifetime))
+        };
+        lifetime.cancel();
+        watcher.abort();
+        // Native or provider workers already admitted retain their own charge
+        // and cancellation fence until they finish.
+        runtime.shutdown_background();
+        result
+    }
+}
+
+impl HostJobs {
+    async fn attempt(
+        &self,
+        authority: Arc<Authority>,
+        lifetime: &CancellationToken,
+    ) -> Result<(), AttemptFailure> {
+        let recipe = &authority.recipe;
+        let TransferTarget::Host {
+            destination,
+            scope,
+            recovery_binding,
+            ..
+        } = &recipe.target
+        else {
+            return Err(AttemptFailure::Authority);
+        };
+        if recipe.direction == TransferDirection::Upload && recovery_binding.is_none() {
+            return Err(AttemptFailure::Review);
+        }
+        let expected = FilesHostIdentity::try_from(destination)
+            .map_err(|_| AttemptFailure::Authority)?
+            .as_expected_host();
+        let guard_authority = authority.clone();
+        let guard = OrdinaryAccountGuard::new(
+            lifetime.clone(),
+            Arc::new(move || guard_authority.check().map_err(|_| ContractError::Stale)),
+        );
+        let identity_client = self.client.clone();
+        let identity_account = authority.account.clone();
+        let identity_cancel = lifetime.clone();
+        let identity_guard = guard.clone();
+        let prepare = tokio::task::spawn_blocking(move || {
+            identity_client.prepare_account_identity(&identity_account, &identity_cancel, &|| {
+                identity_guard.check().map_err(|_| TunnelError::Cancelled)
+            })
+        });
+        let identity = tokio::select! {
+            biased;
+            _ = lifetime.cancelled() => return Err(authority.cancelled()),
+            result = prepare => result.map_err(|_| AttemptFailure::Review)?,
+        }
+        .map_err(|error| classify_identity(error, &authority))?;
+        authority.check()?;
+        let mut files = ordinary::open_files_pinned_existing_reviewed(
+            &identity,
+            &destination.locator,
+            self.index.clone(),
+            &self.budgets,
+            guard.clone(),
+            lifetime,
+            scope,
+            &expected,
+        )
+        .await
+        .map_err(|error| classify_open(error, &authority))?
+        .ok_or(AttemptFailure::Authority)?;
+        if files.scope() != scope {
+            return Err(AttemptFailure::Authority);
+        }
+        let client = files.client();
+        let observed = client
+            .recovery_binding()
+            .await
+            .map_err(|error| classify_files(error, &authority))?;
+        verify_binding(
+            recipe.direction,
+            recovery_binding.as_ref(),
+            observed.as_ref(),
+        )?;
+        let root = local_root::Root::open(&self.documents).map_err(|_| AttemptFailure::Review)?;
+        let current = Arc::new(move || guard.check().map_err(|_| SftpError::Cancelled));
+        let context = &authority.context;
+        let mut observer = Observer {
+            authority: &authority,
+        };
+        let mut progress = |bytes| {
+            authority
+                .check()
+                .map_err(|_| io::Error::from(io::ErrorKind::Interrupted))?;
+            context.progress(bytes, recipe.source_size);
+            Ok(())
+        };
+        match recipe.direction {
+            TransferDirection::Upload => {
+                if !client.capabilities().write {
+                    return Err(AttemptFailure::Authority);
+                }
+                let directory = rooted(&recipe.destination).map_err(|_| AttemptFailure::Review)?;
+                let destination = path::join_remote(&directory, &recipe.final_name)
+                    .map_err(|_| AttemptFailure::Review)?;
+                let sources = local_upload::Sources::new(root, current);
+                uploads::upload_checkpointed(
+                    client,
+                    &sources,
+                    uploads::CheckpointedUpload {
+                        relative: &recipe.source,
+                        destination: &destination,
+                        expected: None,
+                        expected_source: recipe.local_source.ok_or(AttemptFailure::Review)?,
+                    },
+                    &mut observer,
+                    Some(&mut progress),
+                )
+                .await
+                .map_err(|error| match error {
+                    uploads::CheckpointedUploadError::Source(_) => {
+                        authority.check().err().unwrap_or(AttemptFailure::Review)
+                    }
+                    uploads::CheckpointedUploadError::Files(error) => {
+                        classify_files(error, &authority)
+                    }
+                })?;
+            }
+            TransferDirection::Download => {
+                #[cfg(any(target_os = "ios", target_os = "android"))]
+                let _permit = {
+                    let wake = context.clone();
+                    festerm_ios_window::try_local_file_mutation(Arc::new(move || wake.repaint()))
+                        .map_err(|_| AttemptFailure::Review)?
+                };
+                let source = rooted(&recipe.source).map_err(|_| AttemptFailure::Review)?;
+                let destination = path::join_local(&recipe.destination, &recipe.final_name)
+                    .map_err(|_| AttemptFailure::Review)?;
+                let destination = root.root().join(destination);
+                let targets = local_download_queue::Destinations::new(
+                    root,
+                    current.clone(),
+                    lifetime.clone(),
+                );
+                context
+                    .checkpoint(JobUpdate::BeginStage)
+                    .map_err(|_| AttemptFailure::Authority)?;
+                context
+                    .checkpoint(JobUpdate::Streaming)
+                    .map_err(|_| AttemptFailure::Authority)?;
+                uploads::download_checkpointed(
+                    client,
+                    &targets,
+                    uploads::CheckpointedDownload {
+                        source: &source,
+                        destination: &destination,
+                        expected_size: recipe.source_size,
+                        current: &*current,
+                    },
+                    &mut observer,
+                    Some(&mut progress),
+                )
+                .await
+                .map_err(|error| classify_download(error, &authority))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn verify_binding(
+    direction: TransferDirection,
+    expected: Option<&RecoveryBinding>,
+    observed: Option<&RecoveryBinding>,
+) -> Result<(), AttemptFailure> {
+    if (direction == TransferDirection::Upload && expected.is_none())
+        || expected.is_some_and(|expected| Some(expected) != observed)
+    {
+        return Err(AttemptFailure::Review);
+    }
+    Ok(())
+}
+
+struct Observer<'a> {
+    authority: &'a Authority,
+}
+impl UploadCheckpoint for Observer<'_> {
+    fn record(&mut self, event: UploadCheckpointEvent) -> UploadCheckpointFuture<'_> {
+        use UploadCheckpointEvent::*;
+        Box::pin(async move {
+            if matches!(event, BeforeBegin | BeforeFinish) {
+                self.authority.check().map_err(|_| UploadCheckpointError)?;
+            }
+            let update = match event {
+                BeforeBegin => JobUpdate::BeginStage,
+                BeginAcknowledged => JobUpdate::Streaming,
+                BeginRefused { .. } => JobUpdate::StageRefused,
+                BeginUncertain => JobUpdate::CleanupUncertain,
+                BeforeFinish => JobUpdate::ArmPublication,
+                FinishAcknowledged { .. } => JobUpdate::Published,
+                FinishRefused { .. } => JobUpdate::PublicationRefused,
+                FinishUncertain => JobUpdate::Uncertain,
+            };
+            self.authority
+                .context
+                .checkpoint(update)
+                .map_err(|_| UploadCheckpointError)
+        })
+    }
+}
+impl uploads::DownloadCheckpoint for Observer<'_> {
+    fn record(
+        &mut self,
+        event: uploads::DownloadCheckpointEvent,
+    ) -> uploads::DownloadCheckpointFuture<'_> {
+        use uploads::DownloadCheckpointEvent::*;
+        Box::pin(async move {
+            if matches!(event, StageCreated(_) | BeforePublish) {
+                self.authority
+                    .check()
+                    .map_err(|_| uploads::DownloadCheckpointError)?;
+            }
+            let update = match event {
+                StageCreated(stage) => JobUpdate::LocalStage(stage),
+                StageRemoved(stage) => JobUpdate::LocalStageRemoved(stage),
+                BeforePublish => JobUpdate::ArmPublication,
+                Published { .. } => JobUpdate::Published,
+                Refused => JobUpdate::PublicationRefused,
+                Uncertain => JobUpdate::Uncertain,
+            };
+            self.authority
+                .context
+                .checkpoint(update)
+                .map_err(|_| uploads::DownloadCheckpointError)
+        })
+    }
+}
+
+fn classify_identity(error: TunnelError, authority: &Authority) -> AttemptFailure {
+    match error {
+        TunnelError::Cancelled => authority.cancelled(),
+        TunnelError::Network
+        | TunnelError::Timeout
+        | TunnelError::ConnectionLost
+        | TunnelError::RateLimited => AttemptFailure::Transport,
+        TunnelError::SignInRequired
+        | TunnelError::Expired
+        | TunnelError::AccountChanged
+        | TunnelError::Denied => AttemptFailure::Authority,
+        _ => AttemptFailure::Review,
+    }
+}
+
+fn classify_open(error: FilesError, authority: &Authority) -> AttemptFailure {
+    match error {
+        FilesError::Files(error) => classify_files(error, authority),
+        FilesError::Host(Failure::Control(ControlError::Cancelled)) => authority.cancelled(),
+        FilesError::Host(
+            Failure::Control(
+                ControlError::Offline
+                | ControlError::Io(_)
+                | ControlError::Deadline
+                | ControlError::Closed
+                | ControlError::Contract(ContractError::Busy)
+                | ControlError::Refused(festerm_host_protocol::Refusal::Busy),
+            )
+            | Failure::OrdinaryKey(KeyError::Busy),
+        ) => authority.check().err().unwrap_or(AttemptFailure::Transport),
+        FilesError::Host(Failure::OrdinaryKey(KeyError::Vault(
+            festerm_secret_store::SecretStoreError::LockedOrUnavailable,
+        ))) => AttemptFailure::Locked,
+        FilesError::Host(Failure::ProviderIdentityExpired | Failure::BindingMismatch) => {
+            AttemptFailure::Authority
+        }
+        FilesError::Host(_) => authority.check().err().unwrap_or(AttemptFailure::Review),
+    }
+}
+
+fn classify_files(error: file_client::Error, authority: &Authority) -> AttemptFailure {
+    use file_client::Error;
+    match error {
+        Error::UncertainFinish(_)
+        | Error::Remote {
+            code: ErrorCode::RecoveryRequired,
+            ..
+        } => AttemptFailure::Uncertain,
+        Error::Transport(_)
+        | Error::OpeningTransport { .. }
+        | Error::Closed
+        | Error::Deadline
+        | Error::Remote {
+            code: ErrorCode::Busy,
+            ..
+        } => authority.check().err().unwrap_or(AttemptFailure::Transport),
+        Error::Cancelled => authority.cancelled(),
+        Error::Remote {
+            code: ErrorCode::Denied,
+            ..
+        } => AttemptFailure::Authority,
+        Error::CleanupFailed { .. } => {
+            let _ = authority.context.checkpoint(JobUpdate::CleanupUncertain);
+            authority.check().err().unwrap_or(AttemptFailure::Review)
+        }
+        _ => authority.check().err().unwrap_or(AttemptFailure::Review),
+    }
+}
+
+fn classify_download(
+    error: uploads::CheckpointedDownloadError,
+    authority: &Authority,
+) -> AttemptFailure {
+    use uploads::CheckpointedDownloadError::*;
+    match error {
+        Files(error) => classify_files(error, authority),
+        PublicationUncertain => AttemptFailure::Uncertain,
+        Authority => authority.cancelled(),
+        Cleanup { operation } => {
+            let _ = authority.context.checkpoint(JobUpdate::CleanupUncertain);
+            operation.map_or(AttemptFailure::Review, |error| {
+                classify_download(*error, authority)
+            })
+        }
+        _ => authority.check().err().unwrap_or(AttemptFailure::Review),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_attempt_requires_matching_prepared_binding_before_upload() {
+        use TransferDirection::{Download, Upload};
+        let before =
+            RecoveryBinding::try_from("0123456789ab4def8123456789abcdef".to_owned()).unwrap();
+        let changed =
+            RecoveryBinding::try_from("1123456789ab4def8123456789abcdef".to_owned()).unwrap();
+        assert!(verify_binding(Upload, Some(&before), Some(&before)).is_ok());
+        assert!(matches!(
+            verify_binding(Upload, None, Some(&before)),
+            Err(AttemptFailure::Review)
+        ));
+        assert!(matches!(
+            verify_binding(Upload, Some(&before), None),
+            Err(AttemptFailure::Review)
+        ));
+        assert!(matches!(
+            verify_binding(Upload, Some(&before), Some(&changed)),
+            Err(AttemptFailure::Review)
+        ));
+        assert!(verify_binding(Download, None, None).is_ok());
+        assert!(matches!(
+            verify_binding(Download, Some(&before), Some(&changed)),
+            Err(AttemptFailure::Review)
+        ));
+    }
+}

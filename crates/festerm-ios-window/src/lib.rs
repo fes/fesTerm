@@ -16,6 +16,10 @@ pub use accessibility::{
     AccessibilityAdapter, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler,
     TreeUpdate,
 };
+mod background_transfer;
+pub use background_transfer::{
+    BackgroundTransferCapability, BackgroundTransferStop, BackgroundTransferTask,
+};
 mod field;
 pub use field::{FieldDocument, FieldInput, FieldKey, FieldModel, FieldSync};
 mod dictation;

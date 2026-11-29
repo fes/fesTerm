@@ -6,7 +6,7 @@ use crate::{
     protocol::{Target, DESCRIPTION, DISCOVER},
     wire::{write_frame, DEADLINE},
 };
-use std::{collections::HashMap, fmt, io, sync::Arc};
+use std::{collections::HashMap, fmt, future::Future, io, pin::Pin, sync::Arc};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
@@ -26,6 +26,60 @@ pub enum OpeningPhase {
     Ready,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UploadCheckpointEvent {
+    BeforeBegin,
+    BeginAcknowledged,
+    BeginRefused { code: rpc::ErrorCode },
+    BeginUncertain,
+    BeforeFinish,
+    FinishAcknowledged { size: u64 },
+    FinishRefused { code: rpc::ErrorCode },
+    FinishUncertain,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UploadCheckpointError;
+impl fmt::Display for UploadCheckpointError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("upload recovery could not be recorded")
+    }
+}
+impl std::error::Error for UploadCheckpointError {}
+
+pub type UploadCheckpointFuture<'a> =
+    Pin<Box<dyn Future<Output = std::result::Result<(), UploadCheckpointError>> + Send + 'a>>;
+
+pub type UploadProgress<'a> = &'a mut (dyn FnMut(u64) -> io::Result<()> + Send);
+
+/// An optional operation journal. Returning success for either `Before` event
+/// certifies that the intent is durable before the client can send the request.
+/// A dropped future may leave the latest durable intent without settlement.
+pub trait UploadCheckpoint: Send {
+    fn record(&mut self, event: UploadCheckpointEvent) -> UploadCheckpointFuture<'_>;
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum UploadInterruption {
+    NoRequest,
+    StageMayExist,
+    PublicationMayHaveOccurred,
+}
+
+pub(crate) struct UploadObservation<'checkpoint, 'interruption, 'progress> {
+    pub checkpoint: &'checkpoint mut dyn UploadCheckpoint,
+    pub interruption: &'interruption mut UploadInterruption,
+    pub progress: Option<UploadProgress<'progress>>,
+}
+
+impl UploadObservation<'_, '_, '_> {
+    fn report(&mut self, bytes: u64) -> io::Result<()> {
+        self.progress
+            .as_mut()
+            .map_or(Ok(()), |progress| progress(bytes))
+    }
+}
+
 #[derive(Debug)]
 pub enum Error {
     Closed,
@@ -39,6 +93,7 @@ pub enum Error {
         kind: io::ErrorKind,
     },
     LocalIo(io::ErrorKind),
+    UploadCheckpoint(UploadCheckpointError),
     /// Local I/O ended, but closing its connection-local transfer handle was
     /// not confirmed. Preserve both failures; never retry the transfer.
     CleanupFailed {
@@ -71,6 +126,7 @@ impl fmt::Display for Error {
                 write!(f, "rooted file transport failed {frame} ({kind:?})")
             }
             Self::LocalIo(kind) => write!(f, "local transfer I/O failed ({kind:?})"),
+            Self::UploadCheckpoint(error) => fmt::Display::fmt(error, f),
             Self::CleanupFailed { operation, cleanup } => write!(
                 f,
                 "{operation}; transfer handle cleanup could not be confirmed: {cleanup}"
@@ -633,7 +689,23 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             .is_some_and(|ops| ops.allows_delete())
     }
 
-    /// Initial navigation only. Legacy peers keep their historical root start.
+    /// Returns the prepared namespace binding only when advertised on this
+    /// stream. Compare it after a fresh authenticated opening and before work.
+    pub async fn recovery_binding(&mut self) -> Result<Option<rpc::RecoveryBinding>> {
+        self.ready()?;
+        if !self
+            .operations
+            .as_ref()
+            .is_some_and(rpc::OperationCapabilities::allows_recovery_binding)
+        {
+            return Ok(None);
+        }
+        match self.exchange(Operation::RecoveryBinding {}, None).await? {
+            (Reply::RecoveryBinding { binding }, None) => Ok(Some(binding)),
+            _ => self.protocol(),
+        }
+    }
+
     /// Current-grant locations; absent metadata is the unchanged singleton.
     pub async fn locations(&mut self) -> Result<Option<Vec<rpc::FileLocation>>> {
         self.ready()?;
@@ -1220,22 +1292,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         size: u64,
         expected: Option<&Handle>,
     ) -> Result<Handle> {
-        path(value)?;
-        self.capacity()?;
-        if !self.capabilities.write
-            || self
-                .handles
-                .values()
-                .any(|(_, state)| matches!(state, State::Upload { .. }))
-        {
-            return Err(Error::Invalid);
-        }
-        if let Some(handle) = expected {
-            if !matches!(self.state(handle)?, State::Read { path, strict: true, .. } if path == value)
-            {
-                return Err(Error::Invalid);
-            }
-        }
+        self.validate_upload_begin(value, expected)?;
         match self
             .exchange(
                 Operation::BeginUpload {
@@ -1252,6 +1309,25 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             }
             _ => self.protocol(),
         }
+    }
+    fn validate_upload_begin(&self, value: &str, expected: Option<&Handle>) -> Result<()> {
+        path(value)?;
+        self.capacity()?;
+        if !self.capabilities.write
+            || self
+                .handles
+                .values()
+                .any(|(_, state)| matches!(state, State::Upload { .. }))
+        {
+            return Err(Error::Invalid);
+        }
+        if let Some(handle) = expected {
+            if !matches!(self.state(handle)?, State::Read { path, strict: true, .. } if path == value)
+            {
+                return Err(Error::Invalid);
+            }
+        }
+        Ok(())
     }
     pub async fn write(&mut self, handle: &Handle, bytes: &[u8]) -> Result<u64> {
         let (size, written) = match self.state(handle)? {
@@ -1426,14 +1502,105 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         expected: Option<&Handle>,
         source: &mut (impl AsyncRead + Unpin),
     ) -> Result<u64> {
+        self.upload_observed(value, size, expected, source, None)
+            .await
+    }
+
+    pub async fn upload_checkpointed(
+        &mut self,
+        value: &str,
+        size: u64,
+        expected: Option<&Handle>,
+        source: &mut (impl AsyncRead + Unpin),
+        checkpoint: &mut dyn UploadCheckpoint,
+    ) -> Result<u64> {
+        self.upload_checkpointed_with_progress(value, size, expected, source, checkpoint, None)
+            .await
+    }
+
+    /// Reports only server-acknowledged offsets, including the initial zero
+    /// after Begin. A callback error aborts the exact unfinished handle.
+    pub async fn upload_checkpointed_with_progress(
+        &mut self,
+        value: &str,
+        size: u64,
+        expected: Option<&Handle>,
+        source: &mut (impl AsyncRead + Unpin),
+        checkpoint: &mut dyn UploadCheckpoint,
+        progress: Option<UploadProgress<'_>>,
+    ) -> Result<u64> {
+        let mut interruption = UploadInterruption::NoRequest;
+        self.upload_observed(
+            value,
+            size,
+            expected,
+            source,
+            Some(UploadObservation {
+                checkpoint,
+                interruption: &mut interruption,
+                progress,
+            }),
+        )
+        .await
+    }
+
+    pub(crate) async fn upload_observed(
+        &mut self,
+        value: &str,
+        size: u64,
+        expected: Option<&Handle>,
+        source: &mut (impl AsyncRead + Unpin),
+        mut observation: Option<UploadObservation<'_, '_, '_>>,
+    ) -> Result<u64> {
+        use UploadCheckpointEvent as Event;
+        if let Some(observation) = &mut observation {
+            self.validate_upload_begin(value, expected)?;
+            self.ready()?;
+            checkpoint_before(&self.cancel, observation.checkpoint, Event::BeforeBegin).await?;
+            *observation.interruption = UploadInterruption::StageMayExist;
+        }
         // The exchange itself closes uncertain/dropped admission. A fully
         // received pre-admission refusal has created no upload and must leave
         // the source unread so the caller can obtain a fresh collision review.
-        let handle = self.begin_upload(value, size, expected).await?;
+        let handle = match self.begin_upload(value, size, expected).await {
+            Ok(handle) => handle,
+            Err(error) => {
+                if let Some(observation) = &mut observation {
+                    match &error {
+                        Error::Remote { code, .. } => {
+                            *observation.interruption = UploadInterruption::NoRequest;
+                            checkpoint_settlement(
+                                observation.checkpoint,
+                                Event::BeginRefused { code: *code },
+                            )
+                            .await?;
+                        }
+                        _ => {
+                            // The original wire failure remains the primary result.
+                            let _ = checkpoint_settlement(
+                                observation.checkpoint,
+                                Event::BeginUncertain,
+                            )
+                            .await;
+                        }
+                    }
+                }
+                return Err(error);
+            }
+        };
         let transfer = Transfer {
             client: self,
             complete: false,
         };
+        if let Some(observation) = &mut observation {
+            checkpoint_settlement(observation.checkpoint, Event::BeginAcknowledged).await?;
+            if let Err(error) = observation.report(0) {
+                let deadline = tokio::time::Instant::now() + DEADLINE;
+                return Err(transfer
+                    .abort(&handle, Error::LocalIo(error.kind()), deadline)
+                    .await);
+            }
+        }
         let mut bytes = vec![0; transfer.client.capabilities.chunk_limit];
         let mut offset = 0;
         while offset < size {
@@ -1457,6 +1624,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
                 return Err(Error::Invalid);
             }
             offset = transfer.client.write(&handle, &bytes[..read]).await?;
+            if let Some(observation) = &mut observation {
+                if let Err(error) = observation.report(offset) {
+                    let deadline = tokio::time::Instant::now() + DEADLINE;
+                    return Err(transfer
+                        .abort(&handle, Error::LocalIo(error.kind()), deadline)
+                        .await);
+                }
+            }
         }
         transfer.client.ready()?;
         let deadline = tokio::time::Instant::now() + DEADLINE;
@@ -1476,7 +1651,43 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         if extra != 0 {
             return Err(Error::Invalid);
         }
-        match transfer.client.finish_upload(&handle).await {
+        if let Some(observation) = &mut observation {
+            transfer.client.ready()?;
+            checkpoint_before(
+                &transfer.client.cancel,
+                observation.checkpoint,
+                Event::BeforeFinish,
+            )
+            .await?;
+            *observation.interruption = UploadInterruption::PublicationMayHaveOccurred;
+        }
+        let result = transfer.client.finish_upload(&handle).await;
+        if let Some(observation) = &mut observation {
+            let event = match &result {
+                Ok(size) => Event::FinishAcknowledged { size: *size },
+                Err(Error::Remote { code, .. }) if *code != rpc::ErrorCode::RecoveryRequired => {
+                    Event::FinishRefused { code: *code }
+                }
+                _ => Event::FinishUncertain,
+            };
+            let settled = checkpoint_settlement(observation.checkpoint, event).await;
+            if event != Event::FinishUncertain {
+                settled.map_err(|error| Error::UncertainFinish(Box::new(error)))?;
+            }
+            if event == Event::FinishUncertain {
+                return result.map_err(|error| match error {
+                    Error::UncertainFinish(_)
+                    | Error::Remote {
+                        code: rpc::ErrorCode::RecoveryRequired,
+                        ..
+                    } => error,
+                    // An armed job stays uncertain even if this invocation
+                    // encountered a final local retirement before exchange.
+                    other => Error::UncertainFinish(Box::new(other)),
+                });
+            }
+        }
+        match result {
             Ok(size) => {
                 transfer.finish();
                 Ok(size)
@@ -1496,6 +1707,32 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             Err(error) => Err(error),
         }
     }
+}
+
+async fn checkpoint_before(
+    cancel: &CancellationToken,
+    checkpoint: &mut dyn UploadCheckpoint,
+    event: UploadCheckpointEvent,
+) -> Result<()> {
+    bounded(cancel, async {
+        checkpoint
+            .record(event)
+            .await
+            .map_err(Error::UploadCheckpoint)
+    })
+    .await
+}
+
+async fn checkpoint_settlement(
+    checkpoint: &mut dyn UploadCheckpoint,
+    event: UploadCheckpointEvent,
+) -> Result<()> {
+    // A typed result may already have crossed the wire. Allow the local journal
+    // to settle that observation even if the account is concurrently retiring.
+    tokio::time::timeout(DEADLINE, async { checkpoint.record(event).await })
+        .await
+        .map_err(|_| Error::Deadline)?
+        .map_err(Error::UploadCheckpoint)
 }
 // Also abort on a dropped high-level transfer future while local I/O is pending.
 struct Transfer<'a, S> {
@@ -2807,6 +3044,215 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn upload_checkpoints_fence_begin_finish_and_observed_settlement() {
+        use std::sync::Mutex;
+        use UploadCheckpointEvent as Event;
+
+        struct Journal {
+            events: Arc<Mutex<Vec<Event>>>,
+            fail: Option<Event>,
+        }
+        impl UploadCheckpoint for Journal {
+            fn record(&mut self, event: Event) -> UploadCheckpointFuture<'_> {
+                Box::pin(async move {
+                    self.events.lock().unwrap().push(event);
+                    if self.fail == Some(event) {
+                        return Err(UploadCheckpointError);
+                    }
+                    Ok(())
+                })
+            }
+        }
+
+        #[derive(Clone, Copy)]
+        enum Case {
+            BeforeBeginFailed,
+            BeginRefused,
+            BeginLost,
+            BeforeFinishFailed,
+            FinishLost,
+            FinishRefused,
+            FinishRecoveryRequired,
+            CompletionFailed,
+            Completed,
+        }
+        use Case::*;
+        for case in [
+            BeforeBeginFailed,
+            BeginRefused,
+            BeginLost,
+            BeforeFinishFailed,
+            FinishLost,
+            FinishRefused,
+            FinishRecoveryRequired,
+            CompletionFailed,
+            Completed,
+        ] {
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let events = Arc::new(Mutex::new(Vec::new()));
+            let observed = events.clone();
+            let server = tokio::spawn(async move {
+                scripted_open(&mut peer).await;
+                if matches!(case, BeforeBeginFailed) {
+                    assert!(crate::wire::read_frame(&mut peer).await.is_err());
+                    return;
+                }
+                let begin = request(&mut peer).await;
+                assert!(matches!(begin.operation, Operation::BeginUpload { .. }));
+                assert_eq!(*observed.lock().unwrap(), [Event::BeforeBegin]);
+                if matches!(case, BeginLost) {
+                    return;
+                }
+                let mut refusal = match case {
+                    BeginRefused => Some(rpc::ErrorCode::Exists),
+                    _ => None,
+                };
+                if refusal.is_none() {
+                    reply(&mut peer, begin.id, Reply::Upload { handle: 1 }).await;
+                }
+                let id = if refusal.is_some() {
+                    begin.id
+                } else {
+                    if matches!(case, BeforeFinishFailed) {
+                        assert!(crate::wire::read_frame(&mut peer).await.is_err());
+                        return;
+                    }
+                    let finish = request(&mut peer).await;
+                    assert!(matches!(
+                        finish.operation,
+                        Operation::FinishUpload { handle: 1 }
+                    ));
+                    assert_eq!(
+                        *observed.lock().unwrap(),
+                        [
+                            Event::BeforeBegin,
+                            Event::BeginAcknowledged,
+                            Event::BeforeFinish
+                        ]
+                    );
+                    match case {
+                        FinishLost => return,
+                        FinishRefused => refusal = Some(rpc::ErrorCode::Conflict),
+                        FinishRecoveryRequired => refusal = Some(rpc::ErrorCode::RecoveryRequired),
+                        _ => {
+                            reply(&mut peer, finish.id, Reply::Finished { size: "0".into() }).await
+                        }
+                    }
+                    finish.id
+                };
+                if let Some(code) = refusal {
+                    write_frame(
+                        &mut peer,
+                        rpc::RESPONSE,
+                        &json(&rpc::Response {
+                            id,
+                            result: None,
+                            error: Some(code),
+                            recovery_path: (code == rpc::ErrorCode::RecoveryRequired)
+                                .then(|| "/.festerm-transfer-fixture".to_owned()),
+                        })
+                        .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                }
+                assert!(crate::wire::read_frame(&mut peer).await.is_err());
+            });
+            let (_, target) = selected();
+            let mut client = Client::open(stream, target, CancellationToken::new())
+                .await
+                .unwrap();
+            let mut journal = Journal {
+                events: events.clone(),
+                fail: match case {
+                    BeforeBeginFailed => Some(Event::BeforeBegin),
+                    BeforeFinishFailed => Some(Event::BeforeFinish),
+                    CompletionFailed => Some(Event::FinishAcknowledged { size: 0 }),
+                    _ => None,
+                },
+            };
+            let result = client
+                .upload_checkpointed("/empty", 0, None, &mut tokio::io::empty(), &mut journal)
+                .await;
+            let mut expected = vec![Event::BeforeBegin];
+            match case {
+                BeforeBeginFailed => assert!(matches!(result, Err(Error::UploadCheckpoint(_)))),
+                BeginRefused => {
+                    expected.push(Event::BeginRefused {
+                        code: rpc::ErrorCode::Exists,
+                    });
+                    assert!(matches!(
+                        result,
+                        Err(Error::Remote {
+                            code: rpc::ErrorCode::Exists,
+                            ..
+                        })
+                    ));
+                }
+                BeginLost => {
+                    expected.push(Event::BeginUncertain);
+                    assert!(matches!(result, Err(Error::Transport(_))));
+                }
+                _ => {
+                    expected.extend([Event::BeginAcknowledged, Event::BeforeFinish]);
+                    match case {
+                        BeforeFinishFailed => {
+                            assert!(matches!(result, Err(Error::UploadCheckpoint(_))))
+                        }
+                        FinishLost => {
+                            expected.push(Event::FinishUncertain);
+                            assert!(matches!(result, Err(Error::UncertainFinish(_))));
+                        }
+                        FinishRefused => {
+                            expected.push(Event::FinishRefused {
+                                code: rpc::ErrorCode::Conflict,
+                            });
+                            assert!(matches!(
+                                result,
+                                Err(Error::Remote {
+                                    code: rpc::ErrorCode::Conflict,
+                                    ..
+                                })
+                            ));
+                        }
+                        FinishRecoveryRequired => {
+                            expected.push(Event::FinishUncertain);
+                            assert!(matches!(
+                                result,
+                                Err(Error::Remote {
+                                    code: rpc::ErrorCode::RecoveryRequired,
+                                    ..
+                                })
+                            ));
+                        }
+                        CompletionFailed => {
+                            expected.push(Event::FinishAcknowledged { size: 0 });
+                            assert!(
+                                matches!(result, Err(Error::UncertainFinish(error)) if matches!(*error, Error::UploadCheckpoint(_)))
+                            );
+                        }
+                        Completed => {
+                            expected.push(Event::FinishAcknowledged { size: 0 });
+                            assert_eq!(result.unwrap(), 0);
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+            }
+            assert_eq!(*events.lock().unwrap(), expected);
+            assert_eq!(
+                client.available(),
+                matches!(
+                    case,
+                    BeforeBeginFailed | BeginRefused | FinishRefused | Completed
+                )
+            );
+            drop(client);
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
     async fn rooted_client_dropped_finish_future_cannot_be_replayed() {
         let (stream, mut peer) = tokio::io::duplex(8192);
         let (received, finish_received) = tokio::sync::oneshot::channel();
@@ -3546,6 +3992,133 @@ mod tests {
             epoch: "29".into(),
         }
     }
+
+    #[tokio::test]
+    async fn recovery_binding_requires_advertisement_and_canonical_response() {
+        for (advertised, binding) in [
+            (false, "".to_owned()),
+            (true, "0".repeat(31)),
+            (true, "0123456789ab4def8123456789abcdeF".to_owned()),
+            (true, "0123456789ab4def7123456789abcdef".to_owned()),
+            (true, "a".repeat(2048)),
+        ] {
+            let scope = reviewed_scope();
+            let expected = scope.clone();
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let server = tokio::spawn(async move {
+                let operations = advertised
+                    .then(|| rpc::RECOVERY_BINDING_OPERATION.to_owned())
+                    .into_iter()
+                    .collect();
+                reviewed_open(&mut peer, &expected, operations).await;
+                let call = request(&mut peer).await;
+                if advertised {
+                    assert!(matches!(call.operation, Operation::RecoveryBinding {}));
+                    let payload = serde_json::json!({
+                        "id": call.id,
+                        "result": {"type": "recovery_binding", "binding": binding},
+                    });
+                    write_frame(
+                        &mut peer,
+                        rpc::RESPONSE,
+                        &serde_json::to_vec(&payload).unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                } else {
+                    assert!(matches!(call.operation, Operation::Ping {}));
+                    reply(&mut peer, call.id, Reply::Pong).await;
+                }
+            });
+            let (mut client, _) = Client::open_host_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            if advertised {
+                assert!(matches!(
+                    client.recovery_binding().await,
+                    Err(Error::Protocol)
+                ));
+                assert!(!client.available());
+            } else {
+                assert_eq!(client.recovery_binding().await.unwrap(), None);
+                client.ping().await.unwrap();
+            }
+            server.await.unwrap();
+        }
+    }
+
+    #[cfg(feature = "host-routing")]
+    #[tokio::test]
+    async fn recovery_binding_account_cutover_fences_request_and_reply() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        for before_request in [true, false] {
+            let scope = reviewed_scope();
+            let expected = scope.clone();
+            let active = Arc::new(AtomicBool::new(true));
+            let server_active = active.clone();
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let server = tokio::spawn(async move {
+                reviewed_open(
+                    &mut peer,
+                    &expected,
+                    vec![rpc::RECOVERY_BINDING_OPERATION.into()],
+                )
+                .await;
+                if !before_request {
+                    let call = request(&mut peer).await;
+                    assert!(matches!(call.operation, Operation::RecoveryBinding {}));
+                    server_active.store(false, Ordering::Release);
+                    reply(
+                        &mut peer,
+                        call.id,
+                        Reply::RecoveryBinding {
+                            binding: rpc::RecoveryBinding::new(),
+                        },
+                    )
+                    .await;
+                }
+                assert!(crate::wire::read_frame(&mut peer).await.is_err());
+            });
+            let current = active.clone();
+            let guard = crate::host_client::ordinary::OrdinaryAccountGuard::new(
+                CancellationToken::new(),
+                Arc::new(move || {
+                    if current.load(Ordering::Acquire) {
+                        Ok(())
+                    } else {
+                        Err(festerm_host_protocol::ContractError::Stale)
+                    }
+                }),
+            );
+            let (mut client, _) = Client::open_host_guarded_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                Some(&scope),
+                guard,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            if before_request {
+                active.store(false, Ordering::Release);
+            }
+            assert!(matches!(
+                client.recovery_binding().await,
+                Err(Error::Cancelled)
+            ));
+            assert!(!client.available());
+            server.await.unwrap();
+        }
+    }
+
     #[tokio::test]
     async fn allowed_locations_v4_opening_refuses_off_and_missing_mandatory_operations() {
         for case in 0..5 {

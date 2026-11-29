@@ -840,14 +840,14 @@ fn transfer_buttons(ui: &mut Ui, session: &mut FilesSession, minimal: bool) {
             ui,
             ButtonKind::Primary,
             &upload,
-            upload_count > 0 && session.can_upload(),
+            upload_count > 0 && session.can_upload() && session.new_transfers_available(),
             size,
         );
         let down = button_sized(
             ui,
             ButtonKind::Secondary,
             &download,
-            download_count > 0,
+            download_count > 0 && session.new_transfers_available(),
             size,
         );
         if up.clicked() {
@@ -884,6 +884,16 @@ pub(crate) fn show_with_location_choice(
     #[cfg(feature = "host-clients")]
     session.clear_retired_delete_recovery();
     let mut outcome = FilesOutcome::default();
+    if session.transfer_settings_outdated {
+        footnote(ui, "Reconnect to apply transfer settings");
+        let allowed = session.transfer_settings_reconnect_allowed();
+        if session.is_ready() && button(ui, ButtonKind::Secondary, "Reconnect", allowed).clicked() {
+            outcome.retry = true;
+        }
+        if !allowed {
+            footnote(ui, "Finish or cancel current transfers and close file reviews first. Unobserved deletion results stay here for inspection.");
+        }
+    }
     let ctx = ui.ctx().clone();
     // Pane minimum heights may expand max_rect; sheets belong to the original
     // visible viewport, including its existing native-keyboard clip.
@@ -1364,14 +1374,30 @@ fn connecting_body(
             }
             ui.add_space(space::LG);
             ui.allocate_ui(egui::vec2(220.0, 48.0), |ui| {
-                if button(ui, ButtonKind::Primary, "Reconnect", true).clicked() {
+                if button(
+                    ui,
+                    ButtonKind::Primary,
+                    "Reconnect",
+                    !session.transfer_settings_outdated
+                        || session.transfer_settings_reconnect_allowed(),
+                )
+                .clicked()
+                {
                     outcome.retry = true;
                 }
             });
             if can_choose_location {
                 ui.add_space(space::SM);
                 ui.allocate_ui(egui::vec2(220.0, 48.0), |ui| {
-                    if button(ui, ButtonKind::Secondary, "Choose location", true).clicked() {
+                    if button(
+                        ui,
+                        ButtonKind::Secondary,
+                        "Choose location",
+                        !session.transfer_settings_outdated
+                            || session.transfer_settings_reconnect_allowed(),
+                    )
+                    .clicked()
+                    {
                         outcome.choose_location = true;
                     }
                 });
@@ -1445,6 +1471,9 @@ pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut F
             format!("Transfers {}", rows.len())
         };
         close |= sheet_title(ui, &title, Some("Done"));
+        if let Some(notice) = session.notice.as_deref() {
+            footnote(ui, notice);
+        }
         if rows.is_empty() {
             footnote(ui, "Uploads and downloads you start appear here.");
         }
@@ -1554,6 +1583,11 @@ pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut F
                                 );
                             }
                         }
+                        if row.state != RowState::Failed {
+                            if let Some(error) = row.error.as_deref() {
+                                footnote(ui, error);
+                            }
+                        }
                     });
                 });
                 ui.add_space(space::SM);
@@ -1573,10 +1607,23 @@ pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut F
     }
     if let Some(transfers) = session.transfers.clone() {
         if let Some(id) = cancel {
+            #[cfg(all(feature = "live-ssh", unix))]
+            if let Some(background) = session.background.as_ref().filter(|_| id >= (1 << 63)) {
+                background.owner.cancel_row(id);
+            } else {
+                transfers.cancel(id);
+            }
+            #[cfg(not(all(feature = "live-ssh", unix)))]
             transfers.cancel(id);
         }
         if clear {
             transfers.clear_finished();
+            #[cfg(all(feature = "live-ssh", unix))]
+            if let Some(background) = session.background.as_ref() {
+                if let Err(error) = background.owner.clear_finished() {
+                    session.notice = Some(error);
+                }
+            }
         }
     }
     if close {

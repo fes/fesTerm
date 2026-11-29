@@ -11,7 +11,7 @@ use std::{
     os::fd::FromRawFd,
     path::Path,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 use zeroize::Zeroize;
 
@@ -51,6 +51,15 @@ struct Bridge {
 
 static BRIDGE: Mutex<Option<Arc<Bridge>>> = Mutex::new(None);
 
+/// Only app-context Java state belongs here. Activity handles and callbacks
+/// remain in `BRIDGE` and are retired when the Activity's native loop exits.
+struct ProcessServices {
+    vm: JavaVM,
+    dispatcher: GlobalRef,
+}
+
+static PROCESS_SERVICES: OnceLock<ProcessServices> = OnceLock::new();
+
 fn bridge() -> Result<Arc<Bridge>, &'static str> {
     BRIDGE
         .lock()
@@ -75,17 +84,7 @@ impl Bridge {
         &self,
         operation: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> jni_legacy::errors::Result<T>,
     ) -> Result<T, &'static str> {
-        let mut env = self
-            .vm
-            .attach_current_thread()
-            .map_err(|_| "Android VM is unavailable")?;
-        let result = env.with_local_frame(32, |env| operation(env, self.activity.as_obj()));
-        result.map_err(|_| {
-            // Exception messages may contain user paths or credentials.
-            let _ = env.exception_clear();
-            eprintln!("fesTerm: Android native service call failed");
-            "Android native service is unavailable"
-        })
+        call_java(&self.vm, &self.activity, operation)
     }
 
     /// Best effort: the prompt may already be gone.
@@ -100,6 +99,58 @@ impl Bridge {
             Ok(())
         });
     }
+}
+
+fn call_java<T>(
+    vm: &JavaVM,
+    object: &GlobalRef,
+    operation: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> jni_legacy::errors::Result<T>,
+) -> Result<T, &'static str> {
+    let mut env = vm
+        .attach_current_thread()
+        .map_err(|_| "Android VM is unavailable")?;
+    let result = env.with_local_frame(32, |env| operation(env, object.as_obj()));
+    result.map_err(|_| {
+        // Exception messages may contain user paths or credentials.
+        let _ = env.exception_clear();
+        eprintln!("fesTerm: Android native service call failed");
+        "Android native service is unavailable"
+    })
+}
+
+fn initialize_process_services(vm: &JavaVM, activity: &GlobalRef) -> Result<(), &'static str> {
+    if PROCESS_SERVICES.get().is_none() {
+        let services = call_java(vm, activity, |env, activity| {
+            let dispatcher = env
+                .call_method(
+                    activity,
+                    "applicationServices",
+                    "()Lio/github/fes/festerm/AppServices;",
+                    &[],
+                )?
+                .l()?;
+            if dispatcher.is_null() {
+                return Err(jni_legacy::errors::Error::NullPtr(
+                    "Android application services",
+                ));
+            }
+            Ok(ProcessServices {
+                vm: env.get_java_vm()?,
+                dispatcher: env.new_global_ref(dispatcher)?,
+            })
+        })?;
+        let _ = PROCESS_SERVICES.set(services);
+    }
+    Ok(())
+}
+
+fn process_call<T>(
+    operation: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> jni_legacy::errors::Result<T>,
+) -> Result<T, &'static str> {
+    let services = PROCESS_SERVICES
+        .get()
+        .ok_or("Android application services are unavailable")?;
+    call_java(&services.vm, &services.dispatcher, operation)
 }
 
 pub fn initialize(
@@ -135,6 +186,7 @@ pub fn initialize(
         env.new_global_ref(&object)
             .map_err(|_| "Android activity is unavailable")?
     };
+    initialize_process_services(&vm, &activity)?;
     *BRIDGE.lock().map_err(|_| "Android bridge is unavailable")? = Some(Arc::new(Bridge {
         vm,
         activity,
@@ -166,6 +218,33 @@ pub fn shutdown() {
             }
         }
     }
+}
+
+pub(super) fn background_transfer_available() -> Result<bool, &'static str> {
+    bridge()?.call(|env, activity| {
+        env.call_method(activity, "backgroundTransferAvailable", "()Z", &[])?
+            .z()
+    })
+}
+
+pub(super) fn start_background_transfer(token: jlong) -> Result<(JavaVM, GlobalRef), &'static str> {
+    bridge()?
+        .call(|env, activity| {
+            let vm = env.get_java_vm()?;
+            let dispatcher = env
+                .call_method(
+                    activity,
+                    "startBackgroundTransfer",
+                    "(J)Lio/github/fes/festerm/BackgroundTransferService$Dispatcher;",
+                    &[JValue::Long(token)],
+                )?
+                .l()?;
+            if dispatcher.is_null() {
+                return Ok(None);
+            }
+            Ok(Some((vm, env.new_global_ref(dispatcher)?)))
+        })?
+        .ok_or("Android did not start the background transfer service")
 }
 
 pub fn set_repaint(wake: Wake) -> Result<(), &'static str> {
@@ -252,19 +331,19 @@ pub fn occlusion() -> f32 {
 }
 
 pub fn storage_directory() -> Result<PathBuf, &'static str> {
-    bridge()?.call(|env, activity| {
+    process_call(|env, application| {
         let value = env
-            .call_method(activity, "privateDirectory", "()Ljava/lang/String;", &[])?
+            .call_method(application, "privateDirectory", "()Ljava/lang/String;", &[])?
             .l()?;
         let text: String = env.get_string(&JString::from(value))?.into();
         Ok(PathBuf::from(text))
     })
 }
 
-/// Owned handle from the current Activity's private application directory.
+/// Freshly checked owned handle from the current application's private directory.
 pub fn application_private_directory() -> Result<File, &'static str> {
-    let descriptor = bridge()?.call(|env, activity| {
-        env.call_method(activity, "privateDirectoryDescriptor", "()I", &[])?
+    let descriptor = process_call(|env, application| {
+        env.call_method(application, "privateDirectoryDescriptor", "()I", &[])?
             .i()
     })?;
     if descriptor < 0 {
@@ -805,11 +884,11 @@ pub fn speech_command(generation: u64, command: i32) -> Result<(), &'static str>
 }
 
 pub fn secret_read(reference: &str) -> Result<Option<Vec<u8>>, &'static str> {
-    bridge()?.call(|env, activity| {
+    process_call(|env, application| {
         let reference = env.new_string(reference)?;
         let value = env
             .call_method(
-                activity,
+                application,
                 "secretRead",
                 "(Ljava/lang/String;)[B",
                 &[JValue::Object(&reference)],
@@ -828,12 +907,12 @@ pub fn secret_read(reference: &str) -> Result<Option<Vec<u8>>, &'static str> {
 }
 
 pub fn secret_write(reference: &str, bytes: &[u8], replace: bool) -> Result<bool, &'static str> {
-    bridge()?.call(|env, activity| {
+    process_call(|env, application| {
         let reference = env.new_string(reference)?;
         let array = env.byte_array_from_slice(bytes)?;
         let result = env
             .call_method(
-                activity,
+                application,
                 "secretWrite",
                 "(Ljava/lang/String;[BZ)Z",
                 &[
@@ -855,10 +934,10 @@ pub fn secret_write(reference: &str, bytes: &[u8], replace: bool) -> Result<bool
 }
 
 pub fn secret_delete(reference: &str) -> Result<bool, &'static str> {
-    bridge()?.call(|env, activity| {
+    process_call(|env, application| {
         let reference = env.new_string(reference)?;
         env.call_method(
-            activity,
+            application,
             "secretDelete",
             "(Ljava/lang/String;)Z",
             &[JValue::Object(&reference)],

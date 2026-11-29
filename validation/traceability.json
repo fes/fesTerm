@@ -8165,6 +8165,52 @@
       "prerequisites": [
         "The corrected private iOS SDK e5142f2b passed native same-host recovery when Start was unavailable before the first listing. Android recovery and remaining native failed-Start coverage on Desktop remain pending. Fresh chooser opening must pin the failed opening\u2019s authenticated account/host/key/installation/principal before location metadata. Missing or changed identity requires normal host selection. Source/framed/rendered tests do not establish native acceptance."
       ]
+    },
+    {
+      "id": "mobile-background-transfer-jobs",
+      "edges": [
+        "MOB-14"
+      ],
+      "requirements": [
+        "docs/adr/0090-mobile-background-transfer-jobs.md"
+      ],
+      "decisions": [
+        "ADR-0090"
+      ],
+      "automated_tests": [
+        "restart_pauses_queued_work_and_keeps_publication_uncertainty_sticky",
+        "cancellation_does_not_retire_the_publication_barrier",
+        "retries_are_bounded_and_callbacks_cannot_own_the_next_attempt",
+        "interrupted_recovery_cannot_reset_the_retry_budget_or_override_system_stop",
+        "cold_sftp_upload_needs_review_of_the_remote_destination",
+        "interrupted_download_preserves_bounded_stage_ownership_across_generations",
+        "failed_worker_launch_pauses_only_queued_work_without_consuming_attempts",
+        "directory_sync_failure_refuses_new_operations_and_never_resolves_armed_state",
+        "inactivity_preserves_only_admitted_work_until_monotonic_deadline",
+        "old_callback_cannot_cancel_successor_and_loss_is_one_way",
+        "expiration_and_worker_completion_can_only_end_the_lease_once",
+        "progress_is_coalesced_and_ends_with_the_lease",
+        "suspended_checkpoint_never_releases_publication_after_cancel",
+        "independent_authority_revocation_is_seen_after_the_checkpoint_syncs",
+        "native_batch_cancel_preserves_terminal_results_and_fences_all_selected_attempts",
+        "serialized_capacity_refusal_preserves_existing_jobs_and_future_admission",
+        "unrecorded_stage_after_interruption_cannot_be_forgotten",
+        "recreated_ui_reuses_live_jobs_and_rebinds_only_the_repaint_target",
+        "cancelled_upload_explains_retained_cleanup_and_clear_refusal",
+        "host_files_automatic_reconnect_is_once_and_preserves_a_retired_draft",
+        "host_files_restore_checks_binding_and_the_exact_selector_before_listing",
+        "sftp_automatic_reconnect_preserves_manual_path_after_one_resume_refusal",
+        "sftp_automatic_connect_is_cancelled_by_native_privacy_without_a_frame",
+        "cancelling_a_listing_during_readdir_stops_paging_and_closes_the_handle",
+        "cancelling_home_resolution_releases_the_transport_without_a_reply"
+      ],
+      "manual_scenarios": [
+        "MOB-14"
+      ],
+      "status": "partial",
+      "prerequisites": [
+        "Native iOS continued-processing/finite recovery and Android foreground service execution, notification Cancel, app switch/lock/network and process recovery require attributed owned device/emulator evidence. Current source/package/target checks establish implementation components only. Simulator cannot qualify OS-granted iOS background time. No item27 shell-continuity claim."
+      ]
     }
   ]
 }

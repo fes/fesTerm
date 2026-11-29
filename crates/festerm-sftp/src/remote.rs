@@ -104,6 +104,16 @@ impl SftpClient {
         keepalive: impl Send + 'static,
         config: ClientConfig,
     ) -> Result<Self> {
+        Self::from_russh_with_cancel(session, keepalive, config, None)
+    }
+
+    /// Wraps the session and allows cancellation while resolving its home directory.
+    pub fn from_russh_with_cancel(
+        session: SftpSession,
+        keepalive: impl Send + 'static,
+        config: ClientConfig,
+        cancel: Option<&CancelToken>,
+    ) -> Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("festerm-sftp")
@@ -113,8 +123,12 @@ impl SftpClient {
         session.set_timeout(config.request_timeout.as_secs().max(1));
         let home = runtime
             .block_on(async {
-                tokio::time::timeout(config.operation_timeout, session.canonicalize(".")).await
-            })
+                cancellable(
+                    cancel,
+                    tokio::time::timeout(config.operation_timeout, session.canonicalize(".")),
+                )
+                .await
+            })?
             .map_err(|_| SftpError::Timeout("resolving the home directory".into()))?
             .map_err(|e| SftpError::from_remote(&e, "resolve home directory"))?;
         let remote = Arc::new(Remote {
@@ -608,5 +622,151 @@ impl PaneFs for SftpClient {
 
     fn parent(&self, remote_path: &str) -> Option<String> {
         path::parent_remote(remote_path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use russh_sftp::protocol::{File, Handle, Name, Status};
+    use std::sync::atomic::AtomicUsize;
+
+    struct PagedDirectoryServer {
+        cancel_realpath: Option<CancelToken>,
+        cancel_second_page: Option<CancelToken>,
+        reads: Arc<AtomicUsize>,
+        closes: Arc<AtomicUsize>,
+    }
+
+    impl russh_sftp::server::Handler for PagedDirectoryServer {
+        type Error = StatusCode;
+
+        fn unimplemented(&self) -> Self::Error {
+            StatusCode::OpUnsupported
+        }
+
+        async fn realpath(&mut self, id: u32, _: String) -> SftpResultForServer<Name> {
+            if let Some(cancel) = &self.cancel_realpath {
+                cancel.cancel();
+                std::future::pending().await
+            } else {
+                Ok(Name {
+                    id,
+                    files: vec![File::dummy("/")],
+                })
+            }
+        }
+
+        async fn opendir(&mut self, id: u32, _: String) -> SftpResultForServer<Handle> {
+            Ok(Handle {
+                id,
+                handle: "directory".to_owned(),
+            })
+        }
+
+        async fn readdir(&mut self, id: u32, _: String) -> SftpResultForServer<Name> {
+            let page = self.reads.fetch_add(1, Ordering::Relaxed);
+            if page == 1 {
+                if let Some(cancel) = &self.cancel_second_page {
+                    cancel.cancel();
+                }
+            }
+            if page >= 3 {
+                return Err(StatusCode::Eof);
+            }
+            Ok(Name {
+                id,
+                files: vec![File::dummy(format!("file-{page}"))],
+            })
+        }
+
+        async fn close(&mut self, id: u32, _: String) -> SftpResultForServer<Status> {
+            self.closes.fetch_add(1, Ordering::Relaxed);
+            Ok(Status {
+                id,
+                status_code: StatusCode::Ok,
+                error_message: String::new(),
+                language_tag: String::new(),
+            })
+        }
+    }
+
+    type SftpResultForServer<T> = std::result::Result<T, StatusCode>;
+
+    async fn scripted_session(
+        handler: PagedDirectoryServer,
+    ) -> (SftpSession, tokio::task::JoinHandle<()>) {
+        let (client, server) = tokio::io::duplex(16_384);
+        let server = tokio::spawn(russh_sftp::server::run(server, handler));
+        let client = SftpSession::new(client).await.unwrap();
+        (client, server)
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_listing_during_readdir_stops_paging_and_closes_the_handle() {
+        let cancel = CancelToken::new();
+        let reads = Arc::new(AtomicUsize::new(0));
+        let closes = Arc::new(AtomicUsize::new(0));
+        let (raw, server) = scripted_session(PagedDirectoryServer {
+            cancel_realpath: None,
+            cancel_second_page: Some(cancel.clone()),
+            reads: reads.clone(),
+            closes: closes.clone(),
+        })
+        .await;
+        let result = tokio::task::spawn_blocking(move || {
+            let client = SftpClient::from_russh_with_cancel(
+                raw,
+                (),
+                ClientConfig {
+                    operation_timeout: Duration::from_secs(2),
+                    ..ClientConfig::default()
+                },
+                Some(&cancel),
+            )
+            .unwrap();
+            client.list(
+                "/",
+                &ListOptions {
+                    cancel: Some(cancel),
+                    ..ListOptions::default()
+                },
+            )
+        })
+        .await
+        .unwrap();
+        server.abort();
+        assert_eq!(result.unwrap_err(), SftpError::Cancelled);
+        assert_eq!(reads.load(Ordering::Relaxed), 2);
+        assert_eq!(closes.load(Ordering::Relaxed), 1);
+    }
+
+    #[tokio::test]
+    async fn cancelling_home_resolution_releases_the_transport_without_a_reply() {
+        let cancel = CancelToken::new();
+        let (raw, server) = scripted_session(PagedDirectoryServer {
+            cancel_realpath: Some(cancel.clone()),
+            cancel_second_page: None,
+            reads: Arc::default(),
+            closes: Arc::default(),
+        })
+        .await;
+        let (keepalive, released) = tokio::sync::oneshot::channel::<()>();
+        let result = tokio::task::spawn_blocking(move || {
+            SftpClient::from_russh_with_cancel(
+                raw,
+                keepalive,
+                ClientConfig {
+                    operation_timeout: Duration::from_secs(2),
+                    ..ClientConfig::default()
+                },
+                Some(&cancel),
+            )
+        })
+        .await
+        .unwrap();
+        server.abort();
+        assert_eq!(result.unwrap_err(), SftpError::Cancelled);
+        assert!(released.await.is_err());
     }
 }

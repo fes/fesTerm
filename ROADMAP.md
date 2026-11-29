@@ -20,6 +20,12 @@ See [the implementation and prerequisite guide](docs/powershell-enterprise.md).
 
 ## Milestone Issue Review
 
+Owner-authorized backlog item 26 is tracked by [#991](https://github.com/fes/fesTerm/issues/991)
+and [ADR 0090](docs/adr/0090-mobile-background-transfer-jobs.md). Mobile background
+file jobs, durable recovery and automatic Files view reconnect are implemented
+in the active candidate; Android and physical iOS runtime qualification remain
+open under MOB-14. This does not qualify background shell continuity (item 27).
+
 Issue #681 is staged owner-authorized ADR 0084 work, not whole-host acceptance.
 The contracts, local durable session control, protected enrollment and bounded
 framed/native-control adapters have focused evidence, including actual signed

@@ -882,3 +882,23 @@ Owner Start preflight and fresh runtime Start validation use the same bounded
 resolver. A missing or denied Start still refuses default navigation; old clients
 may refuse an alias through strict first listing. Native Desktop/mobile workflow
 qualification remains a separate gate under DTFILES-02 / DT-07 and MOB-11.
+
+## Mobile background job recovery (ADR 0090)
+
+A supporting server may advertise the optional read-only `recovery_binding`
+operation. It returns an opaque UUIDv4 encoded as 32 lowercase hexadecimal characters
+without hyphens for the prepared filesystem
+instance; channels from that preparation share it, and a new preparation changes
+it even if the host scope remains equal. Older peers retain their existing
+foreground wire behavior. A display path or host epoch alone cannot authorize
+an automatic mutation after reconnection.
+
+Opted-in mobile jobs capture that binding alongside the exact account and host
+identity, then revalidate it through a fresh existing-key-only channel before
+recovery. Missing or changed proof pauses automatic writes. Files view recovery
+also verifies the original scope/binding and exact selector before listing; it
+never remaps a label to a new allowed location. Previews and destructive actions
+retain their foreground authority. Interrupted jobs restart from zero under
+recorded private-stage custody; an unacknowledged publication remains uncertain
+and is never automatically replayed. Native background qualification is tracked
+separately under MOB-14.

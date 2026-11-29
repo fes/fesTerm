@@ -25,10 +25,24 @@ pub(super) struct Stage {
     name: PathBuf,
     root_file: File,
     published: bool,
+    durable: bool,
 }
 #[cfg(unix)]
 impl Stage {
     pub(super) fn create(local: &Arc<Root>, directory: &str) -> Result<Self, SftpError> {
+        Self::create_with(local, directory, None)
+    }
+    #[cfg(unix)]
+    pub(super) fn create_private(local: &Arc<Root>, directory: &str) -> Result<Self, SftpError> {
+        let id = festerm_mobile_profiles::ProfileId::generate();
+        let name = PathBuf::from(format!(".festerm-{}.part", id.as_str()));
+        Self::create_with(local, directory, Some(name))
+    }
+    fn create_with(
+        local: &Arc<Root>,
+        directory: &str,
+        private_name: Option<PathBuf>,
+    ) -> Result<Self, SftpError> {
         let components = path::local_components(directory)?
             .into_iter()
             .map(str::to_owned)
@@ -42,6 +56,24 @@ impl Stage {
         }
         festerm_unix_security::trusted_private_storage_ancestor(&parent)
             .map_err(|_| uncertain())?;
+        if let Some(name) = private_name {
+            let file = festerm_unix_security::open_private_file(&parent, &name, true)
+                .map_err(|_| uncertain())?;
+            let stage = Self {
+                root,
+                components,
+                parent,
+                file,
+                name,
+                root_file,
+                published: false,
+                durable: true,
+            };
+            stage.file.sync_all().map_err(|_| uncertain())?;
+            stage.check()?;
+            stage.sync_directory()?;
+            return Ok(stage);
+        }
         for _ in 0..8 {
             let mut current = NEXT.load(Ordering::Relaxed);
             let id = loop {
@@ -70,6 +102,7 @@ impl Stage {
                         name,
                         root_file,
                         published: false,
+                        durable: false,
                     })
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -83,6 +116,32 @@ impl Stage {
             .try_clone()
             .map(tokio::fs::File::from_std)
             .map_err(|_| uncertain())
+    }
+    #[cfg(unix)]
+    pub(super) fn recovery_record(&self) -> Result<crate::transfer_jobs::LocalStage, SftpError> {
+        self.check()?;
+        Ok(crate::transfer_jobs::LocalStage {
+            name: self.name.to_str().ok_or_else(uncertain)?.to_owned(),
+            identity: crate::transfer_jobs::LocalIdentity::capture(&self.file)
+                .map_err(|_| uncertain())?,
+        })
+    }
+    fn sync_directory(&self) -> Result<(), SftpError> {
+        if self.durable {
+            self.parent.sync_all().map_err(|_| uncertain())?;
+        }
+        Ok(())
+    }
+    fn check_private(&self) -> Result<(), SftpError> {
+        use std::os::unix::fs::MetadataExt;
+        if self.durable
+            && (self.file.metadata().map_err(|_| uncertain())?.nlink() != 1
+                || !festerm_unix_security::is_current_user_only(&self.file, false)
+                    .map_err(|_| uncertain())?)
+        {
+            return Err(uncertain());
+        }
+        Ok(())
     }
     fn check(&self) -> Result<(), SftpError> {
         use std::os::unix::fs::MetadataExt;
@@ -106,7 +165,7 @@ impl Stage {
         {
             return Err(uncertain());
         }
-        Ok(())
+        self.check_private()
     }
     #[cfg(test)]
     pub(super) fn publish(
@@ -160,7 +219,7 @@ impl Stage {
             })?;
         }
         self.published = true;
-        Ok(())
+        self.sync_directory()
     }
     pub(super) fn cleanup(&mut self) -> Result<(), SftpError> {
         if self.published {
@@ -168,10 +227,11 @@ impl Stage {
         }
         festerm_unix_security::trusted_private_storage_ancestor(&self.parent)
             .map_err(|_| uncertain())?;
+        self.check_private()?;
         festerm_unix_security::remove_download_file(&self.parent, &self.name, &self.file)
             .map_err(|_| uncertain())?;
         self.published = true;
-        Ok(())
+        self.sync_directory()
     }
 }
 #[cfg(unix)]

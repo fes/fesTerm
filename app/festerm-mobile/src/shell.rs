@@ -37,6 +37,10 @@ pub struct ShellState {
     /// A saved profile lifted by touch-and-hold, following the finger.
     pub reorder: Option<ProfileDrag>,
     pub keyboard_haptics_enabled: bool,
+    #[cfg(all(feature = "live-ssh", unix))]
+    pub background_transfers_enabled: bool,
+    #[cfg(all(feature = "live-ssh", unix))]
+    pub background_transfers_open: bool,
     #[cfg(feature = "live-ssh")]
     pub session_recording_enabled: bool,
     #[cfg(all(feature = "live-ssh", unix))]
@@ -160,6 +164,10 @@ pub enum ShellAction {
     SetDefaultKeyboard(KeyboardKind),
     SetSplitKeyboard(SplitMode),
     SetKeyboardHaptics(bool),
+    #[cfg(all(feature = "live-ssh", unix))]
+    SetBackgroundTransfers(bool),
+    #[cfg(all(feature = "live-ssh", unix))]
+    OpenBackgroundTransfers,
     #[cfg(all(feature = "live-ssh", unix))]
     SetSessionRecordingEnabled(bool),
     #[cfg(all(feature = "live-ssh", unix))]
@@ -613,6 +621,20 @@ fn settings_screen(
             actions.push(ShellAction::SetKeyboardHaptics(enabled));
         }
     });
+    #[cfg(all(feature = "live-ssh", unix))]
+    {
+        section_header(ui, "File transfers", None, false);
+        card(ui, |ui| {
+            egui::Frame::new().inner_margin(egui::Margin::same(space::MD as i8)).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = space::SM;
+            let mut enabled = state.background_transfers_enabled;
+            widgets::switch_row(ui, "Background transfers", Some("Continue file transfers when switching apps, within system and lock limits."), &mut enabled, false);
+            if enabled != state.background_transfers_enabled { actions.push(ShellAction::SetBackgroundTransfers(enabled)); }
+            footnote(ui, "Changes apply after reconnecting Files. Transfers already started keep running.");
+            if button(ui, ButtonKind::Secondary, "Transfer queue", true).clicked() { actions.push(ShellAction::OpenBackgroundTransfers); }
+            });
+        });
+    }
     section_header(ui, "Security", None, false);
     if let Some(lock) = &data.lock {
         actions.extend(

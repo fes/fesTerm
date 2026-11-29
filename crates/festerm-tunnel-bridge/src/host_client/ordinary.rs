@@ -8,8 +8,8 @@ use std::sync::Arc;
 pub(crate) mod files;
 mod ordinary_keys;
 pub use files::{
-    open_files, open_files_pinned, open_files_pinned_reviewed, open_files_reviewed, Files,
-    FilesError, FilesStream,
+    open_files, open_files_pinned, open_files_pinned_existing_reviewed, open_files_pinned_reviewed,
+    open_files_reviewed, Files, FilesError, FilesStream,
 };
 #[cfg(all(test, feature = "testing"))]
 #[path = "ordinary/ordinary_tests.rs"]
@@ -236,6 +236,7 @@ fn after_expected_host_check<T>(
 enum KeySource {
     Bootstrap(OrdinaryKeyIndex),
     PinnedBootstrap(OrdinaryKeyIndex, ExpectedHost),
+    PinnedExisting(OrdinaryKeyIndex, ExpectedHost),
     Existing(OrdinaryContext),
 }
 
@@ -286,10 +287,12 @@ async fn authenticate_fresh_mode(
     }
     let expected_info = match &source {
         KeySource::Existing(prior) => Some(prior.host_info().clone()),
-        KeySource::Bootstrap(_) | KeySource::PinnedBootstrap(_, _) => None,
+        _ => None,
     };
     let expected_host = match &source {
-        KeySource::PinnedBootstrap(_, expected) => Some(expected.clone()),
+        KeySource::PinnedBootstrap(_, expected) | KeySource::PinnedExisting(_, expected) => {
+            Some(expected.clone())
+        }
         _ => None,
     };
     // Provider-resolved host/key mismatch refuses before the native key worker
@@ -302,6 +305,7 @@ async fn authenticate_fresh_mode(
         _ = account_guard.cancel.cancelled() => return Err(Error::Cancelled.into()),
         value = open_native_owner_key(permit, request_cancel, move || match source {
             KeySource::Existing(prior) => prior.key_index().existing(&key_binding, &prior.reference(), prior.0.key.key.public_key(), &key_guard),
+            KeySource::PinnedExisting(index, _) => index.reopen_bound(&key_binding, &key_guard),
             KeySource::Bootstrap(index) | KeySource::PinnedBootstrap(index, _) => index.prepare(&key_binding, &key_guard),
         }) => value?,
     };

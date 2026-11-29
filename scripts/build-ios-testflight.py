@@ -104,9 +104,9 @@ def api_credentials(key_path: str | None, key_id: str | None, issuer: str | None
 
 
 def testflight_info(version: str, build: str, sdk: dict[str, str] | None = None) -> dict:
-    info = spike.bundle_info(True)
+    info = spike.bundle_info(True, bundle_id=BUNDLE_ID)
     info.update(
-        CFBundleDisplayName=DISPLAY_NAME, CFBundleName=DISPLAY_NAME, CFBundleIdentifier=BUNDLE_ID,
+        CFBundleDisplayName=DISPLAY_NAME, CFBundleName=DISPLAY_NAME,
         CFBundleShortVersionString=version, CFBundleVersion=validate_build_number(build),
         CFBundleSupportedPlatforms=["iPhoneOS"], UIRequiredDeviceCapabilities=["arm64"],
         CFBundleIconName="AppIcon",
@@ -140,6 +140,8 @@ def validate_info(info: dict, version: str) -> None:
             problems.append(key)
     if info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"]:
         problems.append("supported platforms")
+    if info.get("BGTaskSchedulerPermittedIdentifiers") != [spike.file_transfer_task_identifier(BUNDLE_ID)]:
+        problems.append("BGTaskSchedulerPermittedIdentifiers")
     if problems:
         raise ValueError("Info.plist invalid: " + ", ".join(problems))
 

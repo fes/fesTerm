@@ -1,0 +1,1057 @@
+//! View-independent execution of explicitly admitted, journaled transfer jobs.
+
+use super::files::{RowState, TransferRow};
+use super::transfer_jobs::{
+    JobError, JobPhase, JobUpdate, PauseReason, TransferAttempt, TransferJobs, TransferRecipe,
+};
+use super::transfer_time::{TimeLease, TransferTime};
+use festerm_mobile_profiles::ProfileId;
+use festerm_sftp::CancelToken;
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+
+const MAX_BATCHES: usize = 4;
+const MAX_BATCH: usize = 32;
+type ProgressMap = Arc<Mutex<HashMap<ProfileId, (u64, Option<u64>)>>>;
+type WakeRelay = Arc<Mutex<eframe::egui::Context>>;
+
+fn repaint(wake: &WakeRelay) {
+    let context = wake.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    context.request_repaint();
+}
+
+pub(super) enum AttemptFailure {
+    Transport,
+    Review,
+    Authority,
+    Locked,
+    Uncertain,
+    Stopped(super::transfer_time::Stop),
+}
+
+#[cfg(all(test, not(any(target_os = "ios", target_os = "android"))))]
+mod tests {
+    use super::*;
+    use crate::transfer_jobs::{TransferDirection, TransferTarget};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Engine(AtomicUsize);
+    impl JobEngine for Engine {
+        fn run(&self, _: &TransferRecipe, _: &AttemptContext) -> Result<(), AttemptFailure> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Err(AttemptFailure::Review)
+        }
+    }
+
+    fn fixture() -> (
+        tempfile::TempDir,
+        Arc<TransferOwner>,
+        TransferRecipe,
+        Arc<Engine>,
+    ) {
+        let directory = tempfile::tempdir().unwrap();
+        let documents = directory.path().join("Documents");
+        std::fs::create_dir(&documents).unwrap();
+        std::fs::write(documents.join("source.txt"), b"source").unwrap();
+        let binding =
+            crate::transfer_local::capture(&documents, TransferDirection::Upload, "source.txt")
+                .unwrap();
+        let recipe = TransferRecipe {
+            connection_label: "Test SFTP".into(),
+            target: TransferTarget::Sftp {
+                profile: None,
+                host: "localhost".into(),
+                port: 22,
+                username: "test".into(),
+                auth: festerm_mobile_profiles::SshAuth::Ask,
+                pin: format!("SHA256:{}", "A".repeat(43)),
+            },
+            direction: TransferDirection::Upload,
+            source: "source.txt".into(),
+            destination: "/uploads".into(),
+            final_name: "source.txt".into(),
+            source_label: "Documents/source.txt".into(),
+            destination_label: "/uploads".into(),
+            local_root: binding.root,
+            local_parent: binding.parent,
+            local_source: binding.source,
+            source_size: binding.source.map(|source| source.size),
+        };
+        let engine = Arc::new(Engine(AtomicUsize::new(0)));
+        let time = Arc::new(TransferTime::default());
+        time.foreground(None);
+        let jobs = TransferJobs::open(directory.path()).unwrap();
+        let owner = Arc::new(TransferOwner::new(jobs, time, engine.clone(), documents));
+        (directory, owner, recipe, engine)
+    }
+
+    #[test]
+    fn unavailable_native_time_never_starts_transfer_io_and_retains_a_resumable_job() {
+        let (_directory, owner, recipe, engine) = fixture();
+        let ids = owner
+            .enqueue(vec![recipe], &eframe::egui::Context::default())
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while owner.state.lock().unwrap().batches != 0 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(owner.state.lock().unwrap().batches, 0);
+        assert_eq!(engine.0.load(Ordering::SeqCst), 0);
+        let jobs = owner.journal.lock().unwrap();
+        let job = jobs.jobs().iter().find(|job| job.id == ids[0]).unwrap();
+        assert_eq!(job.phase, JobPhase::Paused(PauseReason::RuntimeUnavailable));
+    }
+
+    #[test]
+    fn cancel_fences_io_before_waiting_for_a_durable_checkpoint() {
+        let (_directory, owner, recipe, _) = fixture();
+        let id = owner
+            .journal
+            .lock()
+            .unwrap()
+            .admit(vec![recipe])
+            .unwrap()
+            .remove(0);
+        let token = CancelToken::new();
+        owner
+            .state
+            .lock()
+            .unwrap()
+            .jobs
+            .insert(id.clone(), token.clone());
+        let held = owner.journal.lock().unwrap();
+        let worker = {
+            let owner = owner.clone();
+            std::thread::spawn(move || owner.cancel(&id))
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while !token.is_cancelled() && std::time::Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        assert!(token.is_cancelled());
+        drop(held);
+        worker.join().unwrap().unwrap();
+    }
+
+    #[test]
+    fn unknown_publication_has_no_resume_or_cancel_action() {
+        let (_directory, owner, recipe, _) = fixture();
+        let mut jobs = owner.journal.lock().unwrap();
+        let id = jobs.admit(vec![recipe]).unwrap().remove(0);
+        let attempt = jobs.start(&id).unwrap();
+        jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+        jobs.update(&attempt, JobUpdate::Streaming).unwrap();
+        jobs.update(&attempt, JobUpdate::ArmPublication).unwrap();
+        jobs.update(&attempt, JobUpdate::Uncertain).unwrap();
+        drop(jobs);
+        let row = owner.rows().remove(0);
+        assert_eq!(owner.row_actions(row.id), (false, false));
+        assert!(owner
+            .resume_row(row.id, &eframe::egui::Context::default())
+            .is_err());
+        owner.clear_finished().unwrap();
+        assert_eq!(owner.rows().len(), 1);
+    }
+
+    #[test]
+    fn resume_cannot_requeue_a_retiring_worker() {
+        let (_directory, owner, recipe, _) = fixture();
+        let mut jobs = owner.journal.lock().unwrap();
+        let id = jobs.admit(vec![recipe]).unwrap().remove(0);
+        let attempt = jobs.start(&id).unwrap();
+        jobs.update(&attempt, JobUpdate::Pause(PauseReason::SystemStopped))
+            .unwrap();
+        drop(jobs);
+        owner
+            .state
+            .lock()
+            .unwrap()
+            .jobs
+            .insert(id, CancelToken::new());
+        let row = owner.rows().remove(0);
+        assert!(owner
+            .resume_row(row.id, &eframe::egui::Context::default())
+            .is_err());
+        assert_eq!(
+            owner.journal.lock().unwrap().jobs()[0].phase,
+            JobPhase::Paused(PauseReason::SystemStopped)
+        );
+    }
+
+    #[test]
+    fn clearing_finished_jobs_releases_ui_identifiers_and_progress() {
+        let (_directory, owner, recipe, _) = fixture();
+        for _ in 0..70 {
+            let id = owner
+                .journal
+                .lock()
+                .unwrap()
+                .admit(vec![recipe.clone()])
+                .unwrap()
+                .remove(0);
+            owner
+                .progress
+                .lock()
+                .unwrap()
+                .insert(id.clone(), (6, Some(6)));
+            assert_eq!(owner.rows().len(), 1);
+            owner.cancel(&id).unwrap();
+            owner.clear_finished().unwrap();
+            assert!(owner.state.lock().unwrap().ids.is_empty());
+            assert!(owner.progress.lock().unwrap().is_empty());
+            assert!(owner.journal.lock().unwrap().jobs().is_empty());
+        }
+    }
+
+    #[test]
+    fn cancelled_upload_explains_retained_cleanup_and_clear_refusal() {
+        let (_directory, owner, recipe, _) = fixture();
+        let mut jobs = owner.journal.lock().unwrap();
+        let id = jobs.admit(vec![recipe]).unwrap().remove(0);
+        let attempt = jobs.start(&id).unwrap();
+        jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+        jobs.update(&attempt, JobUpdate::Streaming).unwrap();
+        jobs.cancel(&id).unwrap();
+        drop(jobs);
+        let row = owner.rows().remove(0);
+        assert_eq!(row.state, RowState::Cancelled);
+        assert!(row
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("cleanup could not be confirmed"));
+        assert!(owner.clear_finished().is_err());
+        assert_eq!(owner.rows().len(), 1);
+    }
+
+    #[test]
+    fn recreated_ui_reuses_live_jobs_and_rebinds_only_the_repaint_target() {
+        let (directory, original, recipe, engine) = fixture();
+        let root = directory.path().join("native-profile");
+        std::fs::create_dir(&root).unwrap();
+        let time = original.time.clone();
+        let documents = original.local_root.clone();
+        let mut slot = ProcessSlot::default();
+        let (first, created) = slot
+            .attach(
+                &root,
+                time.clone(),
+                engine.clone(),
+                documents.clone(),
+                &eframe::egui::Context::default(),
+            )
+            .unwrap();
+        assert!(created);
+        let id = first
+            .journal
+            .lock()
+            .unwrap()
+            .admit(vec![recipe])
+            .unwrap()
+            .remove(0);
+        let attempt = first.journal.lock().unwrap().start(&id).unwrap();
+        let new_context = eframe::egui::Context::default();
+        new_context.data_mut(|data| data.insert_temp(eframe::egui::Id::new("generation"), 2_u32));
+        let (second, created) = slot
+            .attach(&root, time, engine, documents, &new_context)
+            .unwrap();
+        assert!(!created);
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(second.journal.lock().unwrap().current(&attempt));
+        assert_eq!(
+            second
+                .wake
+                .lock()
+                .unwrap()
+                .data(|data| data.get_temp::<u32>(eframe::egui::Id::new("generation"))),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn recreated_ui_refuses_a_substituted_profile_root_without_adopting_it() {
+        let (directory, original, _, engine) = fixture();
+        let root = directory.path().join("native-profile");
+        std::fs::create_dir(&root).unwrap();
+        let mut slot = ProcessSlot::default();
+        let (first, _) = slot
+            .attach(
+                &root,
+                original.time.clone(),
+                engine.clone(),
+                original.local_root.clone(),
+                &eframe::egui::Context::default(),
+            )
+            .unwrap();
+        std::fs::rename(&root, directory.path().join("original-profile")).unwrap();
+        std::fs::create_dir(&root).unwrap();
+        assert!(slot
+            .attach(
+                &root,
+                original.time.clone(),
+                engine,
+                original.local_root.clone(),
+                &eframe::egui::Context::default()
+            )
+            .is_err());
+        assert!(Arc::ptr_eq(&slot.retained.as_ref().unwrap().2, &first));
+        assert!(!root.join("background-transfers-v1").exists());
+    }
+}
+
+/// Implementations connect afresh to the captured target. They must verify
+/// account, host, root, source and destination before each side effect. Success
+/// means their publication checkpoint durably recorded the observed result.
+pub(super) trait JobEngine: Send + Sync + 'static {
+    fn run(&self, recipe: &TransferRecipe, attempt: &AttemptContext) -> Result<(), AttemptFailure>;
+}
+
+#[derive(Clone)]
+pub(super) struct AttemptContext {
+    pub attempt: TransferAttempt,
+    pub cancel: CancelToken,
+    pub batch_cancel: CancelToken,
+    journal: Arc<Mutex<TransferJobs>>,
+    time: Arc<TimeLease>,
+    local_root: PathBuf,
+    wake: WakeRelay,
+    progress: ProgressMap,
+    progress_base: u64,
+    progress_total: Option<u64>,
+}
+
+impl AttemptContext {
+    pub fn repaint(&self) {
+        repaint(&self.wake);
+    }
+    pub fn phase(&self) -> Option<JobPhase> {
+        let jobs = self.journal.lock().ok()?;
+        if !jobs.current(&self.attempt) {
+            return None;
+        }
+        jobs.jobs()
+            .iter()
+            .find(|job| job.id == self.attempt.id)
+            .map(|job| job.phase)
+    }
+    pub fn cleanup_local_stages(&self, recipe: &TransferRecipe) -> Result<(), AttemptFailure> {
+        let stages = self.local_stages();
+        if stages.is_empty() {
+            return Ok(());
+        }
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        let _permit = {
+            let wake = self.wake.clone();
+            festerm_ios_window::try_local_file_mutation(Arc::new(move || repaint(&wake)))
+                .map_err(|_| AttemptFailure::Review)?
+        };
+        for stage in stages {
+            self.check(recipe)?;
+            super::transfer_local::remove_stage(&self.local_root, recipe, &stage)
+                .map_err(|_| AttemptFailure::Review)?;
+            self.checkpoint(JobUpdate::LocalStageRemoved(stage))
+                .map_err(|_| AttemptFailure::Authority)?;
+        }
+        Ok(())
+    }
+    pub fn local_stages(&self) -> Vec<super::transfer_jobs::LocalStage> {
+        self.journal
+            .lock()
+            .ok()
+            .and_then(|jobs| {
+                jobs.jobs()
+                    .iter()
+                    .find(|job| job.id == self.attempt.id)
+                    .map(|job| {
+                        job.local_stages
+                            .iter()
+                            .map(|owned| owned.stage.clone())
+                            .collect()
+                    })
+            })
+            .unwrap_or_default()
+    }
+    pub fn check(&self, recipe: &TransferRecipe) -> Result<(), AttemptFailure> {
+        if let Some(reason) = self.time.stop_reason() {
+            return Err(AttemptFailure::Stopped(reason));
+        }
+        if self.cancel.is_cancelled() || self.batch_cancel.is_cancelled() {
+            return Err(AttemptFailure::Authority);
+        }
+        self.time.check().map_err(|_| AttemptFailure::Locked)?;
+        super::transfer_local::check(&self.local_root, recipe)
+            .map_err(|_| AttemptFailure::Review)?;
+        let jobs = self.journal.lock().map_err(|_| AttemptFailure::Authority)?;
+        if !jobs.current(&self.attempt) {
+            return Err(AttemptFailure::Authority);
+        }
+        Ok(())
+    }
+
+    pub fn checkpoint(&self, update: JobUpdate) -> Result<(), JobError> {
+        let result = self
+            .journal
+            .lock()
+            .map_err(|_| JobError::Storage)?
+            .update(&self.attempt, update);
+        if result.is_err() {
+            self.cancel.cancel();
+        }
+        self.repaint();
+        result
+    }
+
+    pub fn progress(&self, done: u64, total: Option<u64>) {
+        let Ok(jobs) = self.journal.lock() else {
+            return;
+        };
+        if !jobs.current(&self.attempt) || self.time.check().is_err() {
+            return;
+        }
+        if let Ok(mut progress) = self.progress.lock() {
+            progress.insert(self.attempt.id.clone(), (done, total));
+        }
+        self.time
+            .progress(self.progress_base.saturating_add(done), self.progress_total);
+        self.repaint();
+    }
+}
+
+struct State {
+    jobs: HashMap<ProfileId, CancelToken>,
+    batches: usize,
+    ids: HashMap<ProfileId, u64>,
+    next: u64,
+}
+
+pub(super) struct TransferOwner {
+    journal: Arc<Mutex<TransferJobs>>,
+    time: Arc<TransferTime>,
+    engine: Mutex<Arc<dyn JobEngine>>,
+    state: Arc<Mutex<State>>,
+    local_root: PathBuf,
+    progress: ProgressMap,
+    wake: WakeRelay,
+}
+
+#[cfg(any(target_os = "ios", target_os = "android", test))]
+#[derive(Default)]
+struct ProcessSlot {
+    retained: Option<(
+        PathBuf,
+        super::transfer_jobs::LocalIdentity,
+        Arc<TransferOwner>,
+    )>,
+}
+
+#[cfg(any(target_os = "ios", target_os = "android", test))]
+impl ProcessSlot {
+    fn attach(
+        &mut self,
+        profile_root: &std::path::Path,
+        time: Arc<TransferTime>,
+        engine: Arc<dyn JobEngine>,
+        documents: PathBuf,
+        wake: &eframe::egui::Context,
+    ) -> Result<(Arc<TransferOwner>, bool), String> {
+        let current = super::transfer_local::open_root(profile_root)
+            .map_err(|_| "Transfer storage is unavailable")?;
+        let identity = super::transfer_jobs::LocalIdentity::capture(&current)
+            .map_err(|_| "Transfer storage is unavailable")?;
+        if let Some((path, original, owner)) = self.retained.as_ref() {
+            if path != profile_root || *original != identity || !Arc::ptr_eq(&owner.time, &time) {
+                return Err("The original transfer storage or privacy owner changed".into());
+            }
+            *owner
+                .engine
+                .lock()
+                .map_err(|_| "Transfers are unavailable")? = engine;
+            *owner
+                .wake
+                .lock()
+                .map_err(|_| "Transfer display is unavailable")? = wake.clone();
+            return Ok((owner.clone(), false));
+        }
+        let jobs = TransferJobs::open(profile_root).map_err(|error| error.to_string())?;
+        let owner = Arc::new(TransferOwner::new(jobs, time, engine, documents));
+        *owner
+            .wake
+            .lock()
+            .map_err(|_| "Transfer display is unavailable")? = wake.clone();
+        self.retained = Some((profile_root.to_owned(), identity, owner.clone()));
+        Ok((owner, true))
+    }
+}
+
+impl TransferOwner {
+    pub fn new(
+        journal: TransferJobs,
+        time: Arc<TransferTime>,
+        engine: Arc<dyn JobEngine>,
+        local_root: PathBuf,
+    ) -> Self {
+        Self {
+            journal: Arc::new(Mutex::new(journal)),
+            time,
+            engine: Mutex::new(engine),
+            state: Arc::new(Mutex::new(State {
+                jobs: HashMap::new(),
+                batches: 0,
+                ids: HashMap::new(),
+                next: 1 << 63,
+            })),
+            local_root,
+            progress: Arc::new(Mutex::new(HashMap::new())),
+            wake: Arc::new(Mutex::new(eframe::egui::Context::default())),
+        }
+    }
+
+    pub fn open_process(
+        profile_root: &std::path::Path,
+        time: Arc<TransferTime>,
+        engine: Arc<dyn JobEngine>,
+        documents: PathBuf,
+        wake: &eframe::egui::Context,
+    ) -> Result<(Arc<Self>, bool), String> {
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        {
+            static OWNER: std::sync::OnceLock<Mutex<ProcessSlot>> = std::sync::OnceLock::new();
+            OWNER
+                .get_or_init(|| Mutex::new(ProcessSlot::default()))
+                .lock()
+                .map_err(|_| "Transfer storage is unavailable")?
+                .attach(profile_root, time, engine, documents, wake)
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            let jobs = TransferJobs::open(profile_root).map_err(|error| error.to_string())?;
+            let owner = Arc::new(Self::new(jobs, time, engine, documents));
+            *owner
+                .wake
+                .lock()
+                .map_err(|_| "Transfer display is unavailable")? = wake.clone();
+            Ok((owner, true))
+        }
+    }
+
+    /// Journaling happens before worker admission and before any transfer I/O.
+    pub fn enqueue(
+        &self,
+        recipes: Vec<TransferRecipe>,
+        wake: &eframe::egui::Context,
+    ) -> Result<Vec<ProfileId>, String> {
+        if recipes.is_empty() || recipes.len() > MAX_BATCH {
+            return Err("Select at most 32 files at a time".into());
+        }
+        for recipe in &recipes {
+            super::transfer_local::check(&self.local_root, recipe)
+                .map_err(|_| "The selected local file or folder changed")?;
+        }
+        let state = self.state.lock().map_err(|_| "Transfers are unavailable")?;
+        if state.batches >= MAX_BATCHES {
+            return Err("The background transfer queue is full".into());
+        }
+        let ids = self
+            .journal
+            .lock()
+            .map_err(|_| "Transfer storage is unavailable")?
+            .admit(recipes.clone())
+            .map_err(|e| e.to_string())?;
+        drop(state);
+        if let Err(error) = self.launch(ids.clone(), recipes, wake, false) {
+            let _ = self
+                .journal
+                .lock()
+                .map(|mut jobs| jobs.pause_queued(&ids, PauseReason::RuntimeUnavailable));
+            return Err(error);
+        }
+        Ok(ids)
+    }
+
+    fn launch(
+        &self,
+        ids: Vec<ProfileId>,
+        recipes: Vec<TransferRecipe>,
+        wake: &eframe::egui::Context,
+        recovery: bool,
+    ) -> Result<(), String> {
+        let engine = self
+            .engine
+            .lock()
+            .map_err(|_| "Transfers are unavailable")?
+            .clone();
+        let mut state = self.state.lock().map_err(|_| "Transfers are unavailable")?;
+        if state.batches >= MAX_BATCHES {
+            return Err("The background transfer queue is full".into());
+        }
+        if ids.iter().any(|id| state.jobs.contains_key(id)) {
+            return Err("This transfer is already running".into());
+        }
+        let batch = ids
+            .iter()
+            .zip(recipes)
+            .map(|(id, recipe)| {
+                let cancel = CancelToken::new();
+                state.jobs.insert(id.clone(), cancel.clone());
+                (id.clone(), recipe, cancel)
+            })
+            .collect::<Vec<_>>();
+        state.batches += 1;
+        drop(state);
+        let journal = self.journal.clone();
+        let state = self.state.clone();
+        let time = self.time.clone();
+        let local_root = self.local_root.clone();
+        let progress = self.progress.clone();
+        *self
+            .wake
+            .lock()
+            .map_err(|_| "Transfer display is unavailable")? = wake.clone();
+        let wake = self.wake.clone();
+        let failed_ids = ids.clone();
+        let spawn = std::thread::Builder::new()
+            .name("festerm-transfer-jobs".into())
+            .spawn(move || {
+                let batch_cancel = CancelToken::new();
+                let native_cancel = batch_cancel.clone();
+                let cancellation: Arc<dyn Fn() + Send + Sync> =
+                    Arc::new(move || native_cancel.cancel());
+                let native = if recovery {
+                    time.start_recovery(cancellation)
+                } else {
+                    time.start(cancellation)
+                };
+                let mut successful = true;
+                let total = batch.iter().try_fold(0_u64, |total, (_, recipe, _)| {
+                    total.checked_add(recipe.source_size?)
+                });
+                let mut completed = 0_u64;
+                match native {
+                    Ok(native) => {
+                        let native = Arc::new(native);
+                        for (id, recipe, cancel) in &batch {
+                            loop {
+                                if cancel.is_cancelled()
+                                    || batch_cancel.is_cancelled()
+                                    || native.check().is_err()
+                                {
+                                    if let Ok(mut jobs) = journal.lock() {
+                                        if native.stop_reason()
+                                            == Some(super::transfer_time::Stop::UserCancelled)
+                                        {
+                                            let ids = batch
+                                                .iter()
+                                                .map(|(id, _, _)| id.clone())
+                                                .collect::<Vec<_>>();
+                                            let _ = jobs.cancel_many(&ids);
+                                        } else if cancel.is_cancelled() {
+                                            let _ = jobs.cancel(id);
+                                        } else {
+                                            let reason = match native.stop_reason() {
+                                                Some(
+                                                    super::transfer_time::Stop::DeviceLocked
+                                                    | super::transfer_time::Stop::PrivacyExpired,
+                                                ) => PauseReason::DeviceLocked,
+                                                Some(
+                                                    super::transfer_time::Stop::AuthorityChanged,
+                                                ) => PauseReason::AuthorityChanged,
+                                                _ => PauseReason::SystemStopped,
+                                            };
+                                            let ids = batch
+                                                .iter()
+                                                .map(|(id, _, _)| id.clone())
+                                                .collect::<Vec<_>>();
+                                            let _ = jobs.pause_queued(&ids, reason);
+                                        }
+                                    }
+                                    successful = false;
+                                    break;
+                                }
+                                let attempt = match journal
+                                    .lock()
+                                    .ok()
+                                    .and_then(|mut jobs| jobs.start(id).ok())
+                                {
+                                    Some(attempt) => attempt,
+                                    None => {
+                                        successful = false;
+                                        break;
+                                    }
+                                };
+                                let context = AttemptContext {
+                                    attempt,
+                                    cancel: cancel.clone(),
+                                    batch_cancel: batch_cancel.clone(),
+                                    journal: journal.clone(),
+                                    time: native.clone(),
+                                    local_root: local_root.clone(),
+                                    wake: wake.clone(),
+                                    progress: progress.clone(),
+                                    progress_base: completed,
+                                    progress_total: total,
+                                };
+                                let result = if context.attempt.retry_delay.is_zero() {
+                                    context
+                                        .cleanup_local_stages(recipe)
+                                        .and_then(|()| engine.run(recipe, &context))
+                                } else {
+                                    // Waiting is cancellable and bounded by the durable retry budget.
+                                    let until =
+                                        std::time::Instant::now() + context.attempt.retry_delay;
+                                    while std::time::Instant::now() < until
+                                        && context.check(recipe).is_ok()
+                                    {
+                                        std::thread::park_timeout(
+                                            std::time::Duration::from_millis(50),
+                                        );
+                                    }
+                                    context
+                                        .cleanup_local_stages(recipe)
+                                        .and_then(|()| engine.run(recipe, &context))
+                                };
+                                let update = match result {
+                                    Ok(()) => None,
+                                    Err(AttemptFailure::Transport) => Some(JobUpdate::Retry),
+                                    Err(AttemptFailure::Review) => {
+                                        Some(JobUpdate::Pause(PauseReason::ReviewNeeded))
+                                    }
+                                    Err(AttemptFailure::Authority) => {
+                                        Some(JobUpdate::Pause(PauseReason::AuthorityChanged))
+                                    }
+                                    Err(AttemptFailure::Locked) => {
+                                        Some(JobUpdate::Pause(PauseReason::DeviceLocked))
+                                    }
+                                    Err(AttemptFailure::Uncertain) => Some(JobUpdate::Uncertain),
+                                    Err(AttemptFailure::Stopped(reason)) => {
+                                        if reason == super::transfer_time::Stop::UserCancelled {
+                                            let ids = batch
+                                                .iter()
+                                                .map(|(id, _, _)| id.clone())
+                                                .collect::<Vec<_>>();
+                                            let _ = journal
+                                                .lock()
+                                                .map(|mut jobs| jobs.cancel_many(&ids));
+                                            None
+                                        } else {
+                                            Some(JobUpdate::Pause(match reason {
+                                                super::transfer_time::Stop::DeviceLocked
+                                                | super::transfer_time::Stop::PrivacyExpired => {
+                                                    PauseReason::DeviceLocked
+                                                }
+                                                super::transfer_time::Stop::AuthorityChanged => {
+                                                    PauseReason::AuthorityChanged
+                                                }
+                                                _ => PauseReason::SystemStopped,
+                                            }))
+                                        }
+                                    }
+                                };
+                                if let Some(update) = update {
+                                    let current = journal
+                                        .lock()
+                                        .is_ok_and(|jobs| jobs.current(&context.attempt));
+                                    if current {
+                                        let _ = context.checkpoint(update);
+                                    }
+                                }
+                                let phase = journal.lock().ok().and_then(|jobs| {
+                                    jobs.jobs()
+                                        .iter()
+                                        .find(|job| job.id == *id)
+                                        .map(|job| job.phase)
+                                });
+                                match phase {
+                                    Some(JobPhase::Queued) => continue,
+                                    Some(JobPhase::Completed) => {
+                                        let done = progress
+                                            .lock()
+                                            .ok()
+                                            .and_then(|progress| {
+                                                progress.get(id).map(|(done, _)| *done)
+                                            })
+                                            .or(recipe.source_size)
+                                            .unwrap_or(0);
+                                        completed = completed.saturating_add(done);
+                                    }
+                                    Some(
+                                        JobPhase::Running
+                                        | JobPhase::StagePending
+                                        | JobPhase::Streaming,
+                                    ) => {
+                                        let _ = context
+                                            .checkpoint(JobUpdate::Pause(PauseReason::Interrupted));
+                                        successful = false;
+                                    }
+                                    Some(JobPhase::PublicationArmed) => {
+                                        let _ = context.checkpoint(JobUpdate::Uncertain);
+                                        successful = false;
+                                    }
+                                    _ => successful = false,
+                                }
+                                break;
+                            }
+                        }
+                        native.finish(successful);
+                    }
+                    Err(_) => {
+                        successful = false;
+                        if let Ok(mut jobs) = journal.lock() {
+                            let ids = batch
+                                .iter()
+                                .map(|(id, _, _)| id.clone())
+                                .collect::<Vec<_>>();
+                            let _ = jobs.pause_queued(&ids, PauseReason::RuntimeUnavailable);
+                        }
+                    }
+                }
+                let _ = successful;
+                if let Ok(mut state) = state.lock() {
+                    state.batches = state.batches.saturating_sub(1);
+                    for (id, _, _) in &batch {
+                        state.jobs.remove(id);
+                    }
+                }
+                repaint(&wake);
+            });
+        if spawn.is_err() {
+            let mut state = self.state.lock().map_err(|_| "Transfers are unavailable")?;
+            state.batches = state.batches.saturating_sub(1);
+            for id in failed_ids {
+                state.jobs.remove(&id);
+                let _ = self
+                    .journal
+                    .lock()
+                    .map(|mut jobs| jobs.pause_queued(&[id], PauseReason::RuntimeUnavailable));
+            }
+            return Err("The background transfer worker could not start".into());
+        }
+        Ok(())
+    }
+
+    pub fn cancel(&self, id: &ProfileId) -> Result<(), JobError> {
+        // Cancellation may race publication: journal preserves uncertainty.
+        let cancel = self
+            .state
+            .lock()
+            .ok()
+            .and_then(|state| state.jobs.get(id).cloned());
+        if let Some(cancel) = cancel {
+            cancel.cancel();
+        }
+        self.journal
+            .lock()
+            .map_err(|_| JobError::Storage)?
+            .cancel(id)
+    }
+
+    pub fn rows(&self) -> Vec<TransferRow> {
+        let jobs = match self.journal.lock() {
+            Ok(jobs) => jobs.jobs().to_vec(),
+            Err(_) => return Vec::new(),
+        };
+        let mut state = match self.state.lock() {
+            Ok(state) => state,
+            Err(_) => return Vec::new(),
+        };
+        let progress = self.progress.lock().ok();
+        jobs.into_iter().map(|job| {
+            let id = match state.ids.get(&job.id) { Some(id) => *id, None => {
+                let id = state.next;
+                state.next = state.next.saturating_add(1);
+                state.ids.insert(job.id.clone(), id);
+                id
+            }};
+            let (done, total) = progress.as_ref().and_then(|p| p.get(&job.id)).copied().unwrap_or((0, job.recipe.source_size));
+            let (row_state, mut error) = match job.phase {
+                JobPhase::Queued => (RowState::Queued, None),
+                JobPhase::Running | JobPhase::StagePending | JobPhase::Streaming | JobPhase::PublicationArmed => (RowState::Active, None),
+                JobPhase::Completed => (RowState::Done, None),
+                JobPhase::Cancelled => (RowState::Cancelled, None),
+                JobPhase::PublicationUncertain => (RowState::Failed, Some("The destination may already contain this file. Review it before starting another transfer.".into())),
+                JobPhase::Paused(reason) => (RowState::Failed, Some(match reason {
+                    PauseReason::Interrupted => "Transfer interrupted",
+                    PauseReason::SystemStopped => "Background time ended. Resume when ready.",
+                    PauseReason::DeviceLocked => "Transfer paused while the device was locked",
+                    PauseReason::AuthorityChanged => "Review the original account and destination before resuming",
+                    PauseReason::ReviewNeeded => "Review the source and destination before resuming",
+                    PauseReason::RetryLimit => "Could not reconnect after several attempts",
+                    PauseReason::RuntimeUnavailable => "Background transfer time is unavailable",
+                }.into())),
+            };
+            let cleanup = if job.cleanup_uncertain {
+                Some("Partial-file cleanup could not be confirmed. This record must be retained.")
+            } else if !job.local_stages.is_empty()
+                && !matches!(job.phase, JobPhase::Running | JobPhase::StagePending | JobPhase::Streaming | JobPhase::PublicationArmed)
+            {
+                Some("A recorded private partial file remains. This record must be retained until cleanup is confirmed.")
+            } else {
+                None
+            };
+            if let Some(cleanup) = cleanup {
+                error = Some(match error {
+                    Some(message) => format!("{message} {cleanup}"),
+                    None => cleanup.into(),
+                });
+            }
+            TransferRow { id, name: festerm_sftp::path::display_name(&job.recipe.final_name), direction: match job.recipe.direction {
+                super::transfer_jobs::TransferDirection::Download => festerm_sftp::Direction::Download,
+                super::transfer_jobs::TransferDirection::Upload => festerm_sftp::Direction::Upload,
+            }, target: format!("{} · {} → {}", job.recipe.connection_label, job.recipe.source_label, job.recipe.destination_label), state: row_state, done, total, rate: 0.0, conflict: None, error }
+        }).collect()
+    }
+
+    pub fn cancel_row(&self, row: u64) {
+        let id = self.state.lock().ok().and_then(|state| {
+            state
+                .ids
+                .iter()
+                .find_map(|(id, value)| (*value == row).then(|| id.clone()))
+        });
+        if let Some(id) = id {
+            let _ = self.cancel(&id);
+        }
+    }
+
+    pub fn row_actions(&self, row: u64) -> (bool, bool) {
+        let id = self.state.lock().ok().and_then(|state| {
+            state
+                .ids
+                .iter()
+                .find_map(|(id, value)| (*value == row).then(|| id.clone()))
+        });
+        let Some(id) = id else {
+            return (false, false);
+        };
+        let jobs = match self.journal.lock() {
+            Ok(jobs) => jobs,
+            Err(_) => return (false, false),
+        };
+        match jobs
+            .jobs()
+            .iter()
+            .find(|job| job.id == id)
+            .map(|job| job.phase)
+        {
+            Some(JobPhase::Paused(_)) => (true, true),
+            Some(
+                JobPhase::Queued | JobPhase::Running | JobPhase::StagePending | JobPhase::Streaming,
+            ) => (false, true),
+            _ => (false, false),
+        }
+    }
+
+    pub fn resume_row(&self, row: u64, wake: &eframe::egui::Context) -> Result<(), String> {
+        let state = self.state.lock().map_err(|_| "Transfers are unavailable")?;
+        let id = state
+            .ids
+            .iter()
+            .find_map(|(id, value)| (*value == row).then(|| id.clone()))
+            .ok_or("This transfer is unavailable")?;
+        if state.jobs.contains_key(&id) || state.batches >= MAX_BATCHES {
+            return Err("Wait for the current transfer to pause, then try Resume".into());
+        }
+        let recipe = {
+            let mut jobs = self
+                .journal
+                .lock()
+                .map_err(|_| "Transfer storage is unavailable")?;
+            let recipe = jobs
+                .jobs()
+                .iter()
+                .find(|job| job.id == id)
+                .map(|job| job.recipe.clone())
+                .ok_or("This transfer is unavailable")?;
+            super::transfer_local::check(&self.local_root, &recipe).map_err(|_| {
+                "The source or folder changed. Start a new transfer after reviewing it."
+            })?;
+            jobs.resume(&id).map_err(|e| e.to_string())?;
+            recipe
+        };
+        drop(state);
+        if let Err(error) = self.launch(vec![id.clone()], vec![recipe], wake, false) {
+            let _ = self
+                .journal
+                .lock()
+                .map(|mut jobs| jobs.pause_queued(&[id], PauseReason::RuntimeUnavailable));
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub fn recover(&self, wake: &eframe::egui::Context) -> Result<(), String> {
+        let jobs = {
+            let mut journal = self
+                .journal
+                .lock()
+                .map_err(|_| "Transfer storage is unavailable")?;
+            let ids = journal.recover_interrupted().map_err(|e| e.to_string())?;
+            ids.into_iter()
+                .filter_map(|id| {
+                    journal
+                        .jobs()
+                        .iter()
+                        .find(|job| job.id == id)
+                        .map(|job| (id, job.recipe.clone()))
+                })
+                .collect::<Vec<_>>()
+        };
+        for batch in jobs.chunks(MAX_BATCH) {
+            if let Err(error) = self.launch(
+                batch.iter().map(|(id, _)| id.clone()).collect(),
+                batch.iter().map(|(_, recipe)| recipe.clone()).collect(),
+                wake,
+                true,
+            ) {
+                let ids = jobs.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
+                let _ = self
+                    .journal
+                    .lock()
+                    .map(|mut jobs| jobs.pause_queued(&ids, PauseReason::RuntimeUnavailable));
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn clear_finished(&self) -> Result<(), String> {
+        let mut forgotten = Vec::new();
+        let mut refused = false;
+        {
+            let mut jobs = self
+                .journal
+                .lock()
+                .map_err(|_| "Transfer storage is unavailable")?;
+            let ids = jobs
+                .jobs()
+                .iter()
+                .filter(|job| matches!(job.phase, JobPhase::Completed | JobPhase::Cancelled))
+                .map(|job| job.id.clone())
+                .collect::<Vec<_>>();
+            for id in ids {
+                if jobs.forget(&id).is_ok() {
+                    forgotten.push(id);
+                } else {
+                    refused = true;
+                }
+            }
+        }
+        if let Ok(mut state) = self.state.lock() {
+            for id in &forgotten {
+                state.ids.remove(id);
+            }
+        }
+        if let Ok(mut progress) = self.progress.lock() {
+            for id in forgotten {
+                progress.remove(&id);
+            }
+        }
+        if refused {
+            Err("Some finished transfers could not be cleared. Retained partial files or unconfirmed cleanup must stay recorded; storage failures also preserve their records.".into())
+        } else {
+            Ok(())
+        }
+    }
+}

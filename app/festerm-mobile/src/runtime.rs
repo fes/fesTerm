@@ -174,6 +174,14 @@ pub fn run_native(
     let repaint: Arc<OnceLock<eframe::egui::Context>> = Arc::new(OnceLock::new());
     #[cfg(feature = "live-ssh")]
     let lock = build_lock(repaint.clone(), suspension.content_lock_reason_callback());
+    #[cfg(feature = "live-ssh")]
+    if !lock.should_draw_content() {
+        // An Android Activity can reattach to a running process. A newly
+        // required app unlock must fence its retained transfer owner too.
+        suspension
+            .transfer_time
+            .invalidate(crate::transfer_time::Stop::DeviceLocked);
+    }
     #[cfg(not(feature = "live-ssh"))]
     let lock = build_lock(repaint.clone(), |_| {});
     let lifecycle_lock = lock.clone();

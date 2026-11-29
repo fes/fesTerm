@@ -40,6 +40,7 @@ pub fn allowed_locations_platform_supported() -> bool {
 }
 
 pub struct Filesystem {
+    recovery_binding: rpc::RecoveryBinding,
     root: Option<Dir>,
     locations: Option<Vec<locations::Location>>,
     start_in: String,
@@ -96,6 +97,7 @@ impl Filesystem {
             policy.initial_directory().to_owned()
         };
         let filesystem = Arc::new(Self {
+            recovery_binding: rpc::RecoveryBinding::new(),
             root: directory,
             locations,
             start_in,
@@ -193,7 +195,10 @@ impl Filesystem {
             version: rpc::HOST_REVIEWED_VERSION,
             write: base.write,
             operations: {
-                let mut operations = vec!["start_directory".into()];
+                let mut operations = vec![
+                    "start_directory".into(),
+                    rpc::RECOVERY_BINDING_OPERATION.into(),
+                ];
                 if self.locations.is_some() {
                     operations.push("locations".into());
                     operations.push(rpc::READ_LINKS_OPERATION.into());
@@ -861,6 +866,14 @@ impl Session {
         }
         let mut budget = locations::ReadBudget::new(deadline, cancel.clone());
         let reply = match operation {
+            Operation::RecoveryBinding {} => {
+                if !self.reviewed_operations {
+                    return Err(ErrorCode::Denied.into());
+                }
+                Reply::RecoveryBinding {
+                    binding: self.filesystem.recovery_binding.clone(),
+                }
+            }
             Operation::StartDirectory {} => {
                 if !self.reviewed_operations {
                     return Err(ErrorCode::Denied.into());
