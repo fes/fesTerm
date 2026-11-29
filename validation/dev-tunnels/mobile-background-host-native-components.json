@@ -91,5 +91,94 @@
       "bytes": 172216,
       "sha256": "0edf867a6b97fd999bf6695e0320a2714311ef4eb7c5fa7c50206d894e6bdafd"
     }
-  ]
+  ],
+  "later_client_0_17_32": {
+    "source": "e592babda7ff50549f74ffec1d6601105c362771",
+    "apk_sha256": "9f62e7c069a19c418c1587c340d907397f63fc757979f4eab9a34c15589cb142",
+    "server": "Same authenticated Linux HOST31/ec306 and original binding; new server opening fix not qualified by this run.",
+    "short_return": "FAIL after2.215s Home: Connection closed; no same-channel claim.",
+    "manual_restore": "PASS: explicit Reconnect restored both remote item26-cfbf and local Documents/r8-e592.",
+    "immediate_download": "Native foreground service and Streaming journal observed on Home at10s/35s. Actual56,426,496-byte partial observed after return, UI88.9MB beforeCancel. Home listing omitted hidden files, so this run does not claim measured byte growth while Home; earlier pinned R7 retains that proof.",
+    "long_return": "FAIL: bounded Files reconnect timeout during independent streaming; Transfers remained accessible.",
+    "active_cancel": "PASS: Cancel stopped the active HOST download, removed the actual partial, durably recorded Cancelled with no stage/cleanup uncertainty, and ended native foreground service.",
+    "diagnosis": "Source review found passive focus-loss redraw could clear settled eligibility, and renderer/native foreground callbacks could arrive in either order. These valid orderings are now covered by a composed regression; the exact triggering ordering was not logged in R8. Corrected source needs fresh native qualification.",
+    "cleanup": "SDK work deadline ended the run normally: exit0, empty process group, console ports absent, global lab lock released, both suspended VMs restored. Existing ADB51981 preserved. No OS settings changes. Final account/profile comparison and post-cancel Reconnect were not captured before deadline. Only verified completed R7 download fixture was retired to free installation space; journal, source and receipt retained.",
+    "receipts": [
+      {
+        "original_filename": "case.json",
+        "bytes": 3550,
+        "sha256": "eccabfa7f24c423f810fb8d44d73f7641ab9406f3b2be5ae62a7f3bf3f742d4c"
+      },
+      {
+        "original_filename": "idle-short-return.json",
+        "bytes": 836,
+        "sha256": "8ba5d3c8f02bbce0bcc027348a1858e220619e8d8f07bc514e7f244db9a5c3cd"
+      },
+      {
+        "original_filename": "015-idle-short-return.png",
+        "bytes": 77856,
+        "sha256": "d9ec8feb0dc29b284c3e6b6f8130cd83206b36e95c210c67af7516c2832cb1e0"
+      },
+      {
+        "original_filename": "016-manual-reconnect.png",
+        "bytes": 169185,
+        "sha256": "041255987389a47d34f672a2533bd301d533e89e33becc43846b2cf2417a0b67"
+      },
+      {
+        "original_filename": "download-immediate-home.json",
+        "bytes": 134,
+        "sha256": "90cd7a003033bb50df8e9e927948094c98e1a55dbc835d721b225aae90b6844c"
+      },
+      {
+        "original_filename": "download-home10-journal.private.txt",
+        "bytes": 16362,
+        "sha256": "96ba413887afa698ab3ae63bb0b11805bb030517d882d590ec28f424b1f12d58"
+      },
+      {
+        "original_filename": "download-home35-journal.private.txt",
+        "bytes": 16362,
+        "sha256": "96ba413887afa698ab3ae63bb0b11805bb030517d882d590ec28f424b1f12d58"
+      },
+      {
+        "original_filename": "019-current-transfer.png",
+        "bytes": 87826,
+        "sha256": "a12d8fe7a9e1da187c3f3a2c3eca567d3ce45c940e4bc42c8d96e38ba62d3bd6"
+      },
+      {
+        "original_filename": "after-cancel-journal.private.txt",
+        "bytes": 16236,
+        "sha256": "fd4ea5734bb04ed838c9031f4cf129560b5c22886561e50c48b9e20639b7af36"
+      },
+      {
+        "original_filename": "after-cancel-files.private.txt",
+        "bytes": 120,
+        "sha256": "94b84e0090862faac8e840517a88bf85172ef21d91b0e78309822de0afbf6b43"
+      },
+      {
+        "original_filename": "after-cancel-service.private.txt",
+        "bytes": 66,
+        "sha256": "e9990d2b9ce9e862271712ca1ecd0c280ac8cd7a2fd48fc18fb69623521c33b0"
+      },
+      {
+        "original_filename": "021-cancel-result.png",
+        "bytes": 353539,
+        "sha256": "aa71fe292e93374e21d72cedf86bc86d01599ee84d5405595fc5b26a305d724f"
+      },
+      {
+        "original_filename": "owned-completed-file-retirement.json",
+        "bytes": 410,
+        "sha256": "e90497341e7d63daa79611badaa01d2fb3a843f3d1777719c3d5be0200debdf3"
+      },
+      {
+        "original_filename": "emulator-exit.json",
+        "bytes": 109,
+        "sha256": "862588594ecde5e4fab095b0cd84f254999a2e6e396e6a6b97e32e487abdf94a"
+      },
+      {
+        "original_filename": "vm-restoration.json",
+        "bytes": 177,
+        "sha256": "4084ef1cc1b94a747c4f73ba694b418e2ac0fcf00cbcca0ca29bc9d7dfa49b1e"
+      }
+    ]
+  }
 }

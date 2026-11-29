@@ -2285,7 +2285,11 @@ download and a fully background 32 MiB upload with matching hashes. Returning
 during the download failed to reopen Files, while the transfer continued.
 Manual reconnect after completion reopened at the root and lost the prior
 folder. Preserve those failures; the subsequent opening retry and retained
-folder/queue corrections require a fresh native check. Physical iOS continued
+folder/queue corrections require a fresh native check. A later client32 batch
+confirmed manual restoration of both folders and active HOST Cancel with stage
+cleanup, but brief return still closed Files and a longer return timed out while
+the independent job streamed. The new focus/native-foreground ordering fix
+requires a fresh native run; preserve the first failures. Physical iOS continued
 processing remains open. Use Settings → Transfer queue,
 or Files → Transfers → Transfer queue, for shared Resume/Cancel controls.
 The first owner-phone large-file attempt had Background transfers off: the

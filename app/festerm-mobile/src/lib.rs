@@ -2433,11 +2433,13 @@ impl MobileApp {
 
     fn show_content(&mut self, ui: &mut egui::Ui) {
         let lifecycle = self.lifecycle.get();
-        // Park eligibility describes the last settled frame. Conservatively
-        // fence it while processing foreground UI actions that can open a draft.
-        #[cfg(feature = "host-clients")]
-        if let Some(idle) = &self.files_ctx.host_idle {
-            idle.disarm();
+        // Only an interactive frame can change the settled view. An unfocused
+        // redraw can precede native Inactive and must preserve its idle budget.
+        #[cfg(all(feature = "host-clients", unix))]
+        if self.native_host_files_foreground(ui.ctx()) {
+            if let Some(idle) = &self.files_ctx.host_idle {
+                idle.disarm();
+            }
         }
         #[cfg(all(feature = "live-ssh", unix))]
         let mut transfer_foreground = false;
@@ -2553,6 +2555,15 @@ impl MobileApp {
             any(test, target_os = "android", target_os = "ios")
         ))]
         self.show_recording_status(ui);
+        #[cfg(all(feature = "host-clients", unix))]
+        if self.surface == Surface::Terminal
+            && self.workspace == workspaces::Workspace::Files
+            && self.idle_host_files_awaits_foreground(ui.ctx())
+        {
+            // No Files actions from a frame between the independent focus and
+            // native privacy events. The platform's AppLock shield runs above.
+            return;
+        }
         #[cfg(feature = "host-clients")]
         if self.hosts.open {
             self.show_hosts_in_bounds(ui.ctx(), bounds);

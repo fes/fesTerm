@@ -247,6 +247,29 @@ impl Privacy {
         Ok(idle)
     }
 
+    #[cfg(unix)]
+    pub(super) fn validate_idle_files(
+        &self,
+        epoch: u64,
+        files: &Arc<super::host_files::idle::Idle>,
+    ) {
+        let owner = self
+            .idle_files
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if self.epoch() == epoch
+            && epoch != u64::MAX
+            && owner
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .is_some_and(|current| Arc::ptr_eq(&current, files))
+        {
+            // A new native privacy event either wins before this admission or
+            // observes Checking and retires it. A late return cannot send Ping.
+            files.validate_on_return();
+        }
+    }
+
     fn token(&self, epoch: u64) -> Arc<CancellationToken> {
         let token = Arc::new(CancellationToken::new());
         let mut owners = self
@@ -309,11 +332,98 @@ fn idle_view_survives_native_inactive_while_foreground_host_owner_is_retired() {
     assert!(foreground.is_cancelled());
     assert!(files.parked());
     assert!(!files.token().is_cancelled());
+    let stale_resume_epoch = live.host.epoch();
+    callback(ContentLockReason::Inactive);
+    live.host.validate_idle_files(stale_resume_epoch, &files);
+    assert!(files.parked());
 
     callback(ContentLockReason::Locked);
     assert!(files.token().is_cancelled());
     files.validate_on_return();
     assert!(!files.waiting());
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn idle_view_waits_for_native_foreground_after_passive_focus_loss_frame() {
+    for retired in [false, true] {
+        use festerm_ios_lock::{
+            AppLock, Availability, BiometryKind, FakeLocker, LifecycleEvent, ManualClock,
+        };
+
+        let lifecycle = std::rc::Rc::new(std::cell::Cell::new(crate::Lifecycle::default()));
+        let mut app = MobileApp::new(lifecycle.clone());
+        let live = app.sink.live.clone();
+        let lock = AppLock::new_with_content_lock_reason_callback(
+            None,
+            FakeLocker::new(Availability::Available(BiometryKind::FaceId)),
+            Arc::new(ManualClock::new()),
+            || {},
+            live.content_lock_reason_callback(),
+        );
+        app = app.with_lock(lock.clone(), None);
+        app.lock
+            .as_mut()
+            .unwrap()
+            .enable_recording_bridge_for_test();
+        app.workspace = crate::workspaces::Workspace::Files;
+        app.surface = Surface::Terminal;
+        let mut native =
+            crate::NativeLifecycle::new(lifecycle, live.clone()).with_app_lock(lock.clone());
+        assert!(native.resumed());
+        let files = live.host.new_idle_files(live.host.epoch()).unwrap();
+        files.arm(None);
+        app.files_ctx.host_cancel = Some(files.token());
+        app.files_ctx.host_idle = Some(files.clone());
+
+        let ctx = egui::Context::default();
+        let passive = egui::RawInput {
+            focused: false,
+            ..Default::default()
+        };
+        ctx.run_ui(passive, |ui| {
+            assert!(!app.native_host_files_foreground(ui.ctx()));
+            assert!(app.idle_host_files_awaits_foreground(ui.ctx()));
+            app.show_content(ui);
+        })
+        .textures_delta
+        .clear();
+        lock.handle_lifecycle(LifecycleEvent::WillResignActive);
+        assert!(native.suspended(false));
+        lock.handle_lifecycle(LifecycleEvent::DidEnterBackground);
+        assert!(files.parked());
+        if retired {
+            files.retire();
+        }
+
+        assert!(native.resumed());
+        let focused = egui::RawInput {
+            focused: true,
+            ..Default::default()
+        };
+        ctx.run_ui(focused.clone(), |ui| {
+            assert!(app.lifecycle.get().active && ui.input(|input| input.focused));
+            assert!(!app.native_host_files_foreground(ui.ctx()));
+            assert!(app.idle_host_files_awaits_foreground(ui.ctx()));
+            app.show_content(ui);
+            assert_eq!(files.parked(), !retired);
+            assert!(!app.files_ctx.host_auto_attempted);
+        })
+        .textures_delta
+        .clear();
+        lock.handle_lifecycle(LifecycleEvent::DidBecomeActive);
+        ctx.run_ui(focused, |ui| {
+            assert!(app.native_host_files_foreground(ui.ctx()));
+            assert!(!app.idle_host_files_awaits_foreground(ui.ctx()));
+            // This fixture has no actual Files view or Documents proof. The
+            // independent native acknowledgement now permits validation, whose
+            // existing identity checks still reject it.
+            app.poll_files(ui.ctx());
+            assert!(files.token().is_cancelled());
+        })
+        .textures_delta
+        .clear();
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -2145,7 +2255,7 @@ impl MobileApp {
         let permit =
             ConnectionPermit::reserve(&budgets).map_err(|_| "Too many active connections")?;
         #[cfg(unix)]
-        let idle = if background_files {
+        let idle = if background_files && self.native_host_files_foreground(ctx) {
             Some(self.sink.live.host.new_idle_files(epoch)?)
         } else {
             None

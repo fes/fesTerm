@@ -103,7 +103,11 @@ no background browse requests.
 A background-enabled HOST Files view with a prepared binding and settled
 panes/reviews may retain its existing idle socket for at most eight seconds
 after the first inactive event, further limited by AppLock grace. Duplicate
-inactivity callbacks cannot renew the deadline. Parking admits no commands or
+inactivity callbacks cannot renew the deadline. Passive focus-loss frames preserve
+the last settled eligibility; returning UI waits for both renderer focus and
+native foreground/unlock confirmation, including after the old token retires.
+Native cuts and resume validation serialize their epoch and exact-owner checks.
+Parking admits no commands or
 application keepalive requests. A focused, unlocked return revalidates the
 original destination, account and local root (and the saved profile if present),
 then checks the existing

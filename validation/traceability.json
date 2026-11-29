@@ -8221,7 +8221,8 @@
         "idle_view_survives_native_inactive_while_foreground_host_owner_is_retired",
         "idle_view_cannot_outlive_foreground_epoch_exhaustion",
         "idle_view_command_queue_blocks_while_parked_and_fences_pending_commands",
-        "idle_view_stale_phase_notification_is_not_a_ping"
+        "idle_view_stale_phase_notification_is_not_a_ping",
+        "idle_view_waits_for_native_foreground_after_passive_focus_loss_frame"
       ],
       "manual_scenarios": [
         "MOB-14"

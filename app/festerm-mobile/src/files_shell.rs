@@ -281,7 +281,7 @@ impl MobileApp {
     /// Pumps the Files session once per frame and applies what it reports.
     pub(super) fn poll_files(&mut self, ctx: &egui::Context) {
         #[cfg(all(feature = "host-clients", unix))]
-        if self.poll_idle_host_files(ctx) {
+        if self.idle_host_files_awaits_foreground(ctx) || self.poll_idle_host_files(ctx) {
             return;
         }
         #[cfg(all(feature = "live-ssh", unix))]
@@ -311,10 +311,24 @@ impl MobileApp {
     }
 
     #[cfg(all(feature = "host-clients", unix))]
+    pub(super) fn native_host_files_foreground(&self, ctx: &egui::Context) -> bool {
+        self.lifecycle.get().active
+            && ctx.input(|input| input.focused)
+            && self
+                .lock
+                .as_ref()
+                .is_some_and(|lock| lock.recording_privacy_generation().is_ok())
+    }
+
+    #[cfg(all(feature = "host-clients", unix))]
+    pub(super) fn idle_host_files_awaits_foreground(&self, ctx: &egui::Context) -> bool {
+        self.files_ctx.host_idle.is_some() && !self.native_host_files_foreground(ctx)
+    }
+
+    #[cfg(all(feature = "host-clients", unix))]
     fn idle_host_files_grace(&self, ctx: &egui::Context) -> Option<Option<std::time::Duration>> {
-        let lock = self.lock.as_ref()?;
-        lock.recording_privacy_generation().ok()?;
-        if !self.automatic_files_foreground(ctx)
+        if !self.native_host_files_foreground(ctx)
+            || !self.automatic_files_foreground(ctx)
             || !self.shell.background_transfers_enabled
             || !self.files_ctx.background_ready
             || self.workspace != workspaces::Workspace::Files
@@ -337,7 +351,7 @@ impl MobileApp {
         }
         let (_, binding) = files.transfers.as_ref()?.recovery_scope()?;
         binding?;
-        let settings = lock.view().settings;
+        let settings = self.lock.as_ref()?.view().settings;
         Some(if settings.enabled {
             settings.background_grace.duration()
         } else {
@@ -359,7 +373,15 @@ impl MobileApp {
         let Some(idle) = &self.files_ctx.host_idle else {
             return false;
         };
-        if idle.parked() && self.automatic_files_foreground(ctx) {
+        let privacy = &self.sink.live.host;
+        let epoch = privacy.epoch();
+        // The renderer and the native privacy observer can resume separately.
+        // A missing half of the foreground transition leaves the original
+        // deadline in force. Only current foreground may validate the view.
+        if idle.parked()
+            && self.native_host_files_foreground(ctx)
+            && self.automatic_files_foreground(ctx)
+        {
             let same_root = self
                 .files
                 .as_ref()
@@ -368,8 +390,12 @@ impl MobileApp {
                     super::sftp_link::documents_path().as_ref() == Some(&folders.local_root)
                         && folders.validate_local().is_ok()
                 });
-            if same_root && self.idle_host_files_grace(ctx).is_some() {
-                idle.validate_on_return();
+            if same_root
+                && self
+                    .idle_host_files_grace(ctx)
+                    .is_some_and(|grace| grace.is_none_or(|value| !value.is_zero()))
+            {
+                privacy.validate_idle_files(epoch, idle);
             } else {
                 idle.retire();
             }
@@ -486,7 +512,11 @@ impl MobileApp {
         else {
             return;
         };
-        if !self.files_auto_foreground(ctx) {
+        if !self.files_auto_foreground(ctx)
+            || ((cfg!(any(target_os = "android", target_os = "ios"))
+                || self.files_ctx.host_idle.is_some())
+                && !self.native_host_files_foreground(ctx))
+        {
             return;
         }
         self.files_ctx.host_auto_attempted = true;
@@ -697,6 +727,10 @@ impl MobileApp {
 
     /// Link and transfer sheets for the Files screen.
     pub(super) fn show_files_sheets(&mut self, ctx: &egui::Context, bounds: egui::Rect) {
+        #[cfg(all(feature = "host-clients", unix))]
+        if self.idle_host_files_awaits_foreground(ctx) {
+            return;
+        }
         #[cfg(feature = "host-clients")]
         if self
             .files_ctx

@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e38647271db1e4d364028bc915153aa0f7d22e598557e2d1c888ab517f237edd"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "415846a8cbff6d8c7b6b8b6a7716079e3ce26dfc03f545199acb6e843ff6cc10"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -16,7 +16,7 @@ Use for: When packaged releases decide whether they may check or install updates
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and update-worker flow
 
 Evidence:
-- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks unless a verification key is present
+- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject missing verification keys
 - [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported self-update formats pass the install gate
 
 Caveats:
@@ -28,8 +28,8 @@ Caveats:
 
 Use for: When CI proves a live native window and PTY still work in the app event loop.
 
-- [`requested`](../../app/festerm/src/native_smoke.rs) — Explicit gate before entering smoke mode
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Validates one-of smoke env contract and child path
+- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Explicit smoke contract for live PTY and window checks
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Validates the smoke env contract and child path
 
 Evidence:
 - [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — The smoke env contract is strict and explicit
