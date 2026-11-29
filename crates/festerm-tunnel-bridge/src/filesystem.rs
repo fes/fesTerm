@@ -4767,7 +4767,7 @@ mod tests {
                 &CancellationToken::new(),
             )
             .unwrap();
-        assert_eq!(bytes, canary);
+        assert_eq!(bytes.as_deref(), Some(canary.as_slice()));
         run(&mut session, Operation::Close { handle: file });
         socket.check().unwrap();
         drop(session);
@@ -4782,7 +4782,7 @@ mod tests {
     #[test]
     #[ignore = "requires disposable GitHub-hosted owned NTFS/ReFS VHD fixtures"]
     fn rooted_files_decline_native_refs_and_volume_mounts() {
-        use std::os::windows::fs::MetadataExt;
+        use std::{os::windows::fs::MetadataExt, path::PathBuf};
         assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
         assert_eq!(
             std::env::var("RUNNER_ENVIRONMENT").as_deref(),
@@ -4891,7 +4891,10 @@ mod tests {
                 &CancellationToken::new(),
             )
             .unwrap();
-        assert_eq!(bytes, b"ordinary NTFS control\n");
+        assert_eq!(
+            bytes.as_deref(),
+            Some(b"ordinary NTFS control\n".as_slice())
+        );
         run(&mut session, Operation::Close { handle: file });
         drop(session);
         // Actual ReFS is proven by the CI Storage readback, not a synthetic name.
