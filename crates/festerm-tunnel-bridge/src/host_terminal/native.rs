@@ -30,6 +30,15 @@ use std::{
 pub struct NativeTerminal<A: ProtectedPolicySource> {
     sessions: Arc<SessionControl>,
     policy: Arc<A>,
+    #[cfg(all(test, unix))]
+    committed_read_observer: Option<Arc<dyn Fn(CommittedReadStage) + Send + std::marker::Sync>>,
+}
+
+#[cfg(all(test, unix))]
+#[derive(Clone, Copy)]
+pub(super) enum CommittedReadStage {
+    Before,
+    Busy,
 }
 
 impl<A: ProtectedPolicySource> NativeTerminal<A> {
@@ -37,7 +46,18 @@ impl<A: ProtectedPolicySource> NativeTerminal<A> {
         Self {
             sessions: sessions.into(),
             policy,
+            #[cfg(all(test, unix))]
+            committed_read_observer: None,
         }
+    }
+
+    #[cfg(all(test, unix))]
+    pub(super) fn with_committed_read_observer(
+        mut self,
+        observer: impl Fn(CommittedReadStage) + Send + std::marker::Sync + 'static,
+    ) -> Self {
+        self.committed_read_observer = Some(Arc::new(observer));
+        self
     }
 }
 
@@ -333,13 +353,29 @@ impl<A: ProtectedPolicySource> Worker<A> {
         })
     }
 
-    fn committed(&mut self) -> Result<Option<TemporaryLease>, ControlError> {
-        let lease = self
-            .backend
-            .sessions
-            .attachment_outcome(&self.pending.authority, |state| {
-                self.admit(state, None, false)
-            })?;
+    fn committed(&mut self, deadline: Instant) -> Result<Option<TemporaryLease>, ControlError> {
+        let observe = || {
+            #[cfg(all(test, unix))]
+            if let Some(observer) = &self.backend.committed_read_observer {
+                observer(CommittedReadStage::Before);
+            }
+            let result = self
+                .backend
+                .sessions
+                .attachment_outcome(&self.pending.authority, |state| {
+                    self.admit(state, None, false)
+                });
+            #[cfg(all(test, unix))]
+            if matches!(result, Err(ControlError::Busy)) {
+                if let Some(observer) = &self.backend.committed_read_observer {
+                    observer(CommittedReadStage::Busy);
+                }
+            }
+            result
+        };
+        // Only reobserve the original committed ticket. This never repeats
+        // adoption, resize or a lease write, and shares the route's deadline.
+        let lease = retry_before_effect(deadline, || self.admission.cancelled(), |_| observe())?;
         self.adopted = true;
         self.action(|| Ok(()))?;
         Ok(lease)
@@ -932,7 +968,7 @@ async fn serve_inner<S: AsyncRead + AsyncWrite + Unpin, A: ProtectedPolicySource
                     }
                 }
             }
-            let lease = call(&jobs, Worker::committed).await?;
+            let lease = call(&jobs, move |worker| worker.committed(deadline.into_std())).await?;
             Ok::<_, Error>((lease, staged))
         };
         let (lease, mut staged) = tokio::select! {

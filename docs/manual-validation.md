@@ -305,6 +305,15 @@ establish either original cause. A failed controlled native START now projects
 only the existing bounded, typed startup journal (or unavailable evidence),
 alongside its original error; its registration deadline remains unchanged.
 
+The controlled native attachment-outcome regression now forces actual daemon
+lease contention after frontend adoption, then requires the same original
+adoption to complete with one writer-epoch advance and real terminal I/O. Only
+the read-only outcome observation repeats, within the original route deadline
+and authority/cancellation checks; uncertain adoption, input and lease writes do
+not replay. Its matching Busy/EOF shape does not establish the historical
+Ubuntu failure's exact call site. This is owned-fixture evidence, not an
+installed client or hosted-service qualification.
+
 Persistent takeover has two distinct controlled native oracles: an active
 writer must refuse a second non-takeover request before any pending takeover
 exists; an already-pending takeover must independently retain its ticket and

@@ -3088,6 +3088,21 @@ snapshot adoption. Pure tests cover guard retention, fresh final refusal and
 expired budgets. The first macOS CI failure remains recorded; controlled native
 fixtures do not qualify provider/vault/GUI remoting or the full client matrix.
 
+### Read-only attachment outcome contention
+
+After frontend adoption and the matching native resize acknowledgement, the
+bridge reobserves only the original attachment ticket under the route's existing
+15-second deadline. A contended lease read reacquires current authorization and
+checks cancellation on every attempt; it never repeats Attach, ADOPTED, native
+acknowledgement, resize, input or a journal mutation. Non-contention refusals stay
+terminal. A controlled native regression holds the actual owned daemon lease at
+this read, releases it after the observed Busy, and requires one writer-epoch
+advance, real terminal I/O and positive fixture cleanup. This matching failure
+shape does not identify the exact observation that failed in the historical
+Ubuntu native campaign.
+
+Validation impact: GUI:HOST-02, GUI:HOST-03, ADR-0084.
+
 ### Desktop Disable failure evidence
 
 Desktop records a best-effort `host.disable_completion` event when the existing
