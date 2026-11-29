@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "3e881bdefa7f98a78fded49e0dae907db0bc81ef560ce530d30b394d1c76a0e1"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e9008fa856803216faf9f0765a64e0418cbe8e8e9f8bbf87d81e40d853a10115"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns the app-level action protocol, tab lifecycle policy, and keyboard/overlay gates that turn gestures into terminal-safe state changes.
+Application commands route gestures into a single window state, while keyboard and modal gates keep terminal input safe.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -12,13 +12,13 @@ Canonical docs: [docs/application-command-model.md](../../docs/application-comma
 
 Use for: A widget or launcher needs a gesture turned into a state-changing app intent.
 
-- [`AppCommand`](../../app/festerm/src/tabs.rs) — product action enum every invocation surface dispatches
-- [`AppState`](../../app/festerm/src/tabs.rs) — window state owning the tab list and active tab cursor
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — canonical app action enum emitted by widgets and menus
+- [`AppState`](../../app/festerm/src/tabs.rs) — window-owned tab list and active-tab policy
 - [`dispatch`](../../app/festerm/src/tabs.rs) — single mutation path from command to tab and session state
 
 Evidence:
-- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — open-from fallback beats adjacent-tab fallback
-- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — launcher/settings/profile surfaces are excluded from close return logic
+- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — open-from fallback wins over adjacent-tab fallback
+- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — launcher/settings/profile views are excluded as close targets
 
 Caveats:
 - Widgets emit commands; they do not own tab or session policy.
@@ -46,8 +46,8 @@ Caveats:
 Use for: A raw key event is checked for eligibility, capture, and exact-match dispatch.
 
 - [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — scope gate for terminal, markdown, document, and global actions
-- [`consume_exact`](../../app/festerm/src/keyboard.rs) — exact-match key capture clears repeated and released events
-- [`prepare_terminal_events`](../../app/festerm/src/keyboard.rs) — filters input events derived from clipboard key pairing
+- [`consume_exact`](../../app/festerm/src/keyboard.rs) — exact-match capture strips repeats and releases before dispatch
+- [`prepare_terminal_events`](../../app/festerm/src/keyboard.rs) — removes clipboard-paired synthetic events before terminal input
 
 Evidence:
 - [`keyboard_cancellation_and_consumption_share_contextual_eligibility`](../../app/festerm/src/keyboard.rs) — scope gating and capture stay aligned
@@ -78,8 +78,8 @@ Caveats:
 
 Use for: A user types a Vim-style command in the command area and needs it mapped to app behavior.
 
-- [`ViCommand`](../../app/festerm/src/vi_command.rs) — typed Ex command semantics mapped to save, close, and refresh
-- [`parse`](../../app/festerm/src/vi_command.rs) — turns a command line into the supported action or a refusal
+- [`ViCommand`](../../app/festerm/src/vi_command.rs) — typed Ex-command semantics mapped to save, close, and refresh
+- [`parse`](../../app/festerm/src/vi_command.rs) — turns one command line into the supported action or a refusal
 
 Evidence:
 - [`write_without_a_destination_is_the_ordinary_save`](../../app/festerm/src/vi_command.rs) — plain save resolves through normal save logic
