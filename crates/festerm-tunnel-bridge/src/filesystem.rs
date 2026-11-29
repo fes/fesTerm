@@ -1449,35 +1449,86 @@ pub(crate) async fn serve_authorized(
     if filesystem.has_locations() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    serve_authorized_mode(stream, filesystem, admission, cancel, false).await
+    serve_authorized_mode(stream, filesystem, admission, cancel, false, None).await
 }
-#[cfg(any(feature = "host-routing", test))]
+#[cfg(test)]
 pub(crate) async fn serve_authorized_reviewed(
     stream: impl AsyncRead + AsyncWrite + Unpin,
     filesystem: Arc<Filesystem>,
     admission: Admission,
     cancel: CancellationToken,
 ) -> io::Result<()> {
-    serve_authorized_mode(stream, filesystem, admission, cancel, true).await
+    serve_authorized_mode(stream, filesystem, admission, cancel, true, None).await
 }
+#[cfg(feature = "host-routing")]
+pub(crate) async fn serve_host_authorized(
+    mut stream: impl AsyncRead + AsyncWrite + Unpin,
+    filesystem: Arc<Filesystem>,
+    admission: Admission,
+    cancel: CancellationToken,
+    reviewed_operations: bool,
+    opening_charge: Arc<festerm_tunnel_client::host_control::ConnectionPermit>,
+) -> io::Result<()> {
+    let permit = match filesystem.slots.clone().try_acquire_owned() {
+        Ok(permit) => Arc::new(permit),
+        Err(_) => {
+            let deadline = tokio::time::Instant::now() + DEADLINE;
+            let disclose = admission.clone();
+            tokio::time::timeout_at(deadline, async {
+                tokio::task::spawn_blocking(move || {
+                    // Retain the existing aggregate HOST charge until the real
+                    // native admission completes, even if async work retires.
+                    let _charge = opening_charge;
+                    disclose(AdmissionStage::Disclosure)
+                })
+                .await
+                .map_err(|_| invalid())??;
+                let response = rpc::Response {
+                    id: 0,
+                    result: None,
+                    error: Some(ErrorCode::Busy),
+                    recovery_path: None,
+                };
+                write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&response)?).await
+            })
+            .await
+            .map_err(|_| invalid())??;
+            return Err(invalid());
+        }
+    };
+    serve_authorized_mode(
+        stream,
+        filesystem,
+        admission,
+        cancel,
+        reviewed_operations,
+        Some(permit),
+    )
+    .await
+}
+
 async fn serve_authorized_mode(
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
     filesystem: Arc<Filesystem>,
     admission: Admission,
     cancel: CancellationToken,
     reviewed_operations: bool,
+    reserved: Option<Arc<tokio::sync::OwnedSemaphorePermit>>,
 ) -> io::Result<()> {
     // A file close retires only this stream. Global shutdown propagates down
     // through the child; stream retirement must never cancel the HOST parent.
     let cancel = cancel.child_token();
     let _guard = CancelOnDrop(cancel.clone());
-    let permit = Arc::new(
-        filesystem
-            .slots
-            .clone()
-            .try_acquire_owned()
-            .map_err(|_| invalid())?,
-    );
+    let permit = match reserved {
+        Some(permit) => permit,
+        None => Arc::new(
+            filesystem
+                .slots
+                .clone()
+                .try_acquire_owned()
+                .map_err(|_| invalid())?,
+        ),
+    };
     let disclose = admission.clone();
     let charge = permit.clone();
     tokio::time::timeout(
@@ -4452,6 +4503,131 @@ mod tests {
         std::fs::remove_dir_all(path).unwrap();
         std::fs::remove_dir_all(policy_path).unwrap();
         assert!(result.is_ok(), "one transfer RPC must survive released read contention; client={result_kind:?}, server={:?}", transfer_exit.err().map(|error| error.kind()));
+    }
+
+    #[cfg(feature = "host-routing")]
+    #[tokio::test]
+    async fn rooted_host_busy_opening_refuses_revoked_disclosure_without_releasing_slots() {
+        let (path, fixture) = session(true);
+        let filesystem = fixture.filesystem.clone();
+        drop(fixture);
+        let first = filesystem.slots.clone().try_acquire_owned().unwrap();
+        let second = filesystem.slots.clone().try_acquire_owned().unwrap();
+        let charge = Arc::new(
+            festerm_tunnel_client::host_control::ConnectionPermit::reserve(
+                &festerm_host_protocol::Budgets::default(),
+            )
+            .unwrap(),
+        );
+        let (mut client, server) = tokio::io::duplex(8192);
+        let error = serve_host_authorized(
+            server,
+            filesystem.clone(),
+            Arc::new(|_| Err(io::ErrorKind::PermissionDenied.into())),
+            CancellationToken::new(),
+            false,
+            charge,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            crate::wire::read_frame(&mut client)
+                .await
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+        assert_eq!(filesystem.slots.available_permits(), 0);
+        drop(first);
+        drop(second);
+        assert_eq!(filesystem.slots.available_permits(), 2);
+        drop(filesystem);
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    #[cfg(feature = "host-routing")]
+    #[tokio::test]
+    async fn rooted_host_busy_disclosure_retains_aggregate_charge_after_timeout_or_abort() {
+        use festerm_tunnel_client::host_control::ConnectionPermit;
+        struct ReleaseOnDrop(Option<std::sync::mpsc::Sender<()>>);
+        impl Drop for ReleaseOnDrop {
+            fn drop(&mut self) {
+                if let Some(sender) = self.0.take() {
+                    let _ = sender.send(());
+                }
+            }
+        }
+        for abort in [false, true] {
+            let (path, fixture) = session(true);
+            let filesystem = fixture.filesystem.clone();
+            drop(fixture);
+            let first = filesystem.slots.clone().try_acquire_owned().unwrap();
+            let second = filesystem.slots.clone().try_acquire_owned().unwrap();
+            let budgets = festerm_host_protocol::Budgets::default();
+            let charge = Arc::new(ConnectionPermit::reserve(&budgets).unwrap());
+            let others: Vec<_> = (1..festerm_host_protocol::MAX_CLIENTS)
+                .map(|_| ConnectionPermit::reserve(&budgets).unwrap())
+                .collect();
+            let (started, waiting) = tokio::sync::oneshot::channel();
+            let started = Mutex::new(Some(started));
+            let (release, released) = std::sync::mpsc::channel();
+            let mut release = ReleaseOnDrop(Some(release));
+            let released = Mutex::new(released);
+            let admission: Admission = Arc::new(move |stage| {
+                assert!(stage == AdmissionStage::Disclosure);
+                started.lock().unwrap().take().unwrap().send(()).unwrap();
+                released
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(std::time::Duration::from_secs(10))
+                    .expect("test native admission barrier exceeded emergency bound");
+                Ok(())
+            });
+            let (_client, server) = tokio::io::duplex(8192);
+            let worker = tokio::spawn(serve_host_authorized(
+                server,
+                filesystem.clone(),
+                admission,
+                CancellationToken::new(),
+                false,
+                charge,
+            ));
+            waiting.await.unwrap();
+            if abort {
+                worker.abort();
+                assert!(worker.await.unwrap_err().is_cancelled());
+            } else {
+                tokio::time::pause();
+                tokio::time::advance(DEADLINE + std::time::Duration::from_millis(2)).await;
+                assert!(worker.await.unwrap().is_err());
+                tokio::time::resume();
+            }
+            assert!(matches!(
+                ConnectionPermit::reserve(&budgets),
+                Err(festerm_host_protocol::ContractError::Busy)
+            ));
+            assert_eq!(filesystem.slots.available_permits(), 0);
+            release.0.take().unwrap().send(()).unwrap();
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+            let recovered = loop {
+                if let Ok(permit) = ConnectionPermit::reserve(&budgets) {
+                    break permit;
+                }
+                assert!(
+                    std::time::Instant::now() < until,
+                    "actual native admission did not drain"
+                );
+                tokio::task::yield_now().await;
+            };
+            drop(recovered);
+            drop(others);
+            drop(first);
+            drop(second);
+            assert_eq!(filesystem.slots.available_permits(), 2);
+            drop(filesystem);
+            std::fs::remove_dir_all(path).unwrap();
+        }
     }
 
     #[tokio::test]

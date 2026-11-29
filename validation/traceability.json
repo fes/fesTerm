@@ -7727,6 +7727,11 @@
         "ADR-0086"
       ],
       "automated_tests": [
+        "host_files_share_two_stream_slots_across_authenticated_connections",
+        "rooted_host_busy_opening_refuses_revoked_disclosure_without_releasing_slots",
+        "rooted_host_busy_disclosure_retains_aggregate_charge_after_timeout_or_abort",
+        "host_opening_eof_before_description_keeps_the_receiving_phase",
+        "host_opening_eof_after_validated_open_keeps_the_ready_phase",
         "dev_tunnel_files_profile_roundtrip_keeps_only_metadata_and_exact_workspace_kind",
         "dev_tunnel_files_profile_rejects_authority_fields_and_signout_preserves_disconnected_metadata",
         "files_profile_host_picker_emits_files_intent_and_refuses_stale_editor_selection",
@@ -7934,6 +7939,11 @@
         "ADR-0086"
       ],
       "automated_tests": [
+        "host_files_share_two_stream_slots_across_authenticated_connections",
+        "rooted_host_busy_opening_refuses_revoked_disclosure_without_releasing_slots",
+        "rooted_host_busy_disclosure_retains_aggregate_charge_after_timeout_or_abort",
+        "host_opening_eof_before_description_keeps_the_receiving_phase",
+        "host_opening_eof_after_validated_open_keeps_the_ready_phase",
         "host_files_real_framed_read_only_listing_download_and_preview_bytes",
         "host_files_download_publication_guard_cutover_keeps_original_and_no_final",
         "host_files_queued_cancel_sends_no_request_and_next_download_uses_same_client",

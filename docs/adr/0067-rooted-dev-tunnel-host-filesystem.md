@@ -370,6 +370,13 @@ feature; shipping client validation, authority and wire behavior are unchanged.
 Real-service source tests are automated; deployed provider-authenticated
 Linux/Mac/Windows path, link and read-only refusal evidence remains pending.
 
+DTFILES-01/03 and MOB-11 also cover authenticated HOST pool exhaustion with an
+existing framed Busy refusal only after fresh disclosure, retaining the aggregate
+charge through native-job drain. Paired EOF fixtures distinguish the two client
+opening receive phases. This diagnostic coverage changes neither legacy opening
+nor retry, cancellation, deadline or authority semantics; deployed phone failure
+attribution remains separate. See the protocol's HOST opening contract.
+
 Desktop DTFILES-01/03 idle liveness covers both independently opened Files
 streams. Actual-server paired-stream regression keeps browsing/preview alive
 beyond the unchanged wire deadline before first transfer STAT; held-Pong and

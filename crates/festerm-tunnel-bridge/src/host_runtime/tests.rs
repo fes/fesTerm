@@ -4679,14 +4679,27 @@ async fn host_files_share_two_stream_slots_across_authenticated_connections() {
         held.push((client, permit, server, ssh));
     }
     let (stream, _permit, server, ssh) = fixture.connect(StreamRole::Files).await;
-    assert!(Client::open_host(
+    let failure = match Client::open_host(
         stream,
         &scope.host,
         &scope.installation,
-        CancellationToken::new()
+        CancellationToken::new(),
     )
     .await
-    .is_err());
+    {
+        Err(error) => error,
+        Ok(_) => panic!("third authenticated Files opening unexpectedly admitted"),
+    };
+    assert!(
+        matches!(
+            failure,
+            crate::file_client::Error::Remote {
+                code: crate::file_protocol::ErrorCode::Busy,
+                recovery_path: None,
+            }
+        ),
+        "expected typed Busy for full shared Files pool; actual={failure:?}"
+    );
     assert!(server.await.unwrap().is_err());
     ssh.abort();
     for (mut client, _permit, server, ssh) in held {
@@ -4694,20 +4707,26 @@ async fn host_files_share_two_stream_slots_across_authenticated_connections() {
         assert!(server.await.unwrap().is_err());
         ssh.abort();
     }
-    let (stream, _permit, server, ssh) = fixture.connect(StreamRole::Files).await;
-    let (mut client, _) = Client::open_host(
-        stream,
-        &scope.host,
-        &scope.installation,
-        CancellationToken::new(),
-    )
-    .await
-    .unwrap()
-    .unwrap();
-    client.ping().await.unwrap();
-    client.cancel();
-    assert!(server.await.unwrap().is_err());
-    ssh.abort();
+    let mut reopened = Vec::new();
+    for _ in 0..2 {
+        let (stream, permit, server, ssh) = fixture.connect(StreamRole::Files).await;
+        let (mut client, _) = Client::open_host(
+            stream,
+            &scope.host,
+            &scope.installation,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        client.ping().await.unwrap();
+        reopened.push((client, permit, server, ssh));
+    }
+    for (mut client, _permit, server, ssh) in reopened {
+        client.cancel();
+        assert!(server.await.unwrap().is_err());
+        ssh.abort();
+    }
     fixture.assert_no_session_effect();
 }
 

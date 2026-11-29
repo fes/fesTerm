@@ -167,6 +167,20 @@ same bounded operation engine, preserving legacy `Client::open` behavior.
 Handles never cross stream/scope boundaries. There is no automatic reconnect,
 resume, finish replay or scope refresh within an existing stream.
 
+For an authenticated HOST opening only, an exhausted shared two-stream pool
+returns the existing kind-32 response `{"id":0,"error":"busy"}` after a fresh
+Disclosure admission. The admission keeps its existing aggregate HOST charge
+until native work actually ends, including after async timeout or cancellation;
+admission and response share the existing deadline. Revoked or failed disclosure
+must not emit Busy or free another stream's slot. Legacy rooted opening remains
+unchanged. Busy is a refusal, not authority to retry or replay work.
+
+Client opening transport failures distinguish receiving host details from
+awaiting host confirmation. These fixed diagnostic phases retain the I/O error
+kind; they do not classify cancellation, deadlines, protocol or remote refusals
+as transport failure. A write failure while sending OPEN keeps its original
+transport classification. No path, URL, account or response body is added.
+
 Protected HOST consent is `Settings.filesystem`, off by default and omitted when
 off; enabled is the existing strict `{root,write}` policy in protected storage.
 Root/write/off changes follow confirmed Disable, Disabled-only configuration
