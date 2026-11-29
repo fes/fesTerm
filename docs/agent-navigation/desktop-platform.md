@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "d583bf2cbd92516aa9be7239baafaeb652bc22dd2845733b6ddc1269b3f21893"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "2f8b2f10ade272d3205d7c2f7e79227817658fa98bf89b09765dc03792d672d6"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native app bridges, packaged update gating, and OS wake/privacy hooks for desktop builds.
+Desktop platform integration owns native app bridges, update gating, and OS wake/privacy hooks for desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,8 +12,8 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: How does a packaged app decide update availability and whether it may self-install?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker decides developer, managed, or self-updating install path.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and gated update flow.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker chooses developer, managed, or self-updating install path.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns installation kind, verification key, and gated update flow.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a public verification key.
@@ -40,15 +40,15 @@ Caveats:
 - This exercises the live app and PTY, not mocks.
 - Platform-specific expectations are OS-specific.
 
-## macOS bridge
+## MacOS bridge
 
 Use for: How do Finder and AppKit events turn into app commands and opened files?
 
-- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Queues Finder open events until the app drains and routes them.
-- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits shared app commands from native AppKit menu selectors.
+- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open events until the app drains and routes them.
+- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits app commands from native AppKit menu selectors.
 
 Evidence:
-- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises Finder file-open AppleEvents through a real URL conversion flow.
+- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises Finder file-open AppleEvents through URL conversion.
 - [`native_menu_actions_map_to_shared_commands`](../../crates/festerm-macos-window/src/lib.rs) — Confirms AppKit menu actions map to shared app commands.
 
 Caveats:

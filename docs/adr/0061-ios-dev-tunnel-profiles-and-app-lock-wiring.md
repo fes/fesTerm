@@ -146,6 +146,12 @@ both reasons. Native resume restores sign-in foreground state even when a
 permission alert deferred renderer suspension. Actual AppLock-monitor fixtures
 cover this path; NativeLifecycle-only fixtures are insufficient.
 
+The UI's delayed suspension-counter reconciliation replays only transport
+invalidation. It cannot pause sign-in again after native resume; no per-frame
+positive foreground assertion races a later native inactive callback. A pending
+flow driven through the first resumed UI frame covers this ordering separately
+from native browser-return delivery.
+
 This is an additive distinction within the existing privacy owner, not a new
 lifecycle framework or a change to OS network policy. The Android c933 native
 retest exposed the disabled-AppLock callback cancellation; the corrected source

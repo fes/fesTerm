@@ -820,6 +820,10 @@ impl SuspensionHandle {
     pub fn suspend(&self) {
         tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeSuspended);
         self.sign_in.set_foreground(false);
+        self.suspend_transports();
+    }
+
+    fn suspend_transports(&self) {
         #[cfg(feature = "host-clients")]
         {
             if let Some(live) = self.connection.borrow_mut().as_mut() {
@@ -2314,7 +2318,8 @@ impl MobileApp {
     /// Lost tabs may recover once when next active.
     #[cfg(feature = "live-ssh")]
     fn suspend_sessions(&mut self) {
-        self.sink.live.suspend();
+        // A delayed UI frame replays transport cleanup, not native auth lifecycle.
+        self.sink.live.suspend_transports();
         for tab in &mut self.tabs {
             tab.reconnect_armed = true;
         }

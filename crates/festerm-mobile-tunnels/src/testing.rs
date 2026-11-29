@@ -5,7 +5,7 @@ use std::{
     io,
     sync::{
         atomic::{AtomicUsize, Ordering},
-        Mutex,
+        Arc, Mutex,
     },
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -40,6 +40,7 @@ pub struct FakeGithub {
     pub user_id: u64,
     pub login: &'static str,
     pub refreshes: AtomicUsize,
+    pub polls: Arc<AtomicUsize>,
 }
 impl FakeGithub {
     #[must_use]
@@ -48,6 +49,7 @@ impl FakeGithub {
             user_id,
             login,
             refreshes: AtomicUsize::new(0),
+            polls: Arc::new(AtomicUsize::new(0)),
         }
     }
 }
@@ -63,7 +65,10 @@ impl IdentityTransport for FakeGithub {
             }
             let body = match operation {
                 IdentityRequest::Device { .. } => GRANT.to_owned(),
-                IdentityRequest::Poll { .. } => TOKEN.to_owned(),
+                IdentityRequest::Poll { .. } => {
+                    self.polls.fetch_add(1, Ordering::SeqCst);
+                    TOKEN.to_owned()
+                }
                 IdentityRequest::Refresh { .. } => {
                     self.refreshes.fetch_add(1, Ordering::Relaxed);
                     TOKEN.to_owned()

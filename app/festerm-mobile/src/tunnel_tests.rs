@@ -1028,3 +1028,128 @@ fn device_sign_in_app_lock_permission_alert_resumes_before_deferred_renderer_ret
         festerm_mobile_tunnels::SignInState::Done(_)
     ));
 }
+
+fn sign_in_foreground_rig() -> (
+    Rig,
+    festerm_ios_lock::AppLock,
+    NativeLifecycle,
+    Arc<AtomicUsize>,
+) {
+    use festerm_ios_lock::{AppLock, Availability, BiometryKind, FakeLocker, ManualClock};
+    let github = FakeGithub::new(43, "approved");
+    let polls = github.polls.clone();
+    let mut rig = rig_signing_in_as(None, false, true, &[], github);
+    let suspension = rig.app.sink.live.clone();
+    let locker = FakeLocker::new(Availability::Available(BiometryKind::FaceId));
+    locker.set_deferred(true);
+    let lock = AppLock::new_with_content_lock_reason_callback(
+        None,
+        locker,
+        Arc::new(ManualClock::new()),
+        || {},
+        suspension.content_lock_reason_callback(),
+    );
+    // Sign-in needs native active/unlocked state, not recording capability.
+    rig.app.lock = Some(app_lock::LockHost::new(lock.clone(), None));
+    let mut native =
+        NativeLifecycle::new(rig.app.lifecycle.clone(), suspension).with_app_lock(lock.clone());
+    native.resumed();
+    (rig, lock, native, polls)
+}
+
+fn sign_in_frame(rig: &mut Rig, focused: bool) {
+    rig.ctx
+        .run_ui(
+            egui::RawInput {
+                focused,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(390.0, 844.0),
+                )),
+                ..Default::default()
+            },
+            |ui| rig.app.show(ui),
+        )
+        .drop_without_applying_deltas();
+}
+
+#[test]
+fn device_sign_in_first_resumed_frame_does_not_repause_the_pending_poll() {
+    use festerm_ios_lock::LifecycleEvent;
+    use festerm_mobile_tunnels::{CancelToken, SignInState};
+    let (mut rig, lock, mut native, polls) = sign_in_foreground_rig();
+    let client = rig.app.tunnel.client.clone().unwrap();
+    let flow = client
+        .begin_sign_in_with_activity(
+            None,
+            &CancelToken::new(),
+            Some(rig.app.sink.live.sign_in.capture()),
+        )
+        .unwrap();
+    lock.handle_lifecycle(LifecycleEvent::WillResignActive);
+    assert!(native.suspended(false)); // No UI frame while the browser is active.
+    lock.handle_lifecycle(LifecycleEvent::DidBecomeActive);
+    native.resumed();
+    assert_eq!(flow.state(), SignInState::Waiting);
+    sign_in_frame(&mut rig, true); // Reconciles the previously unseen suspension.
+    assert_eq!(
+        rig.app.observed_suspensions,
+        rig.app.lifecycle.get().suspensions
+    );
+    assert!(matches!(
+        flow.wait(Duration::from_secs(7)),
+        SignInState::Done(_)
+    ));
+    sign_in_frame(&mut rig, true);
+    assert_eq!(polls.load(Ordering::SeqCst), 1, "no replay on later frames");
+    assert_eq!(client.accounts().len(), 2);
+}
+
+#[test]
+fn device_sign_in_frames_preserve_native_pause_and_privacy_cancellation() {
+    use festerm_ios_lock::{LifecycleEvent, LockSettings};
+    use festerm_mobile_tunnels::{CancelToken, SignInState, TunnelError};
+    let (mut rig, lock, mut native, polls) = sign_in_foreground_rig();
+    let client = rig.app.tunnel.client.clone().unwrap();
+    assert!(native.suspended(false));
+    sign_in_frame(&mut rig, true);
+    let flow = client
+        .begin_sign_in_with_activity(
+            None,
+            &CancelToken::new(),
+            Some(rig.app.sink.live.sign_in.capture()),
+        )
+        .unwrap();
+    assert_eq!(flow.wait(Duration::from_secs(6)), SignInState::Waiting);
+    flow.cancel();
+    native.resumed();
+    lock.handle_lifecycle(LifecycleEvent::WillResignActive);
+    sign_in_frame(&mut rig, false);
+    let flow = client
+        .begin_sign_in_with_activity(
+            None,
+            &CancelToken::new(),
+            Some(rig.app.sink.live.sign_in.capture()),
+        )
+        .unwrap();
+    assert_eq!(flow.wait(Duration::from_secs(6)), SignInState::Waiting);
+    assert_eq!(polls.load(Ordering::SeqCst), 0);
+    lock.apply_settings(LockSettings {
+        enabled: true,
+        ..LockSettings::default()
+    })
+    .unwrap();
+    lock.lock_now();
+    sign_in_frame(&mut rig, true);
+    assert_eq!(flow.state(), SignInState::Failed(TunnelError::Cancelled));
+    assert!(!lock.should_draw_content());
+    lock.handle_lifecycle(LifecycleEvent::DidBecomeActive);
+    sign_in_frame(&mut rig, true);
+    assert_eq!(flow.state(), SignInState::Failed(TunnelError::Cancelled));
+    assert_eq!(polls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        client.accounts().len(),
+        1,
+        "no cancelled credential persisted"
+    );
+}
