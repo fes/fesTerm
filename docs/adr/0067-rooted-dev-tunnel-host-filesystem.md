@@ -778,6 +778,37 @@ their qualified parent's mount; qualification precedes data acquisition. Support
 directory mounts remain available. The new Windows namespace admits local NTFS and
 refuses ReFS. Legacy filesystem routes retain their previous support.
 
+The Windows-only native regression
+`rooted_files_list_native_af_unix_as_unsupported_without_opening_data` uses an
+opt-in test-support fixture in the existing Windows security boundary. SDK
+WinSock Bind creates an actual AF_UNIX reparse file without listening or
+connecting; the test closes the socket, verifies the persistent tag/identity,
+then exercises production listing and read refusal alongside a regular-file
+positive control and identity-bound cleanup. Default production exports and
+policy are unchanged. Required Windows CI must execute this backend test;
+cross-compilation and existing Unsupported-row widget coverage do not qualify
+ReFS, mounted folders or a deployed client workflow. The separate ignored
+`rooted_files_decline_native_refs_and_volume_mounts` regression is admitted only
+by the optional disposable Windows CI fixture. Two newly created VHD images
+must prove their exact disk/partition association before formatting; actual
+NTFS/ReFS type readback and raw canary reads precede production refusal checks.
+An actual NTFS volume mounted beneath the allowed root is distinct from a
+ReFS root reached through a new unused drive letter. Both exact images must
+detach before owned cleanup. Required native CI results remain pending; this
+backend component does not qualify deployed GUI/mobile workflows.
+
+A structurally valid absolute VolumeGUID root in a decoded Windows reparse
+payload is an unsupported namespace, not an admitted DOS junction. Its parser
+returns Unsupported before constructing any target path, so an unsupported
+mounted-folder row can remain unavailable while ordinary siblings are listed.
+Other target forms retain their previous refusal classification, including
+non-root volume paths, and ordinary DOS junction parsing is unchanged. The
+parser regression covers this distinction; the native volume case labels its
+protocol stages. The original CI Invalid result did not record its operation
+or raw reparse target, so this source path is not claimed as its proven cause.
+Validation impact: GUI:DTFILES-01, GUI:DTFILES-03, ADR-0067.
+
+
 For the new read contract, qualify OS-contained, no-follow complete-root lookup
 for metadata, directories and regular files. Admit ordinary object kind and
 supported filesystem before disclosure: contained metadata/type checks, contained

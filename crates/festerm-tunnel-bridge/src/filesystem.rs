@@ -4688,6 +4688,278 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn rooted_files_list_native_af_unix_as_unsupported_without_opening_data() {
+        let path = crate::test_support::private_directory("afux");
+        let canary = b"public ordinary-file control";
+        std::fs::write(path.join("public.md"), canary).unwrap();
+        let mut socket = festerm_windows_security::AfUnixFixture::create(&path).unwrap();
+        let mut session = locations_session(rpc::Policy {
+            root: path.clone(),
+            start_in: None,
+            locations: Some(rpc::AllowedLocations {
+                roots: vec![path.clone()],
+                start: None,
+            }),
+            write: true,
+            delete: true,
+        });
+        let root = session.filesystem.location_metadata().unwrap()[0].virtual_root();
+        let cursor = handle(run(
+            &mut session,
+            Operation::OpenReadableDirectory { path: root.clone() },
+        ));
+        let Reply::ReadableEntries {
+            entries,
+            done,
+            skipped,
+            ..
+        } = run(
+            &mut session,
+            Operation::ReadDirectory {
+                handle: cursor,
+                limit: rpc::PAGE_LIMIT,
+            },
+        )
+        else {
+            panic!("native directory listing");
+        };
+        assert!(done && skipped == 0);
+        assert_eq!(entries.len(), 2);
+        let unsupported = entries.iter().find(|entry| entry.name == "socket").unwrap();
+        assert!(matches!(unsupported.kind, rpc::Kind::Unsupported));
+        assert!(unsupported.read_only);
+        assert!(entries
+            .iter()
+            .any(|entry| entry.name == "public.md" && matches!(entry.kind, rpc::Kind::File)));
+        run(&mut session, Operation::Close { handle: cursor });
+        let socket_path = format!("{root}/socket");
+        for operation in [
+            Operation::OpenRead {
+                path: socket_path.clone(),
+            },
+            Operation::OpenReadableFile {
+                path: socket_path.clone(),
+            },
+            Operation::OpenReadableDirectory { path: socket_path },
+        ] {
+            assert!(session
+                .execute(operation, vec![], &CancellationToken::new())
+                .is_err());
+        }
+        assert!(
+            session.handles.is_empty(),
+            "refusal must not retain a readable socket handle"
+        );
+        let file = handle(run(
+            &mut session,
+            Operation::OpenReadableFile {
+                path: format!("{root}/public.md"),
+            },
+        ));
+        let (_, bytes) = session
+            .execute(
+                Operation::Read {
+                    handle: file,
+                    offset: "0".into(),
+                    length: 64,
+                },
+                vec![],
+                &CancellationToken::new(),
+            )
+            .unwrap();
+        assert_eq!(bytes.as_deref(), Some(canary.as_slice()));
+        run(&mut session, Operation::Close { handle: file });
+        socket.check().unwrap();
+        drop(session);
+        socket.cleanup().unwrap();
+        assert!(std::fs::symlink_metadata(path.join("socket")).is_err());
+        assert_eq!(std::fs::read(path.join("public.md")).unwrap(), canary);
+        std::fs::remove_file(path.join("public.md")).unwrap();
+        std::fs::remove_dir(path).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires disposable GitHub-hosted owned NTFS/ReFS VHD fixtures"]
+    fn rooted_files_decline_native_refs_and_volume_mounts() {
+        use std::{os::windows::fs::MetadataExt, path::PathBuf};
+        fn volume_run(session: &mut Session, stage: &'static str, operation: Operation) -> Reply {
+            session
+                .execute(operation, vec![], &CancellationToken::new())
+                .unwrap_or_else(|error| panic!("native volume stage={stage} code={:?}", error.code))
+                .0
+        }
+        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+        assert_eq!(
+            std::env::var("RUNNER_ENVIRONMENT").as_deref(),
+            Ok("github-hosted")
+        );
+        assert_eq!(
+            std::env::var("FESTERM_REQUIRE_WINDOWS_FILES_VOLUMES").as_deref(),
+            Ok("1")
+        );
+        let ntfs = PathBuf::from(std::env::var_os("FESTERM_WINDOWS_NTFS_FIXTURE").unwrap());
+        let refs = PathBuf::from(std::env::var_os("FESTERM_WINDOWS_REFS_FIXTURE").unwrap());
+        assert!(ntfs.is_absolute() && refs.is_absolute());
+        let mounted = ntfs.join("mounted");
+        assert_ne!(
+            std::fs::symlink_metadata(&mounted)
+                .unwrap()
+                .file_attributes()
+                & 0x400,
+            0
+        );
+        assert_eq!(
+            std::fs::read(ntfs.join("public.md")).unwrap(),
+            b"ordinary NTFS control\n"
+        );
+        assert_eq!(
+            std::fs::read(mounted.join("public.md")).unwrap(),
+            b"NTFS volume control\n"
+        );
+        assert_eq!(
+            std::fs::read(refs.join("public.md")).unwrap(),
+            b"ReFS volume control\n"
+        );
+        let policy = |path: PathBuf| rpc::Policy {
+            root: path.clone(),
+            start_in: None,
+            locations: Some(rpc::AllowedLocations {
+                roots: vec![path],
+                start: None,
+            }),
+            write: false,
+            delete: false,
+        };
+        let mut session = locations_session(policy(ntfs.clone()));
+        let root = session.filesystem.location_metadata().unwrap()[0].virtual_root();
+        let cursor = handle(volume_run(
+            &mut session,
+            "ntfs-open-parent",
+            Operation::OpenReadableDirectory { path: root.clone() },
+        ));
+        let Reply::ReadableEntries {
+            entries,
+            done,
+            skipped,
+            ..
+        } = volume_run(
+            &mut session,
+            "ntfs-read-parent",
+            Operation::ReadDirectory {
+                handle: cursor,
+                limit: rpc::PAGE_LIMIT,
+            },
+        )
+        else {
+            panic!("native NTFS listing");
+        };
+        assert!(done && skipped == 0);
+        assert_eq!(entries.len(), 2);
+        let mount_entry = entries
+            .iter()
+            .find(|entry| entry.name == "mounted")
+            .unwrap();
+        assert!(matches!(mount_entry.kind, rpc::Kind::Unsupported));
+        assert!(mount_entry.read_only);
+        assert!(entries
+            .iter()
+            .any(|entry| entry.name == "public.md" && matches!(entry.kind, rpc::Kind::File)));
+        volume_run(
+            &mut session,
+            "ntfs-close-cursor",
+            Operation::Close { handle: cursor },
+        );
+        for operation in [
+            Operation::OpenReadableDirectory {
+                path: format!("{root}/mounted"),
+            },
+            Operation::OpenReadableFile {
+                path: format!("{root}/mounted/public.md"),
+            },
+            Operation::OpenRead {
+                path: format!("{root}/mounted/public.md"),
+            },
+        ] {
+            assert!(session
+                .execute(operation, vec![], &CancellationToken::new())
+                .is_err());
+        }
+        assert!(session.handles.is_empty());
+        let file = handle(volume_run(
+            &mut session,
+            "ntfs-open-canary",
+            Operation::OpenReadableFile {
+                path: format!("{root}/public.md"),
+            },
+        ));
+        let (_, bytes) = session
+            .execute(
+                Operation::Read {
+                    handle: file,
+                    offset: "0".into(),
+                    length: 64,
+                },
+                vec![],
+                &CancellationToken::new(),
+            )
+            .unwrap();
+        assert_eq!(
+            bytes.as_deref(),
+            Some(b"ordinary NTFS control\n".as_slice())
+        );
+        volume_run(
+            &mut session,
+            "ntfs-close-canary",
+            Operation::Close { handle: file },
+        );
+        drop(session);
+        // Actual ReFS is proven by the CI Storage readback, not a synthetic name.
+        // Its ordinary OS file read above succeeds before the production gate.
+        assert_eq!(
+            festerm_windows_security::open_absolute_data_directory(&refs)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::Unsupported
+        );
+        let mut session = locations_session(policy(refs.clone()));
+        let locations = session.filesystem.location_metadata().unwrap();
+        assert_eq!(locations.len(), 1);
+        assert!(!locations[0].available && !locations[0].mutations_available);
+        let root = locations[0].virtual_root();
+        for operation in [
+            Operation::OpenReadableDirectory { path: root.clone() },
+            Operation::OpenReadableFile {
+                path: format!("{root}/public.md"),
+            },
+            Operation::OpenRead {
+                path: format!("{root}/public.md"),
+            },
+        ] {
+            assert!(session
+                .execute(operation, vec![], &CancellationToken::new())
+                .is_err());
+        }
+        assert!(session.handles.is_empty());
+        drop(session);
+        assert_eq!(
+            std::fs::read(ntfs.join("public.md")).unwrap(),
+            b"ordinary NTFS control\n"
+        );
+        assert_eq!(
+            std::fs::read(mounted.join("public.md")).unwrap(),
+            b"NTFS volume control\n"
+        );
+        assert_eq!(
+            std::fs::read(refs.join("public.md")).unwrap(),
+            b"ReFS volume control\n"
+        );
+        // The CI creator detaches only its exact two images, then removes its
+        // own files. This test never changes volumes, mountpoints or ACLs.
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn rooted_files_refuse_windows_junction_escape() {
         let (path, mut session) = session(true);
         let outside = crate::test_support::private_directory("festerm-files-outside");

@@ -1671,6 +1671,9 @@
         "rooted_publication_busy_uses_original_budget_without_late_read_or_mutation",
         "rooted_files_refuse_symlink_escape",
         "rooted_files_refuse_windows_junction_escape",
+        "rooted_files_list_native_af_unix_as_unsupported_without_opening_data",
+        "rooted_files_decline_native_refs_and_volume_mounts",
+        "volume_guid_roots_are_unsupported_without_relaxing_other_target_forms",
         "managed_filesystem_policy_requires_explicit_root_and_preserves_owned_upgrade_identity",
         "private_token_line_preserves_bound_with_lf_crlf_and_invalid_input",
         "identity_roundtrip_preserves_host_id_and_key_fingerprint",
@@ -6809,6 +6812,7 @@
         "native_revocation_tears_down_slow_output_without_stopping_persistent_shell",
         "native_takeover_waits_for_adoption_and_stale_generation_cannot_attach",
         "native_active_writer_refuses_non_takeover_before_pending_takeover_and_retains_adoption_fences",
+        "native_committed_observation_rechecks_contended_lease_without_readoption",
         "native_attachment_failure_diagnostics_are_redacted_and_boundary_exact",
         "failed_native_attach_unwind_contention_preserves_committed_writer_and_exact_pending_ticket",
         "native_attach_publication_waits_for_fresh_policy_without_replaying_attachment",
@@ -7730,6 +7734,9 @@
         "ADR-0086"
       ],
       "automated_tests": [
+        "rooted_files_list_native_af_unix_as_unsupported_without_opening_data",
+        "rooted_files_decline_native_refs_and_volume_mounts",
+        "volume_guid_roots_are_unsupported_without_relaxing_other_target_forms",
         "host_files_share_two_stream_slots_across_authenticated_connections",
         "rooted_host_busy_opening_refuses_revoked_disclosure_without_releasing_slots",
         "rooted_host_busy_disclosure_retains_aggregate_charge_after_timeout_or_abort",

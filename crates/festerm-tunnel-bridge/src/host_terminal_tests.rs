@@ -467,6 +467,26 @@ mod native_routes {
         Result<PendingTerminal<tokio::io::DuplexStream>, Error>,
         tokio::task::JoinHandle<Result<(), Error>>,
     ) {
+        pending_once_with_backend(
+            fixture,
+            request,
+            budgets,
+            scheduler,
+            Arc::new(native::NativeTerminal::new(fixture.control(), source)),
+        )
+        .await
+    }
+
+    async fn pending_once_with_backend(
+        fixture: &NativeFixture,
+        request: &Envelope<Request>,
+        budgets: &Budgets,
+        scheduler: &OutputScheduler,
+        backend: Arc<native::NativeTerminal<Policy>>,
+    ) -> (
+        Result<PendingTerminal<tokio::io::DuplexStream>, Error>,
+        tokio::task::JoinHandle<Result<(), Error>>,
+    ) {
         let Request::Attach {
             target,
             attachment,
@@ -482,7 +502,7 @@ mod native_routes {
             ConnectionPermit::reserve(budgets).unwrap(),
             owner,
             guard,
-            Arc::new(native::NativeTerminal::new(fixture.control(), source)),
+            backend,
             scheduler.clone(),
             CancellationToken::new(),
         ));
@@ -789,6 +809,135 @@ mod native_routes {
         let _ = old_server.await.unwrap();
         drop(control);
         assert!(control_server.await.unwrap().is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires explicitly built owned native helper and fixture child"]
+    async fn native_committed_observation_rechecks_contended_lease_without_readoption() {
+        use festerm_sessiond::private_storage as storage;
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Mutex,
+        };
+        let mut fixture = NativeFixture::new(true);
+        fixture.policy.capabilities.detach = true;
+        let (backend, source) = fixture.backend();
+        let budgets = Budgets::default();
+        let scheduler = OutputScheduler::default();
+        let (mut control, control_server) =
+            fixture.connect(backend, source.clone(), &budgets).await;
+        let mut creation = fixture.creation();
+        creation.recipe.args = vec![
+            "emit:ready".into(),
+            "read-line".into(),
+            "echo:observed".into(),
+            "spin".into(),
+        ];
+        let target = create(&fixture, &mut control, creation).await;
+        let lease_name = format!("host-daemon-{}.json", target.generation.get());
+        let original_epoch = fixture.checkpoint(&lease_name, 4096)["writer_epoch"]
+            .as_u64()
+            .unwrap();
+        let reads = Arc::new(AtomicUsize::new(0));
+        let forced_busy = Arc::new(AtomicUsize::new(0));
+        // The backend-owned File is the release-on-drop guard, even if the
+        // assertion or worker fails. No channel/barrier can strand the actor.
+        let held = Arc::new(Mutex::new(None::<std::fs::File>));
+        let observed_reads = reads.clone();
+        let observed_busy = forced_busy.clone();
+        let observed_held = held.clone();
+        let root = fixture.root.clone();
+        let lock_name = format!("host-daemon-{}.lock", target.generation.get());
+        let terminal_backend = native::NativeTerminal::new(fixture.control(), source)
+            .with_committed_read_observer(move |stage| match stage {
+                native::CommittedReadStage::Before => {
+                    if observed_reads.fetch_add(1, Ordering::SeqCst) == 0 {
+                        let directory = storage::private_directory(&root, false).unwrap();
+                        let file = storage::open_private_file(
+                            &directory,
+                            std::path::Path::new(&lock_name),
+                            false,
+                        )
+                        .unwrap();
+                        let deadline = Instant::now() + Duration::from_secs(1);
+                        loop {
+                            match fs2::FileExt::try_lock_exclusive(&file) {
+                                Ok(()) => break,
+                                Err(error)
+                                    if error.kind() == std::io::ErrorKind::WouldBlock
+                                        && Instant::now() < deadline =>
+                                {
+                                    std::thread::sleep(Duration::from_millis(5));
+                                }
+                                Err(error) => panic!("owned outcome lock: {error:?}"),
+                            }
+                        }
+                        *observed_held.lock().unwrap() = Some(file);
+                    }
+                }
+                native::CommittedReadStage::Busy => {
+                    if observed_held.lock().unwrap().take().is_some() {
+                        observed_busy.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+            });
+        let request = Envelope::new(
+            fixture.policy.host.host.clone(),
+            OperationId::new(),
+            Request::Attach {
+                target: target.clone(),
+                attachment: AttachmentId::new(),
+                takeover: false,
+            },
+        );
+        let (pending, server) = pending_once_with_backend(
+            &fixture,
+            &request,
+            &budgets,
+            &scheduler,
+            Arc::new(terminal_backend),
+        )
+        .await;
+        let mut pending = pending.unwrap();
+        pending.take_snapshot().unwrap();
+        let adopted = pending.adopt(&CancellationToken::new()).await;
+        let mut terminal = match adopted {
+            Ok(terminal) => terminal.spawn().unwrap(),
+            Err(error) => {
+                let server_result = tokio::time::timeout(Duration::from_secs(2), server).await;
+                assert!(held.lock().unwrap().is_none());
+                drop(control);
+                assert!(control_server.await.unwrap().is_err());
+                let root = fixture.root.clone();
+                drop(fixture);
+                assert!(
+                    !root.exists(),
+                    "owned fixture must positively close before reporting regression"
+                );
+                eprintln!("owned committed-read fixture cleanup confirmed");
+                panic!("same adoption must survive read-only contention: actual={error:?}; server={server_result:?}; forced_busy={}", forced_busy.load(Ordering::SeqCst));
+            }
+        };
+        assert_eq!(forced_busy.load(Ordering::SeqCst), 1);
+        assert!(reads.load(Ordering::SeqCst) >= 2);
+        let committed = fixture.checkpoint(&lease_name, 4096);
+        assert!(committed["pending"].is_null());
+        assert_eq!(
+            committed["writer_epoch"].as_u64().unwrap(),
+            original_epoch + 1,
+            "one original adoption, no second Attach/Adopt"
+        );
+        terminal.input(b"once\n").unwrap();
+        until(&mut terminal, b"observed:once").await;
+        detached(&mut terminal).await;
+        assert!(server.await.unwrap().is_ok());
+        drop(control);
+        assert!(control_server.await.unwrap().is_err());
+        assert!(held.lock().unwrap().is_none());
+        let root = fixture.root.clone();
+        drop(fixture);
+        assert!(!root.exists());
+        eprintln!("owned committed-read fixture cleanup confirmed");
     }
 
     #[tokio::test]

@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "68cd812c0d15c18cab30c3a36cf4bfa3f8b255cde8ed1b96c4592ca7c3a4e730"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "60cf1ef5c729cb92347d1cc28a2712cb42ab842df8c7405cc922f9e219161b27"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,8 +12,8 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 
 Use for: Which local settings and identity are accepted before hosting can start?
 
-- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Validated desktop consent and exact policy snapshot
-- [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — Fresh ordinary policy and readiness gating
+- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Desktop approval snapshot and exact settings before enable
+- [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — Fresh ordinary policy and readiness without drifted identity grant
 
 Evidence:
 - [`host_desktop_consent_atomically_binds_settings_and_exact_snapshot`](../../crates/festerm-host-setup/src/lifecycle.rs) — Binds approved settings to the exact snapshot and rejects drift
@@ -21,15 +21,15 @@ Evidence:
 
 Caveats:
 - Changed settings require foreground review before runtime proceeds.
+- Ordinary access requires a verified lease, not identity alone.
 - Admission waits for the real service lease, not drifted consent.
-- Ordinary access never acquires permission from identity alone.
 
 ## Discovery binding
 
 Use for: How are hosted sessions and exact host bindings discovered without stale UI state?
 
 - [`Inventory`](../../app/festerm/src/discovery.rs) — Native, tmux, screen, and hosted runtime inventory
-- [`HostBinding`](../../crates/festerm-tunnel-client/src/service.rs) — Resolved tunnel host identity and public key
+- [`HostBinding`](../../crates/festerm-tunnel-client/src/service.rs) — Exact selected tunnel host identity and public key
 
 Evidence:
 - [`changed_inventory_is_published_and_periodic_discovery_continues`](../../app/festerm/src/discovery.rs) — Publishes inventory changes and keeps polling alive
@@ -59,12 +59,12 @@ Caveats:
 
 Use for: How are PowerShell sessions bounded to explicit SSH trust and PSRP transport?
 
-- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — SSH subsystem wrapping PSRP with explicit host-key trust
+- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — SSH subsystem wrapper for structured PSRP over explicit host trust
 
 Evidence:
 - [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — Real PSRP SSH session round-trips streams and rejects misuse
 
 Caveats:
 - SSH uses explicit host-key trust and no PTY or shell fallback.
-- The subsystem is opened as a native PowerShell endpoint, not a shell.
+- The subsystem opens a native PowerShell endpoint, not a shell.
 - No client recipe may import host state or grants.

@@ -21,6 +21,8 @@ pub fn has_console_window() -> bool {
 
 #[cfg(windows)]
 mod imp {
+    #[cfg(feature = "test-support")]
+    pub(super) mod af_unix_test_fixture;
     pub(super) mod retained_link;
 
     use std::{
@@ -4314,3 +4316,6 @@ pub use imp::{
     system_directory, trusted_legacy_lock_file, trusted_private_storage_ancestor, DefaultDaclGuard,
     SecurityMetadata, SecurityPrivilegeGuard, StagingParentSecurity, UnsupportedSecurityMetadata,
 };
+
+#[cfg(all(windows, feature = "test-support"))]
+pub use imp::af_unix_test_fixture::AfUnixFixture;

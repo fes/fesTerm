@@ -65,6 +65,44 @@ fn parses_only_the_recognized_substitute_path() {
 }
 
 #[test]
+fn volume_guid_roots_are_unsupported_without_relaxing_other_target_forms() {
+    for tag in [IO_REPARSE_TAG_MOUNT_POINT, IO_REPARSE_TAG_SYMLINK] {
+        for name in [
+            r"\??\Volume{03978989-4390-4c0e-ae48-3b3145a3d3c0}\",
+            r"\??\volume{03978989-4390-4C0E-AE48-3B3145A3D3C0}\",
+        ] {
+            assert_eq!(
+                parse_payload(&make_payload(tag, 0, name, ""))
+                    .err()
+                    .expect("target must remain refused")
+                    .kind(),
+                io::ErrorKind::Unsupported,
+            );
+        }
+        for name in [
+            r"\??\Volume{x}\",
+            r"\??\Volume{03978989-4390-4c0e-ae48-3b3145a3d3cg}\",
+            r"\??\Volume{0397898944390-4c0e-ae48-3b3145a3d3c0}\",
+            r"\??\Volume{03978989-4390-4c0e-ae48-3b3145a3d3c0}",
+            r"\??\Volume{03978989-4390-4c0e-ae48-3b3145a3d3c0}\child",
+        ] {
+            assert_eq!(
+                parse_payload(&make_payload(tag, 0, name, ""))
+                    .err()
+                    .expect("target must remain refused")
+                    .kind(),
+                io::ErrorKind::InvalidData,
+            );
+        }
+    }
+    // Ordinary absolute DOS junction parsing remains the supported route.
+    let bytes = make_payload(IO_REPARSE_TAG_MOUNT_POINT, 0, r"\??\C:\fixture\target", "");
+    assert!(
+        matches!(parse_payload(&bytes).unwrap(), WindowsLinkTarget::AbsoluteDos(path) if path == Path::new(r"C:\fixture\target"))
+    );
+}
+
+#[test]
 fn rejects_malformed_payloads_and_ambiguous_names() {
     let tag = IO_REPARSE_TAG_SYMLINK;
     for name in [

@@ -262,12 +262,33 @@ fn parse_payload(bytes: &[u8]) -> io::Result<WindowsLinkTarget> {
         return Ok(WindowsLinkTarget::ParentRelative(PathBuf::from(substitute)));
     }
     let dos = substitute.strip_prefix(r"\??\").ok_or_else(invalid)?;
+    // A well-formed volume root is a real but unsupported namespace, not a
+    // malformed DOS junction. Never turn it into a path that may be opened.
+    if volume_guid_root(dos) {
+        return Err(io::ErrorKind::Unsupported.into());
+    }
     if !matches!(dos.as_bytes().get(..3), Some([drive, b':', b'\\']) if drive.is_ascii_alphabetic())
         || (dos.len() != 3 && !dos[3..].split('\\').all(|name| component(name, false)))
     {
         return Err(invalid());
     }
     Ok(WindowsLinkTarget::AbsoluteDos(PathBuf::from(dos)))
+}
+
+fn volume_guid_root(path: &str) -> bool {
+    let Some(guid) = path.get(7..).and_then(|tail| tail.strip_suffix("}\\")) else {
+        return false;
+    };
+    path.get(..7)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("Volume{"))
+        && guid.len() == 36
+        && guid.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        })
 }
 
 fn name_range(offset: usize, length: usize, limit: usize) -> io::Result<std::ops::Range<usize>> {
