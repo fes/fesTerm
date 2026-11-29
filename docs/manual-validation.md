@@ -8389,6 +8389,12 @@ Required Windows CI execution is pending; host cross-compilation is not native
 qualification. This automates only that unsupported-reparse backend case;
 existing shared-widget Unsupported-row tests compose presentation, while ReFS,
 mounted folders and deployed GUI/mobile qualification remain separate.
+The ignored `rooted_files_decline_native_refs_and_volume_mounts` companion uses
+only newly owned images on a disposable GitHub-hosted Windows runner. It must
+prove actual NTFS-mounted-child and ReFS-volume OS reads, production refusal
+and an ordinary NTFS read control, followed by exact image detach and owned
+cleanup. Its required native CI execution is pending; the original deployed
+UNOBSERVED attempts and wider client scope remain unchanged.
 Missing locations or Start in must leave unrelated HOST/shell
 service available. Move or replace a parent after staging upload or reviewing
 Delete and verify further writes/publication/deletion refuse with recovery

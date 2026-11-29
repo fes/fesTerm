@@ -314,11 +314,20 @@ jobs:
           FESTERM_SESSIOND_TEST_RUNTIME_ROOT="$test_runtime_root" cargo nextest run --workspace --features festerm/javascript-program-dev --profile ci
           FESTERM_SESSIOND_TEST_RUNTIME_ROOT="$test_runtime_root" cargo test --workspace --features festerm/javascript-program-dev --doc
       - name: Run Windows workspace tests with native exit metadata
+        id: windows-workspace-tests
         if: matrix.os == 'windows-latest'
         shell: pwsh
         run: .\scripts\run-windows-tests.ps1 -CargoArguments @('test', '--workspace', '--features', 'festerm/javascript-program-dev')
         env:
           FESTERM_REQUIRE_WINDOWS_SYMLINKS: '1'
+      - name: Qualify native Files ReFS and mounted-volume refusals
+        if: "!cancelled() && matrix.os == 'windows-latest' && (steps.windows-workspace-tests.outcome == 'success' || steps.windows-workspace-tests.outcome == 'failure')"
+        timeout-minutes: 12
+        shell: pwsh
+        env:
+          FESTERM_RUN_OPTIONAL_VALIDATION: '1'
+          FESTERM_REQUIRE_WINDOWS_FILES_VOLUMES: '1'
+        run: .\scripts\run-optional-validation.ps1 -WindowsFilesVolumesOnly -ResultPath target/windows-files-volumes.jsonl
       - name: Require the native Windows WMI starter lifecycle regression
         if: matrix.os == 'windows-latest'
         shell: pwsh
@@ -333,6 +342,13 @@ jobs:
           }
           & .\scripts\run-windows-tests.ps1 -CargoArguments ($arguments + @('--nocapture'))
           if ($LASTEXITCODE -ne 0) { throw 'Required WMI starter lifecycle regression failed.' }
+      - name: Retain native Files volume qualification results
+        if: always() && matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: windows-files-volume-qualification
+          path: target/windows-files-volumes.jsonl
+          if-no-files-found: warn
       - if: always() && matrix.os != 'windows-latest'
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:

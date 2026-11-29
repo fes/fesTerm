@@ -2,6 +2,7 @@
 param(
     [switch] $MarkdownScrollingOnly,
     [switch] $WindowsPublisherOnly,
+    [switch] $WindowsFilesVolumesOnly,
     [string] $ResultPath = $(if ($env:FESTERM_OPTIONAL_VALIDATION_RESULT_PATH) {
         $env:FESTERM_OPTIONAL_VALIDATION_RESULT_PATH
     } else {
@@ -51,6 +52,16 @@ function Invoke-VisualStudioCommand {
 
 if ($env:FESTERM_RUN_OPTIONAL_VALIDATION -ne '1') {
     throw 'Set FESTERM_RUN_OPTIONAL_VALIDATION=1 to run optional validation.'
+}
+
+# The volume fixture is opt-in and refuses any non-disposable runner itself.
+if ($WindowsFilesVolumesOnly) {
+    if ($MarkdownScrollingOnly -or $WindowsPublisherOnly -or $ProvisionPsRpRunner -or
+        $env:FESTERM_RUN_TERMINAL_CAPABILITY_PROBE -eq '1') {
+        throw 'Windows volume qualification cannot be combined with another dispatch.'
+    }
+    & "$PSScriptRoot/run_windows_files_volume_validation.ps1" -ResultPath $ResultPath
+    return
 }
 
 # Dedicated collector dispatch precedes aggregate output and other suites.

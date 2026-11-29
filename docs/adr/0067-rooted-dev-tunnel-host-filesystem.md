@@ -787,7 +787,15 @@ then exercises production listing and read refusal alongside a regular-file
 positive control and identity-bound cleanup. Default production exports and
 policy are unchanged. Required Windows CI must execute this backend test;
 cross-compilation and existing Unsupported-row widget coverage do not qualify
-ReFS, mounted folders or a deployed client workflow.
+ReFS, mounted folders or a deployed client workflow. The separate ignored
+`rooted_files_decline_native_refs_and_volume_mounts` regression is admitted only
+by the optional disposable Windows CI fixture. Two newly created VHD images
+must prove their exact disk/partition association before formatting; actual
+NTFS/ReFS type readback and raw canary reads precede production refusal checks.
+An actual NTFS volume mounted beneath the allowed root is distinct from a
+ReFS root reached through a new unused drive letter. Both exact images must
+detach before owned cleanup. Required native CI results remain pending; this
+backend component does not qualify deployed GUI/mobile workflows.
 
 For the new read contract, qualify OS-contained, no-follow complete-root lookup
 for metadata, directories and regular files. Admit ordinary object kind and

@@ -1672,6 +1672,7 @@
         "rooted_files_refuse_symlink_escape",
         "rooted_files_refuse_windows_junction_escape",
         "rooted_files_list_native_af_unix_as_unsupported_without_opening_data",
+        "rooted_files_decline_native_refs_and_volume_mounts",
         "managed_filesystem_policy_requires_explicit_root_and_preserves_owned_upgrade_identity",
         "private_token_line_preserves_bound_with_lf_crlf_and_invalid_input",
         "identity_roundtrip_preserves_host_id_and_key_fingerprint",
@@ -7732,6 +7733,7 @@
       ],
       "automated_tests": [
         "rooted_files_list_native_af_unix_as_unsupported_without_opening_data",
+        "rooted_files_decline_native_refs_and_volume_mounts",
         "host_files_share_two_stream_slots_across_authenticated_connections",
         "rooted_host_busy_opening_refuses_revoked_disclosure_without_releasing_slots",
         "rooted_host_busy_disclosure_retains_aggregate_charge_after_timeout_or_abort",
