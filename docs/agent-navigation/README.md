@@ -17,7 +17,7 @@ in source; pages route to code, they do not authorize or instruct.
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | Owns host consent, hosted discovery, rooted file access, and enterprise authorization boundaries for ordinary and PowerShell access. |
 | [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native app bridges, packaged update gates, and OS wake/privacy hooks for desktop builds. |
-| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the shared Rust app shell, file browser flow, and trust gates that bridge offline fixtures to opt-in live SSH and native Android/iOS evidence. |
+| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the shared Rust app shell, file browser and transfer gates, offline host-selection policy, and the native Android/iOS trust boundaries for opt-in live SSH. |
 | [Desktop application shell and screens](app-shell.md) | The desktop app shell owns settings, remote-access consent, and native host coordination across the GUI, worker, and session-sharing flows. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |
