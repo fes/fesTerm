@@ -87,7 +87,6 @@ impl fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
-#[cfg(any(feature = "host-routing", test))]
 impl Error {
     fn during_opening(self, phase: OpeningPhase) -> Self {
         match self {
