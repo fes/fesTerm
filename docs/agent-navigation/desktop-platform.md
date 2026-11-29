@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "2f8b2f10ade272d3205d7c2f7e79227817658fa98bf89b09765dc03792d672d6"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "d15d104fde65b4d9d8a8784323d2db8b0397d154f95b3f4c19b6534b6666c5fd"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,11 +12,11 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: How does a packaged app decide update availability and whether it may self-install?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker chooses developer, managed, or self-updating install path.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns installation kind, verification key, and gated update flow.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating path.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and gated update flow.
 
 Evidence:
-- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a public verification key.
+- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a verification key.
 - [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers are treated as self-installable.
 
 Caveats:
@@ -38,7 +38,7 @@ Evidence:
 Caveats:
 - Exactly one smoke mode and result path may be active.
 - This exercises the live app and PTY, not mocks.
-- Platform-specific expectations are OS-specific.
+- Platform-specific expectations remain OS-specific.
 
 ## MacOS bridge
 
