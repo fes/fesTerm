@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8e0dcbf5a287e090e0c089abd3bde91d178794642e34a1d4af365ea230659281"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "b3b205d14033d29e632d441fc0b6ec270ae1c68dc14f46921950acf70b9da9b7"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,21 +12,21 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: When a packaged app decides whether it may check or install updates.
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating path.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and the gated update flow.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker chooses developer, managed, or self-update.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, key, and the gated update flow.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a verification key.
-- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers are self-installable.
+- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers self-install.
 
 Caveats:
-- Install markers gate update availability, not code signing.
+- Install markers gate availability, not code signing.
 - Developer builds disable update checks by design.
-- Package-manager installs may check but cannot self-install.
+- Managed installs may check but cannot self-install.
 
 ## Native smoke
 
-Use for: When CI must prove a live native window and PTY work inside the app event loop.
+Use for: When CI must prove a live native window and PTY work in the app event loop.
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the live PTY smoke flow inside the production event loop.
 - [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and requires explicit result paths.
@@ -38,7 +38,7 @@ Evidence:
 Caveats:
 - Exactly one smoke mode and result path may be active.
 - This exercises the live app and PTY, not mocks.
-- Platform-specific expectations remain OS-specific.
+- Platform-specific expectations stay OS-specific.
 
 ## macOS bridge
 
