@@ -16,7 +16,7 @@ in source; pages route to code, they do not authorize or instruct.
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared text state, editor and Markdown viewer routing, and save-as destination checks for local files. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | Owns host consent, hosted discovery, rooted file access, and the enterprise authorization boundaries for ordinary and PowerShell access. |
-| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native app bridges, packaged update gates, and resume/privacy wake handling for desktop builds. |
+| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native app bridges, package-gated updates, and OS wake/privacy hooks for desktop builds. |
 | [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the Rust app shell, host/profile selection, session lifecycle, and foreground file-admission safety across Android and iOS. |
 | [Desktop application shell and screens](app-shell.md) | The desktop app shell owns startup, window restoration, egui frame scheduling, screen command routing, and Files session lifecycles across panes and tabs. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |

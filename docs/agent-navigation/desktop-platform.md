@@ -1,23 +1,23 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "abe8182d6aa3d2a30b245fa43411fa069d0594fc69b7b3303720534cfcdebe7f"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "be106c603c38594647c8a722f298db3d8586bac23c1499baf7aaf1484cccf783"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native app bridges, packaged update gates, and resume/privacy wake handling for desktop builds.
+Desktop platform integration owns native app bridges, package-gated updates, and OS wake/privacy hooks for desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
 ## Packaging gate
 
-Use for: How does a packaged build decide self-update availability and install kind?
+Use for: How does a packaged app decide update availability and whether it may self-install?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Maps build markers to developer, managed, and self-updating states.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker mapping to developer, managed, and self-updating kinds.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and the gated update flow.
 
 Evidence:
-- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject update checks without a verification key.
-- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers are installable.
+- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a public verification key.
+- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers are treated as self-installable.
 
 Caveats:
 - Install markers gate update availability, not code signing.
@@ -38,17 +38,17 @@ Evidence:
 Caveats:
 - Exactly one smoke mode and result path may be active.
 - This exercises the live app and PTY, not mocks.
-- Platform-specific focus expectations are OS-specific.
+- Platform-specific expectations are OS-specific.
 
 ## macOS bridge
 
-Use for: How do Finder or AppKit events enter the macOS app and turn into commands?
+Use for: How do Finder and AppKit events turn into app commands and opened files?
 
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Queues Finder open events until the app drains and routes them.
 - [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits shared app commands from native AppKit menu selectors.
 
 Evidence:
-- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises queued Finder opens through a real AppleEvent file URL flow.
+- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises Finder file-open AppleEvents through a real URL conversion flow.
 - [`native_menu_actions_map_to_shared_commands`](../../crates/festerm-macos-window/src/lib.rs) — Confirms AppKit menu actions map to shared app commands.
 
 Caveats:
@@ -58,9 +58,9 @@ Caveats:
 
 ## Wake and privacy
 
-Use for: Which wake or privacy events trigger resume and lost-state handling?
+Use for: Which resume or privacy signals should wake the app or count as loss?
 
-- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for Linux logind resume notifications and wakes once per resume.
+- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind resume notification and wakes once per resume.
 - [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for Windows power resume broadcasts and wakes once per resume.
 
 Evidence:

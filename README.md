@@ -52,9 +52,13 @@ Android/Linux component verified the read-only controls, download and independen
 Local Delete; wider native crosscuts remain pending. Pinned [Android ordinary Files components](validation/dev-tunnels/mobile-files-android-native-components.json)
 are accepted against Linux, Windows and Mac, with separately attributed builds.
 Pinned [iOS Simulator components](validation/dev-tunnels/mobile-files-ios-native-components.json)
-qualify only their recorded private SDK artifact and component scope. Full iOS
-Files pairs, active-transfer background/return/reconnect and
-combined-release qualification remain pending. The grant is off by default and can be changed/revoked on
+retain their build attribution. Reuse accepted restart and active-transfer retirement
+after switching to the home screen, explicit Reconnect components, supported
+mkdir/layout, UIKit Save and Android lock-callback composition. iOS folder
+creation on Linux and Windows has not been observed. Item25 remains
+open for the reported iPhone post-lock Files recovery failure, normal native
+sign-out/re-auth delivery and named Windows filesystem/Linux mount-identity
+prerequisites. These are scoped components, not combined-release acceptance. The grant is off by default and can be changed/revoked on
 an existing host. A [pinned Mac-to-Linux native check](validation/dev-tunnels/linux-files-native-readwrite.json)
 qualifies a reviewed read/write grant, small upload/download, preview and mkdir
 with Delete off. The [signed 0.17.24 component record](validation/dev-tunnels/files-native-0.17.24.json)
@@ -69,8 +73,8 @@ native/provider Desktop qualification remains pending.
 Newly reviewed Files settings separate **Allowed locations** from **Start in**.
 If a starting folder becomes unavailable, **Choose location…** opens a fresh
 authenticated chooser for the same host. When the failed opening has no
-authenticated host identity, select the host again. This recovery still needs
-native Desktop/iOS/Android qualification.
+authenticated host identity, select the host again. Reuse the separately
+attributed missing-Start recovery components.
 An explicit bounded allowlist uses authenticated location selection on Desktop
 and Mobile; display paths remain separate from the virtual paths captured by
 transfers. Existing singleton settings retain their encoding shape and read
@@ -78,16 +82,16 @@ rules when only Start in changes.
 The new read route admits supported ordinary data directories while preserving
 strict mutation/publication checks and the separate Write/Delete controls.
 Wider mounted-volume, starting-directory and allowlist native qualification
-remains pending under [#938](https://github.com/fes/fesTerm/issues/938). A pinned
+remains pending under [the native Files boundary work](https://github.com/fes/fesTerm/issues/938). A pinned
 [Linux-to-Mac mounted-volume component](validation/dev-tunnels/macos-noowners-host-client-native-component.json)
 passed discovery of a later-mounted APFS/noowners volume, private/shared-folder
 preview, exact-hash download and a refused write, with complete cleanup.
 Separate in-process components qualify the [source-pinned macOS noowners advisory](validation/dev-tunnels/macos-noowners-files-native-component.json)
 and [Linux regular-file reopening with foreign procfs](validation/dev-tunnels/linux-foreign-procfs-native-component.json).
-These preserve their source and fixture attribution; neither is a deployed
-control-state or combined-release claim. Readable-directory metadata reports
-strict parent ineligibility to existing mutation controls; a fresh disabled-control
-visual check remains pending. New peers can
+These retain their source attribution. Separate Mac31 lifecycle/advisory-control,
+Windows NTFS held-parent/UI-cleanup and corrected Unavailable-presentation
+components are accepted at their recorded scopes; named filesystem prerequisites
+remain open, without another whole-platform or release claim. New peers can
 negotiate read-only link traversal within the explicit allowed union; legacy
 operations retain link refusal. Broader Desktop/mobile link workflow
 qualification remains open; production HOME access is unchanged. On macOS, the
