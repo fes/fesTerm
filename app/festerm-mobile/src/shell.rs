@@ -651,27 +651,7 @@ fn settings_screen(
     }
     section_header(ui, "Dev Tunnels", None, false);
     #[cfg(feature = "live-ssh")]
-    card(ui, |ui| {
-        for (id, login) in &data.tunnel_accounts {
-            ui.push_id(id, |ui| {
-                ui.label(format!("@{login}"));
-                if button(ui, ButtonKind::Secondary, "Sign in again", true).clicked() {
-                    actions.push(ShellAction::ReauthenticateTunnelAccount(id.clone()));
-                }
-                if button(ui, ButtonKind::Secondary, "Sign out", true).clicked() {
-                    actions.push(ShellAction::SignOutTunnelAccount(id.clone()));
-                }
-            });
-        }
-        let label = if data.tunnel_accounts.is_empty() {
-            "Sign in with GitHub"
-        } else {
-            "Add account"
-        };
-        if button(ui, ButtonKind::Primary, label, true).clicked() {
-            actions.push(ShellAction::AddTunnelAccount);
-        }
-    });
+    tunnel_accounts_card(ui, &data.tunnel_accounts, actions);
     ui.collapsing("Legacy tunnel setup", |ui| {
         if button(ui, ButtonKind::Secondary, "Copy host installer…", true).clicked() {
             actions.push(ShellAction::OpenHostSetup);
@@ -701,6 +681,86 @@ fn settings_screen(
             actions.push(ShellAction::OpenDemo);
         }
     });
+}
+
+#[cfg(feature = "live-ssh")]
+fn tunnel_accounts_card(
+    ui: &mut Ui,
+    accounts: &[(String, String)],
+    actions: &mut Vec<ShellAction>,
+) {
+    card(ui, |ui| {
+        egui::Frame::new()
+            .inner_margin(Margin::same(space::LG as i8))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = space::SM;
+                for (id, login) in accounts {
+                    ui.push_id(id, |ui| {
+                        ui.label(format!("@{login}"));
+                        if button(ui, ButtonKind::Secondary, "Sign in again", true).clicked() {
+                            actions.push(ShellAction::ReauthenticateTunnelAccount(id.clone()));
+                        }
+                        if button(ui, ButtonKind::Secondary, "Sign out", true).clicked() {
+                            actions.push(ShellAction::SignOutTunnelAccount(id.clone()));
+                        }
+                    });
+                }
+                let label = if accounts.is_empty() {
+                    "Sign in with GitHub"
+                } else {
+                    "Add account"
+                };
+                if button(ui, ButtonKind::Primary, label, true).clicked() {
+                    actions.push(ShellAction::AddTunnelAccount);
+                }
+            });
+    });
+}
+
+#[cfg(all(test, feature = "live-ssh"))]
+#[test]
+fn tunnel_account_buttons_have_card_insets_and_separate_touch_targets() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    for width in [320.0, 390.0, 834.0] {
+        let accounts = vec![
+            ("first".into(), "example1".into()),
+            ("second".into(), "example2".into()),
+        ];
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(width, 600.0))
+            .build_ui_state(
+                |ui, actions: &mut Vec<ShellAction>| {
+                    ui.set_style(crate::mobile_style(ui.style()));
+                    egui::Frame::new()
+                        .inner_margin(Margin::symmetric(16, 0))
+                        .show(ui, |ui| tunnel_accounts_card(ui, &accounts, actions));
+                },
+                Vec::new(),
+            );
+        harness.run_steps(3);
+        let mut buttons: Vec<_> = ["Sign in again", "Sign out", "Add account"]
+            .into_iter()
+            .flat_map(|label| harness.get_all_by_label(label))
+            .collect();
+        buttons.sort_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+        assert_eq!(buttons.len(), 5);
+        for button in &buttons {
+            let rect = button.rect();
+            assert!(
+                rect.left() >= 32.0 && rect.right() <= width - 32.0,
+                "{rect:?}"
+            );
+            assert!(rect.height() >= space::TOUCH);
+        }
+        for pair in buttons.windows(2) {
+            assert!(pair[1].rect().top() - pair[0].rect().bottom() >= space::SM);
+        }
+        buttons[0].click();
+        harness.run_steps(3);
+        assert!(
+            matches!(harness.state().as_slice(), [ShellAction::ReauthenticateTunnelAccount(id)] if id == "first")
+        );
+    }
 }
 
 #[cfg(all(feature = "live-ssh", unix))]

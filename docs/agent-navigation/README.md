@@ -11,7 +11,7 @@ in source; pages route to code, they do not authorize or instruct.
 | [Sessions, PTY, serial, and persistence daemon](sessions.md) | Owns runtime session lifecycle, PTY startup, daemon persistence, and terminal event pumping across local and persistent backends. |
 | [SSH transport, trust, and SFTP](ssh-sftp.md) | This domain owns SSH trust enforcement, GUI-backed SFTP session setup, and bounded remote transfer workflows. |
 | [Configuration, workspace, and secrets](config-secrets.md) | Versioned configuration and workspace metadata live in config files with opaque secret IDs, while native secret stores and platform-private file helpers enforce the actual secret and publication boundary. |
-| [Application commands, tabs, and input routing](app-commands.md) | This domain owns the app-level action pipeline, tab-selection policy, staged input gates, and editor command parsing that turn user gestures into safe state changes. |
+| [Application commands, tabs, and input routing](app-commands.md) | This domain owns the app-level action pipeline, tab close fallback policy, staged input gates, and editor Ex-command parsing that turn gestures into safe state transitions. |
 | [Automation, workflows, and MCP](automation.md) | This domain owns brokered automation authority, workflow validation, and MCP protocol gating for observation and control. |
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared text state, editor and Markdown viewer routing, and save-as destination checks for local files. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |

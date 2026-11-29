@@ -644,6 +644,11 @@ mod tests {
                 assert!(rect.width() >= 44.0 && rect.height() >= 44.0);
                 assert!(rect.left() >= 16.0 && rect.right() <= width - 16.0);
             }
+            let transfers = harness.get_by_label("Transfers").rect();
+            assert!(
+                transfers.bottom() <= 853.0,
+                "Transfers must fit: {transfers:?}"
+            );
             let upload = harness.get_by_label("Upload").rect();
             let download = harness.get_by_label("Download").rect();
             assert_eq!(upload.top(), download.top(), "transfers share one row");

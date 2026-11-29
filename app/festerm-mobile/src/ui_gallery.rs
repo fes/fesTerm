@@ -691,6 +691,21 @@ fn capture_mobile_ui_gallery() {
     );
 }
 
+#[test]
+#[ignore = "explicit screenshot generation requires a working headless wgpu adapter"]
+fn capture_files_viewport_review() {
+    capture_gallery(
+        &["files", "files-filter"],
+        &[
+            ("phone-small", 360.0, 640.0, 0.0),
+            ("phone", 390.0, 844.0, 0.0),
+            ("phone-large", 430.0, 932.0, 0.0),
+            ("landscape", 844.0, 390.0, 0.0),
+            ("tablet", 834.0, 1194.0, 0.0),
+        ],
+    );
+}
+
 #[cfg(all(feature = "host-clients", unix))]
 #[test]
 #[ignore = "explicit screenshot generation requires a working headless wgpu adapter"]
