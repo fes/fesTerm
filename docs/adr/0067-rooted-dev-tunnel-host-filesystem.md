@@ -631,6 +631,9 @@ retained Files session rather than the Profiles notice. This preserves the
 original target and uncertain deletion result and permits an explicit retry.
 The original connection warning also remains visible, including uncertainty
 about a transfer's publication or cleanup.
+Opening errors also retain their safe typed cause and distinguish browsing from
+transfer connection setup, as the Desktop workflow already does. Raw remote
+recovery paths and credential references are not included.
 It does not grant fresh authority or replay operations. Validation impact:
 GUI:MOB-11; actual-widget refusal and lock/Home foreground-admission regressions
 cover this routing. Physical-device reconnect qualification remains pending.

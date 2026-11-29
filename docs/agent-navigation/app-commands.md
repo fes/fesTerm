@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "0e88af7c1404e69042972eefa2b7e35e98d8f05aee738574d506c44c6d2c02b8"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "3e881bdefa7f98a78fded49e0dae907db0bc81ef560ce530d30b394d1c76a0e1"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the app-level action protocol, tab lifecycle policy, and keyboard/overlay gates that turn gestures into terminal-safe state changes.
+Owns the app-level action protocol, tab lifecycle policy, and keyboard/overlay gates that turn gestures into terminal-safe state changes.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -13,7 +13,7 @@ Canonical docs: [docs/application-command-model.md](../../docs/application-comma
 Use for: A widget or launcher needs a gesture turned into a state-changing app intent.
 
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — product action enum every invocation surface dispatches
-- [`AppState`](../../app/festerm/src/tabs.rs) — window state that owns the tab list and active tab cursor
+- [`AppState`](../../app/festerm/src/tabs.rs) — window state owning the tab list and active tab cursor
 - [`dispatch`](../../app/festerm/src/tabs.rs) — single mutation path from command to tab and session state
 
 Evidence:
@@ -29,8 +29,8 @@ Caveats:
 
 Use for: A tab is closing and the fallback focus target must be chosen.
 
-- [`close`](../../app/festerm/src/tabs.rs) — removes a tab and selects the next active tab
 - [`AppState`](../../app/festerm/src/tabs.rs) — tracks activation history and fallback order for close decisions
+- [`close`](../../app/festerm/src/tabs.rs) — removes a tab and selects the next active tab
 
 Evidence:
 - [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — neighbor fallback when activation history is empty

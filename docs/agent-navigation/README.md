@@ -11,13 +11,13 @@ in source; pages route to code, they do not authorize or instruct.
 | [Sessions, PTY, serial, and persistence daemon](sessions.md) | Owns runtime session lifecycle, PTY startup, daemon persistence, and terminal event pumping across local and persistent backends. |
 | [SSH transport, trust, and SFTP](ssh-sftp.md) | This domain owns SSH trust enforcement, GUI-backed SFTP session setup, and bounded remote transfer workflows. |
 | [Configuration, workspace, and secrets](config-secrets.md) | Owns configuration and workspace metadata plus opaque credential references, while native secret storage and platform file-security helpers protect the secret boundary and private publication. |
-| [Application commands, tabs, and input routing](app-commands.md) | This domain owns the app-level action protocol, tab lifecycle policy, and keyboard/overlay gates that turn gestures into terminal-safe state changes. |
+| [Application commands, tabs, and input routing](app-commands.md) | Owns the app-level action protocol, tab lifecycle policy, and keyboard/overlay gates that turn gestures into terminal-safe state changes. |
 | [Automation, workflows, and MCP](automation.md) | This domain owns brokered automation authority, workflow validation, and MCP protocol gating for observation and control. |
-| [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document identity, editor/viewer routing, and Markdown snapshot loading for open text files. |
+| [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared text state, editor and Markdown viewer routing, and save-as destination checks for local files. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | Owns host consent, hosted discovery, rooted file access, and the enterprise authorization boundaries for ordinary and PowerShell access. |
 | [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native app bridges, packaged update gates, and resume/privacy wake handling for desktop builds. |
-| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the shared Rust app runtime, offline fixture browsing, and Android/iOS bridges for terminal sessions and file safety. |
+| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the Rust app shell, host/profile selection, session lifecycle, and foreground file-admission safety across Android and iOS. |
 | [Desktop application shell and screens](app-shell.md) | The desktop app shell owns startup, window restoration, egui frame scheduling, screen command routing, and Files session lifecycles across panes and tabs. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |

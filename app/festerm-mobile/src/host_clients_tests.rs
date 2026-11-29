@@ -73,6 +73,69 @@ fn files_privacy_invalidation_between_admission_and_registration_never_mints_a_n
 }
 
 #[test]
+fn files_open_failure_keeps_stage_and_typed_cause_without_remote_paths() {
+    use festerm_host_protocol::{ContractError, Refusal};
+    use festerm_tunnel_bridge::{file_client, file_protocol};
+    use host_client::ordinary::FilesError;
+
+    let browsing = "Could not connect to files";
+    let transfer = "Could not open the Files transfer channel";
+    let budgets = Budgets::default();
+    let held: Vec<_> = (0..festerm_host_protocol::MAX_CLIENTS)
+        .map(|_| ConnectionPermit::reserve(&budgets).unwrap())
+        .collect();
+    let exhausted = match ConnectionPermit::reserve(&budgets) {
+        Err(error) => error,
+        Ok(_) => panic!("the real connection budget must refuse another client"),
+    };
+    assert_eq!(exhausted, ContractError::Busy);
+    let local_busy = files_open_error(
+        transfer,
+        FilesError::Host(host_client::Failure::Control(
+            festerm_tunnel_client::host_control::Error::Contract(exhausted),
+        )),
+    );
+    assert!(local_busy.starts_with(transfer) && local_busy.contains("Local connection resources"));
+    drop(held);
+    assert!(ConnectionPermit::reserve(&budgets).is_ok());
+    let limit = files_open_error(
+        transfer,
+        FilesError::Host(host_client::Failure::Control(
+            festerm_tunnel_client::host_control::Error::Contract(ContractError::Limit),
+        )),
+    );
+    assert!(limit.starts_with(transfer) && limit.contains("protocol resource limit"));
+    assert_ne!(
+        limit, local_busy,
+        "protocol bounds are not client exhaustion"
+    );
+    let busy = files_open_error(
+        transfer,
+        FilesError::Host(host_client::Failure::Control(
+            festerm_tunnel_client::host_control::Error::Refused(Refusal::Busy),
+        )),
+    );
+    assert!(busy.starts_with(transfer) && busy.contains("host is busy"));
+    assert_ne!(busy, local_busy, "remote refusal is not local exhaustion");
+    let refused = files_open_error(
+        browsing,
+        FilesError::Files(file_client::Error::Remote {
+            code: file_protocol::ErrorCode::Denied,
+            recovery_path: Some("/private/DO-NOT-DISCLOSE?token=SECRET".into()),
+        }),
+    );
+    assert!(refused.starts_with(browsing) && refused.contains("Denied"));
+    assert!(!refused.contains("DO-NOT-DISCLOSE") && !refused.contains("SECRET"));
+    let closed = files_open_error(transfer, FilesError::Files(file_client::Error::Closed));
+    let protocol = files_open_error(transfer, FilesError::Files(file_client::Error::Protocol));
+    assert!(closed.contains("closed") && protocol.contains("protocol refused"));
+    assert_ne!(
+        closed, protocol,
+        "second-channel failures must remain distinguishable"
+    );
+}
+
+#[test]
 fn files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch() {
     use festerm_ios_lock::{
         AppLock, Availability, BiometryKind, FakeLocker, LifecycleEvent, ManualClock,

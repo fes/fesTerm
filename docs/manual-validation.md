@@ -2277,6 +2277,9 @@ cleanup, must remain visible alongside the refusal. Changed or removed saved
 destinations must refuse without opening a connection. Widget and lifecycle
 regressions cover error visibility and fresh foreground admission; the reported
 physical-iPhone reconnect failure remains under investigation.
+Opening failures must retain both their stage (browsing or transfer connection)
+and their safe underlying cause. Distinguish connection limits, host refusal,
+closed streams and protocol errors without exposing remote recovery paths.
 
 MOB-11–13 failed Refresh: hold an owned folder outside its original name and
 refresh that pane. Require the visible error, no stale selectable rows, and
