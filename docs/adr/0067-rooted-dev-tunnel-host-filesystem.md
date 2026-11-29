@@ -797,6 +797,18 @@ ReFS root reached through a new unused drive letter. Both exact images must
 detach before owned cleanup. Required native CI results remain pending; this
 backend component does not qualify deployed GUI/mobile workflows.
 
+A structurally valid absolute VolumeGUID root in a decoded Windows reparse
+payload is an unsupported namespace, not an admitted DOS junction. Its parser
+returns Unsupported before constructing any target path, so an unsupported
+mounted-folder row can remain unavailable while ordinary siblings are listed.
+Other target forms retain their previous refusal classification, including
+non-root volume paths, and ordinary DOS junction parsing is unchanged. The
+parser regression covers this distinction; the native volume case labels its
+protocol stages. The original CI Invalid result did not record its operation
+or raw reparse target, so this source path is not claimed as its proven cause.
+Validation impact: GUI:DTFILES-01, GUI:DTFILES-03, ADR-0067.
+
+
 For the new read contract, qualify OS-contained, no-follow complete-root lookup
 for metadata, directories and regular files. Admit ordinary object kind and
 supported filesystem before disclosure: contained metadata/type checks, contained

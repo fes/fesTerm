@@ -4783,6 +4783,12 @@ mod tests {
     #[ignore = "requires disposable GitHub-hosted owned NTFS/ReFS VHD fixtures"]
     fn rooted_files_decline_native_refs_and_volume_mounts() {
         use std::{os::windows::fs::MetadataExt, path::PathBuf};
+        fn volume_run(session: &mut Session, stage: &'static str, operation: Operation) -> Reply {
+            session
+                .execute(operation, vec![], &CancellationToken::new())
+                .unwrap_or_else(|error| panic!("native volume stage={stage} code={:?}", error.code))
+                .0
+        }
         assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
         assert_eq!(
             std::env::var("RUNNER_ENVIRONMENT").as_deref(),
@@ -4827,8 +4833,9 @@ mod tests {
         };
         let mut session = locations_session(policy(ntfs.clone()));
         let root = session.filesystem.location_metadata().unwrap()[0].virtual_root();
-        let cursor = handle(run(
+        let cursor = handle(volume_run(
             &mut session,
+            "ntfs-open-parent",
             Operation::OpenReadableDirectory { path: root.clone() },
         ));
         let Reply::ReadableEntries {
@@ -4836,8 +4843,9 @@ mod tests {
             done,
             skipped,
             ..
-        } = run(
+        } = volume_run(
             &mut session,
+            "ntfs-read-parent",
             Operation::ReadDirectory {
                 handle: cursor,
                 limit: rpc::PAGE_LIMIT,
@@ -4857,7 +4865,11 @@ mod tests {
         assert!(entries
             .iter()
             .any(|entry| entry.name == "public.md" && matches!(entry.kind, rpc::Kind::File)));
-        run(&mut session, Operation::Close { handle: cursor });
+        volume_run(
+            &mut session,
+            "ntfs-close-cursor",
+            Operation::Close { handle: cursor },
+        );
         for operation in [
             Operation::OpenReadableDirectory {
                 path: format!("{root}/mounted"),
@@ -4874,8 +4886,9 @@ mod tests {
                 .is_err());
         }
         assert!(session.handles.is_empty());
-        let file = handle(run(
+        let file = handle(volume_run(
             &mut session,
+            "ntfs-open-canary",
             Operation::OpenReadableFile {
                 path: format!("{root}/public.md"),
             },
@@ -4895,7 +4908,11 @@ mod tests {
             bytes.as_deref(),
             Some(b"ordinary NTFS control\n".as_slice())
         );
-        run(&mut session, Operation::Close { handle: file });
+        volume_run(
+            &mut session,
+            "ntfs-close-canary",
+            Operation::Close { handle: file },
+        );
         drop(session);
         // Actual ReFS is proven by the CI Storage readback, not a synthetic name.
         // Its ordinary OS file read above succeeds before the production gate.

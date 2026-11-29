@@ -8404,6 +8404,14 @@ prove actual NTFS-mounted-child and ReFS-volume OS reads, production refusal
 and an ordinary NTFS read control, followed by exact image detach and owned
 cleanup. Its required native CI execution is pending; the original deployed
 UNOBSERVED attempts and wider client scope remain unchanged.
+The first native volume execution in Windows CI created and read both actual
+filesystems, then returned Invalid without an operation label. Both exact
+images detached and owned cleanup passed; these are setup/cleanup components,
+not successful volume refusal qualification. A valid VolumeGUID-root parser
+regression and fixed native operation labels cover the source-consistent
+classification path; corrected Windows execution remains required. Native
+AF_UNIX listing/read refusal and owned cleanup passed separately in that run.
+
 Missing locations or Start in must leave unrelated HOST/shell
 service available. Move or replace a parent after staging upload or reviewing
 Delete and verify further writes/publication/deletion refuse with recovery
