@@ -2221,12 +2221,14 @@ mod tests {
                 |ui, app: &mut crate::MobileApp| app.show_with_occlusion(ui, 0.0),
                 app,
             );
+        // This full-app fixture may keep repainting a spinner; advance a finite
+        // number of frames rather than requiring the UI to become quiescent.
         harness.run_steps(3);
         assert!(harness
             .query_by_label("The clipboard has no text to paste")
             .is_none());
         harness.get_by_label("Folder name").click();
-        harness.run();
+        harness.run_steps(3);
         let field = harness
             .state()
             .files
@@ -2248,7 +2250,7 @@ mod tests {
             Some(field),
             Err(native_error),
         );
-        harness.run();
+        harness.run_steps(3);
         harness.get_by_label(failure);
         harness.get_by_label("An earlier folder refusal");
         assert!(harness.query_by_label(native_error).is_none());
@@ -2271,7 +2273,7 @@ mod tests {
             Some(field),
             Ok(()),
         );
-        harness.run();
+        harness.run_steps(3);
         assert!(harness.query_by_label(failure).is_none());
         harness.state_mut().record_files_keyboard_result(
             &context,
@@ -2279,7 +2281,7 @@ mod tests {
             Some(field.wrapping_add(1)),
             Err(native_error),
         );
-        harness.run();
+        harness.run_steps(3);
         assert!(harness.query_by_label(failure).is_none());
         harness.state_mut().record_files_keyboard_result(
             &context,
@@ -2322,7 +2324,7 @@ mod tests {
             .is_none());
         harness.state_mut().workspace = crate::workspaces::Workspace::Files;
         harness.get_by_label("Cancel").click();
-        harness.run();
+        harness.run_steps(3);
         assert!(harness.state().files.as_ref().unwrap().folder.is_none());
         harness
             .state_mut()
@@ -2330,7 +2332,7 @@ mod tests {
             .as_mut()
             .unwrap()
             .new_folder(false);
-        harness.run();
+        harness.run_steps(3);
         assert!(harness.query_by_label(failure).is_none());
         assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
     }
