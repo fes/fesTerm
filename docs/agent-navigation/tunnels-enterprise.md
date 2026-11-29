@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "eedec21d5f73f3a448a5daea4daa417bd8de7b97e8f898e1e34d969926a66815"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "60cf1ef5c729cb92347d1cc28a2712cb42ab842df8c7405cc922f9e219161b27"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,8 +12,8 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 
 Use for: Which local settings and identity are accepted before hosting can start?
 
-- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Desktop consent snapshot and exact approved settings before enable
-- [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — Fresh ordinary policy and readiness, no drifted identity grant
+- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Desktop approval snapshot and exact settings before enable
+- [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — Fresh ordinary policy and readiness without drifted identity grant
 
 Evidence:
 - [`host_desktop_consent_atomically_binds_settings_and_exact_snapshot`](../../crates/festerm-host-setup/src/lifecycle.rs) — Binds approved settings to the exact snapshot and rejects drift

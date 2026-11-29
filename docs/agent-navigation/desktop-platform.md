@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "791a2971bd3c77b0ded0bc144f3de05b3aa2bfec5d20729c0f85482cfabfb3bd"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e9fca8a5224096e298672503ede4f42ced7c0993538c3957739ce17a8aa7474b"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns the native app bridge, packaged update gates, and OS wake/privacy hooks that desktop builds depend on.
+Desktop platform integration owns native app bridges, packaged update gates, and OS wake/privacy hooks for desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -17,7 +17,7 @@ Use for: When a packaged app decides whether it may check or install updates.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a verification key
-- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers are treated as self-installable
+- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers are self-installable
 
 Caveats:
 - Install markers gate update availability, not code signing.
