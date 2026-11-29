@@ -1,69 +1,59 @@
-<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "3ceef3872ce95a6b51f395935ce0da1d5033749e387633f194247936e2aac5bd"} -->
+<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "b1b0a052d2a4e5e16fa49deee74b946fc08e24a8d6aa4d13fa152a3b53953d19"} -->
 # Desktop application shell and screens
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-The desktop app shell owns startup, window restoration, egui frame scheduling, screen command routing, and Files session lifecycles across panes and tabs.
+The desktop app shell owns settings, remote-access consent, and native host coordination across the GUI, worker, and session-sharing flows.
 
 Canonical docs: [docs/gui-design.md](../../docs/gui-design.md), [docs/ui-state-narrative.md](../../docs/ui-state-narrative.md)
 
-## Startup flow
+## Settings routing
 
-Use for: When the app boots, restores windows, or rehydrates startup recovery.
+Use for: When Settings opens the remote access page or a screen action is dispatched.
 
-- [`main`](../../app/festerm/src/main.rs) — Chooses native startup mode and exits worker or MCP-only entry paths.
-- [`restore_windows`](../../app/festerm/src/application.rs) — Reopens saved secondary windows only after the primary window exists.
-
-Evidence:
-- [`aging_fixture_notifies_and_pumps_all_six_owned_sessions`](../../app/festerm/src/app/tests/session_aging.rs) — Startup recovery keeps six owned sessions alive through a fixture.
-
-Caveats:
-- Primary window owns quit, wake, and secret-store policy.
-- Automation worker and MCP modes exit before the GUI is created.
-- Restored windows reopen only after the primary window exists.
-
-## Frame loop
-
-Use for: When frame logic runs each pass or the pane UI is rendered.
-
-- [`frame_logic`](../../app/festerm/src/app.rs) — Runs input handling, session pumping, geometry writes, and wake checks.
-- [`ui_content`](../../app/festerm/src/app.rs) — Renders chrome, panes, terminal surfaces, and repaint hooks.
+- [`app/festerm/src/screens/settings.rs`](../../app/festerm/src/screens/settings.rs) — Routes the RemoteAccess page through the app command pipeline.
+- [`show`](../../app/festerm/src/desktop_remote_access/view.rs) — Renders the toggle, account chooser, diagnostics, and sign-in controls.
+- [`Action`](../../app/festerm/src/desktop_remote_access.rs) — App commands from access review, sign-in, and editing flows.
 
 Evidence:
-- [`panes_render_both_live_terminals_and_route_input_only_to_focused_view`](../../app/festerm/src/app/panes_tests.rs) — Renders live terminals and routes focus input only to the active pane.
+- [`desktop_remote_access_master_checkbox_keeps_account_controls_conditional_and_reviewed`](../../app/festerm/src/desktop_remote_access/tests.rs) — Toggle and account controls stay synchronized with the current draft.
+- [`desktop_remote_access_review_is_invalidated_by_any_draft_edit`](../../app/festerm/src/desktop_remote_access/tests.rs) — Any draft edit invalidates a pending review before dispatch.
 
 Caveats:
-- Pane overlays consume input before terminal adapters see raw events.
-- Session pumping and geometry writes are side effects of logic, not render code.
-- Terminal fonts install once per context and request a repaint after setup.
+- Screen actions emit AppCommand values instead of mutating state directly.
+- The view is a recorded snapshot, not a promise of current endpoint readiness.
+- Access toggles are gated by scope, review state, and operating phase.
 
-## Screen routing
+## Native host flow
 
-Use for: When profiles or settings screens open and dispatch AppCommand actions.
+Use for: When the worker refreshes status, enables or disables the host, or updates the signed bundle.
 
-- [`AppCommand`](../../app/festerm/src/tabs.rs) — Global product actions from launcher, screens, and profile workflows.
-- [`show_profiles`](../../app/festerm/src/screens/profiles.rs) — Builds profile drafts and emits AppCommand actions for edits and saves.
+- [`Controller`](../../app/festerm/src/desktop_remote_access.rs) — Owns backend execution, pending operations, and snapshoted state.
+- [`Operation`](../../app/festerm/src/desktop_remote_access.rs) — Reviewed actions that trigger refresh, enable, update, or disable flows.
+- [`acquire`](../../app/festerm/src/desktop_remote_access/native.rs) — Authenticates the current bundle and verifies host state before effects.
 
 Evidence:
-- [`profiles_row_menu_dispatches_profile_actions`](../../app/festerm/src/screens/profiles.rs) — Profile menu actions dispatch to AppCommand handlers.
+- [`desktop_remote_access_native_refresh_never_promotes_legacy_or_enrolls_a_device`](../../app/festerm/src/desktop_remote_access/native_tests.rs) — Refresh cannot invent a live endpoint or enroll a device.
+- [`desktop_remote_access_final_scope_waits_for_real_contention_and_full_snapshot`](../../app/festerm/src/desktop_remote_access/native_tests.rs) — Final enable scope waits for true contention and a full protected snapshot.
 
 Caveats:
-- Screen actions emit AppCommand events instead of mutating state directly.
-- Draft state is keyed by tab or context; stale UI can leak across editors.
-- Preferences and bindings are committed outside the screen render itself.
+- Native completion and final-scope checks are exact and must match the expected epoch.
+- Failure logs classify only bounded exact codes; no interpolated URLs or credentials.
+- Observed state and host readiness are intentionally separate in this flow.
 
-## Host files
+## Session sharing
 
-Use for: When a Files profile or recovered tab opens a controlled host connection.
+Use for: When a session is shared, resumed, or recovered across tabs and profiles.
 
-- [`start_host_files`](../../app/festerm/src/host_files.rs) — Starts a Files session from a validated launch target and secure-store state.
-- [`open_host_files`](../../app/festerm/src/host_files.rs) — Validates account, profile, and recovery metadata before connecting.
+- [`show_session_sharing`](../../app/festerm/src/desktop_remote_access/view.rs) — Renders share review, recovery, and status controls without mutating the live target.
+- [`ShareTarget`](../../app/festerm/src/desktop_remote_access.rs) — Target session identity and source metadata used in a share review.
 
 Evidence:
-- [`desktop_files_start_directory_snapshot_errors_sanitize_details`](../../app/festerm/src/sftp_file_manager/host_files.rs) — Host file errors sanitize selector and path details before surfacing to users.
+- [`desktop_remote_access_sharing_reviewed_recovery_uses_selected_target_and_typed_original`](../../app/festerm/src/desktop_remote_access/tests.rs) — Reviewed recovery keeps the selected target and original typed value.
+- [`desktop_remote_access_sharing_native_original_parse_and_origin_refuse_without_namespace`](../../app/festerm/src/desktop_remote_access/native_tests.rs) — Recovery parsing refuses malformed or unqualified original metadata.
 
 Caveats:
-- A Files launch validates account, host, and secure-store state before opening.
-- Recovery pins must match the original account and host authority or they are refused.
-- Open Files connections are worker-owned and cancel independently from parent tabs.
+- Share review is invalidated by stale epoch, target, or current-share changes.
+- Operation metadata is distinct from the live session lifecycle and host status.
+- Recovery requires a valid authority match and original provenance, not just any share target.

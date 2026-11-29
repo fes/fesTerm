@@ -7396,6 +7396,15 @@ as native acceptance or as proof that final controller commit contention is fixe
 
 ### macOS post-stop unqualified-state observation
 
+HOST-04/05 local status recovery: an unqualified native service observation must
+report that host status could not be confirmed, rather than claiming protected
+storage is unavailable. Refresh local status before repeating an operation; no
+automatic retry is authorized. Exact error classification, rendered guidance,
+single-attempt Disable and unchanged Enable scope invalidation are automated.
+The reported macOS Disable ambiguity is tracked in
+[#980](https://github.com/fes/fesTerm/issues/980); correcting its wording does not
+establish the cause of that native observation failure.
+
 Status: portable regression; corrected signed native first-result check pending.
 GUI97dd's first confirmed Disable reached StopRequested12 and runtime Stopped11
 but returned `observation_unqualified`. A later native query found absence;

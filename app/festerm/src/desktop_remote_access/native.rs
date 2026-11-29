@@ -62,6 +62,7 @@ fn completion_failure_code(error: Failure) -> &'static str {
         Failure::RefreshFirst => "refresh_first",
         Failure::ScopeChanged => "scope_changed",
         Failure::PrivateStorage => "private_storage",
+        Failure::NativeObservationUnqualified => "native_observation_unqualified",
         Failure::FileAccessReview => "file_access_review",
         Failure::MacHostHelperUnsupported => "mac_host_helper_unsupported",
         Failure::MacHostIdentityUnsupported => "mac_host_identity_unsupported",
@@ -527,6 +528,13 @@ fn failure(error: io::Error) -> Failure {
             .is_some_and(|inner| inner.is::<io::Error>() || inner.source().is_some())
     {
         Failure::NativeTimeout
+    } else if error.kind() == io::ErrorKind::Other
+        && detail == "host.service_observation_unqualified"
+        && !error
+            .get_ref()
+            .is_some_and(|inner| inner.is::<io::Error>() || inner.source().is_some())
+    {
+        Failure::NativeObservationUnqualified
     } else if error.kind() == io::ErrorKind::Other
         && detail == "host.mac_host_identity_incompatible"
         && !error

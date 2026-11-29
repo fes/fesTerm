@@ -3323,3 +3323,77 @@ fn desktop_files_allowed_locations_start_is_separate_and_legacy_stays_legacy() {
     files.start_in = first.join("home").to_str().unwrap().into();
     assert!(files.policy().unwrap().unwrap().locations.is_none());
 }
+
+#[test]
+fn desktop_remote_access_unqualified_disable_renders_status_guidance_without_replay() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    let calls = Arc::new(AtomicU8::new(0));
+    let counted = calls.clone();
+    let mut controller = fixture(Arc::new(Fake(
+        move |request: Request, _: &CancellationToken| {
+            assert_eq!(request.operation, Operation::Disable);
+            counted.fetch_add(1, Ordering::SeqCst);
+            Err(Failure::NativeObservationUnqualified)
+        },
+    )));
+    let before = provisioned_scope();
+    controller.view.scope = before.clone();
+    let context = egui::Context::default();
+    controller.start(Operation::Disable, false, &context);
+    drain(&mut controller, &context);
+    for _ in 0..3 {
+        controller.poll(&context);
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(controller.view.scope, before);
+    assert_eq!(
+        controller.view.failure,
+        Some(Failure::NativeObservationUnqualified)
+    );
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1400.0, 1600.0))
+        .build_ui_state(
+            |ui, view: &mut View| {
+                assert!(show(ui, view, &[]).is_none());
+            },
+            controller.view.clone(),
+        );
+    harness.run();
+    harness.get_by_label(Failure::NativeObservationUnqualified.notice());
+    assert!(harness
+        .query_by_label(Failure::PrivateStorage.notice())
+        .is_none());
+    harness.get_by_label("Advanced / Recovery").click();
+    harness.run();
+    harness.get_by_label(Failure::NativeObservationUnqualified.message());
+    assert!(harness
+        .query_by_label(Failure::PrivateStorage.message())
+        .is_none());
+}
+
+#[test]
+fn desktop_remote_access_unqualified_enable_preserves_private_storage_scope_fence() {
+    for failure in [
+        Failure::PrivateStorage,
+        Failure::NativeObservationUnqualified,
+    ] {
+        let calls = Arc::new(AtomicU8::new(0));
+        let counted = calls.clone();
+        let mut controller = fixture(Arc::new(Fake(
+            move |request: Request, _: &CancellationToken| {
+                assert_eq!(request.operation, Operation::Enable);
+                counted.fetch_add(1, Ordering::SeqCst);
+                Err(failure)
+            },
+        )));
+        controller.view.scope = update_fixture_scope();
+        controller.view.access_requested = Some(true);
+        let context = egui::Context::default();
+        controller.start(Operation::Enable, false, &context);
+        drain(&mut controller, &context);
+        controller.poll(&context);
+        assert_eq!(controller.view.scope, Scope::Unobserved);
+        assert_eq!(controller.view.failure, Some(failure));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+}

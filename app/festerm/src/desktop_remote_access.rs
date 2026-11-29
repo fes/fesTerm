@@ -493,6 +493,7 @@ pub enum Failure {
     Cancelled,
     Timeout,
     NativeTimeout,
+    NativeObservationUnqualified,
     RefreshFirst,
     ScopeChanged,
     PrivateStorage,
@@ -526,6 +527,7 @@ impl Failure {
             Self::SignIn => {
                 "Host account verification is required. Review access settings to sign in."
             }
+            Self::NativeObservationUnqualified => "The host status could not be confirmed. Refresh local status.",
             Self::NativeVault => "Unlock the credential store, then retry.",
             Self::NativeTimeout => "The native host operation timed out. Refresh local status and review Recovery before another change.",
             Self::RefreshFirst | Self::ScopeChanged => "Refresh local status, then review again.",
@@ -566,6 +568,7 @@ impl Failure {
     pub fn message(self) -> &'static str {
         match self {
             Self::Observation { .. } => "A protected status read did not complete. Setup may already have committed. Current endpoint readiness is unknown. Refresh local status; do not repeat Enable or Start to refresh the display.",
+            Self::NativeObservationUnqualified => "The operation may have completed. Refresh local status before repeating it.",
             Self::Busy => "Wait for current work to finish, then refresh local status before another change.",
             Self::Cancelled => "Cancelled. Mutating work must finish revocation before retry.",
             Self::Timeout => "The five-minute deadline expired and cancellation was requested. Native or cloud work may have completed or may still be draining. Refresh local status and review Recovery before another change; nothing is retried automatically.",
@@ -1499,6 +1502,7 @@ impl Controller {
                                             | Failure::Timeout
                                             | Failure::NativeTimeout
                                             | Failure::PrivateStorage
+                                            | Failure::NativeObservationUnqualified
                                             | Failure::ScopeChanged
                                             | Failure::Reconciliation
                                             | Failure::CloudUncertain

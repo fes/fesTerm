@@ -1,16 +1,16 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "fc860592305355b2911923091e5ba00d1ddfaba4256b5091d31c3969d95d5239"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ab33ce9f45021ba002fc8c91630f9d546624d33609e446adf124a553704dee4c"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native app bridges, update gating, and OS wake/privacy hooks for desktop builds.
+Desktop platform integration owns the native app bridge, update gates, and OS wake/privacy hooks that desktop builds depend on.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
 ## Packaging gate
 
-Use for: When a packaged app decides whether it may check or install updates.
+Use for: When a packaged app chooses whether it may check or install updates.
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating path.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and gated update flow.
@@ -60,8 +60,8 @@ Caveats:
 
 Use for: When resume or privacy signals should wake the app or count as loss.
 
-- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind resume notification and wakes once per resume.
-- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for Windows power resume broadcasts and wakes once per resume.
+- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind resume and wakes once per resume.
+- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for Windows resume broadcasts and wakes once per resume.
 
 Evidence:
 - [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Only resume edges wake; suspend is intentionally ignored.
