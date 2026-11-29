@@ -737,9 +737,10 @@ impl Shared {
                     self.local.root(),
                     &request.destination_dir,
                     observer,
+                    admission,
                 )?);
-                stage.record(observer).await?;
                 let result = async {
+                    stage.record(observer).await?;
                     observer.check_current()?;
                     let file = self
                         .download_into(
@@ -752,14 +753,7 @@ impl Shared {
                         )
                         .await?;
                     stage
-                        .publish(
-                            file,
-                            source.modified,
-                            &name,
-                            &publication,
-                            cancel,
-                            admission,
-                        )
+                        .publish(file, source.modified, &name, &publication, cancel)
                         .await
                 }
                 .await;
@@ -824,16 +818,22 @@ impl Shared {
         observer: Option<&dyn TransferPublicationObserver>,
     ) -> Result<tokio::fs::File> {
         let raw = self.remote.session.raw_session();
-        let handle = raw
-            .open(remote_path, OpenFlags::READ, FileAttributes::empty())
-            .await
-            .map_err(|e| SftpError::from_remote(&e, remote_path))?
-            .handle;
+        let handle = tokio::select! {
+            biased;
+            _ = cancel.cancelled(), if observer.is_some() => return Err(SftpError::Cancelled),
+            opened = raw.open(remote_path, OpenFlags::READ, FileAttributes::empty()) => {
+                opened.map_err(|error| SftpError::from_remote(&error, remote_path))?.handle
+            }
+        };
         let result = async {
             let total = if let Some(observer) = observer {
-                let held = raw.fstat(handle.as_str()).await.map_err(|error| {
-                    SftpError::from_remote(&error, "check opened download source")
-                })?;
+                let held = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Err(SftpError::Cancelled),
+                    held = raw.fstat(handle.as_str()) => held.map_err(|error| {
+                        SftpError::from_remote(&error, "check opened download source")
+                    })?,
+                };
                 if total.is_some() && total != held.attrs.size {
                     return Err(SftpError::PermissionDenied(
                         "remote download size changed".into(),

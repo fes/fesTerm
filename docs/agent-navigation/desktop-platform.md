@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "21e599a6b93724b21f0f88ca1dcc7f3cb69473c790db1d8d1cc2b2781a40e850"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e90fd67ea7592feb5d2a3b46c01f22531810017b39ec1470fcd0669d64cbe594"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -10,22 +10,22 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 ## Packaging gate
 
-Use for: When a packaged app decides whether it may check or install updates.
+Use for: When packaged releases decide whether they may check or install updates.
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker chooses developer, managed, or self-update.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and the gated update flow.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and update flow.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a verification key.
 
 Caveats:
-- Install markers gate availability, not code signing.
 - Developer builds disable update checks by design.
-- Managed installs may check but cannot self-install.
+- Package-managed installs may check but cannot self-install.
+- Verification key presence gates the update backend, not app identity.
 
 ## Native smoke
 
-Use for: When CI must prove a live native window and PTY work in the app event loop.
+Use for: When CI proves a live native window and PTY still work in the app event loop.
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the live PTY smoke flow inside the production event loop.
 - [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and requires explicit result paths.
@@ -34,13 +34,13 @@ Evidence:
 - [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Enforces the one-of env-var contract for smoke mode.
 
 Caveats:
-- Exactly one smoke mode and result path may be active.
+- Exactly one smoke kind and result path may be active.
 - This exercises the live app and PTY, not mocks.
 - Platform-specific expectations stay OS-specific.
 
 ## macOS bridge
 
-Use for: When Finder and AppKit events turn into app commands and opened files.
+Use for: When Finder or AppKit events turn into app commands and opened files.
 
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open events until the app drains and routes them.
 - [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits app commands from native AppKit menu selectors.
@@ -49,7 +49,7 @@ Evidence:
 - [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises Finder file-open AppleEvents through URL conversion.
 
 Caveats:
-- Finder opens are buffered until the app drains and routes them.
+- Finder opens are buffered until app callbacks drain them.
 - Menu semantics stay in app policy; the bridge only emits commands.
 - Native payloads are bounded and dropped instead of silently stored.
 
@@ -65,5 +65,5 @@ Evidence:
 
 Caveats:
 - Resume counts as wake; suspend is intentionally ignored.
-- Linux privacy depends on logind and a compatible desktop session.
+- Linux depends on logind and a compatible desktop session.
 - Unknown or broken platform state counts as privacy loss.

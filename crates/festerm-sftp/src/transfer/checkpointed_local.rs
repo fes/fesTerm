@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     time::{Duration, UNIX_EPOCH},
 };
@@ -20,7 +20,11 @@ pub(super) struct Stage {
     parent: File,
     name: String,
     file: File,
+    registration_started: AtomicBool,
     leaf_gone: AtomicBool,
+    // Keep native Save exclusion for all owned mutations, including cleanup
+    // that outlives the async caller. Drop runs before releasing the permit.
+    _admission: Mutex<Option<Box<dyn Send>>>,
 }
 
 impl Stage {
@@ -28,6 +32,7 @@ impl Stage {
         root_path: &Path,
         relative: &str,
         observer: &dyn TransferPublicationObserver,
+        admission: Option<Box<dyn Send>>,
     ) -> Result<Self> {
         let (root, parent) = open_destination(root_path, relative)?;
         observer.check_local_destination(&root, &parent)?;
@@ -43,7 +48,9 @@ impl Stage {
                         parent,
                         name,
                         file,
+                        registration_started: AtomicBool::new(false),
                         leaf_gone: AtomicBool::new(false),
+                        _admission: Mutex::new(admission),
                     })
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -69,6 +76,7 @@ impl Stage {
         })
         .await
         .map_err(|_| SftpError::Io("download stage sync task ended".into()))??;
+        self.registration_started.store(true, Ordering::Release);
         observer.local_stage_created(&self.name, &self.file).await
     }
 
@@ -80,7 +88,10 @@ impl Stage {
         tokio::task::spawn_blocking(move || pending.remove_owned_name())
             .await
             .map_err(|_| SftpError::Io("download stage cleanup task ended".into()))??;
-        observer.local_stage_removed(&self.name, &self.file).await
+        if self.registration_started.load(Ordering::Acquire) {
+            observer.local_stage_removed(&self.name, &self.file).await?;
+        }
+        Ok(())
     }
 
     pub(super) fn writer(&self) -> Result<tokio::fs::File> {
@@ -97,10 +108,11 @@ impl Stage {
         name: &str,
         publication: &Publication<'_>,
         cancel: &CancelToken,
-        admission: Option<Box<dyn Send>>,
     ) -> Result<()> {
         let file = file.into_std().await;
+        let pending = Arc::clone(self);
         tokio::task::spawn_blocking(move || {
+            let _stage = pending;
             if let Some(seconds) = modified.and_then(|time| u64::try_from(time).ok()) {
                 let _ = file.set_modified(UNIX_EPOCH + Duration::from_secs(seconds));
             }
@@ -115,8 +127,6 @@ impl Stage {
         publication
             .commit(name, cancel, async move {
                 tokio::task::spawn_blocking(move || {
-                    // Keep Save exclusion after a dropped async waiter.
-                    let _admission = admission;
                     pending.commit(&target, &cancel_for_publish, observer.as_ref())
                 })
                 .await
@@ -204,7 +214,11 @@ impl Stage {
 
 impl Drop for Stage {
     fn drop(&mut self) {
-        if !self.leaf_gone.load(Ordering::Acquire) {
+        // Once the observer may have journaled this file, leave custody
+        // intact if async cleanup was interrupted before verifying removal.
+        if !self.registration_started.load(Ordering::Acquire)
+            && !self.leaf_gone.load(Ordering::Acquire)
+        {
             let _ = self.remove_owned_name();
         }
     }
@@ -405,7 +419,7 @@ mod tests {
         }
         .begin_stage(&CancelToken::new())
         .await?;
-        let stage = Arc::new(Stage::create(&scratch.0, "", observer.as_ref())?);
+        let stage = Arc::new(Stage::create(&scratch.0, "", observer.as_ref(), None)?);
         stage.record(observer.as_ref()).await?;
         let mut file = stage.writer()?;
         file.write_all(b"from server").await.unwrap();
@@ -421,7 +435,6 @@ mod tests {
                     destination_dir: "",
                 },
                 &CancelToken::new(),
-                None,
             )
             .await;
         if result.is_err() {
@@ -457,6 +470,58 @@ mod tests {
         assert_eq!(journal.events.lock().unwrap().len(), 1);
         assert!(journal.stage.lock().unwrap().is_none());
         assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn dropping_a_recorded_stage_preserves_it_for_recovery() {
+        let scratch = Scratch::new();
+        let journal = Journal::new(&scratch.0, "", |_: &TransferPublicationCheckpoint| Ok(()));
+        let stage = Arc::new(Stage::create(&scratch.0, "", journal.as_ref(), None).unwrap());
+        stage.record(journal.as_ref()).await.unwrap();
+        let name = stage.name.clone();
+        let identity = stage.file.metadata().unwrap();
+        drop(stage);
+        let retained = std::fs::metadata(scratch.0.join(&name)).unwrap();
+        assert_eq!(retained.dev(), identity.dev());
+        assert_eq!(retained.ino(), identity.ino());
+        assert_eq!(
+            *journal.stage.lock().unwrap(),
+            Some((name, retained.dev(), retained.ino()))
+        );
+    }
+
+    #[tokio::test]
+    async fn stage_retirement_keeps_the_native_mutation_permit() {
+        struct Permit(Arc<AtomicBool>);
+
+        impl Drop for Permit {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::Release);
+            }
+        }
+
+        let scratch = Scratch::new();
+        let journal = Journal::new(&scratch.0, "", |_: &TransferPublicationCheckpoint| Ok(()));
+        let held = Arc::new(AtomicBool::new(true));
+        let stage = Arc::new(
+            Stage::create(
+                &scratch.0,
+                "",
+                journal.as_ref(),
+                Some(Box::new(Permit(held.clone()))),
+            )
+            .unwrap(),
+        );
+        stage.record(journal.as_ref()).await.unwrap();
+        let cleanup = Arc::clone(&stage);
+        drop(stage);
+        assert!(held.load(Ordering::Acquire));
+        cleanup.retire(journal.as_ref()).await.unwrap();
+        assert!(held.load(Ordering::Acquire));
+        assert!(journal.stage.lock().unwrap().is_none());
+        assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 0);
+        drop(cleanup);
+        assert!(!held.load(Ordering::Acquire));
     }
 
     #[tokio::test]
@@ -532,7 +597,7 @@ mod tests {
         std::fs::rename(&chosen, &displaced).unwrap();
         std::fs::create_dir(&chosen).unwrap();
         assert!(matches!(
-            Stage::create(&scratch.0, "chosen", journal.as_ref()),
+            Stage::create(&scratch.0, "chosen", journal.as_ref(), None),
             Err(SftpError::PermissionDenied(_))
         ));
         assert_eq!(std::fs::read_dir(&chosen).unwrap().count(), 0);

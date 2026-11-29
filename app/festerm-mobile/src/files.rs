@@ -943,6 +943,36 @@ impl FilesSession {
         self.link == Link::Ready
     }
 
+    pub(crate) fn has_background_transfers(&self) -> bool {
+        #[cfg(all(feature = "live-ssh", unix))]
+        return self.background.is_some();
+        #[cfg(not(all(feature = "live-ssh", unix)))]
+        false
+    }
+
+    pub(crate) fn cancel_transfer(&self, id: u64) {
+        #[cfg(all(feature = "live-ssh", unix))]
+        if let Some(background) = self.background.as_ref().filter(|_| id >= (1 << 63)) {
+            background.owner.cancel_row(id);
+            return;
+        }
+        if let Some(transfers) = &self.transfers {
+            transfers.cancel(id);
+        }
+    }
+
+    pub(crate) fn clear_finished_transfers(&mut self) {
+        if let Some(transfers) = &self.transfers {
+            transfers.clear_finished();
+        }
+        #[cfg(all(feature = "live-ssh", unix))]
+        if let Some(background) = &self.background {
+            if let Err(error) = background.owner.clear_finished() {
+                self.notice = Some(error);
+            }
+        }
+    }
+
     pub(crate) fn resolve_host(&mut self, decision: HostDecision) {
         if let Some(connector) = self.connector.as_mut() {
             connector.resolve_host(decision);
@@ -1436,7 +1466,7 @@ impl Drop for FilesSession {
 }
 
 #[cfg(test)]
-struct NoConnector;
+pub(super) struct NoConnector;
 
 #[cfg(test)]
 impl Connector for NoConnector {

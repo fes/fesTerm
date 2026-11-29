@@ -575,14 +575,23 @@ impl MobileApp {
                     forms::PasswordDecision::None => {}
                 }
             }
-            Link::Ready => {
-                if session.conflict().is_some() {
-                    files_ui::conflict_sheet(ctx, bounds, session);
-                } else if session.transfers_sheet {
-                    files_ui::transfers_sheet(ctx, bounds, session);
+            Link::Ready if session.conflict().is_some() => {
+                files_ui::conflict_sheet(ctx, bounds, session);
+            }
+            Link::Ready | Link::Connecting(_) | Link::Failed(_)
+                if session.transfers_sheet
+                    && (session.is_ready() || session.has_background_transfers()) =>
+            {
+                let _open_background_queue = files_ui::transfers_sheet(ctx, bounds, session);
+                #[cfg(all(feature = "live-ssh", unix))]
+                if _open_background_queue {
+                    self.apply_shell_actions(
+                        ctx,
+                        vec![shell::ShellAction::OpenBackgroundTransfers],
+                    );
                 }
             }
-            Link::Connecting(_) | Link::Failed(_) => {}
+            _ => {}
         }
     }
 }
@@ -600,6 +609,168 @@ mod tests {
     use crate::files_fixture::{FixtureFs, FixtureTransfers};
     use festerm_sftp::PaneKind;
     use std::{cell::Cell, rc::Rc, sync::Arc};
+
+    #[test]
+    fn files_transfers_reaches_shared_resume_with_foreground_rows_and_a_retired_link() {
+        use crate::transfer_jobs::{PauseReason, TransferDirection, TransferJobs, TransferTarget};
+        use crate::transfer_owner::{AttemptContext, AttemptFailure, JobEngine, TransferOwner};
+        use egui_kittest::{kittest::Queryable, Harness};
+
+        struct IdleEngine;
+        impl JobEngine for IdleEngine {
+            fn run(
+                &self,
+                _: &crate::transfer_jobs::TransferRecipe,
+                _: &AttemptContext,
+            ) -> Result<(), AttemptFailure> {
+                panic!("Opening the queue must not start a transfer");
+            }
+        }
+
+        let ctx = egui::Context::default();
+        let directory = tempfile::tempdir().unwrap();
+        let documents = directory.path().join("Documents");
+        std::fs::create_dir(&documents).unwrap();
+        let mut app = MobileApp::new_terminal(Rc::new(Cell::new(Lifecycle::default())));
+        app.workspace = workspaces::Workspace::Files;
+        app.shell.background_transfers_enabled = true;
+        let mut jobs = TransferJobs::open(directory.path()).unwrap();
+        let target = TransferTarget::Sftp {
+            profile: None,
+            host: "example.test".into(),
+            port: 22,
+            username: "fixture".into(),
+            auth: festerm_mobile_profiles::SshAuth::Ask,
+            pin: format!("SHA256:{}", "A".repeat(43)),
+        };
+        let binding =
+            crate::transfer_local::capture(&documents, TransferDirection::Download, "").unwrap();
+        let paused = crate::transfer_jobs::TransferRecipe {
+            connection_label: "SFTP".into(),
+            target: target.clone(),
+            direction: TransferDirection::Download,
+            source: "/paused.txt".into(),
+            destination: String::new(),
+            source_label: "/paused.txt".into(),
+            destination_label: "Documents".into(),
+            final_name: "paused.txt".into(),
+            source_size: Some(4),
+            local_root: binding.root,
+            local_parent: binding.parent,
+            local_source: binding.source,
+        };
+        let queued = crate::transfer_jobs::TransferRecipe {
+            source: "/queued.txt".into(),
+            source_label: "/queued.txt".into(),
+            final_name: "queued.txt".into(),
+            ..paused.clone()
+        };
+        let ids = jobs.admit(vec![paused, queued]).unwrap();
+        jobs.pause_queued(&ids[..1], PauseReason::SystemStopped)
+            .unwrap();
+        let owner = Arc::new(TransferOwner::new(
+            jobs,
+            app.sink.live.transfer_time.clone(),
+            Arc::new(IdleEngine),
+            documents.clone(),
+        ));
+        app.background_transfers = Some(owner.clone());
+        let fs = |kind, home| {
+            Arc::new(FixtureFs {
+                kind,
+                home,
+                entries: Vec::new(),
+            })
+        };
+        let mut foreground = crate::files_fixture::transfer_rows(false).remove(0);
+        foreground.name = "foreground.txt".into();
+        foreground.state = crate::files::RowState::Active;
+        foreground.conflict = None;
+        let mut session = FilesSession::ready(
+            "Files".into(),
+            "SFTP".into(),
+            crate::files::Ready {
+                remote: fs(PaneKind::Remote, "/"),
+                local: fs(PaneKind::Local, "."),
+                local_root: documents.clone(),
+                transfers: Arc::new(FixtureTransfers::new(vec![foreground])),
+                start_dir: None,
+                initial_remote_listing: None,
+                remote_write: true,
+            },
+            &ctx,
+        );
+        session.background = Some(crate::transfer_queue::BackgroundQueue {
+            owner,
+            connection_label: "SFTP".into(),
+            target,
+            documents,
+            wake: ctx.clone(),
+        });
+        app.files = Some(Box::new(session));
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(375.0, 853.0))
+            .build_ui_state(
+                |ui, app: &mut MobileApp| {
+                    ui.set_style(crate::mobile_style(ui.style()));
+                    let bounds = ui.max_rect();
+                    app.files.as_mut().unwrap().poll(ui.ctx());
+                    app.show_files_body(ui);
+                    app.show_files_sheets(ui.ctx(), bounds);
+                    app.show_background_transfers(ui.ctx(), bounds);
+                },
+                app,
+            );
+        for reconnect_step in 0..=2 {
+            if reconnect_step == 1 {
+                let slot = &mut harness.state_mut().files;
+                let old = slot.as_mut().unwrap();
+                let folders = old.view_folders().unwrap();
+                let mut restoring = FilesSession::connecting(
+                    old.title.clone(),
+                    old.subtitle.clone(),
+                    Box::new(crate::files::NoConnector),
+                );
+                restoring.restoring_view(old, folders);
+                assert!(restoring.transfers.is_none());
+                *slot = Some(Box::new(restoring));
+            } else if reconnect_step == 2 {
+                harness
+                    .state_mut()
+                    .files
+                    .as_mut()
+                    .unwrap()
+                    .cancel_automatic_reconnect();
+            }
+            harness.run_steps(5);
+            harness.get_by_label("Transfers").click();
+            harness.run_steps(5);
+            if reconnect_step == 0 {
+                harness.get_by_label("foreground.txt");
+                assert_eq!(harness.get_all_by_label("Cancel transfer").count(), 2);
+            }
+            if reconnect_step == 1 {
+                let owner = harness.state().background_transfers.clone().unwrap();
+                harness.get_by_label("Cancel transfer").click();
+                harness.run_steps(5);
+                assert!(owner.rows().iter().any(|row| {
+                    row.name == "queued.txt" && row.state == crate::files::RowState::Cancelled
+                }));
+                harness.get_by_label("Clear finished").click();
+                harness.run_steps(5);
+                assert!(owner.rows().iter().all(|row| row.name != "queued.txt"));
+            }
+            harness.get_by_label("paused.txt");
+            harness.get_by_label("Transfer queue").click();
+            harness.run_steps(5);
+            assert!(harness.state().shell.background_transfers_open);
+            assert!(!harness.state().files.as_ref().unwrap().transfers_sheet);
+            harness.get_by_label("Resume");
+            assert!(harness.query_by_label("foreground.txt").is_none());
+            harness.get_by_label("Done").click();
+            harness.run_steps(5);
+        }
+    }
 
     #[test]
     fn sftp_automatic_reconnect_preserves_manual_path_after_one_resume_refusal() {

@@ -1,0 +1,194 @@
+{
+  "record_version": 1,
+  "date_utc": "2026-11-29",
+  "tracker": "https://github.com/fes/fesTerm/issues/991",
+  "status": "Scoped Android SFTP components observed; cleanup regression found and not yet requalified. Item 26 remains open.",
+  "item26_complete": false,
+  "combined_release_qualified": false,
+  "client": {
+    "commit": "ec3060e0feab5d873d77ae5fb1e3c8231775d922",
+    "apk_sha256": "4c6e52a39206c6fa10dee079907224323ae788cc36bcb4ac6dc0091eebaf303c",
+    "abi": "arm64-v8a",
+    "features": [
+      "host-clients"
+    ],
+    "signing": "development-only; same signer as retained installation",
+    "avd": "native_tunnels_c450_API37"
+  },
+  "server": "Controlled loopback OpenSSH SFTP fixture with saved app-generated public-key authentication and independently retained host-key pin. No Dev Tunnel HOST evidence in this batch.",
+  "components": {
+    "automatic_saved_job_recovery": "PASS: retained Running attempt 1 from failed prior build became Streaming attempt 2 after manual app launch, then Completed.",
+    "background_download": "PASS: partial grew from 121831424 to 262602752 bytes while on Android home screen; native dataSync service foreground; 268435456-byte final SHA256 matches source.",
+    "warm_activity_recreation": "PASS: PID 3429 retained; ActivityRecord 142841425 replaced by 31103563 while journal Streaming; final Completed and matching hash.",
+    "background_upload": "PASS: remote partial grew from 15400960 to 157220864 bytes while on home screen; final 268435456-byte SHA256 matches.",
+    "download_upload_sha256": "08e4326ce5efda38f383df5b7e39b2a8595c17d9dee868bc9dce930e491c0077",
+    "cancel": "PARTIAL: Cancel stopped active transfer and removed actual partial; cancelled job was not replayed. Saved custody record remained and UI reported unconfirmed cleanup. Fix requires fresh native validation.",
+    "lock": "PARTIAL: streaming job became Paused(DeviceLocked), actual partial removed. Same stale custody problem. Manual Resume was available in Settings transfer queue.",
+    "manual_resume_and_process_loss": "PASS scoped: explicit Resume started attempt 2; exact app force-stopped while partial held 183369728 bytes; PID/service absent before manual reopen; new PID 4088 started attempt 3, removed old owned partial, completed with matching hash. Does not claim automatic force-stop relaunch.",
+    "resumed_file_sha256": "b4768c247851463cd878496a21115b09365b3ac13f01aa6c31a7f3a753c8e635",
+    "network_loss": "UNOBSERVED: stopping listener did not cut its separately running accepted sessions; named network fixture completed ordinary transfer. No retry qualification.",
+    "metadata": "Original five HOST recipes and one account metadata unchanged. Baseline ordinary SFTP profiles zero; one owned test profile added."
+  },
+  "prior_failure": {
+    "commit": "f394c7fa53bce3713757fe52763cff574d962bce",
+    "result": "Native worker panicked before copying bytes because synchronous SFTP initialization drove a Tokio runtime inside another runtime. Left Running journal. Preserved; corrected by ec3060.",
+    "separate_component": "Native AppServices secure-root read after Activity destruction passed on f394 only; no new-head relabelling."
+  },
+  "cleanup": "Owned emulator exited 0 with empty process group; ADB serial and 5580/5581/22220 listeners absent. VM baseline restored. App stopped; only three owned large downloads removed. Test profile, key, pin and cancelled record retained for next validation.",
+  "remaining": [
+    "Corrected cancellation/lock cleanup native verification",
+    "Direct Files access to shared Resume controls",
+    "True transport loss and bounded retry",
+    "Dev Tunnels supporting HOST recovery binding and native transfers",
+    "Physical iOS 27.2.1 background time/progress/Cancel/lock/reopen; older-iOS finite fallback",
+    "Android service timeout and notification behavior at documented scope",
+    "Fresh required CI and release qualification"
+  ],
+  "private_artifact_receipts": [
+    {
+      "original_filename": "case.json",
+      "bytes": 1323,
+      "sha256": "b313d54d2f9df8fe76ef4540c24a644e39a612b193b2ae49f1a6589768edb538"
+    },
+    {
+      "original_filename": "after-launch-journal.private.json",
+      "bytes": 1224,
+      "sha256": "1bfd0761cd8a58756a1c6d7425642006a63ffedb347d3913bc1d7177878d8e8d"
+    },
+    {
+      "original_filename": "before-home-files.private.txt",
+      "bytes": 1152,
+      "sha256": "3d5378ab19c5cf5d8f7633d182571d9f16fd06aad4fb0210d6d721393d21da20"
+    },
+    {
+      "original_filename": "after-home-files.private.txt",
+      "bytes": 1152,
+      "sha256": "f9c8a761daef6281ccdf791ae58be2a78f932c033a7fe4f9391d0e1c1b6329f2"
+    },
+    {
+      "original_filename": "later-home-files.private.txt",
+      "bytes": 1152,
+      "sha256": "c9287626a9340bd14eb1498ce21932aea631a2611320d6572878474968868c1d"
+    },
+    {
+      "original_filename": "after-home-service.private.txt",
+      "bytes": 2194,
+      "sha256": "53fab7d8b76e28898ad909a6e0314ae01020878f8174aef3f4fb2d50a4e49a85"
+    },
+    {
+      "original_filename": "pre-recreate-activity.private.txt",
+      "bytes": 32364,
+      "sha256": "dd31525562630a800ecde5594308f340b8c7bfa7861be440707e43e1920d50f6"
+    },
+    {
+      "original_filename": "post-recreate-activity.private.txt",
+      "bytes": 31738,
+      "sha256": "1c2965771cd353352aaa3d762a4396edbae1b99c893912c0c6b766b561a7e395"
+    },
+    {
+      "original_filename": "post-recreate-journal.private.json",
+      "bytes": 1224,
+      "sha256": "1bfd0761cd8a58756a1c6d7425642006a63ffedb347d3913bc1d7177878d8e8d"
+    },
+    {
+      "original_filename": "completed-journal.private.json",
+      "bytes": 1099,
+      "sha256": "ad9a0bfca8555b0b1e1f8d5dd7d0d01d187776732b6d6b03b7b0f0d3e4d560cd"
+    },
+    {
+      "original_filename": "cancel-settled-journal.private.json",
+      "bytes": 2301,
+      "sha256": "eb1e4eec63ba2fa3b6794218679951a7aa49eb3777eda61bf7d840c0a215e68b"
+    },
+    {
+      "original_filename": "cancel-settled-files.private.txt",
+      "bytes": 1124,
+      "sha256": "7867ba0be345c004011f2010612fadc21a4d67e0cd9913413a54200baa0e63fd"
+    },
+    {
+      "original_filename": "lock-before-journal.private.json",
+      "bytes": 3497,
+      "sha256": "95e924389d00c395da24f30efc954490cc021bb24b9a2063ff944a508582a001"
+    },
+    {
+      "original_filename": "lock-after-journal.private.json",
+      "bytes": 3519,
+      "sha256": "67806ba0747184182431a79809102098a6cb3927bf784f79c3ff543f1534fccd"
+    },
+    {
+      "original_filename": "lock-after-files.private.txt",
+      "bytes": 1124,
+      "sha256": "935400b78b9f3c99888d7ed356456e77bf53033a504170b47c5c8300f36739e9"
+    },
+    {
+      "original_filename": "upload-after-home-service.private.txt",
+      "bytes": 2191,
+      "sha256": "e5658a7660ca5ffac26ceae7ba0cda26bb3966b1e5c7424b15f6aef322e4a9f8"
+    },
+    {
+      "original_filename": "upload-later-home-files.txt",
+      "bytes": 184,
+      "sha256": "3d511d86aa2371ee04553b22fbbefe620154cea476ae68b09b47f2755bd8ccd8"
+    },
+    {
+      "original_filename": "upload-final-journal.private.json",
+      "bytes": 4780,
+      "sha256": "6f8ea12b45d1bfc47c8a0d21dda4a0c05ff4f3280b36c496ce3d326dde31ad4e"
+    },
+    {
+      "original_filename": "stopped-journal.private.json",
+      "bytes": 5838,
+      "sha256": "e0fbce51174c4e27abcf483f4d4394ae7338fd43319c465e29507cf50ef66a44"
+    },
+    {
+      "original_filename": "stopped-files.private.txt",
+      "bytes": 1303,
+      "sha256": "953ec3d8f8a670cdffedc9765da36d70d47b4818821ff02880421f08cb6f08f0"
+    },
+    {
+      "original_filename": "relaunch-later-journal.private.json",
+      "bytes": 5838,
+      "sha256": "f9e8ebe97224a398ae3583e6d9f9dfe30e0a51705eba6be530e1599cdae19879"
+    },
+    {
+      "original_filename": "relaunch-later-files.private.txt",
+      "bytes": 1303,
+      "sha256": "26d331e78af2daa4d8309297c878de4985741782cf93eabf79621bcb5907b39a"
+    },
+    {
+      "original_filename": "final-journal.private.json",
+      "bytes": 5713,
+      "sha256": "f23280f64b26b4ccc446ef1a951ceac28fdbcf15942db22c26ab957cde1f70de"
+    },
+    {
+      "original_filename": "component-results.json",
+      "bytes": 2098,
+      "sha256": "6b7254ee6fe8ff55d6bd02e6421a4e7fec267950d9994f2704dfd57095f86a0a"
+    },
+    {
+      "original_filename": "cleanup.json",
+      "bytes": 429,
+      "sha256": "fe9fcf7009554f19440c4ede26e0e85e8dd49f7c8162c5934c9889666473411d"
+    },
+    {
+      "original_filename": "006-recreated-ready.png",
+      "bytes": 262161,
+      "sha256": "895bff02a7f2ce076fd65f41e0b8bb3e7932c2f0e38551c209cb907438d25415"
+    },
+    {
+      "original_filename": "009-cancel-transfer.png",
+      "bytes": 593129,
+      "sha256": "3af05e7cad9894f0e43b7ec67aba57186c75dccf9e0bff912ee7a9ebbfd8e54b"
+    },
+    {
+      "original_filename": "015-paused-queue.png",
+      "bytes": 608742,
+      "sha256": "e177e37d3d812b533e7117768895164a2b911a7d6b4fbd7d9e7a4fe90f8aac2c"
+    },
+    {
+      "original_filename": "022-global-queue.png",
+      "bytes": 423965,
+      "sha256": "ca4a25855dc0acaef28564d6e2ff581af9c96db903b0cd85c28d94cad1d50799"
+    }
+  ]
+}

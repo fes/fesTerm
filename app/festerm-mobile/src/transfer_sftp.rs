@@ -314,12 +314,36 @@ impl JobEngine for SftpJobs {
                 }
                 tokio::select! {
                     _ = changed.notified() => {},
-                    _ = context.cancel.cancelled() => { manager.cancel(id); break Err(AttemptFailure::Authority); },
-                    _ = context.batch_cancel.cancelled() => { manager.cancel(id); break Err(context.check(recipe).err().unwrap_or(AttemptFailure::Authority)); },
+                    _ = context.cancel.cancelled() => break Err(AttemptFailure::Authority),
+                    _ = context.batch_cancel.cancelled() => break Err(context.check(recipe).err().unwrap_or(AttemptFailure::Authority)),
                 }
-                if context.check(recipe).is_err() { manager.cancel(id); break Err(AttemptFailure::Authority); }
+                if let Err(error) = context.check(recipe) { break Err(error); }
             };
             manager.cancel_all();
+            let result = match result {
+                Err(failure)
+                    if context.batch_cancel.is_cancelled()
+                        && !matches!(failure, AttemptFailure::Uncertain) =>
+                {
+                    // The manager can see the native cut through its observer
+                    // and reach a terminal state before this worker sees it.
+                    Err(context.check(recipe).err().unwrap_or(failure))
+                }
+                result => result,
+            };
+            if recipe.direction == TransferDirection::Download
+                && matches!(
+                    result,
+                    Err(AttemptFailure::Authority | AttemptFailure::Locked | AttemptFailure::Stopped(_))
+                )
+            {
+                // The manager reports a terminal state after attempting the
+                // guarded unlink and durable stage-removal callback.
+                wait_for_download_cleanup(&changed, || {
+                    manager.snapshot().into_iter().find(|info| info.id == id)
+                        .is_none_or(|info| info.state.is_finished())
+                }).await;
+            }
             result
         });
         // The SSH backend may retain parked blocking tasks; never wait for
@@ -327,6 +351,16 @@ impl JobEngine for SftpJobs {
         runtime.shutdown_background();
         result
     }
+}
+
+async fn wait_for_download_cleanup(changed: &tokio::sync::Notify, is_finished: impl Fn() -> bool) {
+    const CLEANUP_GRACE: Duration = Duration::from_secs(3);
+    let _ = tokio::time::timeout(CLEANUP_GRACE, async {
+        while !is_finished() {
+            changed.notified().await;
+        }
+    })
+    .await;
 }
 
 async fn start_client<T: Send + 'static>(
@@ -403,6 +437,27 @@ fn classify(error: &festerm_sftp::SftpError, direction: TransferDirection) -> At
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn stopped_download_waits_for_terminal_cleanup_notification() {
+        use std::cell::Cell;
+        let changed = tokio::sync::Notify::new();
+        let finished = Cell::new(false);
+        let mut wait = std::pin::pin!(wait_for_download_cleanup(&changed, || finished.get()));
+        // Filesystem progress can wake the job while stage removal has not yet
+        // been durably acknowledged. The cleanup wait is still pending.
+        changed.notify_one();
+        tokio::select! {
+            biased;
+            _ = &mut wait => panic!("download retired before its cleanup settled"),
+            _ = std::future::ready(()) => {},
+        }
+        finished.set(true);
+        changed.notify_one();
+        tokio::time::timeout(Duration::from_secs(1), wait)
+            .await
+            .expect("terminal manager event releases the cleanup wait");
+    }
 
     #[tokio::test]
     async fn startup_can_drive_its_own_runtime_from_the_job_worker() {

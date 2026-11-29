@@ -1420,6 +1420,18 @@ fn connecting_body(
             );
         }
     });
+    if session.has_background_transfers()
+        && matches!(session.link, Link::Connecting(_) | Link::Failed(_))
+    {
+        ui.vertical_centered(|ui| {
+            ui.add_space(space::SM);
+            ui.allocate_ui(egui::vec2(220.0, 48.0), |ui| {
+                if button(ui, ButtonKind::Secondary, "Transfers", true).clicked() {
+                    session.transfers_sheet = true;
+                }
+            });
+        });
+    }
 }
 
 fn progress_bar(ui: &mut Ui, fraction: f32) {
@@ -1457,11 +1469,16 @@ fn eta_text(row: &TransferRow) -> String {
     text
 }
 
-/// Transfers sheet (mock-up 08). Returns a transfer to cancel, if any.
-pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut FilesSession) {
+/// Transfers sheet (mock-up 08). Returns true when the background queue was requested.
+pub(crate) fn transfers_sheet(
+    ctx: &egui::Context,
+    bounds: Rect,
+    session: &mut FilesSession,
+) -> bool {
     let mut close = false;
     let mut cancel = None;
     let mut clear = false;
+    let mut open_background_queue = false;
     let rows = session.rows.clone();
     let active = rows.iter().filter(|row| !row.state.finished()).count();
     let outcome = bottom_sheet(ctx, "transfers", bounds, |ui| {
@@ -1471,6 +1488,10 @@ pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut F
             format!("Transfers {}", rows.len())
         };
         close |= sheet_title(ui, &title, Some("Done"));
+        if session.has_background_transfers() {
+            open_background_queue =
+                button(ui, ButtonKind::Secondary, "Transfer queue", true).clicked();
+        }
         if let Some(notice) = session.notice.as_deref() {
             footnote(ui, notice);
         }
@@ -1615,30 +1636,16 @@ pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut F
     if outcome.dismissed {
         close = true;
     }
-    if let Some(transfers) = session.transfers.clone() {
-        if let Some(id) = cancel {
-            #[cfg(all(feature = "live-ssh", unix))]
-            if let Some(background) = session.background.as_ref().filter(|_| id >= (1 << 63)) {
-                background.owner.cancel_row(id);
-            } else {
-                transfers.cancel(id);
-            }
-            #[cfg(not(all(feature = "live-ssh", unix)))]
-            transfers.cancel(id);
-        }
-        if clear {
-            transfers.clear_finished();
-            #[cfg(all(feature = "live-ssh", unix))]
-            if let Some(background) = session.background.as_ref() {
-                if let Err(error) = background.owner.clear_finished() {
-                    session.notice = Some(error);
-                }
-            }
-        }
+    if let Some(id) = cancel {
+        session.cancel_transfer(id);
     }
-    if close {
+    if clear {
+        session.clear_finished_transfers();
+    }
+    if close || open_background_queue {
         session.transfers_sheet = false;
     }
+    open_background_queue
 }
 
 fn facts_text(facts: super::files::FileFacts) -> (String, String) {
