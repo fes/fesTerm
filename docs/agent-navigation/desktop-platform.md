@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9d835791e369608b6b732a07fe9f8537fbe56ee18b73ea274abe2fd68273ac36"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8e0dcbf5a287e090e0c089abd3bde91d178794642e34a1d4af365ea230659281"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -13,7 +13,7 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 Use for: When a packaged app decides whether it may check or install updates.
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating path.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and gated update flow.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and the gated update flow.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a verification key.
@@ -21,7 +21,7 @@ Evidence:
 
 Caveats:
 - Install markers gate update availability, not code signing.
-- Developer builds intentionally disable update checks.
+- Developer builds disable update checks by design.
 - Package-manager installs may check but cannot self-install.
 
 ## Native smoke
@@ -40,7 +40,7 @@ Caveats:
 - This exercises the live app and PTY, not mocks.
 - Platform-specific expectations remain OS-specific.
 
-## MacOS bridge
+## macOS bridge
 
 Use for: When Finder and AppKit events turn into app commands and opened files.
 
