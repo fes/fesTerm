@@ -2797,6 +2797,14 @@ credential reference, token, URL, body or formatted error enters these labels.
 Retain the actual browser-success/native-waiting failure separately; these
 diagnostics do not identify its cause or qualify native sign-out/re-authentication.
 
+The first UI frame after native resume may reconcile an older suspension count.
+That replay invalidates the existing transports without pausing sign-in again;
+only the native lifecycle and AppLock callbacks own sign-in pause/cancellation.
+The pending-flow regression drives this actual frame ordering and checks one
+poll/completion; background, native inactivity with an unfocused frame and privacy cancellation
+retain their separate negative controls. This source correction does not prove
+the cause or recovery of the captured browser-success/native-waiting failures.
+
 For the foreground-aware mobile sign-in candidate, the controlled Android b9
 flow remained pending without a new connection error in foreground; moving the
 same flow to background reproduced device-token/send-connect while the owned

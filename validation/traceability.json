@@ -6015,6 +6015,8 @@
         "mobile_host_content_lock_never_waits_for_sign_in_credential_io",
         "in_flight_poll_is_not_cancelled_or_replayed_on_background",
         "device_sign_in_native_suspend_pauses_without_frame_and_resume_finishes_once",
+        "device_sign_in_first_resumed_frame_does_not_repause_the_pending_poll",
+        "device_sign_in_frames_preserve_native_pause_and_privacy_cancellation",
         "device_sign_in_app_lock_monitor_pauses_browser_background_without_cancelling",
         "device_sign_in_app_lock_permission_alert_resumes_before_deferred_renderer_return",
         "mobile_host_app_lock_monitor_preserves_background_sign_in_but_revokes_host_and_device_lock",
