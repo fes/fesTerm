@@ -2235,3 +2235,36 @@ fn desktop_files_allowed_locations_worker_refuses_missing_root_before_acquisitio
     assert!(matches!(result, Err(Failure::FileAccessReview)));
     assert!(!path.exists());
 }
+
+#[test]
+fn desktop_remote_access_native_observation_classification_is_exact() {
+    let reason = "host.service_observation_unqualified";
+    assert_eq!(
+        failure(io::Error::other(reason)),
+        Failure::NativeObservationUnqualified
+    );
+    assert_eq!(
+        failure(io::Error::new(io::ErrorKind::WouldBlock, reason)),
+        Failure::Busy
+    );
+    for kind in [io::ErrorKind::TimedOut, io::ErrorKind::PermissionDenied] {
+        assert_eq!(
+            failure(io::Error::new(kind, reason)),
+            Failure::PrivateStorage
+        );
+    }
+    for detail in [
+        "prefix host.service_observation_unqualified",
+        "host.service_observation_unqualified PRIVATE-DETAIL",
+        "host.service_observation_unqualified\n",
+    ] {
+        let classified = failure(io::Error::other(detail));
+        assert_eq!(classified, Failure::PrivateStorage);
+        assert!(!classified.notice().contains(detail));
+        assert!(!classified.message().contains(detail));
+    }
+    assert_eq!(
+        failure(io::Error::other(io::Error::other(reason))),
+        Failure::PrivateStorage
+    );
+}

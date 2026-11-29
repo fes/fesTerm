@@ -3175,6 +3175,12 @@ the corrected build remain pending.
 
 ### macOS post-stop unqualified observations
 
+The exact unqualified native-service observation has fixed status guidance
+separate from storage failure: refresh local status before repeating the
+operation. Classification and real-widget regressions preserve single-attempt
+behavior and the existing Enable scope fence. This wording correction does not
+establish why a native stop observation was unavailable.
+
 After a completed stop command, an exact native definition can temporarily
 return a state that the strict parser cannot qualify. The existing read-only
 stop-proof loop may wait on the exact `host.service_observation_unqualified`
