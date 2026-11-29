@@ -2246,15 +2246,31 @@ stale-review and uncertainty tests, preserving each proof's recorded scope.
 Direct iOS Linux/Windows Create remains UNOBSERVED. Historical cells and combined-release limits
 remain unchanged. Item25 retains three current gates:
 
-- The reported physical-iPhone `Could not open the Files transfer channel` after
-  lock/unlock remains unclassified; 974/975 improve visible diagnostics, not a
-  proved transport cure. A cached HOST Listening observation is not reachability.
+- The reported physical-iPhone failure after lock/unlock now includes
+  `rooted file transport failed (UnexpectedEof)`. The user reports that Reconnect
+  and Choose location still fail after over 60 seconds in the foreground.
+  Its cause remains unconfirmed. A full HOST Files pool formerly closed before
+  confirmation; the bounded HOST-only Busy response and precise opening-phase
+  diagnostics below do not prove that the personal HOST29 exhausted its pool or
+  cure the phone failure. A cached Listening record is not reachability.
 - Windows ReFS, unsupported-reparse-tag and mounted-folder negatives remain
   UNOBSERVED. The qualified Python lacks AF_UNIX and the expected PowerShell 7
   executable was absent; three NTFS/one FAT32 volumes were observed, with no ReFS. No fixture
   was created; actual mounted-folder delivery remains unqualified.
 - The named Linux same-inode/different-mount-ID case remains partial, with failed
   restoration and safety-blocked continuation; no retry or transfer is authorized.
+
+DTFILES-01/03 and MOB-11 opening diagnostics are automated at source level:
+`host_files_share_two_stream_slots_across_authenticated_connections` checks the
+actual authenticated third opening's framed Busy refusal;
+`rooted_host_busy_opening_refuses_revoked_disclosure_without_releasing_slots` and
+`rooted_host_busy_disclosure_retains_aggregate_charge_after_timeout_or_abort`
+cover fresh disclosure, unchanged stream capacity and real native-job ownership.
+`host_opening_eof_before_description_keeps_the_receiving_phase` and
+`host_opening_eof_after_validated_open_keeps_the_ready_phase` distinguish the two
+receiving boundaries without changing cancellation or error recovery. These
+regressions do not qualify a deployed fix or retire the three gates above;
+item 25 remains incomplete.
 
 [Native second-account delivery](../validation/dev-tunnels/mobile-account-signout-reauth-native-components.json)
 qualifies iOS sign-in/sign-out/re-authentication and a composed Android R5 first

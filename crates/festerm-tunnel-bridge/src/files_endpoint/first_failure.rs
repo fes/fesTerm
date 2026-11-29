@@ -180,7 +180,9 @@ impl FirstFailure {
             Error::Deadline => ("deadline", None, None),
             Error::Invalid => ("invalid", None, None),
             Error::Protocol => ("protocol", None, None),
-            Error::Transport(kind) => ("transport", Some(*kind), None),
+            Error::Transport(kind) | Error::OpeningTransport { kind, .. } => {
+                ("transport", Some(*kind), None)
+            }
             Error::LocalIo(kind) => ("local_io", Some(*kind), None),
             Error::CleanupFailed { .. } => ("cleanup_unconfirmed", None, None),
             Error::Remote {

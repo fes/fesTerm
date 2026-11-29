@@ -19,6 +19,13 @@ pub enum NavigationPreference {
     ChooseLocation,
 }
 
+/// Fixed receiving boundary only; no host, path, account or response payload.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OpeningPhase {
+    HostDescription,
+    Ready,
+}
+
 #[derive(Debug)]
 pub enum Error {
     Closed,
@@ -27,6 +34,10 @@ pub enum Error {
     Invalid,
     Protocol,
     Transport(io::ErrorKind),
+    OpeningTransport {
+        phase: OpeningPhase,
+        kind: io::ErrorKind,
+    },
     LocalIo(io::ErrorKind),
     /// Local I/O ended, but closing its connection-local transfer handle was
     /// not confirmed. Preserve both failures; never retry the transfer.
@@ -52,6 +63,13 @@ impl fmt::Display for Error {
             Self::Invalid => f.write_str("invalid rooted file operation"),
             Self::Protocol => f.write_str("rooted file protocol refused"),
             Self::Transport(kind) => write!(f, "rooted file transport failed ({kind:?})"),
+            Self::OpeningTransport { phase, kind } => {
+                let frame = match phase {
+                    OpeningPhase::HostDescription => "receiving host details",
+                    OpeningPhase::Ready => "awaiting host confirmation",
+                };
+                write!(f, "rooted file transport failed {frame} ({kind:?})")
+            }
             Self::LocalIo(kind) => write!(f, "local transfer I/O failed ({kind:?})"),
             Self::CleanupFailed { operation, cleanup } => write!(
                 f,
@@ -69,6 +87,14 @@ impl fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
+impl Error {
+    fn during_opening(self, phase: OpeningPhase) -> Self {
+        match self {
+            Self::Transport(kind) => Self::OpeningTransport { phase, kind },
+            other => other,
+        }
+    }
+}
 type Result<T> = std::result::Result<T, Error>;
 
 /// Fixed negative probes for the opt-in provider/native-files lab only.
@@ -483,7 +509,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
     ) -> Result<Option<(Self, rpc::HostScope)>> {
         current()?;
         let description = bounded(&cancel, async {
-            let bytes = frame(&mut stream, rpc::HOST_DESCRIPTION, 4096).await?;
+            let bytes = frame(&mut stream, rpc::HOST_DESCRIPTION, 4096)
+                .await
+                .map_err(|error| error.during_opening(OpeningPhase::HostDescription))?;
             let description: rpc::HostDescription =
                 serde_json::from_slice(&bytes).map_err(|_| Error::Protocol)?;
             if !matches!(
@@ -531,7 +559,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             )
             .await
             .map_err(transport)?;
-            match response(&mut stream, 0).await? {
+            match response(&mut stream, 0)
+                .await
+                .map_err(|error| error.during_opening(OpeningPhase::Ready))?
+            {
                 rpc::Response {
                     result: Some(Reply::Ready { capabilities }),
                     error: None,
@@ -2170,6 +2201,81 @@ mod tests {
             },
         )
         .await;
+    }
+
+    #[cfg(feature = "host-routing")]
+    #[tokio::test]
+    async fn host_opening_eof_before_description_keeps_the_receiving_phase() {
+        let scope = reviewed_scope();
+        let (stream, peer) = tokio::io::duplex(8192);
+        drop(peer);
+        let error = Client::open_host(
+            stream,
+            &scope.host,
+            &scope.installation,
+            CancellationToken::new(),
+        )
+        .await
+        .err()
+        .expect("description must fail");
+        assert!(matches!(
+            error,
+            Error::OpeningTransport {
+                phase: OpeningPhase::HostDescription,
+                kind: io::ErrorKind::UnexpectedEof
+            }
+        ));
+        assert!(error
+            .to_string()
+            .contains("receiving host details (UnexpectedEof)"));
+    }
+
+    #[cfg(feature = "host-routing")]
+    #[tokio::test]
+    async fn host_opening_eof_after_validated_open_keeps_the_ready_phase() {
+        let scope = reviewed_scope();
+        let expected = scope.clone();
+        let (stream, mut peer) = tokio::io::duplex(8192);
+        let server = tokio::spawn(async move {
+            write_frame(
+                &mut peer,
+                rpc::HOST_DESCRIPTION,
+                &json(&rpc::HostDescription {
+                    version: rpc::HOST_VERSION,
+                    scope: expected.clone(),
+                    filesystem: Some(limits()),
+                })
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+            let (kind, bytes) = crate::wire::read_frame(&mut peer).await.unwrap();
+            assert_eq!(kind, rpc::OPEN);
+            let opened: rpc::HostOpen = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(opened.version, rpc::HOST_VERSION);
+            assert_eq!(opened.scope, expected);
+            // No Ready frame: the actual peer closes only after validating OPEN.
+        });
+        let error = Client::open_host(
+            stream,
+            &scope.host,
+            &scope.installation,
+            CancellationToken::new(),
+        )
+        .await
+        .err()
+        .expect("Ready must fail");
+        assert!(matches!(
+            error,
+            Error::OpeningTransport {
+                phase: OpeningPhase::Ready,
+                kind: io::ErrorKind::UnexpectedEof
+            }
+        ));
+        assert!(error
+            .to_string()
+            .contains("awaiting host confirmation (UnexpectedEof)"));
+        server.await.unwrap();
     }
 
     #[cfg(feature = "host-routing")]

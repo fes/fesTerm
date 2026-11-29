@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "d15d104fde65b4d9d8a8784323d2db8b0397d154f95b3f4c19b6534b6666c5fd"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "fc860592305355b2911923091e5ba00d1ddfaba4256b5091d31c3969d95d5239"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -10,7 +10,7 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 ## Packaging gate
 
-Use for: How does a packaged app decide update availability and whether it may self-install?
+Use for: When a packaged app decides whether it may check or install updates.
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating path.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, verification key, and gated update flow.
@@ -26,7 +26,7 @@ Caveats:
 
 ## Native smoke
 
-Use for: What does CI prove for a live native window and PTY in the app event loop?
+Use for: When CI must prove a live native window and PTY work inside the app event loop.
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the live PTY smoke flow inside the production event loop.
 - [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and requires explicit result paths.
@@ -42,7 +42,7 @@ Caveats:
 
 ## MacOS bridge
 
-Use for: How do Finder and AppKit events turn into app commands and opened files?
+Use for: When Finder and AppKit events turn into app commands and opened files.
 
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open events until the app drains and routes them.
 - [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits app commands from native AppKit menu selectors.
@@ -58,7 +58,7 @@ Caveats:
 
 ## Wake and privacy
 
-Use for: Which resume or privacy signals should wake the app or count as loss?
+Use for: When resume or privacy signals should wake the app or count as loss.
 
 - [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind resume notification and wakes once per resume.
 - [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for Windows power resume broadcasts and wakes once per resume.

@@ -76,6 +76,7 @@ pub(crate) async fn serve<A: ProtectedPolicySource>(
     // The current-policy closure is invoked only on existing blocking workers.
     // Capturing this permit keeps abandoned admission jobs inside HOST budgets.
     let permit = Arc::new(permit);
+    let opening_charge = permit.clone();
     let stopped = cancel.clone();
     let read: Current = Arc::new(move || {
         let _charge = &permit;
@@ -96,7 +97,7 @@ pub(crate) async fn serve<A: ProtectedPolicySource>(
     });
     tokio::select! { biased;
         _ = cancel.cancelled() => Err(denied()),
-        result = serve_inner(stream, read, prepared, cancel.clone()) => result,
+        result = serve_inner(stream, read, prepared, cancel.clone(), opening_charge) => result,
     }
 }
 
@@ -105,6 +106,7 @@ async fn serve_inner(
     read: Current,
     prepared: Option<Arc<Prepared>>,
     cancel: CancellationToken,
+    opening_charge: Arc<ConnectionPermit>,
 ) -> io::Result<()> {
     let captured = current(read.clone(), &cancel).await?;
     let filesystem = match (&captured.filesystem, prepared) {
@@ -153,14 +155,18 @@ async fn serve_inner(
         }
         Ok(())
     });
-    if matches!(
-        open.version,
-        rpc::HOST_REVIEWED_VERSION | rpc::HOST_LOCATIONS_VERSION
-    ) {
-        filesystem::serve_authorized_reviewed(stream, filesystem, admission, cancel).await
-    } else {
-        filesystem::serve_authorized(stream, filesystem, admission, cancel).await
-    }
+    filesystem::serve_host_authorized(
+        stream,
+        filesystem,
+        admission,
+        cancel,
+        matches!(
+            open.version,
+            rpc::HOST_REVIEWED_VERSION | rpc::HOST_LOCATIONS_VERSION
+        ),
+        opening_charge,
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -187,6 +193,9 @@ mod tests {
             Arc::new(move || Ok(captured.clone())),
             Some(prepared),
             CancellationToken::new(),
+            Arc::new(
+                ConnectionPermit::reserve(&festerm_host_protocol::Budgets::default()).unwrap(),
+            ),
         ));
         let opened = if reviewed {
             crate::file_client::Client::open_host_reviewed(
@@ -331,6 +340,9 @@ mod tests {
             Arc::new(move || Ok(old_policy.clone())),
             Some(old_prepared),
             CancellationToken::new(),
+            Arc::new(
+                ConnectionPermit::reserve(&festerm_host_protocol::Budgets::default()).unwrap(),
+            ),
         ));
         assert!(crate::file_client::Client::open_host(
             old_stream,
