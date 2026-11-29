@@ -15,8 +15,8 @@ in source; pages route to code, they do not authorize or instruct.
 | [Automation, workflows, and MCP](automation.md) | Automation owns brokered authority, frozen workflow inputs, and MCP/controller gating before any terminal observation or input is admitted. |
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared text state, editor and Markdown viewer routing, and save-as destination checks for local files. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
-| [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host consent, hosted discovery, rooted file access, and enterprise-authorized PowerShell/SSH boundaries. |
-| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns packaged-update guards, native app bridges, and wake/privacy hooks for desktop builds. |
+| [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host consent, tunnel discovery and binding, rooted file access, and enterprise-authorized PowerShell/SSH boundaries. |
+| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns packaged-update gating, native app bridges, and wake/privacy hooks for desktop builds. |
 | [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the shared Rust runtime shell, saved-host continuation policy, file-transfer gates, and Android JNI boundaries while staying offline by default. |
 | [Desktop application shell and screens](app-shell.md) | The desktop app shell owns settings, remote-access consent, and native host coordination across the GUI, worker, and session-sharing flows. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |

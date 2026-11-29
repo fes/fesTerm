@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "4c24444566c50d3c9050e2d89723318abe472c6c58bae934b20a34ea31c06768"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "227c4a4780b6e6716b5eaf00206e6b0ceda680b337fa87673807961b03f5cbeb"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,23 +12,23 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 
 Use for: When the app boots and installs the lock, window, and keyboard bridges before first draw.
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Starts the native loop and creates lock/window/keyboard bridges before first draw.
-- [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — Renders profile, session, and host-discovery shell UI with tab actions.
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Starts the native loop and installs lock/window/keyboard bridges before first draw.
+- [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — Renders the profile and host shell UI with tab actions.
 
 Evidence:
 - [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Shows privacy invalidation can retire admissions without a fresh UI frame.
-- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Shows foreground retries after lock/home refresh the privacy epoch.
+- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Shows foreground retries refresh the privacy epoch after lock/home.
 
 Caveats:
 - Lock and window bridge must exist before the first draw.
-- Privacy invalidation can retire the active epoch without a fresh native frame.
+- Privacy invalidation may retire the active epoch without a fresh native frame.
 
 ## Files pipeline
 
 Use for: When a user opens remote or local file panes and decides whether to allow transfer or remote writes.
 
 - [`FilesSession`](../../app/festerm-mobile/src/files.rs) — Owns pane state, async listings, transfer decisions, and remote-write gating.
-- [`show_with_location_choice`](../../app/festerm-mobile/src/files_ui.rs) — Renders the pane UI and transfer/conflict sheets with admission checks.
+- [`show`](../../app/festerm-mobile/src/files_ui.rs) — Renders the pane UI and transfer/conflict sheets with admission checks.
 
 Evidence:
 - [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Shows stale file admissions are rejected after privacy invalidation.
@@ -58,7 +58,7 @@ Caveats:
 Use for: When debugging live SSH suspension or Android keyboard and JNI ownership gates.
 
 - [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — Opt-in transient SSH or tunnel bridge while the app remains the terminal writer.
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Dispatches lifecycle, keyboard, IME, privacy, and native callbacks into the JNI bridge.
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Bridges lifecycle, keyboard, IME, privacy, and native callbacks into the JNI boundary.
 
 Evidence:
 - [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Proves suspension retirement can happen without a fresh UI frame.

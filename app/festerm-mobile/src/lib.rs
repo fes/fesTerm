@@ -575,15 +575,17 @@ impl SuspensionHandle {
                     transfer_time.inactive();
                     tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeInactive);
                     sign_in.set_foreground(false);
+                    #[cfg(feature = "host-clients")]
+                    host.inactive();
                 }
                 festerm_ios_lock::ContentLockReason::Locked => {
                     transfer_time.invalidate(transfer_time::Stop::DeviceLocked);
                     tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeLocked);
                     sign_in.cancel();
+                    #[cfg(feature = "host-clients")]
+                    host.invalidate();
                 }
             }
-            #[cfg(feature = "host-clients")]
-            host.invalidate();
             #[cfg(unix)]
             sftp_view.invalidate();
             Self::stop_shared_recording(&recording);
@@ -867,10 +869,12 @@ impl SuspensionHandle {
         self.transfer_time.inactive();
         tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeSuspended);
         self.sign_in.set_foreground(false);
-        self.suspend_transports();
+        self.suspend_transports(true);
     }
 
-    fn suspend_transports(&self) {
+    fn suspend_transports(&self, native_suspend: bool) {
+        #[cfg(not(feature = "host-clients"))]
+        let _ = native_suspend;
         #[cfg(unix)]
         self.sftp_view.invalidate();
         #[cfg(feature = "host-clients")]
@@ -881,7 +885,11 @@ impl SuspensionHandle {
             for (_, live) in self.background.borrow_mut().iter_mut() {
                 live.arm_host_resume();
             }
-            self.host.invalidate();
+            if native_suspend {
+                self.host.inactive();
+            } else {
+                self.host.invalidate_foreground();
+            }
         }
         self.stop_recording();
         if let Some(live) = self.connection.borrow_mut().as_mut() {
@@ -2417,7 +2425,7 @@ impl MobileApp {
     #[cfg(feature = "live-ssh")]
     fn suspend_sessions(&mut self) {
         // A delayed UI frame replays transport cleanup, not native auth lifecycle.
-        self.sink.live.suspend_transports();
+        self.sink.live.suspend_transports(false);
         for tab in &mut self.tabs {
             tab.reconnect_armed = true;
         }
@@ -2425,6 +2433,12 @@ impl MobileApp {
 
     fn show_content(&mut self, ui: &mut egui::Ui) {
         let lifecycle = self.lifecycle.get();
+        // Park eligibility describes the last settled frame. Conservatively
+        // fence it while processing foreground UI actions that can open a draft.
+        #[cfg(feature = "host-clients")]
+        if let Some(idle) = &self.files_ctx.host_idle {
+            idle.disarm();
+        }
         #[cfg(all(feature = "live-ssh", unix))]
         let mut transfer_foreground = false;
         #[cfg(feature = "live-ssh")]
@@ -2573,6 +2587,8 @@ impl MobileApp {
         self.documents
             .show_sheets(ui.ctx(), bounds, self.surface == Surface::Documents);
         self.finish_local_dictation_action(ui.ctx());
+        #[cfg(all(feature = "host-clients", unix))]
+        self.arm_idle_host_files(ui.ctx());
     }
 
     fn show_host_setup(&mut self, ctx: &egui::Context, bounds: egui::Rect) {
@@ -2752,6 +2768,10 @@ impl MobileApp {
                     match result {
                         Ok(()) => {
                             self.shell.background_transfers_enabled = enabled;
+                            #[cfg(feature = "host-clients")]
+                            if let Some(idle) = &self.files_ctx.host_idle {
+                                idle.retire();
+                            }
                             if let Some(files) = self.files.as_mut() {
                                 // Existing attempts keep their admitted mode and
                                 // lifetime. Only a fresh connection adopts this
@@ -3698,6 +3718,12 @@ impl MobileApp {
         if self.workspace == workspaces::Workspace::Terminal {
             if let Some(focus) = self.view.relinquish_transient_input() {
                 route_input(&mut self.terminal, InputEvent::Focus(focus), &mut self.sink);
+            }
+        }
+        #[cfg(feature = "host-clients")]
+        if self.workspace == workspaces::Workspace::Files {
+            if let Some(idle) = &self.files_ctx.host_idle {
+                idle.retire();
             }
         }
         self.workspace = workspace;

@@ -39,6 +39,7 @@ use std::sync::{
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
+mod files_reopen;
 mod reconnect;
 
 // Both ordinary and Advanced receipts use this existing native namespace.
@@ -145,6 +146,7 @@ struct GalleryDisplay {
 pub(super) struct Privacy {
     epoch: AtomicU64,
     owners: Mutex<Owners>,
+    idle_files: Mutex<Option<Weak<super::host_files::idle::Idle>>>,
 }
 
 #[derive(Default)]
@@ -154,12 +156,43 @@ struct Owners {
     sessions: Vec<Weak<HostSession>>,
 }
 
+enum FilesCut {
+    Inactive,
+    Locked,
+    Replay,
+}
+
 impl Privacy {
     pub(super) fn epoch(&self) -> u64 {
         self.epoch.load(Ordering::Acquire)
     }
 
     pub(super) fn invalidate(&self) {
+        self.cut(FilesCut::Locked);
+    }
+
+    pub(super) fn inactive(&self) {
+        self.cut(FilesCut::Inactive);
+    }
+
+    pub(super) fn invalidate_foreground(&self) {
+        self.cut(FilesCut::Replay);
+    }
+
+    fn cut(&self, files_cut: FilesCut) {
+        // Keep the single native owner serialized with admission until the
+        // foreground epoch is retired. A racing connector cannot replace it.
+        let owner = self
+            .idle_files
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(files) = owner.as_ref().and_then(Weak::upgrade) {
+            if self.epoch() >= u64::MAX - 1 || matches!(files_cut, FilesCut::Locked) {
+                files.retire();
+            } else if matches!(files_cut, FilesCut::Inactive) {
+                files.inactive();
+            }
+        }
         let mut current = self.epoch.load(Ordering::Acquire);
         while let Some(next) = current.checked_add(1) {
             match self.epoch.compare_exchange_weak(
@@ -193,6 +226,25 @@ impl Privacy {
         {
             session.cancel();
         }
+    }
+
+    #[cfg(unix)]
+    fn new_idle_files(&self, epoch: u64) -> Result<Arc<super::host_files::idle::Idle>, String> {
+        let mut owner = self
+            .idle_files
+            .lock()
+            .map_err(|_| "Files privacy is unavailable")?;
+        if self.epoch() != epoch || epoch == u64::MAX {
+            return Err("Return to the unlocked app before opening Files.".into());
+        }
+        let idle = Arc::new(super::host_files::idle::Idle::new());
+        if let Some(previous) = owner
+            .replace(Arc::downgrade(&idle))
+            .and_then(|item| item.upgrade())
+        {
+            previous.retire();
+        }
+        Ok(idle)
     }
 
     fn token(&self, epoch: u64) -> Arc<CancellationToken> {
@@ -236,6 +288,50 @@ impl Privacy {
             owners.sessions.push(Arc::downgrade(session));
             true
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn idle_view_survives_native_inactive_while_foreground_host_owner_is_retired() {
+    use festerm_ios_lock::ContentLockReason;
+
+    let live = super::SuspensionHandle::default();
+    let epoch = live.host.epoch();
+    let foreground = live.host.token(epoch);
+    let files = live.host.new_idle_files(epoch).unwrap();
+    files.arm(None);
+    let callback = live.content_lock_reason_callback();
+
+    callback(ContentLockReason::Inactive);
+    live.suspend();
+    callback(ContentLockReason::Inactive);
+    assert!(foreground.is_cancelled());
+    assert!(files.parked());
+    assert!(!files.token().is_cancelled());
+
+    callback(ContentLockReason::Locked);
+    assert!(files.token().is_cancelled());
+    files.validate_on_return();
+    assert!(!files.waiting());
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn idle_view_cannot_outlive_foreground_epoch_exhaustion() {
+    for start in [u64::MAX - 1, u64::MAX - 2] {
+        let privacy = Privacy::default();
+        privacy.epoch.store(start, Ordering::Release);
+        let files = privacy.new_idle_files(start).unwrap();
+        files.arm(None);
+        privacy.inactive();
+        if start == u64::MAX - 2 {
+            assert!(files.parked());
+            privacy.invalidate_foreground();
+        }
+        assert_eq!(privacy.epoch(), u64::MAX);
+        assert!(files.token().is_cancelled());
+        assert!(privacy.new_idle_files(u64::MAX).is_err());
     }
 }
 
@@ -1953,6 +2049,10 @@ impl MobileApp {
         navigation: festerm_tunnel_bridge::file_client::NavigationPreference,
         ctx: &egui::Context,
     ) -> Result<(), String> {
+        #[cfg(unix)]
+        {
+            self.files_ctx.host_restore = None;
+        }
         self.open_host_files_view(
             target,
             navigation,
@@ -1963,12 +2063,15 @@ impl MobileApp {
     }
 
     #[cfg(unix)]
-    pub(super) fn reopen_host_files_automatically(
+    pub(super) fn reopen_host_files(
         &mut self,
         target: super::files_shell::HostFilesTarget,
         restore: super::files_shell::HostFilesRestore,
         ctx: &egui::Context,
     ) -> Result<(), String> {
+        // Keep the original navigation through failed automatic and manual
+        // attempts. Only the new connector may prove it ready again.
+        self.files_ctx.host_restore = Some(restore.clone());
         self.open_host_files_view(
             target,
             festerm_tunnel_bridge::file_client::NavigationPreference::DefaultStart,
@@ -1986,7 +2089,6 @@ impl MobileApp {
     ) -> Result<(), String> {
         use host_client::ordinary::OrdinaryKeyIndex;
         let epoch = self.files_admission_epoch(ctx)?;
-        let token = self.files_admitted_token(epoch)?;
         self.check_saved_host_files_target(&target)?;
         service::locator(&target.locator).map_err(|_| "Invalid Files host locator")?;
         let profiles = self
@@ -2022,22 +2124,57 @@ impl MobileApp {
         };
         #[cfg(not(unix))]
         let local_root = super::sftp_link::documents_dir().ok_or("App Documents unavailable")?;
+        let idle_profile = if background_files {
+            target
+                .profile
+                .as_deref()
+                .map(|id| {
+                    let profile = profiles
+                        .host_files_spec(id)
+                        .ok_or("The saved Files profile changed.")?;
+                    Ok::<_, &str>((profile.profile, profile.destination))
+                })
+                .transpose()?
+        } else {
+            None
+        };
         let identity_client = self
             .tunnel_client()
             .ok_or("Foreground account sign-in is not configured")?;
-        let guard = files_account_guard(store, target.account.clone(), token.clone());
+        let budgets = self.hosts.budgets.clone();
+        let permit =
+            ConnectionPermit::reserve(&budgets).map_err(|_| "Too many active connections")?;
+        #[cfg(unix)]
+        let idle = if background_files {
+            Some(self.sink.live.host.new_idle_files(epoch)?)
+        } else {
+            None
+        };
+        #[cfg(not(unix))]
+        let idle: Option<Arc<super::host_files::idle::Idle>> = None;
+        let token = match &idle {
+            Some(idle) => idle.token(),
+            None => self.files_admitted_token(epoch)?,
+        };
+        let guard = files_account_guard(store.clone(), target.account.clone(), token.clone());
         let publish = guard.clone();
         let publish_guard = Arc::new(move || {
-            publish
-                .check()
-                .map_err(|_| festerm_sftp::SftpError::Cancelled)
+            use festerm_mobile_profiles::ProfileKind;
+            let cancelled = festerm_sftp::SftpError::Cancelled;
+            publish.check().map_err(|_| cancelled.clone())?;
+            if let Some((id, destination)) = &idle_profile {
+                let store = store.lock().map_err(|_| cancelled.clone())?;
+                if !matches!(store.get(id).map(|profile| &profile.kind),
+                    Some(ProfileKind::DevTunnelFiles(current)) if current == destination)
+                {
+                    return Err(cancelled);
+                }
+            }
+            Ok(())
         });
         let account = target.account.clone();
         let locator = target.locator.clone();
         let expected = target.expected.clone();
-        let budgets = self.hosts.budgets.clone();
-        let permit =
-            ConnectionPermit::reserve(&budgets).map_err(|_| "Too many active connections")?;
         #[cfg(unix)]
         let reconnect_scope = restore.as_ref().map(|restore| restore.scope.clone());
         let prepare = move |runtime: &tokio::runtime::Runtime, cancel: &CancellationToken| {
@@ -2062,31 +2199,36 @@ impl MobileApp {
             #[cfg(not(unix))]
             let restored: Option<&festerm_tunnel_bridge::file_protocol::HostScope> = None;
             let opened = if let Some(scope) = restored {
-                runtime.block_on(host_client::ordinary::open_files_pinned_existing_reviewed(
-                    &identity,
-                    &locator,
-                    index.clone(),
-                    &budgets,
-                    guard.clone(),
-                    cancel,
-                    scope,
-                    &expected.as_expected_host(),
-                ))
+                let expected = expected.as_expected_host();
+                runtime
+                    .block_on(files_reopen::open(cancel, &guard, || {
+                        host_client::ordinary::open_files_pinned_existing_reviewed(
+                            &identity,
+                            &locator,
+                            index.clone(),
+                            &budgets,
+                            guard.clone(),
+                            cancel,
+                            scope,
+                            &expected,
+                        )
+                    }))
+                    .map_err(files_reopen::OpenFailure::message)
             } else {
-                runtime.block_on(host_client::ordinary::open_files_pinned_reviewed(
-                    &identity,
-                    &locator,
-                    index.clone(),
-                    &budgets,
-                    guard.clone(),
-                    cancel,
-                    None,
-                    &expected.as_expected_host(),
-                ))
+                runtime
+                    .block_on(host_client::ordinary::open_files_pinned_reviewed(
+                        &identity,
+                        &locator,
+                        index.clone(),
+                        &budgets,
+                        guard.clone(),
+                        cancel,
+                        None,
+                        &expected.as_expected_host(),
+                    ))
+                    .map_err(|error| files_open_error("Could not connect to files", error))
             };
-            let mut files = opened
-                .map_err(|error| files_open_error("Could not connect to files", error))?
-                .ok_or_else(|| "Files are disabled on this host".to_owned())?;
+            let mut files = opened?.ok_or_else(|| "Files are disabled on this host".to_owned())?;
             if !same_files_host(&expected, files.host_info()) {
                 return Err("The selected host changed. Choose it again.".into());
             }
@@ -2138,25 +2280,25 @@ impl MobileApp {
                 restore.folders.clone(),
                 restore.binding,
                 token.as_ref().clone(),
+                idle.clone(),
                 ctx,
                 publish_guard,
                 prepare,
             );
-            let old = self.files.as_mut().ok_or("Files view closed")?;
-            let mut session = super::files::FilesSession::connecting(
+            self.install_host_files_restore(
                 target.label.clone(),
-                "Dev Tunnels Files".into(),
+                restore.folders,
                 Box::new(connector),
-            );
-            session.restoring_view(old, restore.folders);
-            self.files = Some(Box::new(session));
+            )?;
             self.files_ctx.host_cancel = Some(token);
+            self.files_ctx.host_idle = idle;
             return Ok(());
         }
         let connector = super::host_files::HostConnector::start(
             local_root,
             navigation,
             token.as_ref().clone(),
+            idle.clone(),
             ctx,
             publish_guard,
             prepare,
@@ -2173,6 +2315,7 @@ impl MobileApp {
             self.files_ctx.background_ready = background_files;
         }
         self.files_ctx.host_cancel = Some(token);
+        self.files_ctx.host_idle = idle;
         self.files_ctx.only = true;
         self.park_active();
         self.hosts.cancel();

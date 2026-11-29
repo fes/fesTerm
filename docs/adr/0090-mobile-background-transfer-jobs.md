@@ -28,7 +28,9 @@ the background preference enabled and current foreground/unlocked admission,
 can create a background job. The preference defaults on; a saved opt-out remains
 off. Connections requiring prompted credentials retain foreground transfers.
 Preview, browse, Delete, mkdir, host/session
-actions and recording retain their existing foreground lifetimes. A background
+actions and recording retain their existing foreground request lifetimes. An
+eligible idle HOST Files socket may briefly remain parked as described below;
+parking permits no background file requests. A background
 time assertion is not network, account or filesystem authority.
 
 Each job has a random ID, a monotonically increasing attempt, a captured inert
@@ -81,14 +83,34 @@ not allow concurrent loops or change other platforms.
 An opted-in Files view may make one automatic attempt on a fresh unlocked,
 focused foreground return. It retains the exact remote and local folders and
 the independent transfer owner. HOST restoration requires the original host
-scope and prepared binding before listing the old selector. SFTP restoration
+scope and prepared binding before listing the old selector. HOST restoration
+uses at most three fresh existing-only opens within one eight-second opening
+budget for typed pre-READY EOF or remote Busy; authorization, binding, protocol
+and established-channel failures are not replayed. A failed automatic attempt
+retains the original folder, binding and transfer queue for explicit Reconnect.
+The HOST opening handshake shares one absolute 30-second budget across policy
+reads, description, OPEN and Ready/Busy replies. Only native policy-lock
+contention retries; denied or changed policy closes the attempt. An expired
+opening cannot publish a late reply. SFTP restoration
 requires saved credentials and the still-current original pin, with prompts
 disabled. Pending mutations, uncertain deletion, changed preference or failed
 proof retain explicit Reconnect. Native retirement cancels a reconnect without
 waiting for another UI frame. An already admitted request or best-effort
 handle CLOSE may drain within the existing request/operation deadlines; it may
 not fetch another page or install a Ready view after cancellation. This grants
-no background browse lifetime.
+no background browse requests.
+
+A background-enabled HOST Files view with a prepared binding and settled
+panes/reviews may retain its existing idle socket for at most eight seconds
+after the first inactive event, further limited by AppLock grace. Duplicate
+inactivity callbacks cannot renew the deadline. Parking admits no commands or
+application keepalive requests. A focused, unlocked return revalidates the
+original destination, account and local root (and the saved profile if present),
+then checks the existing
+channel under the original deadline before enabling the view. Lock, account or
+target/settings/workspace loss, pending foreground work or expiration retires
+the socket; the existing pinned reconnect remains the fallback. This changes
+HOST Files only; SFTP retains its current reconnect behavior.
 
 ### Authority and privacy
 

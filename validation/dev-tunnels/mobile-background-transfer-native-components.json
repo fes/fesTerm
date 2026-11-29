@@ -2,7 +2,7 @@
   "record_version": 1,
   "date_utc": "2026-11-29",
   "tracker": "https://github.com/fes/fesTerm/issues/991",
-  "status": "Pinned Android SFTP components pass background upload/download, lifecycle recovery, cancellation cleanup, native notification Cancel and real accelerated OS timeout. iOS continued-processing and Dev Tunnel background runtime remain open.",
+  "status": "Pinned Android SFTP components pass background upload/download, lifecycle recovery, cancellation cleanup, native notification Cancel and real accelerated OS timeout. A later separately attributed HOST batch passes byte transfers but exposes Files return/reconnect failures. Physical iOS continued-processing remains open.",
   "item26_complete": false,
   "combined_release_qualified": false,
   "client": {
@@ -37,9 +37,9 @@
   "cleanup": "Owned emulator exited 0 with empty process group; ADB serial and 5580/5581/22220 listeners absent. VM baseline restored. App stopped; only three owned large downloads removed. Test profile, key, pin and cancelled record retained for next validation.",
   "remaining": [
     "Physical iOS 27.2.1 continued-processing progress/Live Activity, Cancel, lock/recovery and immediate app switch on the corrected default-on client; first large-file failures are preserved separately.",
-    "Native Dev Tunnel background transfers with supporting authenticated HOST and prepared-root binding",
+    "Fresh native HOST opening/return qualification after the separately attributed byte-transfer pass and reconnect failures.",
     "Older-iOS finite fallback retains source/target-check attribution; no older physical-device result claimed",
-    "Fresh CI after the bounded MCP disconnect-fixture repair and final delivery qualification"
+    "Fresh CI and native qualification of the subsequent reconnect and brief-switch retention fixes."
   ],
   "private_artifact_receipts": [
     {
@@ -505,5 +505,6 @@
     "large_foreground_download": "REFUSED: 64 MiB exceeded the documented 16 MiB foreground limit; misleading destination-authority error.",
     "large_background_download": "FAILED: after explicitly enabling background transfers, owner saw Review and unconfirmed cleanup. Source diagnosis found inherited 16 MiB validation and premature staging phase, before any stage was allocated. No successful background runtime or continued-processing qualification claimed.",
     "subsequent_scope_decision": "Owner requested background transfers default on (saved opt-out retained) and improved brief app-switch persistence. New source requires new native qualification."
-  }
+  },
+  "later_host_components": "mobile-background-host-native-components.json"
 }

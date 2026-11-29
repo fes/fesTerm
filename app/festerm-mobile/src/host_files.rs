@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 #[cfg(unix)]
 pub(crate) mod background;
 mod deletion;
+pub(super) mod idle;
 mod local_delete;
 #[cfg(unix)]
 mod local_download;
@@ -43,6 +44,7 @@ const DEADLINE: Duration = Duration::from_secs(30);
 type Reply<T> = mpsc::SyncSender<Result<T, SftpError>>;
 
 enum Command {
+    Admitted(Box<Command>, idle::Work),
     Ping,
     Delete(deletion::Command),
     LocalDelete(deletion::Command),
@@ -52,6 +54,28 @@ enum Command {
     #[cfg(unix)]
     Preview(Preview),
 }
+
+enum BrowseWake {
+    Retired,
+    PhaseChanged,
+    Work(Command),
+}
+
+async fn next_browse_wake(
+    cancel: &CancellationToken,
+    idle: Option<&idle::Idle>,
+    local_stop: &CancellationToken,
+    commands: &mut tokio::sync::mpsc::Receiver<Command>,
+) -> BrowseWake {
+    tokio::select! { biased;
+        _ = cancel.cancelled() => BrowseWake::Retired,
+        _ = async { idle.unwrap().changed().await }, if idle.is_some() => BrowseWake::PhaseChanged,
+        _ = local_stop.cancelled() => BrowseWake::Work(Command::LocalDelete(deletion::Command::Cancel)),
+        command = commands.recv() => command.map_or(BrowseWake::Retired, BrowseWake::Work),
+        _ = tokio::time::sleep(Duration::from_secs(10)) => BrowseWake::Work(Command::Ping),
+    }
+}
+
 #[cfg(unix)]
 struct Preview {
     id: u64,
@@ -68,6 +92,7 @@ struct State {
     failed: bool,
 }
 struct Lease {
+    idle: Option<Arc<idle::Idle>>,
     commands: tokio::sync::mpsc::Sender<Command>,
     cancel: CancellationToken,
     state: Arc<Mutex<State>>,
@@ -123,6 +148,12 @@ impl Lease {
     }
     fn send(&self, command: Command) -> Result<(), SftpError> {
         self.send_current()?;
+        let command = if let Some(idle) = &self.idle {
+            let work = idle.admit().ok_or(SftpError::Cancelled)?;
+            Command::Admitted(Box::new(command), work)
+        } else {
+            command
+        };
         self.commands
             .try_send(command)
             .map_err(|_| SftpError::Disconnected("Files worker unavailable or busy".into()))
@@ -555,8 +586,7 @@ impl Transfers for HostTransfers {
         }
         let (send, receive) = mpsc::sync_channel(1);
         self.0
-            .commands
-            .try_send(Command::LocalDelete(deletion::Command::Prepare(
+            .send(Command::LocalDelete(deletion::Command::Prepare(
                 paths, stop, send,
             )))
             .map_err(|_| "Files is busy")?;
@@ -571,16 +601,12 @@ impl Transfers for HostTransfers {
         }
         let (send, receive) = mpsc::sync_channel(1);
         self.0
-            .commands
-            .try_send(Command::LocalDelete(deletion::Command::Commit(id, send)))
+            .send(Command::LocalDelete(deletion::Command::Commit(id, send)))
             .map_err(|_| "Files is busy")?;
         Ok(receive)
     }
     fn cancel_local_delete(&self) {
-        let _ = self
-            .0
-            .commands
-            .try_send(Command::LocalDelete(deletion::Command::Cancel));
+        let _ = self.0.send(Command::LocalDelete(deletion::Command::Cancel));
     }
     fn rows(&self) -> Vec<TransferRow> {
         if let Some(uploads) = self.0.uploads.lock().unwrap().clone() {
@@ -1055,6 +1081,7 @@ impl HostConnector {
         local_root: std::path::PathBuf,
         navigation: file_client::NavigationPreference,
         cancel: CancellationToken,
+        idle: Option<Arc<idle::Idle>>,
         wake: &egui::Context,
         publish_guard: Arc<dyn Fn() -> Result<(), SftpError> + Send + Sync>,
         prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<PreparedFiles, String>
@@ -1065,6 +1092,7 @@ impl HostConnector {
             local_root,
             ViewStart::Navigation(navigation),
             cancel,
+            idle,
             wake,
             publish_guard,
             prepare,
@@ -1076,6 +1104,7 @@ impl HostConnector {
         folders: super::files::FilesViewFolders,
         binding: rpc::RecoveryBinding,
         cancel: CancellationToken,
+        idle: Option<Arc<idle::Idle>>,
         wake: &egui::Context,
         publish_guard: Arc<dyn Fn() -> Result<(), SftpError> + Send + Sync>,
         prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<PreparedFiles, String>
@@ -1086,6 +1115,7 @@ impl HostConnector {
             folders.local_root.clone(),
             ViewStart::Restore(folders, binding),
             cancel,
+            idle,
             wake,
             publish_guard,
             prepare,
@@ -1096,6 +1126,7 @@ impl HostConnector {
         local_root: std::path::PathBuf,
         start: ViewStart,
         cancel: CancellationToken,
+        idle: Option<Arc<idle::Idle>>,
         wake: &egui::Context,
         publish_guard: Arc<dyn Fn() -> Result<(), SftpError> + Send + Sync>,
         prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<PreparedFiles, String>
@@ -1106,6 +1137,7 @@ impl HostConnector {
         let (tx, mut rx) = tokio::sync::mpsc::channel(QUEUE);
         let state = Arc::new(Mutex::new(State::default()));
         let lease = Arc::new(Lease {
+            idle: idle.clone(),
             commands: tx,
             cancel: cancel.clone(),
             state: state.clone(),
@@ -1153,12 +1185,16 @@ impl HostConnector {
                         #[cfg(unix)]
                         ViewStart::Restore(folders, binding) => {
                             folders.validate_local()?;
-                            let directory = rt.block_on(restored_directory(client, &folders.remote, binding))?;
-                            let listing = rt.block_on(starting_listing(client, &directory, true))?;
+                            let directory =
+                                rt.block_on(restored_directory(client, &folders.remote, binding))?;
+                            let listing =
+                                rt.block_on(starting_listing(client, &directory, true))?;
                             (directory, listing)
                         }
                     };
-                    let locations = client.location_metadata().map(|locations| locations.to_vec());
+                    let locations = client
+                        .location_metadata()
+                        .map(|locations| locations.to_vec());
                     let display_root = rt
                         .block_on(client.display_root())
                         .map_err(|_| "Files folder information unavailable")?;
@@ -1191,7 +1227,11 @@ impl HostConnector {
                             uploads::Uploads::new(
                                 files,
                                 sources.clone(),
-                                local_download_queue::Destinations::new(root.clone(), publish_guard.clone(), cancel.clone()),
+                                local_download_queue::Destinations::new(
+                                    root.clone(),
+                                    publish_guard.clone(),
+                                    cancel.clone(),
+                                ),
                                 state.clone(),
                                 cancel.child_token(),
                             )
@@ -1218,22 +1258,72 @@ impl HostConnector {
                         .map_err(|_| "Files view closed")?;
                     wake.request_repaint();
                     let repaint = wake.clone();
-                    let mut local_delete = local_delete::Owner::new(root.clone(), publish_guard.clone(), cancel.clone(), Arc::new(move || repaint.request_repaint()));
+                    let mut local_delete = local_delete::Owner::new(
+                        root.clone(),
+                        publish_guard.clone(),
+                        cancel.clone(),
+                        Arc::new(move || repaint.request_repaint()),
+                    );
                     loop {
-                        let local_stop = local_delete.stop();
-                        let next = rt.block_on(async {
-                        tokio::select! {
-                            biased;
-                            _ = cancel.cancelled() => None,
-                            _ = local_stop.cancelled() => Some(Command::LocalDelete(deletion::Command::Cancel)),
-                            command = rx.recv() => command,
-                            _ = tokio::time::sleep(Duration::from_secs(10)) => Some(Command::Ping),
+                        use idle::Phase;
+                        match idle.as_ref().map(|idle| idle.phase()) {
+                            Some(Phase::Closed) => break,
+                            Some(Phase::Parked(until)) => {
+                                let idle = idle.as_ref().unwrap();
+                                rt.block_on(async {
+                                    tokio::select! { biased;
+                                        _ = cancel.cancelled() => {},
+                                        _ = idle.changed() => {},
+                                        _ = tokio::time::sleep_until(until.into()) => idle.retire(),
+                                    }
+                                });
+                                continue;
+                            }
+                            Some(Phase::Checking(until)) => {
+                                let idle = idle.as_ref().unwrap();
+                                let valid = (publish_guard)().is_ok()
+                                    && root.check().is_ok()
+                                    && std::time::Instant::now() < until
+                                    && rt.block_on(async {
+                                        tokio::select! { biased;
+                                            _ = cancel.cancelled() => false,
+                                            _ = tokio::time::sleep_until(until.into()) => false,
+                                            result = endpoint.ping() => result.is_ok(),
+                                        }
+                                    });
+                                idle.validation_finished(valid);
+                                wake.request_repaint();
+                                continue;
+                            }
+                            Some(Phase::Active) | None => {}
                         }
-                    });
-                        let Some(command) = next else {
-                            break;
+                        let local_stop = local_delete.stop();
+                        let command = match rt.block_on(next_browse_wake(
+                            &cancel,
+                            idle.as_deref(),
+                            &local_stop,
+                            &mut rx,
+                        )) {
+                            BrowseWake::Retired => break,
+                            BrowseWake::PhaseChanged => continue,
+                            BrowseWake::Work(command) => command,
                         };
-                        if (publish_guard)().is_err() || root.check().is_err() {
+                        let (command, _work) = match command {
+                            Command::Admitted(command, work) => (*command, Some(work)),
+                            command => {
+                                let work = if let Some(idle) = &idle {
+                                    let Some(work) = idle.admit() else { continue };
+                                    Some(work)
+                                } else {
+                                    None
+                                };
+                                (command, work)
+                            }
+                        };
+                        if cancel.is_cancelled()
+                            || (publish_guard)().is_err()
+                            || root.check().is_err()
+                        {
                             break;
                         }
                         if let Command::LocalDelete(command) = command {
@@ -1241,7 +1331,9 @@ impl HostConnector {
                             wake.request_repaint();
                             continue;
                         }
-                        if !matches!(command, Command::Ping) { local_delete.retire(); }
+                        if !matches!(command, Command::Ping) {
+                            local_delete.retire();
+                        }
                         if let Command::Delete(command) = command {
                             if !rt.block_on(deletion::execute(&mut endpoint, command)) {
                                 break;
@@ -1275,9 +1367,18 @@ impl HostConnector {
                             break;
                         };
                         match command {
-                            Command::LocalDelete(_) | Command::Delete(_) => unreachable!("handled before client access"),
+                            Command::Admitted(_, _)
+                            | Command::LocalDelete(_)
+                            | Command::Delete(_) => unreachable!("handled before client access"),
                             #[cfg(unix)]
-                            Command::Preview(preview) => preview.execute(rt, client, &root, &state, &wake, publish_guard.as_ref()),
+                            Command::Preview(preview) => preview.execute(
+                                rt,
+                                client,
+                                &root,
+                                &state,
+                                &wake,
+                                publish_guard.as_ref(),
+                            ),
                             Command::Mkdir(path, reply) => {
                                 let result = rt.block_on(async {
                                     tokio::time::timeout(DEADLINE, client.mkdir(&path)).await
@@ -1316,7 +1417,8 @@ impl HostConnector {
                             Command::Stat(path, reply) => {
                                 let tagged = client.read_links_advertised();
                                 let result = rt.block_on(async {
-                                    tokio::time::timeout(DEADLINE, client.stat_readable_path(&path)).await
+                                    tokio::time::timeout(DEADLINE, client.stat_readable_path(&path))
+                                        .await
                                 });
                                 let result = match result {
                                     Ok(result) => result.map_err(error),
@@ -1334,7 +1436,6 @@ impl HostConnector {
                                 });
                                 let _ = reply.send(result);
                             }
-
                         }
                         wake.request_repaint();
                         if !client.available() {
@@ -1394,6 +1495,69 @@ impl Connector for HostConnector {
 mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_view_stale_phase_notification_is_not_a_ping() {
+        let idle = idle::Idle::new();
+        let cancel = idle.token();
+        let local_stop = CancellationToken::new();
+        let (_send, mut commands) = tokio::sync::mpsc::channel(QUEUE);
+        idle.arm(None);
+        idle.inactive();
+        idle.validate_on_return();
+        // The worker can see Checking and validate the connection before
+        // consuming the lifecycle transition notification.
+        idle.validation_finished(true);
+        let started = tokio::time::Instant::now();
+        assert!(matches!(
+            next_browse_wake(&cancel, Some(&idle), &local_stop, &mut commands).await,
+            BrowseWake::PhaseChanged
+        ));
+        assert_eq!(started.elapsed(), Duration::ZERO);
+        assert!(matches!(
+            next_browse_wake(&cancel, Some(&idle), &local_stop, &mut commands).await,
+            BrowseWake::Work(Command::Ping)
+        ));
+        assert_eq!(started.elapsed(), Duration::from_secs(10));
+    }
+
+    #[test]
+    fn idle_view_command_queue_blocks_while_parked_and_fences_pending_commands() {
+        let idle = Arc::new(idle::Idle::new());
+        let (commands, mut rx) = tokio::sync::mpsc::channel(QUEUE);
+        let lease = Lease {
+            idle: Some(idle.clone()),
+            commands,
+            cancel: idle.token().as_ref().clone(),
+            state: Arc::new(Mutex::new(State::default())),
+            wake: egui::Context::default(),
+            current: Arc::new(|| Ok(())),
+            write: std::sync::atomic::AtomicBool::new(false),
+            delete: std::sync::atomic::AtomicBool::new(false),
+            uploads: Mutex::new(None),
+            root: Mutex::new(None),
+            display_root: Mutex::new(None),
+            locations: Mutex::new(None),
+        };
+
+        idle.arm(None);
+        idle.inactive();
+        assert_eq!(lease.send(Command::Ping), Err(SftpError::Cancelled));
+        assert!(rx.try_recv().is_err());
+        idle.validate_on_return();
+        assert_eq!(lease.send(Command::Ping), Err(SftpError::Cancelled));
+        assert!(rx.try_recv().is_err());
+        idle.validation_finished(true);
+
+        idle.arm(None);
+        lease.send(Command::Ping).unwrap();
+        let command = rx.try_recv().unwrap();
+        assert!(matches!(command, Command::Admitted(_, _)));
+        idle.inactive();
+        assert!(lease.cancel.is_cancelled());
+        drop(command);
+    }
+
     #[derive(Default)]
     struct WriteGate {
         writes: std::sync::atomic::AtomicUsize,
@@ -2157,6 +2321,7 @@ mod tests {
         root.local_fs().unwrap().mkdir(&directory).unwrap();
         let (commands, mut receiver) = tokio::sync::mpsc::channel(QUEUE);
         let lease = Arc::new(Lease {
+            idle: None,
             commands,
             cancel: CancellationToken::new(),
             state: Arc::new(Mutex::new(State::default())),
@@ -2360,6 +2525,7 @@ mod tests {
         row.direction = Direction::Upload;
         row.target = format!("{virtual_root}/projects");
         let lease = Arc::new(Lease {
+            idle: None,
             commands,
             cancel: CancellationToken::new(),
             state: Arc::new(Mutex::new(State {
@@ -2465,6 +2631,7 @@ mod tests {
         let check = valid.clone();
         let (commands, _rx) = tokio::sync::mpsc::channel(QUEUE);
         let lease = Arc::new(Lease {
+            idle: None,
             commands,
             cancel: CancellationToken::new(),
             state: Arc::new(Mutex::new(State::default())),
@@ -2517,6 +2684,7 @@ mod tests {
         let root = local_root::Root::open(&selected).unwrap();
         let (commands, _rx) = tokio::sync::mpsc::channel(QUEUE);
         let lease = Arc::new(Lease {
+            idle: None,
             commands,
             cancel: CancellationToken::new(),
             state: Arc::new(Mutex::new(State::default())),
@@ -2556,6 +2724,7 @@ mod tests {
         ));
         let (commands, _rx) = tokio::sync::mpsc::channel(QUEUE);
         let lease = Arc::new(Lease {
+            idle: None,
             commands,
             cancel: CancellationToken::new(),
             state: Arc::new(Mutex::new(State::default())),
@@ -3036,6 +3205,7 @@ mod tests {
             let token = Arc::new(CancellationToken::new());
             let (commands, _receiver) = tokio::sync::mpsc::channel(QUEUE);
             let lease = Arc::new(Lease {
+                idle: None,
                 commands,
                 cancel: token.as_ref().clone(),
                 state: Arc::new(Mutex::new(State {
@@ -3141,6 +3311,7 @@ mod tests {
                 let check = current.clone();
                 let (commands, _rx) = tokio::sync::mpsc::channel(QUEUE);
                 let lease = Arc::new(Lease {
+                    idle: None,
                     commands,
                     cancel: CancellationToken::new(),
                     state: Arc::new(Mutex::new(State::default())),
@@ -3236,6 +3407,7 @@ mod tests {
         let cancel = CancellationToken::new();
         let retired = cancel.clone();
         let lease = Arc::new(Lease {
+            idle: None,
             commands: tx,
             cancel,
             state: Arc::new(Mutex::new(State::default())),
@@ -3268,6 +3440,7 @@ mod tests {
         let root = local_root::Root::open(local.path()).unwrap();
         let (tx, mut rx) = tokio::sync::mpsc::channel(QUEUE);
         let lease = Arc::new(Lease {
+            idle: None,
             commands: tx,
             cancel: CancellationToken::new(),
             state: Arc::new(Mutex::new(State::default())),
@@ -3382,6 +3555,7 @@ mod tests {
         let (tx, mut rx) = tokio::sync::mpsc::channel(QUEUE);
         let root = local_root::Root::open(local.path()).unwrap();
         let lease = Arc::new(Lease {
+            idle: None,
             commands: tx,
             cancel: CancellationToken::new(),
             state: Arc::new(Mutex::new(State::default())),
@@ -3429,6 +3603,7 @@ mod tests {
     fn host_files_mutations_and_invalid_paths_never_reach_worker() {
         let (tx, mut rx) = tokio::sync::mpsc::channel(QUEUE);
         let lease = Arc::new(Lease {
+            idle: None,
             commands: tx,
             cancel: CancellationToken::new(),
             state: Arc::new(Mutex::new(State::default())),

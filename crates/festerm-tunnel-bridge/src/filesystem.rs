@@ -9,6 +9,7 @@ use cap_std::fs::Dir;
 use std::{
     collections::HashMap,
     fs::File,
+    future::Future,
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Component, Path},
     sync::{Arc, Mutex},
@@ -588,43 +589,67 @@ fn scoped_admission(
     deadline: tokio::time::Instant,
     cancel: CancellationToken,
 ) -> Admission {
-    Arc::new(move |stage| {
-        let mut busy = None;
-        loop {
-            if cancel.is_cancelled() {
-                return Err(io::ErrorKind::PermissionDenied.into());
+    Arc::new(move |stage| retry_policy_read(deadline, &cancel, || admission(stage)))
+}
+
+pub(crate) fn retry_policy_read<T>(
+    deadline: tokio::time::Instant,
+    cancel: &CancellationToken,
+    mut read: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
+    let mut busy = None;
+    loop {
+        if cancel.is_cancelled() {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(busy.unwrap_or_else(|| io::ErrorKind::TimedOut.into()));
+        }
+        match read() {
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                busy = Some(error);
+                // The failed callback has released its lease before waiting.
+                if !cancel.is_cancelled() {
+                    if let Some(remaining) =
+                        deadline.checked_duration_since(tokio::time::Instant::now())
+                    {
+                        std::thread::sleep(remaining.min(std::time::Duration::from_millis(25)));
+                    }
+                }
             }
-            let Some(_) = deadline
-                .checked_duration_since(tokio::time::Instant::now())
-                .filter(|remaining| !remaining.is_zero())
-            else {
-                return Err(busy.unwrap_or_else(|| io::ErrorKind::TimedOut.into()));
-            };
-            match admission(stage) {
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    busy = Some(error);
-                    // The failed callback has released its lease before waiting.
-                    if !cancel.is_cancelled() {
-                        if let Some(remaining) =
-                            deadline.checked_duration_since(tokio::time::Instant::now())
-                        {
-                            std::thread::sleep(remaining.min(std::time::Duration::from_millis(25)));
-                        }
-                    }
+            Err(error) => return Err(error),
+            Ok(value) => {
+                if cancel.is_cancelled() {
+                    return Err(io::ErrorKind::PermissionDenied.into());
                 }
-                Err(error) => return Err(error),
-                Ok(()) => {
-                    if cancel.is_cancelled() {
-                        return Err(io::ErrorKind::PermissionDenied.into());
-                    }
-                    if tokio::time::Instant::now() >= deadline {
-                        return Err(busy.unwrap_or_else(|| io::ErrorKind::TimedOut.into()));
-                    }
-                    return Ok(());
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(busy.unwrap_or_else(|| io::ErrorKind::TimedOut.into()));
                 }
+                return Ok(value);
             }
         }
-    })
+    }
+}
+
+/// A ready operation cannot win once the opening deadline has expired.
+pub(crate) async fn before_open_deadline<F: Future>(
+    deadline: tokio::time::Instant,
+    cancel: &CancellationToken,
+    operation: F,
+) -> Option<F::Output> {
+    tokio::pin!(operation);
+    let guarded = std::future::poll_fn(|context| {
+        if tokio::time::Instant::now() >= deadline || cancel.is_cancelled() {
+            return std::task::Poll::Ready(None);
+        }
+        operation.as_mut().poll(context).map(Some)
+    });
+    tokio::select! {
+        biased;
+        _ = tokio::time::sleep_until(deadline) => None,
+        _ = cancel.cancelled() => None,
+        result = guarded => result,
+    }
 }
 
 struct Session {
@@ -1462,7 +1487,16 @@ pub(crate) async fn serve_authorized(
     if filesystem.has_locations() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    serve_authorized_mode(stream, filesystem, admission, cancel, false, None).await
+    serve_authorized_mode(
+        stream,
+        filesystem,
+        admission,
+        cancel,
+        false,
+        None,
+        tokio::time::Instant::now() + DEADLINE,
+    )
+    .await
 }
 #[cfg(test)]
 pub(crate) async fn serve_authorized_reviewed(
@@ -1471,7 +1505,16 @@ pub(crate) async fn serve_authorized_reviewed(
     admission: Admission,
     cancel: CancellationToken,
 ) -> io::Result<()> {
-    serve_authorized_mode(stream, filesystem, admission, cancel, true, None).await
+    serve_authorized_mode(
+        stream,
+        filesystem,
+        admission,
+        cancel,
+        true,
+        None,
+        tokio::time::Instant::now() + DEADLINE,
+    )
+    .await
 }
 #[cfg(feature = "host-routing")]
 pub(crate) async fn serve_host_authorized(
@@ -1481,31 +1524,40 @@ pub(crate) async fn serve_host_authorized(
     cancel: CancellationToken,
     reviewed_operations: bool,
     opening_charge: Arc<festerm_tunnel_client::host_control::ConnectionPermit>,
+    opening_deadline: tokio::time::Instant,
 ) -> io::Result<()> {
     let permit = match filesystem.slots.clone().try_acquire_owned() {
         Ok(permit) => Arc::new(permit),
         Err(_) => {
-            let deadline = tokio::time::Instant::now() + DEADLINE;
-            let disclose = admission.clone();
-            tokio::time::timeout_at(deadline, async {
+            let disclose = scoped_admission(admission, opening_deadline, cancel.clone());
+            let native_charge = opening_charge.clone();
+            before_open_deadline(opening_deadline, &cancel, async {
                 tokio::task::spawn_blocking(move || {
                     // Retain the existing aggregate HOST charge until the real
                     // native admission completes, even if async work retires.
-                    let _charge = opening_charge;
+                    let _charge = native_charge;
                     disclose(AdmissionStage::Disclosure)
                 })
                 .await
-                .map_err(|_| invalid())??;
-                let response = rpc::Response {
-                    id: 0,
-                    result: None,
-                    error: Some(ErrorCode::Busy),
-                    recovery_path: None,
-                };
-                write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&response)?).await
             })
             .await
+            .ok_or_else(invalid)?
             .map_err(|_| invalid())??;
+            let response = rpc::Response {
+                id: 0,
+                result: None,
+                error: Some(ErrorCode::Busy),
+                recovery_path: None,
+            };
+            before_open_deadline(
+                opening_deadline,
+                &cancel,
+                write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&response)?),
+            )
+            .await
+            .ok_or_else(invalid)??;
+            // The live wire reply also owns the connection charge.
+            drop(opening_charge);
             return Err(invalid());
         }
     };
@@ -1516,6 +1568,7 @@ pub(crate) async fn serve_host_authorized(
         cancel,
         reviewed_operations,
         Some(permit),
+        opening_deadline,
     )
     .await
 }
@@ -1527,6 +1580,7 @@ async fn serve_authorized_mode(
     cancel: CancellationToken,
     reviewed_operations: bool,
     reserved: Option<Arc<tokio::sync::OwnedSemaphorePermit>>,
+    opening_deadline: tokio::time::Instant,
 ) -> io::Result<()> {
     // A file close retires only this stream. Global shutdown propagates down
     // through the child; stream retirement must never cancel the HOST parent.
@@ -1542,17 +1596,17 @@ async fn serve_authorized_mode(
                 .map_err(|_| invalid())?,
         ),
     };
-    let disclose = admission.clone();
+    let disclose = scoped_admission(admission.clone(), opening_deadline, cancel.clone());
     let charge = permit.clone();
-    tokio::time::timeout(
-        DEADLINE,
+    before_open_deadline(opening_deadline, &cancel, async {
         tokio::task::spawn_blocking(move || {
             let _charge = charge;
             disclose(AdmissionStage::Disclosure)
-        }),
-    )
+        })
+        .await
+    })
     .await
-    .map_err(|_| invalid())?
+    .ok_or_else(invalid)?
     .map_err(|_| invalid())??;
     let ready = rpc::Response {
         id: 0,
@@ -1568,7 +1622,13 @@ async fn serve_authorized_mode(
         error: None,
         recovery_path: None,
     };
-    write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&ready)?).await?;
+    before_open_deadline(
+        opening_deadline,
+        &cancel,
+        write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&ready)?),
+    )
+    .await
+    .ok_or_else(invalid)??;
     let state = Arc::new(Mutex::new(Session {
         reviewed_operations,
         #[cfg(test)]
@@ -1669,6 +1729,26 @@ async fn serve_authorized_mode(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn rooted_opening_frame_ready_at_deadline_stays_off_wire() {
+        use tokio::io::AsyncReadExt;
+        use tokio::time::{sleep_until, Instant};
+
+        let (mut server, mut client) = tokio::io::duplex(8192);
+        let deadline = Instant::now() + DEADLINE;
+        let result = before_open_deadline(deadline, &CancellationToken::new(), async {
+            sleep_until(deadline).await;
+            write_frame(&mut server, rpc::RESPONSE, b"late opening response").await
+        })
+        .await;
+        assert!(result.is_none());
+        assert!(Instant::now() >= deadline);
+        drop(server);
+        let mut received = Vec::new();
+        client.read_to_end(&mut received).await.unwrap();
+        assert!(received.is_empty());
+    }
 
     fn session(write: bool) -> (std::path::PathBuf, Session) {
         let path = crate::test_support::private_directory("festerm-rooted-files");
@@ -4540,6 +4620,7 @@ mod tests {
             CancellationToken::new(),
             false,
             charge,
+            tokio::time::Instant::now() + DEADLINE,
         )
         .await
         .unwrap_err();
@@ -4605,6 +4686,7 @@ mod tests {
                 CancellationToken::new(),
                 false,
                 charge,
+                tokio::time::Instant::now() + DEADLINE,
             ));
             waiting.await.unwrap();
             if abort {

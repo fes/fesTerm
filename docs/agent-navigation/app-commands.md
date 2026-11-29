@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9c591abf2c05282e609aba20c0caed8cade480bc64a5bdedd3885b612a0a6511"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "33674b74c160fea5f66463b3d52c5004ec64e85c96cb491ac072efde9402e6b6"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -13,24 +13,23 @@ Canonical docs: [docs/application-command-model.md](../../docs/application-comma
 Use for: A widget or launcher needs a gesture turned into a state-changing app intent.
 
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — canonical app action emitted by widgets and menus
-- [`AppState`](../../app/festerm/src/tabs.rs) — tracks active tab, history, and singleton surface rules
 - [`dispatch`](../../app/festerm/src/tabs.rs) — single mutation path from command to tab and session state
 
 Evidence:
 - [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — open-from fallback outranks adjacent-tab fallback
-- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — launcher/settings/profile surfaces are excluded
+- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — launcher/settings/profile surfaces are excluded from close targets
 
 Caveats:
 - Widgets emit commands; they do not own tab or session policy.
 - dispatch is the single state mutation path.
 - Launcher, Settings, and Profiles are singleton surfaces and not valid close targets.
 
-## Close flow
+## Close fallback
 
-Use for: A tab is closing and the fallback focus target must be chosen.
+Use for: A tab is closing and the fallback focus target must be chosen without violating singleton rules.
 
 - [`AppState`](../../app/festerm/src/tabs.rs) — holds activation history and fallback ordering for close decisions
-- [`close`](../../app/festerm/src/tabs.rs) — removes the tab and resolves the next active tab
+- [`close`](../../app/festerm/src/tabs.rs) — removes a tab and resolves the next active tab
 
 Evidence:
 - [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — neighbor fallback when activation history is empty

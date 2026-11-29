@@ -1,0 +1,95 @@
+{
+  "record_version": 1,
+  "date_utc": "2026-11-29",
+  "tracker": "https://github.com/fes/fesTerm/issues/991",
+  "status": "Scoped Android-to-Linux HOST background transfer components passed; returning to Files during a live download failed. Subsequent reconnect fixes require fresh native qualification.",
+  "item26_complete": false,
+  "combined_release_qualified": false,
+  "client": {
+    "source": "cfbf38f88ef5f1b9410efc7ca6531d54966b6173",
+    "apk_sha256": "dd397a24493e426bfc10ffea5d754f3a24ca08fb8f0265b4a3e680968c333246",
+    "signer_certificate_sha256": "7f84ada8dfc60ce7895967e0ae9076f370e7f554a0ebb6299838a6f947f87b9c",
+    "avd": "native_tunnels_c450_API37",
+    "target_sdk": 36
+  },
+  "server": {
+    "version": "0.17.31",
+    "source": "ec3060e0feab5d873d77ae5fb1e3c8231775d922",
+    "pid": 3912956,
+    "runtime_epoch": 121,
+    "sha256": "030819c706a047fc182e5c79dcd4d878dedb08795ebf48da3015fbb6bf175c73",
+    "account": "fes-festerm1",
+    "root": "/home/evidence/festermfiles18",
+    "birth": 101705587
+  },
+  "components": {
+    "immediate_home": "PASS: Download tap to Home completed in 0.159 seconds without an intentional pause; native foreground dataSync service was active.",
+    "download": "PASS scoped: 256 MiB download progressed beyond 16 MiB and 30 seconds while Home; returned during streaming; Completed attempt 1. Does not claim the whole download ran while Home.",
+    "download_sha256": "a6d72ac7690f53be6ae46ba88506bd97302a093f7108472bd9efc3cefda06484",
+    "upload": "PASS: 32 MiB upload completed entirely while Home; same remote stage inode grew and was published; final hash matches source.",
+    "upload_sha256": "83ee47245398adee79bd9c0a8bc57b821e92aba10f5f9ade8a5d1fae4d8c4302",
+    "automatic_return": "FAIL: returning while download streamed produced rooted file transport failed awaiting host confirmation (UnexpectedEof). Download continued independently.",
+    "manual_reconnect_during_transfer": "FAIL: same opening EOF. Transfers queue entry point disappeared from the failed Files view.",
+    "manual_reconnect_after_completion": "PASS opening, FAIL navigation: reopened at root instead of the previous folder.",
+    "custody": "PASS: both jobs Completed attempt 1; no partial-stage custody or cleanup uncertainty remained.",
+    "metadata": "PASS: original profiles, account and five HOST recipes unchanged."
+  },
+  "diagnosis": "The live opening EOF cause was not proven. Source review found that initial HOST policy reads lacked the Busy-only retry already used by established requests. Do not infer occupied slots from EOF.",
+  "cleanup": "Owned emulator exited 0 with empty process group and absent console ports; both temporarily suspended VMs restored. Pre-existing ADB server PID51981 from 15 November preserved. Owned source/final files retained for the next native check; no notification or timeout settings changed.",
+  "remaining": [
+    "Fresh client/server native qualification of opening retry, retained folder and transfer queue during an active transfer.",
+    "Physical iOS continued-processing progress and cancellation remain unqualified."
+  ],
+  "private_artifact_receipts": [
+    {
+      "original_filename": "case.json",
+      "bytes": 3699,
+      "sha256": "b0c0dbb68a6a7ea7ccec891a7c01be14d65c40e05369692cb3ec232faa9c3947"
+    },
+    {
+      "original_filename": "immediate-home.json",
+      "bytes": 188,
+      "sha256": "4706392ab7ffe433c8b5ee890b5c2cc71b3a0c63ffed5db1fb7f0c08bb0173ec"
+    },
+    {
+      "original_filename": "upload-home.json",
+      "bytes": 104,
+      "sha256": "5b188ffc1bb77afeb0df7dacd7ef911784f68d35e26092b0b54aa7e237a1b2c8"
+    },
+    {
+      "original_filename": "final-journal.private.json",
+      "bytes": 14916,
+      "sha256": "86f0487873ab2e5262ee9b4a5d83541f94352024deced2d63f1928f6208a0c69"
+    },
+    {
+      "original_filename": "profile-preservation.json",
+      "bytes": 67,
+      "sha256": "66d32d55080d528b4e39e54003de704a8156f513f51976555c196004f99c647b"
+    },
+    {
+      "original_filename": "emulator-exit.json",
+      "bytes": 105,
+      "sha256": "6910b30d3b1682164036ffb4d1cbfb7556a35db9c5f0ed67c287ddad789a11d6"
+    },
+    {
+      "original_filename": "vm-restoration.json",
+      "bytes": 177,
+      "sha256": "033510850645539660e931fc3033b87ed377335194b1dea27e1125d2aceb3840"
+    },
+    {
+      "original_filename": "017-small.png",
+      "bytes": 74026,
+      "sha256": "e7d31e74ac6c648d399745a319270bdf8a883f05039400c8d6d6fcaba571494d"
+    },
+    {
+      "original_filename": "019-small.png",
+      "bytes": 69503,
+      "sha256": "a4ed9db9484b9e9dfaff8b3201a92fd989f437d9b6f4ccffac23018e160ee376"
+    },
+    {
+      "original_filename": "021-small.png",
+      "bytes": 172216,
+      "sha256": "0edf867a6b97fd999bf6695e0320a2714311ef4eb7c5fa7c50206d894e6bdafd"
+    }
+  ]
+}

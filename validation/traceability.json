@@ -8206,14 +8206,29 @@
         "startup_can_drive_its_own_runtime_from_the_job_worker",
         "startup_observes_job_and_native_batch_cancellation",
         "panicking_worker_releases_capacity_and_leaves_its_jobs_for_explicit_resume",
-        "worker_panic_after_arming_publication_preserves_uncertainty_and_other_batches"
+        "worker_panic_after_arming_publication_preserves_uncertainty_and_other_batches",
+        "retries_only_three_fresh_openers_with_backoff",
+        "ready_channel_after_a_transient_eof_is_returned_without_another_open",
+        "all_openers_and_backoff_share_one_absolute_deadline",
+        "cancellation_during_backoff_prevents_another_open",
+        "account_guard_is_checked_again_before_reopening",
+        "nonretryable_open_failures_do_not_wait_or_launch_again",
+        "files_open_retries_short_native_policy_contention_with_live_read_handle",
+        "rooted_opening_frame_ready_at_deadline_stays_off_wire",
+        "idle_view_requires_validation_and_duplicate_inactive_does_not_extend_grace",
+        "idle_view_never_parks_busy_unarmed_or_immediate_lock_and_cannot_revive_after_lock",
+        "idle_view_retires_after_deadline_or_failed_ping",
+        "idle_view_survives_native_inactive_while_foreground_host_owner_is_retired",
+        "idle_view_cannot_outlive_foreground_epoch_exhaustion",
+        "idle_view_command_queue_blocks_while_parked_and_fences_pending_commands",
+        "idle_view_stale_phase_notification_is_not_a_ping"
       ],
       "manual_scenarios": [
         "MOB-14"
       ],
       "status": "partial",
       "prerequisites": [
-        "Native iOS continued-processing/finite recovery and Android foreground service execution, notification Cancel, app switch/lock/network and process recovery require attributed owned device/emulator evidence. Current source/package/target checks establish implementation components only. Simulator cannot qualify OS-granted iOS background time. No item27 shell-continuity claim."
+        "Attributed Android SFTP and HOST byte-transfer components are recorded separately. The HOST return/reconnect failures require fresh qualification of the opening and brief idle-socket retention fixes. Physical iOS continued-processing/finite recovery, progress, Cancel and immediate app switch remain unqualified; Simulator/package checks cannot qualify OS-granted background time. Full device network outage and uniform background cross-products are not claimed. No item27 shell-continuity claim."
       ]
     }
   ]

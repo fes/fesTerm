@@ -56,8 +56,12 @@ pub(super) struct FilesContext {
     pub(super) host: Option<HostFilesTarget>,
     #[cfg(feature = "host-clients")]
     pub(super) host_cancel: Option<std::sync::Arc<tokio_util::sync::CancellationToken>>,
+    #[cfg(feature = "host-clients")]
+    pub(super) host_idle: Option<std::sync::Arc<super::host_files::idle::Idle>>,
     #[cfg(all(feature = "host-clients", unix))]
     pub(super) host_auto_attempted: bool,
+    #[cfg(all(feature = "host-clients", unix))]
+    pub(super) host_restore: Option<HostFilesRestore>,
     #[cfg(all(feature = "live-ssh", unix))]
     sftp_pin: Option<String>,
     #[cfg(all(feature = "live-ssh", unix))]
@@ -66,6 +70,15 @@ pub(super) struct FilesContext {
     sftp_reopening: bool,
     /// Opened from a saved SFTP profile rather than from a terminal tab.
     pub(super) only: bool,
+}
+
+#[cfg(feature = "host-clients")]
+impl Drop for FilesContext {
+    fn drop(&mut self) {
+        if let Some(idle) = &self.host_idle {
+            idle.retire();
+        }
+    }
 }
 
 #[cfg(feature = "host-clients")]
@@ -80,6 +93,7 @@ pub(super) struct HostFilesTarget {
 }
 
 #[cfg(all(feature = "host-clients", unix))]
+#[derive(Clone)]
 pub(super) struct HostFilesRestore {
     pub scope: festerm_tunnel_bridge::file_protocol::HostScope,
     pub binding: festerm_tunnel_bridge::file_protocol::RecoveryBinding,
@@ -167,7 +181,15 @@ impl MobileApp {
         }
         #[cfg(feature = "host-clients")]
         {
+            if let Some(cancel) = self.files_ctx.host_cancel.take() {
+                cancel.cancel();
+            }
             self.files_ctx.host = None;
+            self.files_ctx.host_idle = None;
+            #[cfg(unix)]
+            {
+                self.files_ctx.host_restore = None;
+            }
         }
         Ok(())
     }
@@ -200,7 +222,16 @@ impl MobileApp {
         }
         #[cfg(feature = "host-clients")]
         if let Some(target) = self.files_ctx.host.clone() {
-            if let Err(error) = self.open_host_files_target(target, ctx) {
+            #[cfg(unix)]
+            let restore = self.manual_host_files_restore();
+            #[cfg(unix)]
+            let result = match restore {
+                Some(restore) => self.reopen_host_files(target, restore, ctx),
+                None => self.open_host_files_target(target, ctx),
+            };
+            #[cfg(not(unix))]
+            let result = self.open_host_files_target(target, ctx);
+            if let Err(error) = result {
                 self.files_recovery_error(error);
             }
             return;
@@ -249,6 +280,10 @@ impl MobileApp {
 
     /// Pumps the Files session once per frame and applies what it reports.
     pub(super) fn poll_files(&mut self, ctx: &egui::Context) {
+        #[cfg(all(feature = "host-clients", unix))]
+        if self.poll_idle_host_files(ctx) {
+            return;
+        }
         #[cfg(all(feature = "live-ssh", unix))]
         self.poll_automatic_files_reconnect(ctx);
         #[cfg(all(feature = "host-clients", unix))]
@@ -261,6 +296,7 @@ impl MobileApp {
         #[cfg(all(feature = "host-clients", unix))]
         if !was_ready && self.files.as_ref().is_some_and(|files| files.is_ready()) {
             self.files_ctx.host_auto_attempted = false;
+            self.files_ctx.host_restore = None;
         }
         #[cfg(all(feature = "live-ssh", unix))]
         if self
@@ -272,6 +308,73 @@ impl MobileApp {
         }
         #[cfg(all(feature = "live-ssh", unix))]
         self.prepare_background_queue(ctx);
+    }
+
+    #[cfg(all(feature = "host-clients", unix))]
+    fn idle_host_files_grace(&self, ctx: &egui::Context) -> Option<Option<std::time::Duration>> {
+        let lock = self.lock.as_ref()?;
+        lock.recording_privacy_generation().ok()?;
+        if !self.automatic_files_foreground(ctx)
+            || !self.shell.background_transfers_enabled
+            || !self.files_ctx.background_ready
+            || self.workspace != workspaces::Workspace::Files
+            || self.editor.open
+            || self.surface != Surface::Terminal
+        {
+            return None;
+        }
+        let target = self.files_ctx.host.as_ref()?;
+        self.check_saved_host_files_target(target).ok()?;
+        let files = self.files.as_ref()?;
+        if !files.is_ready()
+            || !files.has_background_transfers()
+            || !files.automatic_reconnect_allowed()
+            || [&files.remote, &files.local]
+                .into_iter()
+                .any(|pane| pane.as_ref().is_none_or(|pane| pane.loading()))
+        {
+            return None;
+        }
+        let (_, binding) = files.transfers.as_ref()?.recovery_scope()?;
+        binding?;
+        let settings = lock.view().settings;
+        Some(if settings.enabled {
+            settings.background_grace.duration()
+        } else {
+            None
+        })
+    }
+
+    #[cfg(all(feature = "host-clients", unix))]
+    pub(super) fn arm_idle_host_files(&self, ctx: &egui::Context) {
+        if let Some(idle) = &self.files_ctx.host_idle {
+            if let Some(grace) = self.idle_host_files_grace(ctx) {
+                idle.arm(grace);
+            }
+        }
+    }
+
+    #[cfg(all(feature = "host-clients", unix))]
+    fn poll_idle_host_files(&self, ctx: &egui::Context) -> bool {
+        let Some(idle) = &self.files_ctx.host_idle else {
+            return false;
+        };
+        if idle.parked() && self.automatic_files_foreground(ctx) {
+            let same_root = self
+                .files
+                .as_ref()
+                .and_then(|files| files.view_folders())
+                .is_some_and(|folders| {
+                    super::sftp_link::documents_path().as_ref() == Some(&folders.local_root)
+                        && folders.validate_local().is_ok()
+                });
+            if same_root && self.idle_host_files_grace(ctx).is_some() {
+                idle.validate_on_return();
+            } else {
+                idle.retire();
+            }
+        }
+        idle.waiting()
     }
 
     #[cfg(all(feature = "live-ssh", unix))]
@@ -393,7 +496,7 @@ impl MobileApp {
             );
             return;
         };
-        if let Err(error) = self.reopen_host_files_automatically(
+        if let Err(error) = self.reopen_host_files(
             target,
             HostFilesRestore {
                 scope,
@@ -404,6 +507,31 @@ impl MobileApp {
         ) {
             self.files_recovery_error(error);
         }
+    }
+
+    #[cfg(all(feature = "host-clients", unix))]
+    fn manual_host_files_restore(&self) -> Option<HostFilesRestore> {
+        let files = self.files.as_ref()?;
+        // Reconnect after a settings change must open the newly selected
+        // transfer mode instead of restoring the previous transport.
+        if files.transfer_settings_outdated {
+            return None;
+        }
+        self.files_ctx.host_restore.clone()
+    }
+
+    #[cfg(all(feature = "host-clients", unix))]
+    pub(super) fn install_host_files_restore(
+        &mut self,
+        label: String,
+        folders: super::files::FilesViewFolders,
+        connector: Box<dyn super::files::Connector>,
+    ) -> Result<(), String> {
+        let old = self.files.as_mut().ok_or("Files view closed")?;
+        let mut session = FilesSession::connecting(label, "Dev Tunnels Files".into(), connector);
+        session.restoring_view(old, folders);
+        self.files = Some(Box::new(session));
+        Ok(())
     }
 
     #[cfg(all(feature = "live-ssh", unix))]
@@ -527,6 +655,16 @@ impl MobileApp {
     }
 
     pub(super) fn show_files_body(&mut self, ui: &mut egui::Ui) {
+        #[cfg(feature = "host-clients")]
+        if self
+            .files_ctx
+            .host_idle
+            .as_ref()
+            .is_some_and(|idle| idle.waiting())
+        {
+            ui.weak("Checking Files connection…");
+            return;
+        }
         let Some(session) = self.files.as_mut() else {
             ui.add_space(theme::space::XL);
             ui.vertical_centered(|ui| ui.weak("No file session is open"));
@@ -559,6 +697,15 @@ impl MobileApp {
 
     /// Link and transfer sheets for the Files screen.
     pub(super) fn show_files_sheets(&mut self, ctx: &egui::Context, bounds: egui::Rect) {
+        #[cfg(feature = "host-clients")]
+        if self
+            .files_ctx
+            .host_idle
+            .as_ref()
+            .is_some_and(|idle| idle.waiting())
+        {
+            return;
+        }
         if self.workspace != workspaces::Workspace::Files {
             return;
         }
@@ -754,7 +901,7 @@ mod tests {
                 local: fs(PaneKind::Local, "."),
                 local_root: documents.clone(),
                 transfers: Arc::new(FixtureTransfers::new(vec![foreground])),
-                start_dir: None,
+                start_dir: Some("/selected-folder".into()),
                 initial_remote_listing: None,
                 remote_write: true,
             },
@@ -781,19 +928,49 @@ mod tests {
                 },
                 app,
             );
-        for reconnect_step in 0..=2 {
+        let last_step = if cfg!(feature = "host-clients") { 3 } else { 2 };
+        for reconnect_step in 0..=last_step {
             if reconnect_step == 1 {
-                let slot = &mut harness.state_mut().files;
-                let old = slot.as_mut().unwrap();
-                let folders = old.view_folders().unwrap();
-                let mut restoring = FilesSession::connecting(
-                    old.title.clone(),
-                    old.subtitle.clone(),
-                    Box::new(crate::files::NoConnector),
-                );
-                restoring.restoring_view(old, folders);
-                assert!(restoring.transfers.is_none());
-                *slot = Some(Box::new(restoring));
+                #[cfg(feature = "host-clients")]
+                {
+                    use festerm_tunnel_bridge::file_protocol::{HostScope, RecoveryBinding};
+                    let app = harness.state_mut();
+                    let folders = app.files.as_ref().unwrap().view_folders().unwrap();
+                    assert_eq!(folders.remote, "/selected-folder");
+                    app.files_ctx.host_restore = Some(HostFilesRestore {
+                        scope: HostScope {
+                            host: Default::default(),
+                            installation: Default::default(),
+                            epoch: "1".into(),
+                        },
+                        binding: RecoveryBinding::try_from(
+                            "0123456789ab4def8123456789abcdef".to_owned(),
+                        )
+                        .unwrap(),
+                        folders: folders.clone(),
+                    });
+                    app.install_host_files_restore(
+                        "Files".into(),
+                        folders,
+                        Box::new(crate::files::NoConnector),
+                    )
+                    .unwrap();
+                    assert!(app.files.as_ref().unwrap().transfers.is_none());
+                }
+                #[cfg(not(feature = "host-clients"))]
+                {
+                    let slot = &mut harness.state_mut().files;
+                    let old = slot.as_mut().unwrap();
+                    let folders = old.view_folders().unwrap();
+                    let mut restoring = FilesSession::connecting(
+                        old.title.clone(),
+                        old.subtitle.clone(),
+                        Box::new(crate::files::NoConnector),
+                    );
+                    restoring.restoring_view(old, folders);
+                    assert!(restoring.transfers.is_none());
+                    *slot = Some(Box::new(restoring));
+                }
             } else if reconnect_step == 2 {
                 harness
                     .state_mut()
@@ -801,6 +978,24 @@ mod tests {
                     .as_mut()
                     .unwrap()
                     .cancel_automatic_reconnect();
+            }
+            #[cfg(feature = "host-clients")]
+            if reconnect_step == 3 {
+                let app = harness.state_mut();
+                assert!(matches!(app.files.as_ref().unwrap().link, Link::Failed(_)));
+                let old = app.files_ctx.host_restore.as_ref().unwrap();
+                let restore = app.manual_host_files_restore().unwrap();
+                assert_eq!(restore.folders.remote, "/selected-folder");
+                assert_eq!(restore.folders.local, old.folders.local);
+                assert_eq!(restore.folders.local_root, old.folders.local_root);
+                assert_eq!(restore.scope, old.scope);
+                assert_eq!(restore.binding, old.binding);
+                app.install_host_files_restore(
+                    "Files".into(),
+                    restore.folders,
+                    Box::new(crate::files::NoConnector),
+                )
+                .unwrap();
             }
             harness.run_steps(5);
             harness.get_by_label("Transfers").click();
@@ -829,6 +1024,42 @@ mod tests {
             assert!(harness.query_by_label("foreground.txt").is_none());
             harness.get_by_label("Done").click();
             harness.run_steps(5);
+        }
+        #[cfg(feature = "host-clients")]
+        {
+            use festerm_mobile_profiles::{AccountProvider, ProfileId, SecretRef, TunnelAccount};
+            use festerm_tunnel_bridge::owner_auth::PinnedHost;
+            let app = harness.state_mut();
+            assert!(app.files_ctx.host_restore.is_some());
+            // The explicit open clears the old folders even when the new
+            // target cannot pass local preflight. No connector is started.
+            assert!(app
+                .open_host_files_target(
+                    HostFilesTarget {
+                        account: TunnelAccount {
+                            id: "different-account".into(),
+                            provider: AccountProvider::Github,
+                            account_id: 1,
+                            login: "fixture".into(),
+                            credential: SecretRef::parse(ProfileId::generate().as_str()).unwrap(),
+                        },
+                        locator: "different-host".into(),
+                        label: "Different host".into(),
+                        expected: crate::host_files_profiles::FilesHostIdentity {
+                            host: PinnedHost {
+                                host: Default::default(),
+                                host_key_fingerprint: format!("SHA256:{}", "a".repeat(43)),
+                            },
+                            installation: Default::default(),
+                            principal: Default::default(),
+                        },
+                        profile: None,
+                        profile_name_hint: None,
+                    },
+                    &ctx,
+                )
+                .is_err());
+            assert!(app.files_ctx.host_restore.is_none());
         }
     }
 

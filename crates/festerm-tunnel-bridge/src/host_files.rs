@@ -52,12 +52,21 @@ fn authorization(error: ContractError) -> io::Error {
     }
 }
 type Current = Arc<dyn Fn() -> io::Result<HostPolicy> + Send + Sync>;
-async fn current(read: Current, cancel: &CancellationToken) -> io::Result<HostPolicy> {
-    tokio::select! { biased;
-        _ = cancel.cancelled() => Err(denied()),
-        result = tokio::time::timeout(DEADLINE, tokio::task::spawn_blocking(move || read())) =>
-            result.map_err(|_| denied())?.map_err(|_| denied())?,
-    }
+async fn current(
+    read: Current,
+    cancel: &CancellationToken,
+    opening_deadline: tokio::time::Instant,
+) -> io::Result<HostPolicy> {
+    let policy_cancel = cancel.clone();
+    filesystem::before_open_deadline(opening_deadline, cancel, async {
+        tokio::task::spawn_blocking(move || {
+            filesystem::retry_policy_read(opening_deadline, &policy_cancel, || read())
+        })
+        .await
+    })
+    .await
+    .ok_or_else(denied)?
+    .map_err(|_| denied())?
 }
 
 pub(crate) async fn serve<A: ProtectedPolicySource>(
@@ -108,7 +117,8 @@ async fn serve_inner(
     cancel: CancellationToken,
     opening_charge: Arc<ConnectionPermit>,
 ) -> io::Result<()> {
-    let captured = current(read.clone(), &cancel).await?;
+    let opening_deadline = tokio::time::Instant::now() + DEADLINE;
+    let captured = current(read.clone(), &cancel, opening_deadline).await?;
     let filesystem = match (&captured.filesystem, prepared) {
         (None, _) => None,
         (Some(_), Some(prepared)) if captured == prepared.policy => {
@@ -116,26 +126,33 @@ async fn serve_inner(
         }
         _ => return Err(denied()),
     };
-    write_frame(
-        &mut stream,
-        rpc::HOST_DESCRIPTION,
-        &serde_json::to_vec(&rpc::HostDescription {
-            version: if filesystem.as_ref().is_some_and(|fs| fs.has_locations()) {
-                rpc::HOST_LOCATIONS_VERSION
-            } else {
-                rpc::HOST_VERSION
-            },
-            scope: captured.scope.clone(),
-            filesystem: filesystem.as_ref().map(|root| root.capabilities()),
-        })?,
+    let description = rpc::HostDescription {
+        version: if filesystem.as_ref().is_some_and(|fs| fs.has_locations()) {
+            rpc::HOST_LOCATIONS_VERSION
+        } else {
+            rpc::HOST_VERSION
+        },
+        scope: captured.scope.clone(),
+        filesystem: filesystem.as_ref().map(|root| root.capabilities()),
+    };
+    filesystem::before_open_deadline(
+        opening_deadline,
+        &cancel,
+        write_frame(
+            &mut stream,
+            rpc::HOST_DESCRIPTION,
+            &serde_json::to_vec(&description)?,
+        ),
     )
-    .await?;
+    .await
+    .ok_or_else(denied)??;
     let Some(filesystem) = filesystem else {
         return Ok(());
     };
-    let (kind, bytes) = tokio::time::timeout(DEADLINE, read_client_frame(&mut stream))
-        .await
-        .map_err(|_| denied())??;
+    let (kind, bytes) =
+        filesystem::before_open_deadline(opening_deadline, &cancel, read_client_frame(&mut stream))
+            .await
+            .ok_or_else(denied)??;
     if kind != rpc::OPEN {
         return Err(denied());
     }
@@ -165,6 +182,7 @@ async fn serve_inner(
             rpc::HOST_REVIEWED_VERSION | rpc::HOST_LOCATIONS_VERSION
         ),
         opening_charge,
+        opening_deadline,
     )
     .await
 }
@@ -232,6 +250,118 @@ mod tests {
             panic!("owned Files channel did not drain")
         }
     }
+    #[tokio::test]
+    async fn files_open_retries_short_native_policy_contention_with_live_read_handle() {
+        use fs2::FileExt;
+        use std::time::Duration;
+
+        let root = crate::test_support::private_directory("festerm-files-opening-policy");
+        let policy_directory = crate::test_support::private_directory("festerm-files-opening-lock");
+        let lock_path = policy_directory.join("host-lifecycle.lock");
+        let competing_read = std::fs::File::create_new(&lock_path).unwrap();
+        std::fs::write(root.join("source"), b"keep reading").unwrap();
+        let policy = HostPolicy {
+            scope: rpc::HostScope {
+                host: Default::default(),
+                installation: Default::default(),
+                epoch: "1".into(),
+            },
+            filesystem: Some(rpc::Policy {
+                root: root.clone(),
+                locations: None,
+                start_in: None,
+                write: false,
+                delete: false,
+            }),
+        };
+        let prepared = Prepared::open(policy.clone()).unwrap();
+        let (first, first_worker) = location_channel(prepared.clone(), true).await;
+        let (mut first, first_scope) = first.unwrap().unwrap();
+        let (handle, _) = first.open_read("/source").await.unwrap();
+        assert_eq!(first.read(&handle, 0, 4).await.unwrap().bytes, b"keep");
+
+        let (busy, mut observed_busy) = tokio::sync::mpsc::channel(1);
+        let read: Current = Arc::new(move || {
+            let lock = std::fs::File::open(&lock_path)?;
+            match lock.try_lock_exclusive() {
+                Ok(()) => Ok(policy.clone()),
+                Err(error)
+                    if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() =>
+                {
+                    let _ = busy.try_send(());
+                    Err(io::ErrorKind::WouldBlock.into())
+                }
+                Err(error) => Err(error),
+            }
+        });
+        let (mut second, peer) = tokio::io::duplex(8192);
+        FileExt::try_lock_exclusive(&competing_read).unwrap();
+        let second_worker = tokio::spawn(serve_inner(
+            peer,
+            read,
+            Some(prepared),
+            CancellationToken::new(),
+            Arc::new(
+                ConnectionPermit::reserve(&festerm_host_protocol::Budgets::default()).unwrap(),
+            ),
+        ));
+        tokio::time::timeout(Duration::from_secs(3), observed_busy.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        FileExt::unlock(&competing_read).unwrap();
+        let (kind, bytes) =
+            tokio::time::timeout(Duration::from_secs(3), crate::wire::read_frame(&mut second))
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(kind, rpc::HOST_DESCRIPTION);
+        let description: rpc::HostDescription = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(description.scope, first_scope);
+        assert!(!description.filesystem.unwrap().write);
+        while observed_busy.try_recv().is_ok() {}
+
+        FileExt::try_lock_exclusive(&competing_read).unwrap();
+        write_frame(
+            &mut second,
+            rpc::OPEN,
+            &serde_json::to_vec(&rpc::HostOpen {
+                version: rpc::HOST_REVIEWED_VERSION,
+                scope: description.scope,
+            })
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+        tokio::time::timeout(Duration::from_secs(3), observed_busy.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        FileExt::unlock(&competing_read).unwrap();
+        let (kind, bytes) =
+            tokio::time::timeout(Duration::from_secs(3), crate::wire::read_frame(&mut second))
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(kind, rpc::RESPONSE);
+        let ready: rpc::Response = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(ready.id, 0);
+        assert!(ready.error.is_none());
+        assert!(matches!(ready.result, Some(rpc::Result::ReadyV3 { .. })));
+        assert_eq!(first.read(&handle, 4, 8).await.unwrap().bytes, b" reading");
+        first.close(&handle).await.unwrap();
+
+        drop(first);
+        drop(second);
+        drain_location_channel(first_worker).await;
+        drain_location_channel(second_worker).await;
+        drop(competing_read);
+        std::fs::remove_file(root.join("source")).unwrap();
+        std::fs::remove_file(policy_directory.join("host-lifecycle.lock")).unwrap();
+        std::fs::remove_dir(root).unwrap();
+        std::fs::remove_dir(policy_directory).unwrap();
+    }
+
     #[tokio::test]
     async fn recovery_binding_matches_channels_and_changes_on_equal_scope_reprepare() {
         let root = crate::test_support::private_directory("festerm-files-recovery-binding");
