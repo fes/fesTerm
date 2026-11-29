@@ -2252,24 +2252,28 @@ components, including restart, collisions, active Home/return retirement and
 explicit Reconnect. Supported mkdir/layout, actual UIKit Save and Android lock
 callback evidence compose with the existing production-path guard, identity,
 stale-review and uncertainty tests, preserving each proof's recorded scope.
-Direct iOS Linux/Windows Create remains UNOBSERVED. Historical cells and combined-release limits
-remain unchanged. Item25 retains three current gates:
+The [current scoped record](../validation/dev-tunnels/files-native-boundary-recovery-components.json)
+adds actual Windows backend CI refusal and cleanup for AF_UNIX, ReFS and an
+NTFS-mounted folder, plus the user's recovered iPhone Files opening and one
+post-lock Reconnect pass. These do not imply deployed Windows GUI/mobile or
+uniform combined-release qualification. Item25 retains two native gates:
 
-- The reported physical-iPhone failure after lock/unlock now includes
-  `rooted file transport failed (UnexpectedEof)`. The user reports that Reconnect
-  and Choose location still fail after over 60 seconds in the foreground.
-  Its cause remains unconfirmed. A full HOST Files pool formerly closed before
-  confirmation; the bounded HOST-only Busy response and precise opening-phase
-  diagnostics below do not prove that the personal HOST29 exhausted its pool or
-  cure the phone failure. A cached Listening record is not reachability.
-- Windows ReFS, unsupported-reparse-tag and mounted-folder negatives remain
-  UNOBSERVED in the deployed-client cohort. The qualified Python lacks AF_UNIX
-  and the expected PowerShell 7 executable was absent; three NTFS/one FAT32
-  volumes were observed, with no ReFS. No fixture was created in that run.
-  The Windows-native backend regression described below awaits required CI
-  execution; it does not qualify ReFS or actual mounted-folder delivery.
-- The named Linux same-inode/different-mount-ID case remains partial, with failed
-  restoration and safety-blocked continuation; no retry or transfer is authorized.
+- Direct iOS Linux/Windows Create and duplicate refusal remain UNOBSERVED. The
+  same-data d596 Simulator attempt reached Linux Files Ready, but its one name
+  entry failed with XCTest NoKeyboardFocus before Create; Windows creation was
+  not attempted. Physical-iPhone/macOS creation is separately accepted. Neither
+  a product focus cause nor a harness-only cause is established.
+- The named Linux same-inode/different-mount-ID whole case remains partial, with
+  failed normal restoration and safety-blocked continuation; no retry or
+  transfer is authorized. Its accepted narrower predicate evidence is separate.
+
+Retained history: the iPhone previously reported UnexpectedEof and both recovery
+choices failed after more than 60 seconds. Normal same-identity HOST29 recovery
+later restored opening and the reported lock/Reconnect workflow; the original
+cause and permanent cure remain unproved. Actual pool occupancy was not measured.
+The earlier dedicated Windows cohort lacked the required socket fixture and
+ReFS volume; those attempts stay UNOBSERVED rather than inheriting the later CI
+backend pass. Historical cells and combined-release limits remain unchanged.
 
 DTFILES-01/03 and MOB-11 opening diagnostics are automated at source level:
 `host_files_share_two_stream_slots_across_authenticated_connections` checks the
@@ -2280,8 +2284,8 @@ cover fresh disclosure, unchanged stream capacity and real native-job ownership.
 `host_opening_eof_before_description_keeps_the_receiving_phase` and
 `host_opening_eof_after_validated_open_keeps_the_ready_phase` distinguish the two
 receiving boundaries without changing cancellation or error recovery. These
-regressions do not qualify a deployed fix or retire the three gates above;
-item 25 remains incomplete.
+regressions do not establish the historical phone failure cause or retire the
+two remaining native gates above; item25 remains incomplete.
 
 [Native second-account delivery](../validation/dev-tunnels/mobile-account-signout-reauth-native-components.json)
 qualifies iOS sign-in/sign-out/re-authentication and a composed Android R5 first
@@ -2327,6 +2331,16 @@ both causes remain unclassified. The planned reviewed-parent pin case was not
 reached and remains untested. Normal client exit, exact operator fixture cleanup
 and all three host preservation checks closed; operator cleanup is not product
 Delete credit. The duplex regression reproduces diagnostic loss only.
+
+MOB-12 folder keyboard feedback: if a native keyboard-mode request fails, the
+current focused New folder field shows concise recovery guidance alongside any
+folder-operation error. The callback-result/widget regression automates current
+field binding, success/context clearing, stale terminal-notice exclusion and no
+Create. Actual native refusal feedback, other Files forms and the Simulator's
+XCTest focus failure remain separately unqualified. The same-data d596 check
+reached Linux Files and its intended parent but name entry failed once; no
+Create ran and Windows creation was not attempted. This is not a product
+folder-creation failure or a keyboard-focus cure claim.
 
 MOB-11 reconnect after lock: open Files, lock for 15 seconds, unlock and return.
 Reconnect must reopen the same destination with fresh authority and an empty
@@ -8302,6 +8316,18 @@ The earlier Mac self-host Busy refusal remains unexplained under #922. A tempora
 375×378 ordinary-wheel UI fixture passed once and was removed; it is diagnostic
 evidence, not a retained automated regression.
 
+### Scoped iPhone Files recovery and Simulator folder attempt
+
+The [attributed native record](../validation/dev-tunnels/files-native-boundary-recovery-components.json)
+records the user's current iPhone report: Files opened, then opened again after
+one 15-second lock/unlock and explicit Reconnect following normal same-identity
+HOST29 recovery. The EOF cause and a permanent cure are not established.
+A separate `d596c9f1` Simulator run reached Linux Files Ready, but its one name
+entry failed with XCTest NoKeyboardFocus: caret/empty field, no software keyboard,
+and Create disabled. It made zero Create/duplicate attempts; Windows was not
+attempted. Normal close and preservation passed. Actual iOS Linux/Windows
+folder creation remains unobserved; this is not a proven product focus cause.
+
 ### Scoped iOS Local Delete integration
 
 MOB-13: a private arm64 Simulator `host-clients` artifact at `e5b582ed` passed
@@ -8394,23 +8420,15 @@ real SDK AF_UNIX socket file under an owned private NTFS parent, closes the
 socket before listing, verifies its native tag and retained identity, and
 requires an Unsupported/read-only row plus file/directory read refusal. A
 regular canary must still list and read, and exact owned cleanup must succeed.
-Required Windows CI execution is pending; host cross-compilation is not native
-qualification. This automates only that unsupported-reparse backend case;
-existing shared-widget Unsupported-row tests compose presentation, while ReFS,
-mounted folders and deployed GUI/mobile qualification remain separate.
-The ignored `rooted_files_decline_native_refs_and_volume_mounts` companion uses
-only newly owned images on a disposable GitHub-hosted Windows runner. It must
-prove actual NTFS-mounted-child and ReFS-volume OS reads, production refusal
-and an ordinary NTFS read control, followed by exact image detach and owned
-cleanup. Its required native CI execution is pending; the original deployed
-UNOBSERVED attempts and wider client scope remain unchanged.
-The first native volume execution in Windows CI created and read both actual
-filesystems, then returned Invalid without an operation label. Both exact
-images detached and owned cleanup passed; these are setup/cleanup components,
-not successful volume refusal qualification. A valid VolumeGUID-root parser
-regression and fixed native operation labels cover the source-consistent
-classification path; corrected Windows execution remains required. Native
-AF_UNIX listing/read refusal and owned cleanup passed separately in that run.
+The [attributed native record](../validation/dev-tunnels/files-native-boundary-recovery-components.json)
+records required Windows CI execution at source `a34db798`, tested head `f0af45b7`:
+AF_UNIX refusal/control/cleanup passed, and the separate owned-image case passed
+actual NTFS-mounted-child and ReFS OS read controls, production refusal and an
+ordinary NTFS read. Both exact images detached and owned cleanup passed. The
+VolumeGUID parser regression passed on Windows. These qualify backend cases,
+not deployed GUI/mobile workflows or the blocked Linux mount-identity case.
+The earlier volume execution's unlabeled Invalid remains a separate failure;
+its exact operation and payload, and therefore its cause, remain unproven.
 
 Missing locations or Start in must leave unrelated HOST/shell
 service available. Move or replace a parent after staging upload or reviewing

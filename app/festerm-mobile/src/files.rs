@@ -619,6 +619,8 @@ pub(crate) struct FolderDraft {
     pub path: String,
     pub name: String,
     pub error: Option<String>,
+    pub keyboard_field: Option<egui::Id>,
+    pub keyboard_error: Option<&'static str>,
     pending: Option<mpsc::Receiver<Result<(), SftpError>>>,
 }
 impl FolderDraft {
@@ -882,6 +884,8 @@ impl FilesSession {
                 path: pane.path.clone(),
                 name: String::new(),
                 error: None,
+                keyboard_field: None,
+                keyboard_error: None,
                 pending: None,
             });
         }
@@ -2189,5 +2193,147 @@ mod tests {
         session.resolve_host(HostDecision::Cancel);
         assert_eq!(resolved.borrow().as_slice(), [HostDecision::Cancel]);
         assert!(matches!(session.link, Link::Failed(_)));
+    }
+    #[test]
+    fn files_folder_keyboard_warning_is_current_visible_and_never_creates() {
+        use egui_kittest::{kittest::Queryable, Harness};
+        use std::{cell::Cell, rc::Rc};
+        let ctx = egui::Context::default();
+        let root = tempfile::tempdir().unwrap();
+        let mut data = ready(Arc::new(FixtureTransfers::new(Vec::new())));
+        data.local = Arc::new(festerm_sftp::LocalFs::new(root.path()).unwrap());
+        data.local_root = root.path().to_owned();
+        let mut session = FilesSession::ready("Files".into(), "Fixture".into(), data, &ctx);
+        session.new_folder(false);
+        session.folder.as_mut().unwrap().error = Some("An earlier folder refusal".into());
+        let mut app = crate::MobileApp::new(Rc::new(Cell::new(crate::Lifecycle {
+            active: true,
+            ..Default::default()
+        })));
+        app.files = Some(Box::new(session));
+        app.files_ctx.only = true;
+        app.surface = crate::Surface::Terminal;
+        app.workspace = crate::workspaces::Workspace::Files;
+        app.input_notice = Some("The clipboard has no text to paste");
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(402.0, 874.0))
+            .build_ui_state(
+                |ui, app: &mut crate::MobileApp| app.show_with_occlusion(ui, 0.0),
+                app,
+            );
+        // This full-app fixture may keep repainting a spinner; advance a finite
+        // number of frames rather than requiring the UI to become quiescent.
+        harness.run_steps(3);
+        assert!(harness
+            .query_by_label("The clipboard has no text to paste")
+            .is_none());
+        harness.get_by_label("Folder name").click();
+        harness.run_steps(3);
+        let field = harness
+            .state()
+            .files
+            .as_ref()
+            .unwrap()
+            .folder
+            .as_ref()
+            .unwrap()
+            .keyboard_field
+            .unwrap()
+            .value();
+        let context = harness.ctx.clone();
+        let failure = "Could not open the keyboard. Tap the field to try again.";
+        let native_error = "The built-in keyboard is unavailable";
+        harness.state_mut().input_notice = Some(native_error);
+        harness.state_mut().record_files_keyboard_result(
+            &context,
+            festerm_ios_window::KeyboardMode::Field,
+            Some(field),
+            Err(native_error),
+        );
+        harness.run_steps(3);
+        harness.get_by_label(failure);
+        harness.get_by_label("An earlier folder refusal");
+        assert!(harness.query_by_label(native_error).is_none());
+        assert!(!harness
+            .state()
+            .files
+            .as_ref()
+            .unwrap()
+            .folder
+            .as_ref()
+            .unwrap()
+            .busy());
+        assert!(harness
+            .query_by_label("The clipboard has no text to paste")
+            .is_none());
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+        harness.state_mut().record_files_keyboard_result(
+            &context,
+            festerm_ios_window::KeyboardMode::Field,
+            Some(field),
+            Ok(()),
+        );
+        harness.run_steps(3);
+        assert!(harness.query_by_label(failure).is_none());
+        harness.state_mut().record_files_keyboard_result(
+            &context,
+            festerm_ios_window::KeyboardMode::Field,
+            Some(field.wrapping_add(1)),
+            Err(native_error),
+        );
+        harness.run_steps(3);
+        assert!(harness.query_by_label(failure).is_none());
+        harness.state_mut().record_files_keyboard_result(
+            &context,
+            festerm_ios_window::KeyboardMode::Field,
+            Some(field),
+            Err(native_error),
+        );
+        harness.state_mut().record_files_keyboard_result(
+            &context,
+            festerm_ios_window::KeyboardMode::Hidden,
+            None,
+            Err(native_error),
+        );
+        assert!(harness
+            .state()
+            .files
+            .as_ref()
+            .unwrap()
+            .folder
+            .as_ref()
+            .unwrap()
+            .keyboard_error
+            .is_none());
+        harness.state_mut().workspace = crate::workspaces::Workspace::Terminal;
+        harness.state_mut().record_files_keyboard_result(
+            &context,
+            festerm_ios_window::KeyboardMode::Field,
+            Some(field),
+            Err(native_error),
+        );
+        assert!(harness
+            .state()
+            .files
+            .as_ref()
+            .unwrap()
+            .folder
+            .as_ref()
+            .unwrap()
+            .keyboard_error
+            .is_none());
+        harness.state_mut().workspace = crate::workspaces::Workspace::Files;
+        harness.get_by_label("Cancel").click();
+        harness.run_steps(3);
+        assert!(harness.state().files.as_ref().unwrap().folder.is_none());
+        harness
+            .state_mut()
+            .files
+            .as_mut()
+            .unwrap()
+            .new_folder(false);
+        harness.run_steps(3);
+        assert!(harness.query_by_label(failure).is_none());
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
     }
 }

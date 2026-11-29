@@ -631,6 +631,14 @@ Validation impact: GUI:MOB-11, GUI:MOB-12, GUI:MOB-13, ADR-0067. Rendered tests
 cover 360/375-point controls, keyboard-visible folder typing/cancellation and
 idle geometry. Corrected native iOS/Android appearance remains pending.
 
+Folder forms also show a fixed, actionable warning when the native keyboard-mode
+request fails for their currently focused field. The warning is separate from
+folder-operation errors and clears on native success or field/context loss;
+terminal and clipboard notices are not copied into Files. GUI:MOB-12 has an
+actual-widget regression for the callback-result/presentation path. This does
+not qualify other Files forms or establish the cause of XCTest keyboard-focus
+failures, and it introduces no input retry or folder creation.
+
 ### Mobile Files reconnect refusal
 
 A synchronous refusal of Reconnect or Choose location is displayed in the

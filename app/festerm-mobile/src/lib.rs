@@ -1922,8 +1922,11 @@ impl MobileApp {
                 ui.ctx().output_mut(|output| output.ime = None);
             }
             // Publish before switching, so the keyboard reads the new field.
+            let field_id = field.as_ref().map(|document| document.field);
             keyboard.set_field_document(field);
-            if let Err(error) = keyboard.set_keyboard_mode(mode) {
+            let result = keyboard.set_keyboard_mode(mode);
+            self.record_files_keyboard_result(ui.ctx(), mode, field_id, result);
+            if let Err(error) = result {
                 log::error!("{error}");
                 self.input_notice = Some(error);
             }
@@ -1939,6 +1942,36 @@ impl MobileApp {
                 active: self.lifecycle.get().active,
                 occluded: occlusion > 0.0,
             });
+    }
+
+    // Only the currently focused Files folder field owns this native result.
+    // Global input_notice also carries terminal/clipboard notices and is not a
+    // source for a Files form warning.
+    fn record_files_keyboard_result(
+        &mut self,
+        ctx: &egui::Context,
+        mode: festerm_ios_window::KeyboardMode,
+        field: Option<u64>,
+        result: Result<(), &'static str>,
+    ) {
+        let current = self.surface == Surface::Terminal
+            && self.workspace == workspaces::Workspace::Files
+            && mode == festerm_ios_window::KeyboardMode::Field;
+        if let Some(draft) = self.files.as_mut().and_then(|files| files.folder.as_mut()) {
+            let error =
+                if current && field.is_some() && draft.keyboard_field.map(|id| id.value()) == field
+                {
+                    result
+                        .err()
+                        .map(|_| "Could not open the keyboard. Tap the field to try again.")
+                } else {
+                    None
+                };
+            if draft.keyboard_error != error {
+                draft.keyboard_error = error;
+                ctx.request_repaint();
+            }
+        }
     }
 
     /// egui only requests the keyboard for a text field it painted. When the
