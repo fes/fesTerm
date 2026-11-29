@@ -25,7 +25,9 @@ decision. It does not authorize background terminal input or shell continuity
 The shared mobile composition root owns a bounded transfer-job owner independent
 of the currently displayed Files panes. Only an explicit transfer action, with
 the background preference enabled and current foreground/unlocked admission,
-can create a background job. Preview, browse, Delete, mkdir, host/session
+can create a background job. The preference defaults on; a saved opt-out remains
+off. Connections requiring prompted credentials retain foreground transfers.
+Preview, browse, Delete, mkdir, host/session
 actions and recording retain their existing foreground lifetimes. A background
 time assertion is not network, account or filesystem authority.
 
@@ -139,6 +141,14 @@ Background publication uses no-clobber and the existing native Save exclusion
 through actual completion. Replacing an existing destination requires a new
 reviewed foreground operation.
 
+Checkpointed HOST downloads stream under the ordinary SFTP default file-size
+budget (8 GiB), with an additional writer fence at the freshly validated source
+size. They do not inherit the foreground HOST adapter's 16 MiB limit or its
+30-second whole-transfer deadline. Each network exchange, local write, final
+shutdown and checkpoint remains bounded; the native time owner and current
+authority govern the complete job. The foreground adapter retains its existing
+limit and explains how to enable background transfers for larger files.
+
 Retries run on the job worker, with bounded exponential backoff and attempt
 budget, cancellation and deadlines. A lost connection may reconnect; revoked
 authority, changed identity, trust/auth prompts, unsafe staging and uncertain
@@ -169,7 +179,8 @@ both job and native cancellation before transfer admission.
 
 ## Consequences
 
-The preference is off by default and existing foreground transfers remain
+The preference is on by default with an explicit opt-out, as requested by the
+owner after the first phone test. Existing foreground transfers remain
 available. Background support is OS-dependent and bounded. Unsupported/expired
 execution, locked credentials and cases requiring review retain visible jobs.
 Safe reconnect does not guarantee unattended completion after every interruption.

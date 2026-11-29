@@ -216,6 +216,9 @@ pub(crate) trait Transfers: Send + Sync {
         source: &str,
         destination_dir: &str,
     ) -> Result<u64, String>;
+    fn enqueue_preview(&self, source: &str, destination_dir: &str) -> Result<u64, String> {
+        self.enqueue(Direction::Download, source, destination_dir)
+    }
     fn cancel(&self, id: u64);
     fn resolve(&self, id: u64, policy: ConflictPolicy, remember: bool);
     fn clear_finished(&self);
@@ -1293,7 +1296,7 @@ impl FilesSession {
                 self.notice = Some("Could not prepare storage for the document".to_owned());
                 return None;
             }
-            match transfers.enqueue(Direction::Download, &path, &directory) {
+            match transfers.enqueue_preview(&path, &directory) {
                 Ok(id) => {
                     self.opening = Some((
                         id,

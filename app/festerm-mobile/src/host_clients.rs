@@ -1993,6 +1993,12 @@ impl MobileApp {
             .profiles
             .as_ref()
             .ok_or("Account storage unavailable")?;
+        #[cfg(unix)]
+        let background_files = self.shell.background_transfers_enabled
+            && profiles.durable_credentials()
+            && super::transfer_queue::background_runtime_supported();
+        #[cfg(not(unix))]
+        let background_files = false;
         let store = profiles.store_handle();
         if !store
             .lock()
@@ -2030,10 +2036,6 @@ impl MobileApp {
         let locator = target.locator.clone();
         let expected = target.expected.clone();
         let budgets = self.hosts.budgets.clone();
-        #[cfg(unix)]
-        let background_files = self.shell.background_transfers_enabled;
-        #[cfg(not(unix))]
-        let background_files = false;
         let permit =
             ConnectionPermit::reserve(&budgets).map_err(|_| "Too many active connections")?;
         #[cfg(unix)]
@@ -2089,7 +2091,16 @@ impl MobileApp {
                 return Err("The selected host changed. Choose it again.".into());
             }
             guard.check().map_err(|_| "Connection cancelled")?;
-            let transfer = if background_files || restored.is_some() {
+            let recovery_binding = if restored.is_none() {
+                runtime
+                    .block_on(files.client().recovery_binding())
+                    .map_err(|_| "Files recovery information unavailable")?
+            } else {
+                None
+            };
+            guard.check().map_err(|_| "Connection cancelled")?;
+            let transfer = if (background_files && recovery_binding.is_some()) || restored.is_some()
+            {
                 None
             } else {
                 let write = files.client().capabilities().write;
@@ -2119,7 +2130,7 @@ impl MobileApp {
                 Some(transfer)
             };
             guard.check().map_err(|_| "Connection cancelled")?;
-            Ok((files, transfer))
+            Ok((files, transfer, recovery_binding))
         };
         #[cfg(unix)]
         if let Some(restore) = restore {

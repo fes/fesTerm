@@ -1,10 +1,10 @@
 //! One detached Files upload attempt with its own observer and retained source.
-use super::super::{local_download_queue::Destinations, local_upload::Sources};
+use super::super::{local_download_queue::Destinations, local_upload::Sources, DEADLINE};
 use crate::transfer_jobs::{LocalSource, LocalStage};
 use festerm_sftp::SftpError;
 use festerm_ssh::{
-    LocalDownloadDestinations, LocalDownloadFile, LocalUploadSources, SftpEntryType, SftpPath,
-    SftpPathMetadata, SftpSessionError,
+    LocalDownloadFile, LocalUploadSources, SftpEntryType, SftpPath, SftpPathMetadata,
+    SftpSessionError,
 };
 use festerm_tunnel_bridge::{
     file_client::{
@@ -140,11 +140,16 @@ pub(in crate::host_files) struct CheckpointedDownload<'a> {
     pub source: &'a str,
     pub expected_size: Option<u64>,
     pub destination: &'a Path,
+    pub expected_local: (
+        crate::transfer_jobs::LocalIdentity,
+        crate::transfer_jobs::LocalIdentity,
+    ),
     pub current: &'a (dyn Fn() -> Result<(), SftpError> + Send + Sync),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::host_files) enum DownloadCheckpointEvent {
+    BeforeStage,
     StageCreated(LocalStage),
     StageRemoved(LocalStage),
     BeforePublish,
@@ -159,7 +164,7 @@ pub(in crate::host_files) struct DownloadCheckpointError;
 pub(in crate::host_files) type DownloadCheckpointFuture<'a> =
     Pin<Box<dyn Future<Output = Result<(), DownloadCheckpointError>> + Send + 'a>>;
 
-/// `BeforePublish` succeeds only after the job's publication intent is durable.
+/// `BeforeStage` and `BeforePublish` make allocation and publication intent durable.
 pub(in crate::host_files) trait DownloadCheckpoint: Send {
     fn record(&mut self, event: DownloadCheckpointEvent) -> DownloadCheckpointFuture<'_>;
 }
@@ -189,10 +194,9 @@ pub(in crate::host_files) async fn download_checkpointed<S: AsyncRead + AsyncWri
 ) -> Result<u64, CheckpointedDownloadError> {
     use CheckpointedDownloadError::{Authority, Cleanup, Destination, Files, PublicationUncertain};
     use DownloadCheckpointEvent::{
-        BeforePublish, Published, Refused, StageCreated, StageRemoved, Uncertain,
+        BeforePublish, BeforeStage, Published, Refused, StageCreated, StageRemoved, Uncertain,
     };
     (request.current)().map_err(|_| Authority)?;
-    let timeout = destinations.transfer_timeout();
     let source = client
         .stat_readable_path(request.source)
         .await
@@ -220,17 +224,19 @@ pub(in crate::host_files) async fn download_checkpointed<S: AsyncRead + AsyncWri
             .and_then(|milliseconds| UNIX_EPOCH.checked_add(Duration::from_millis(milliseconds))),
         permissions: None,
     };
-    destinations.validate_source(&source).map_err(Destination)?;
+    destinations
+        .validate_checkpointed_source(&source)
+        .map_err(Destination)?;
+    record_download(checkpoint, BeforeStage).await?;
     let (mut output, stage) = destinations
-        .create_checkpointed(request.destination)
+        .create_checkpointed(request.destination, size, request.expected_local)
         .map_err(Destination)?;
     let mut stage_recorded = false;
     let mut armed = false;
     let mut result = async {
         record_download(checkpoint, StageCreated(stage.clone())).await?;
         stage_recorded = true;
-        let bytes =
-            receive_download(client, &request, output.as_mut(), progress, size, timeout).await?;
+        let bytes = receive_download(client, &request, output.as_mut(), progress, size).await?;
         record_download(checkpoint, BeforePublish).await?;
         armed = true;
         // The stage syncs its bytes and durable parent, then uses the existing
@@ -279,28 +285,25 @@ async fn receive_download<S: AsyncRead + AsyncWrite + Unpin>(
     output: &mut dyn LocalDownloadFile,
     progress: Option<Progress<'_>>,
     size: u64,
-    timeout: Duration,
 ) -> Result<u64, CheckpointedDownloadError> {
     use CheckpointedDownloadError::{Authority, Files};
     (request.current)().map_err(|_| Authority)?;
-    let bytes = tokio::time::timeout(timeout, async {
-        let mut sink = DownloadWriter {
-            output,
-            progress,
-            size,
-            written: 0,
-        };
-        let bytes = client
-            .download_readable_path(request.source, &mut sink)
-            .await?;
-        sink.shutdown()
-            .await
-            .map_err(|error| file_client::Error::LocalIo(error.kind()))?;
-        Ok(bytes)
-    })
-    .await
-    .map_err(|_| Files(file_client::Error::Deadline))?
-    .map_err(Files)?;
+    let mut sink = DownloadWriter {
+        output,
+        progress,
+        size,
+        written: 0,
+    };
+    // The rooted client bounds each network exchange and each sink write.
+    // Native job lifetime and authority govern the complete transfer.
+    let bytes = client
+        .download_readable_path(request.source, &mut sink)
+        .await
+        .map_err(Files)?;
+    tokio::time::timeout(DEADLINE, sink.shutdown())
+        .await
+        .map_err(|_| Files(file_client::Error::Deadline))?
+        .map_err(|error| Files(file_client::Error::LocalIo(error.kind())))?;
     if bytes != size {
         return Err(CheckpointedDownloadError::SourceChanged);
     }
@@ -314,12 +317,10 @@ async fn record_download(
     event: DownloadCheckpointEvent,
 ) -> Result<(), CheckpointedDownloadError> {
     use CheckpointedDownloadError::Checkpoint;
-    tokio::time::timeout(super::super::DEADLINE, async {
-        checkpoint.record(event).await
-    })
-    .await
-    .map_err(|_| Checkpoint(DownloadCheckpointError))?
-    .map_err(Checkpoint)
+    tokio::time::timeout(DEADLINE, async { checkpoint.record(event).await })
+        .await
+        .map_err(|_| Checkpoint(DownloadCheckpointError))?
+        .map_err(Checkpoint)
 }
 
 struct DownloadWriter<'a, 'b> {
@@ -532,11 +533,11 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn detached_download_checkpoints_no_clobber_publication_and_completion() {
+    #[tokio::test(start_paused = true)]
+    async fn detached_download_checkpoints_no_clobber_and_crosses_foreground_limits() {
         use std::os::unix::fs::PermissionsExt;
         use DownloadCheckpointEvent::{
-            BeforePublish, Published, Refused, StageCreated, StageRemoved,
+            BeforePublish, BeforeStage, Published, Refused, StageCreated, StageRemoved,
         };
 
         struct DownloadJournal<'a> {
@@ -548,6 +549,14 @@ mod tests {
         impl DownloadCheckpoint for DownloadJournal<'_> {
             fn record(&mut self, event: DownloadCheckpointEvent) -> DownloadCheckpointFuture<'_> {
                 Box::pin(async move {
+                    if event == BeforeStage {
+                        assert_eq!(
+                            std::fs::read_dir(self.destination.parent().unwrap())
+                                .unwrap()
+                                .count(),
+                            0
+                        );
+                    }
                     if let StageCreated(stage) = &event {
                         let metadata =
                             std::fs::metadata(self.destination.with_file_name(&stage.name))
@@ -574,12 +583,20 @@ mod tests {
             }
         }
 
-        for (collide, fail_settlement) in [(false, false), (true, false), (false, true)] {
+        for (collide, fail_settlement, slow, source_changed) in [
+            (false, false, false, false),
+            (true, false, false, false),
+            (false, true, false, false),
+            (false, false, true, false),
+            (false, false, false, true),
+        ] {
+            let size = if slow { 16 * 1024 * 1024 + 3 } else { 3 };
             let temp = tempfile::tempdir().unwrap();
             let root = Root::open(temp.path()).unwrap();
             let output = root.root().join("download");
             let current = Arc::new(|| Ok(()));
-            let destinations = Destinations::new(root, current.clone(), CancellationToken::new());
+            let destinations =
+                Destinations::new(root.clone(), current.clone(), CancellationToken::new());
             let (stream, mut peer) = tokio::io::duplex(8192);
             let server = tokio::spawn(async move {
                 assert_eq!(wire::read_frame(&mut peer).await.unwrap().0, rpc::OPEN);
@@ -599,7 +616,7 @@ mod tests {
                 .await;
                 let metadata = rpc::Metadata {
                     kind: rpc::Kind::File,
-                    size: "3".into(),
+                    size: size.to_string(),
                     modified_ms: None,
                 };
                 let stat = request(&mut peer).await;
@@ -614,6 +631,13 @@ mod tests {
                     },
                 )
                 .await;
+                if source_changed {
+                    assert!(
+                        wire::read_frame(&mut peer).await.is_err(),
+                        "a changed source must never be opened"
+                    );
+                    return;
+                }
                 let read = request(&mut peer).await;
                 assert!(
                     matches!(read.operation, rpc::Operation::OpenRead { path } if path == "/download")
@@ -627,25 +651,38 @@ mod tests {
                     },
                 )
                 .await;
-                let chunk = request(&mut peer).await;
-                assert!(
-                    matches!(chunk.operation, rpc::Operation::Read { handle: 1, offset, .. } if offset == "0")
-                );
-                reply(
-                    &mut peer,
-                    chunk.id,
-                    rpc::Result::Read {
-                        offset: "0".into(),
-                        length: 3,
-                        eof: true,
-                    },
-                )
-                .await;
-                let mut data = chunk.id.to_be_bytes().to_vec();
-                data.extend_from_slice(b"new");
-                wire::write_frame(&mut peer, rpc::DATA, &data)
-                    .await
-                    .unwrap();
+                let mut offset = 0;
+                while offset < size {
+                    let chunk = request(&mut peer).await;
+                    assert!(
+                        matches!(chunk.operation, rpc::Operation::Read { handle: 1, offset: ref got, length } if got == &offset.to_string() && length as usize == rpc::CHUNK_LIMIT)
+                    );
+                    if slow && offset < 2 * rpc::CHUNK_LIMIT as u64 {
+                        // Each read receives a reply inside its own deadline.
+                        tokio::time::advance(Duration::from_secs(20)).await;
+                    }
+                    let length = (size - offset).min(rpc::CHUNK_LIMIT as u64);
+                    reply(
+                        &mut peer,
+                        chunk.id,
+                        rpc::Result::Read {
+                            offset: offset.to_string(),
+                            length: length as u32,
+                            eof: offset + length == size,
+                        },
+                    )
+                    .await;
+                    let mut data = chunk.id.to_be_bytes().to_vec();
+                    if slow {
+                        data.resize(data.len() + length as usize, b'x');
+                    } else {
+                        data.extend_from_slice(b"new");
+                    }
+                    wire::write_frame(&mut peer, rpc::DATA, &data)
+                        .await
+                        .unwrap();
+                    offset += length;
+                }
                 let close = request(&mut peer).await;
                 assert!(matches!(
                     close.operation,
@@ -670,19 +707,38 @@ mod tests {
                 collide,
                 fail_settlement,
             };
+            let started = tokio::time::Instant::now();
             let result = download_checkpointed(
                 &mut client,
                 &destinations,
                 CheckpointedDownload {
                     source: "/download",
-                    expected_size: Some(3),
+                    expected_size: Some(if source_changed { size + 1 } else { size }),
                     destination: &output,
+                    expected_local: {
+                        let identity = crate::transfer_jobs::LocalIdentity::capture(
+                            &root.directory().unwrap(),
+                        )
+                        .unwrap();
+                        (identity, identity)
+                    },
                     current: &*current,
                 },
                 &mut journal,
                 None,
             )
             .await;
+            if source_changed {
+                assert!(matches!(
+                    result,
+                    Err(CheckpointedDownloadError::SourceChanged)
+                ));
+                assert!(journal.events.is_empty());
+                assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 0);
+                drop(client);
+                server.await.unwrap();
+                continue;
+            }
             let contents = std::fs::read(&output).unwrap();
             if collide {
                 assert!(matches!(
@@ -692,7 +748,7 @@ mod tests {
                     ))
                 ));
                 assert!(
-                    matches!(journal.events.as_slice(), [StageCreated(created), BeforePublish, StageRemoved(removed), Refused] if created == removed)
+                    matches!(journal.events.as_slice(), [BeforeStage, StageCreated(created), BeforePublish, StageRemoved(removed), Refused] if created == removed)
                 );
                 assert_eq!(contents, b"other");
             } else {
@@ -702,13 +758,19 @@ mod tests {
                         Err(CheckpointedDownloadError::PublicationUncertain)
                     ));
                 } else {
-                    assert_eq!(result.unwrap(), 3);
+                    assert_eq!(result.unwrap(), size);
                 }
                 assert!(matches!(
                     journal.events.as_slice(),
-                    [StageCreated(_), BeforePublish, Published { size: 3 }]
+                    [BeforeStage, StageCreated(_), BeforePublish, Published { size: published }] if *published == size
                 ));
-                assert_eq!(contents, b"new");
+                if slow {
+                    assert!(started.elapsed() >= Duration::from_secs(40));
+                    assert_eq!(contents.len() as u64, size);
+                    assert!(contents.iter().all(|&byte| byte == b'x'));
+                } else {
+                    assert_eq!(contents, b"new");
+                }
                 assert_eq!(
                     std::fs::metadata(&output).unwrap().permissions().mode() & 0o777,
                     0o600

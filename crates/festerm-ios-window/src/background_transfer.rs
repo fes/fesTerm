@@ -37,15 +37,50 @@ pub struct BackgroundTransferTask {
     _unsupported: (),
 }
 
+/// A native request already submitted during foreground admission.
+pub struct PendingBackgroundTransferTask {
+    #[cfg(target_os = "ios")]
+    native: platform::BackgroundTransferTask,
+    #[cfg(target_os = "android")]
+    native: platform::PendingBackgroundTransferTask,
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    _unsupported: (),
+}
+
+impl PendingBackgroundTransferTask {
+    /// Waits for native acknowledgement on the transfer worker.
+    pub fn wait(self) -> Result<BackgroundTransferTask, &'static str> {
+        #[cfg(target_os = "ios")]
+        return Ok(BackgroundTransferTask {
+            native: self.native,
+        });
+        #[cfg(target_os = "android")]
+        return self
+            .native
+            .wait()
+            .map(|native| BackgroundTransferTask { native });
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        Err("Background transfers are unavailable on this platform")
+    }
+}
+
 impl BackgroundTransferTask {
     /// Requests runtime immediately after an explicit foreground transfer action.
     /// Call on a worker thread. The stop callback must return promptly and may
     /// run before `start` returns.
     pub fn start(stop: StopCallback) -> Result<Self, &'static str> {
+        Self::request(stop)?.wait()
+    }
+
+    /// Issues the native request in the explicit foreground action. UIKit
+    /// grants its assertion synchronously on the main thread. Android only
+    /// submits the service request here and acknowledges after promotion.
+    pub fn request(stop: StopCallback) -> Result<PendingBackgroundTransferTask, &'static str> {
         #[cfg(target_os = "ios")]
-        return platform::BackgroundTransferTask::start(stop, true).map(|native| Self { native });
+        return platform::BackgroundTransferTask::start(stop, true)
+            .map(|native| PendingBackgroundTransferTask { native });
         #[cfg(target_os = "android")]
-        return platform::BackgroundTransferTask::start(Arc::new(move |reason| {
+        return platform::BackgroundTransferTask::request(Arc::new(move |reason| {
             stop(match reason {
                 platform::BackgroundTransferStop::SystemStopped => {
                     BackgroundTransferStop::SystemStopped
@@ -58,7 +93,7 @@ impl BackgroundTransferTask {
                 }
             })
         }))
-        .map(|native| Self { native });
+        .map(|native| PendingBackgroundTransferTask { native });
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         {
             drop(stop);

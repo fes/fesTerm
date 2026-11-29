@@ -37,6 +37,8 @@ mod uploads;
 const QUEUE: usize = 8;
 const HISTORY: usize = 32;
 const MAX_DOWNLOAD: u64 = 16 * 1024 * 1024;
+#[cfg(unix)]
+const MAX_PREVIEW: u64 = festerm_markdown::MAX_SOURCE_BYTES as u64;
 const DEADLINE: Duration = Duration::from_secs(30);
 type Reply<T> = mpsc::SyncSender<Result<T, SftpError>>;
 
@@ -47,6 +49,15 @@ enum Command {
     List(String, ListOptions, Reply<Listing>),
     Stat(String, Reply<Entry>),
     Mkdir(String, Reply<()>),
+    #[cfg(unix)]
+    Preview(Preview),
+}
+#[cfg(unix)]
+struct Preview {
+    id: u64,
+    source: String,
+    directory: String,
+    cancel: CancellationToken,
 }
 #[derive(Default)]
 struct State {
@@ -681,6 +692,59 @@ impl Transfers for HostTransfers {
         Ok(id)
     }
 
+    #[cfg(unix)]
+    fn enqueue_preview(&self, source: &str, destination_dir: &str) -> Result<u64, String> {
+        if self.0.uploads.lock().unwrap().is_some() {
+            return self.enqueue(Direction::Download, source, destination_dir);
+        }
+        self.0.send_current().map_err(|_| "Connection closed")?;
+        let source = rooted(source).map_err(|_| "Invalid file path")?;
+        let name = path::file_name_remote(&source).map_err(|_| "Invalid file name")?;
+        path::validate_name(&name).map_err(|_| "Unsafe file name")?;
+        let directory =
+            path::normalize_local(destination_dir).map_err(|_| "Invalid local folder")?;
+        let cancel = self.0.cancel.child_token();
+        let id = {
+            let mut state = self.0.state.lock().map_err(|_| "Files queue unavailable")?;
+            if state.failed || state.rows.len() >= HISTORY {
+                return Err("Clear finished transfers or reconnect".into());
+            }
+            state.next = state.next.checked_add(1).ok_or("Files queue exhausted")?;
+            let id = state.next;
+            state.rows.push(TransferRow {
+                id,
+                name,
+                direction: Direction::Download,
+                target: directory.clone(),
+                state: RowState::Queued,
+                done: 0,
+                total: None,
+                rate: 0.0,
+                conflict: None,
+                error: None,
+            });
+            state.cancels.insert(id, cancel.clone());
+            id
+        };
+        if self
+            .0
+            .send(Command::Preview(Preview {
+                id,
+                source,
+                directory,
+                cancel,
+            }))
+            .is_err()
+        {
+            let mut state = self.0.state.lock().unwrap();
+            state.rows.retain(|row| row.id != id);
+            state.cancels.remove(&id);
+            return Err("Files worker unavailable or busy".into());
+        }
+        self.0.wake.request_repaint();
+        Ok(id)
+    }
+
     fn cancel(&self, id: u64) {
         if self
             .0
@@ -732,7 +796,7 @@ impl Transfers for HostTransfers {
             .then(|| "Connection closed. Reconnect to browse files.".into())
     }
 }
-#[cfg(all(test, unix))]
+#[cfg(unix)]
 struct Progress {
     state: Arc<Mutex<State>>,
     id: u64,
@@ -740,14 +804,14 @@ struct Progress {
     started: std::time::Instant,
     last_repaint: std::time::Instant,
 }
-#[cfg(all(test, unix))]
+#[cfg(unix)]
 struct LimitedSink<'a, W> {
     file: &'a mut W,
     written: u64,
     cancel: CancellationToken,
     progress: Option<Progress>,
 }
-#[cfg(all(test, unix))]
+#[cfg(unix)]
 impl<W: AsyncWrite + Unpin> AsyncWrite for LimitedSink<'_, W> {
     fn poll_write(
         mut self: Pin<&mut Self>,
@@ -757,7 +821,7 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for LimitedSink<'_, W> {
         if self.cancel.is_cancelled() {
             return Poll::Ready(Err(std::io::ErrorKind::Interrupted.into()));
         }
-        if buf.len() as u64 > MAX_DOWNLOAD.saturating_sub(self.written) {
+        if buf.len() as u64 > MAX_PREVIEW.saturating_sub(self.written) {
             return Poll::Ready(Err(std::io::ErrorKind::FileTooLarge.into()));
         }
         let n = std::task::ready!(Pin::new(&mut *self.file).poll_write(cx, buf))?;
@@ -786,13 +850,16 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for LimitedSink<'_, W> {
         Poll::Ready(Ok(n))
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        if self.cancel.is_cancelled() {
+            return Poll::Ready(Err(std::io::ErrorKind::Interrupted.into()));
+        }
         Pin::new(&mut *self.file).poll_flush(cx)
     }
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         Pin::new(&mut *self.file).poll_shutdown(cx)
     }
 }
-#[cfg(all(test, unix))]
+#[cfg(unix)]
 fn download<S: AsyncRead + AsyncWrite + Unpin>(
     rt: &Runtime,
     client: &mut file_client::Client<S>,
@@ -822,24 +889,22 @@ fn download<S: AsyncRead + AsyncWrite + Unpin>(
         return Err(SftpError::Cancelled);
     }
     let (local, target) = destination;
-    let metadata_result = rt.block_on(async {
-        tokio::select! {
-            biased;
-            _ = cancel.cancelled() => Err(SftpError::Cancelled),
-            result = tokio::time::timeout(DEADLINE, client.stat_readable_path(source)) => result.map_err(|_| SftpError::Timeout("Connection timed out".into()))?.map_err(error),
-        }
-    });
-    if cancel.is_cancelled() || matches!(metadata_result, Err(SftpError::Timeout(_))) {
-        client.cancel();
+    // Only the client-wide foreground cut may interrupt a wire exchange.
+    // A preview-specific Cancel can wait for the bounded stat response.
+    let metadata_result = rt
+        .block_on(client.stat_readable_path(source))
+        .map_err(error);
+    if cancel.is_cancelled() && client.available() {
+        return Err(SftpError::Cancelled);
     }
     let metadata = metadata_result?.metadata;
     let total = metadata
         .size
         .parse::<u64>()
         .map_err(|_| SftpError::Remote("Invalid metadata".into()))?;
-    if !matches!(metadata.kind, rpc::Kind::File) || total > MAX_DOWNLOAD {
+    if !matches!(metadata.kind, rpc::Kind::File) || total > MAX_PREVIEW {
         return Err(SftpError::LimitExceeded(
-            "Downloads are limited to 16 MiB".into(),
+            "Documents over 4 MB cannot be previewed".into(),
         ));
     }
     if let Some(progress) = &progress {
@@ -855,25 +920,52 @@ fn download<S: AsyncRead + AsyncWrite + Unpin>(
         }
     }
     let name = path::file_name_remote(source)?;
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    let _permit = {
+        let wake = progress.as_ref().map(|progress| progress.wake.clone());
+        festerm_ios_window::try_local_file_mutation(Arc::new(move || {
+            if let Some(wake) = &wake {
+                wake.request_repaint();
+            }
+        }))
+        .map_err(|_| SftpError::Io("Local files are in use".into()))?
+    };
+    if cancel.is_cancelled() {
+        return Err(SftpError::Cancelled);
+    }
+    publish_guard()?;
     let mut stage = local_download::Stage::create(local, target)?;
     let mut file = stage.writer()?;
-    let result = rt.block_on(async {
-        let mut sink = LimitedSink { file: &mut file, written: 0, cancel: cancel.clone(), progress };
-        let result = tokio::select! {
-            biased;
-            _ = cancel.cancelled() => Err(SftpError::Cancelled),
-            result = tokio::time::timeout(DEADLINE, client.download_readable_path(source, &mut sink)) => result.map_err(|_| SftpError::Timeout("Connection timed out".into()))?.map_err(error),
-        };
-        tokio::io::AsyncWriteExt::flush(&mut file).await.map_err(|_| SftpError::Io("Download could not be flushed".into()))?;
-        result
-    });
+    let result = if cancel.is_cancelled() {
+        Err(SftpError::Cancelled)
+    } else {
+        rt.block_on(async {
+            let mut sink = LimitedSink {
+                file: &mut file,
+                written: 0,
+                cancel: cancel.clone(),
+                progress,
+            };
+            // The sink can refuse after a complete Read reply. The client
+            // closes that exact handle before it permits more browse traffic.
+            tokio::time::timeout(DEADLINE, client.download_readable_path(source, &mut sink))
+                .await
+                .map_err(|_| SftpError::Timeout("Connection timed out".into()))?
+                .map_err(error)
+        })
+    };
     drop(file);
-    if cancel.is_cancelled() || matches!(result, Err(SftpError::Timeout(_))) {
+    if matches!(result, Err(SftpError::Timeout(_))) {
         client.cancel();
     }
+    let result = if cancel.is_cancelled() && client.available() {
+        Err(SftpError::Cancelled)
+    } else {
+        result
+    };
     let result = result.and_then(|bytes| {
         client.check_current().map_err(error)?;
-        stage.publish(&name, || {
+        stage.publish_reviewed(&name, None, || {
             if cancel.is_cancelled() {
                 return Err(SftpError::Cancelled);
             }
@@ -885,6 +977,52 @@ fn download<S: AsyncRead + AsyncWrite + Unpin>(
     match (result, cleanup) {
         (_, Err(error)) => Err(error),
         (result, Ok(())) => result,
+    }
+}
+
+#[cfg(unix)]
+impl Preview {
+    fn execute<S: AsyncRead + AsyncWrite + Unpin>(
+        self,
+        rt: &Runtime,
+        client: &mut file_client::Client<S>,
+        root: &Arc<local_root::Root>,
+        state: &Arc<Mutex<State>>,
+        wake: &egui::Context,
+        publish_guard: &(dyn Fn() -> Result<(), SftpError> + Send + Sync),
+    ) {
+        let now = std::time::Instant::now();
+        let result = download(
+            rt,
+            client,
+            (root, &self.directory),
+            &self.source,
+            &self.cancel,
+            publish_guard,
+            Some(Progress {
+                state: state.clone(),
+                id: self.id,
+                wake: wake.clone(),
+                started: now,
+                last_repaint: now,
+            }),
+        );
+        let mut state = state.lock().unwrap();
+        state.cancels.remove(&self.id);
+        if let Some(row) = state.rows.iter_mut().find(|row| row.id == self.id) {
+            match result {
+                Ok(bytes) => {
+                    row.done = bytes;
+                    row.total = Some(bytes);
+                    row.state = RowState::Done;
+                }
+                Err(SftpError::Cancelled) => row.state = RowState::Cancelled,
+                Err(error) => {
+                    row.state = RowState::Failed;
+                    row.error = Some(super::files::describe_error(&error));
+                }
+            }
+        }
     }
 }
 
@@ -904,6 +1042,8 @@ pub(super) struct HostConnector {
     lease: Arc<Lease>,
 }
 
+type PreparedFiles = (Files, Option<Files>, Option<rpc::RecoveryBinding>);
+
 enum ViewStart {
     Navigation(file_client::NavigationPreference),
     #[cfg(unix)]
@@ -917,7 +1057,7 @@ impl HostConnector {
         cancel: CancellationToken,
         wake: &egui::Context,
         publish_guard: Arc<dyn Fn() -> Result<(), SftpError> + Send + Sync>,
-        prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<(Files, Option<Files>), String>
+        prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<PreparedFiles, String>
             + Send
             + 'static,
     ) -> Self {
@@ -938,7 +1078,7 @@ impl HostConnector {
         cancel: CancellationToken,
         wake: &egui::Context,
         publish_guard: Arc<dyn Fn() -> Result<(), SftpError> + Send + Sync>,
-        prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<(Files, Option<Files>), String>
+        prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<PreparedFiles, String>
             + Send
             + 'static,
     ) -> Self {
@@ -958,7 +1098,7 @@ impl HostConnector {
         cancel: CancellationToken,
         wake: &egui::Context,
         publish_guard: Arc<dyn Fn() -> Result<(), SftpError> + Send + Sync>,
-        prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<(Files, Option<Files>), String>
+        prepare: impl FnOnce(&Runtime, &CancellationToken) -> Result<PreparedFiles, String>
             + Send
             + 'static,
     ) -> Self {
@@ -984,7 +1124,7 @@ impl HostConnector {
             .name("mobile-host-files".into())
             .spawn(move || {
                 let result = run_files_worker(|rt| {
-                    let (files, transfer) = prepare(rt, &cancel)?;
+                    let (files, transfer, recovery_binding) = prepare(rt, &cancel)?;
                     files
                         .scope()
                         .validate()
@@ -1023,8 +1163,7 @@ impl HostConnector {
                         .block_on(client.display_root())
                         .map_err(|_| "Files folder information unavailable")?;
                     let recovery_binding = match &start {
-                        ViewStart::Navigation(_) => rt.block_on(client.recovery_binding())
-                            .map_err(|_| "Files recovery information unavailable")?,
+                        ViewStart::Navigation(_) => recovery_binding,
                         #[cfg(unix)]
                         ViewStart::Restore(_, binding) => Some(binding.clone()),
                     };
@@ -1137,6 +1276,8 @@ impl HostConnector {
                         };
                         match command {
                             Command::LocalDelete(_) | Command::Delete(_) => unreachable!("handled before client access"),
+                            #[cfg(unix)]
+                            Command::Preview(preview) => preview.execute(rt, client, &root, &state, &wake, publish_guard.as_ref()),
                             Command::Mkdir(path, reply) => {
                                 let result = rt.block_on(async {
                                     tokio::time::timeout(DEADLINE, client.mkdir(&path)).await
@@ -1215,6 +1356,7 @@ impl HostConnector {
                 }
                 let mut s = state.lock().unwrap();
                 s.failed = true;
+                s.cancels.clear();
                 for row in &mut s.rows {
                     if !row.state.finished() {
                         row.state = RowState::Failed;
@@ -2006,16 +2148,128 @@ mod tests {
         );
         assert_eq!(std::fs::read_dir(local.path()).unwrap().count(), 1);
     }
+
+    #[test]
+    fn host_files_previews_on_browsing_worker_without_a_transfer_channel() {
+        let (rt, remote, local, mut client) = fixture();
+        let root = local_root::Root::open(local.path()).unwrap();
+        let directory = format!("{}/1", root.prepare_preview().unwrap());
+        root.local_fs().unwrap().mkdir(&directory).unwrap();
+        let (commands, mut receiver) = tokio::sync::mpsc::channel(QUEUE);
+        let lease = Arc::new(Lease {
+            commands,
+            cancel: CancellationToken::new(),
+            state: Arc::new(Mutex::new(State::default())),
+            wake: egui::Context::default(),
+            current: Arc::new(|| Ok(())),
+            write: std::sync::atomic::AtomicBool::new(false),
+            delete: std::sync::atomic::AtomicBool::new(false),
+            uploads: Mutex::new(None),
+            root: Mutex::new(Some(root.clone())),
+            display_root: Mutex::new(None),
+            locations: Mutex::new(None),
+        });
+        let transfers = HostTransfers(lease.clone());
+        let id = transfers.enqueue_preview("/public.md", &directory).unwrap();
+        let Command::Preview(preview) = receiver.try_recv().unwrap() else {
+            panic!("expected a preview on the browsing command queue");
+        };
+        preview.execute(
+            &rt,
+            &mut client,
+            &root,
+            &lease.state,
+            &lease.wake,
+            lease.current.as_ref(),
+        );
+
+        let state = lease.state.lock().unwrap();
+        assert!(state.cancels.is_empty());
+        assert!(
+            matches!(state.rows.as_slice(), [row] if row.id == id && row.state == RowState::Done && row.done == 16)
+        );
+        drop(state);
+        assert_eq!(
+            root.read_text(&format!("{directory}/public.md"), 16)
+                .unwrap(),
+            "# public canary\n"
+        );
+        assert!(rt
+            .block_on(listing(&mut client, "/", &ListOptions::default()))
+            .is_ok());
+
+        let total = (rpc::CHUNK_LIMIT * 6) as u64;
+        std::fs::write(remote.path().join("cancel.md"), vec![b'x'; total as usize]).unwrap();
+        let id = transfers.enqueue_preview("/cancel.md", &directory).unwrap();
+        let Command::Preview(preview) = receiver.try_recv().unwrap() else {
+            panic!("expected a preview on the browsing command queue");
+        };
+        let watched = lease.state.clone();
+        let cancel = preview.cancel.clone();
+        let stop = rt.spawn(async move {
+            loop {
+                if watched
+                    .lock()
+                    .unwrap()
+                    .rows
+                    .iter()
+                    .any(|row| row.id == id && row.done > 0)
+                {
+                    cancel.cancel();
+                    return;
+                }
+                tokio::task::yield_now().await;
+            }
+        });
+        preview.execute(
+            &rt,
+            &mut client,
+            &root,
+            &lease.state,
+            &lease.wake,
+            lease.current.as_ref(),
+        );
+        rt.block_on(async { tokio::time::timeout(Duration::from_secs(5), stop).await })
+            .expect("observed actual preview progress before cancellation")
+            .unwrap();
+        let state = lease.state.lock().unwrap();
+        assert!(state.cancels.is_empty());
+        let row = state.rows.iter().find(|row| row.id == id).unwrap();
+        assert_eq!(row.state, RowState::Cancelled);
+        assert!(row.done > 0 && row.done < total);
+        drop(state);
+        assert_eq!(
+            std::fs::read_dir(local.path().join(directory))
+                .unwrap()
+                .count(),
+            1
+        );
+        let listing = rt
+            .block_on(listing(&mut client, "/", &ListOptions::default()))
+            .unwrap();
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.name == "cancel.md"));
+    }
+
     #[test]
     fn host_files_download_publication_guard_cutover_keeps_original_and_no_final() {
         let (rt, _remote, local, mut client) = fixture();
+        let first = std::sync::atomic::AtomicBool::new(true);
         let result = download(
             &rt,
             &mut client,
             (&local_root::Root::open(local.path()).unwrap(), ""),
             "/public.md",
             &CancellationToken::new(),
-            &|| Err(SftpError::Cancelled),
+            &|| {
+                if first.swap(false, std::sync::atomic::Ordering::AcqRel) {
+                    Ok(())
+                } else {
+                    Err(SftpError::Cancelled)
+                }
+            },
             None,
         );
         assert!(matches!(result, Err(SftpError::Cancelled)));

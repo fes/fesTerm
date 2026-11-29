@@ -5,9 +5,12 @@
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use festerm_ios_window::{BackgroundTransferStop, BackgroundTransferTask};
+use festerm_ios_window::{
+    BackgroundTransferStop, BackgroundTransferTask, PendingBackgroundTransferTask,
+};
 
 const MAX_ATTEMPTS: usize = 32;
+type NativeStop = Arc<dyn Fn(BackgroundTransferStop) + Send + Sync>;
 
 pub(crate) fn process_time() -> Arc<TransferTime> {
     #[cfg(any(target_os = "ios", target_os = "android"))]
@@ -28,6 +31,12 @@ pub(crate) enum Stop {
     UserCancelled,
     SystemStopped,
     Completed,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum StartFailure {
+    Unavailable,
+    Stopped(Stop),
 }
 
 struct AttemptState {
@@ -221,29 +230,33 @@ impl TransferTime {
         Ok(attempt)
     }
 
-    /// Worker-thread admission. No transfer I/O is allowed before this returns.
-    pub(crate) fn start(
+    /// Starts native admission as part of the foreground action. The worker
+    /// still needs to consume the native acknowledgement before it may do I/O.
+    pub(crate) fn request(
         &self,
         cancel: Arc<dyn Fn() + Send + Sync>,
-    ) -> Result<TimeLease, &'static str> {
-        self.start_mode(cancel, false)
+    ) -> Result<PendingTimeLease, StartFailure> {
+        let (attempt, native) = self.request_runtime(cancel, BackgroundTransferTask::request)?;
+        Ok(PendingTimeLease { attempt, native })
     }
 
     pub(crate) fn start_recovery(
         &self,
         cancel: Arc<dyn Fn() + Send + Sync>,
-    ) -> Result<TimeLease, &'static str> {
-        self.start_mode(cancel, true)
+    ) -> Result<TimeLease, StartFailure> {
+        let (attempt, native) =
+            self.request_runtime(cancel, BackgroundTransferTask::start_recovery)?;
+        TimeLease::start_watcher(attempt, native)
     }
 
-    fn start_mode(
+    fn request_runtime<T>(
         &self,
         cancel: Arc<dyn Fn() + Send + Sync>,
-        recovery: bool,
-    ) -> Result<TimeLease, &'static str> {
-        let attempt = self.admit(cancel)?;
+        request: impl FnOnce(NativeStop) -> Result<T, &'static str>,
+    ) -> Result<(Arc<Attempt>, T), StartFailure> {
+        let attempt = self.admit(cancel).map_err(|_| StartFailure::Unavailable)?;
         let weak = Arc::downgrade(&attempt);
-        let stop: Arc<dyn Fn(BackgroundTransferStop) + Send + Sync> = Arc::new(move |reason| {
+        let stop: NativeStop = Arc::new(move |reason| {
             if let Some(attempt) = weak.upgrade() {
                 attempt.stop(match reason {
                     BackgroundTransferStop::SystemStopped => Stop::SystemStopped,
@@ -252,32 +265,38 @@ impl TransferTime {
                 });
             }
         });
-        let native = match if recovery {
-            BackgroundTransferTask::start_recovery(stop)
-        } else {
-            BackgroundTransferTask::start(stop)
-        } {
-            Ok(native) => native,
-            Err(error) => {
-                attempt.stop(Stop::SystemStopped);
-                return Err(error);
-            }
-        };
-        if attempt.check_at(Instant::now()).is_err() {
-            native.finish(false);
-            return Err("Background transfer admission ended");
-        }
-        let watcher = attempt.clone();
-        if std::thread::Builder::new()
-            .name("festerm-transfer-time".into())
-            .spawn(move || watcher.watch())
-            .is_err()
-        {
-            attempt.stop(Stop::SystemStopped);
-            native.finish(false);
-            return Err("Background transfer monitoring is unavailable");
-        }
-        Ok(TimeLease { attempt, native })
+        let native = checked_start(&attempt, || request(stop))?;
+        Ok((attempt, native))
+    }
+}
+
+fn checked_start<T>(
+    attempt: &Attempt,
+    start: impl FnOnce() -> Result<T, &'static str>,
+) -> Result<T, StartFailure> {
+    attempt
+        .check_at(Instant::now())
+        .map_err(StartFailure::Stopped)?;
+    let result = start();
+    attempt
+        .check_at(Instant::now())
+        .map_err(StartFailure::Stopped)?;
+    result.map_err(|_| match attempt.stop(Stop::SystemStopped) {
+        Stop::SystemStopped => StartFailure::Unavailable,
+        stopped => StartFailure::Stopped(stopped),
+    })
+}
+
+pub(crate) struct PendingTimeLease {
+    attempt: Arc<Attempt>,
+    native: PendingBackgroundTransferTask,
+}
+
+impl PendingTimeLease {
+    pub(crate) fn wait(self) -> Result<TimeLease, StartFailure> {
+        let Self { attempt, native } = self;
+        let native = checked_start(&attempt, || native.wait())?;
+        TimeLease::start_watcher(attempt, native)
     }
 }
 
@@ -287,6 +306,23 @@ pub(crate) struct TimeLease {
 }
 
 impl TimeLease {
+    fn start_watcher(
+        attempt: Arc<Attempt>,
+        native: BackgroundTransferTask,
+    ) -> Result<Self, StartFailure> {
+        let watcher = attempt.clone();
+        if std::thread::Builder::new()
+            .name("festerm-transfer-time".into())
+            .spawn(move || watcher.watch())
+            .is_err()
+        {
+            native.finish(false);
+            attempt.stop(Stop::SystemStopped);
+            return Err(StartFailure::Unavailable);
+        }
+        Ok(Self { attempt, native })
+    }
+
     pub(crate) fn stop_reason(&self) -> Option<Stop> {
         let _ = self.check();
         self.attempt
@@ -348,6 +384,60 @@ mod tests {
         policy.foreground(None);
         assert_eq!(attempt.check_at(Instant::now()), Err(Stop::PrivacyExpired));
         assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn foreground_request_survives_inactivity_while_the_worker_waits_for_acknowledgement() {
+        let policy = TransferTime::default();
+        policy.foreground(Some(Duration::from_secs(30)));
+        let (acknowledge, pending) = std::sync::mpsc::channel();
+        let (attempt, pending) = policy
+            .request_runtime(Arc::new(|| {}), |_| Ok(pending))
+            .unwrap();
+
+        // Home arrives before the transfer worker is even scheduled.
+        policy.inactive();
+        assert!(matches!(
+            policy.request_runtime::<()>(Arc::new(|| {}), |_| panic!("new request while inactive")),
+            Err(StartFailure::Unavailable)
+        ));
+        let (waiting, started_waiting) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            checked_start(&attempt, || {
+                waiting.send(()).unwrap();
+                pending.recv().map_err(|_| "OS acknowledgement missing")
+            })
+        });
+        started_waiting.recv().unwrap();
+        assert!(!worker.is_finished());
+        acknowledge.send(()).unwrap();
+        assert_eq!(worker.join().unwrap(), Ok(()));
+    }
+
+    #[test]
+    fn unacknowledged_or_revoked_requests_cannot_yield_a_transfer_lease() {
+        let policy = TransferTime::default();
+        policy.foreground(None);
+        assert!(matches!(
+            policy.request_runtime::<()>(Arc::new(|| {}), |_| Err("OS refused startup")),
+            Err(StartFailure::Unavailable)
+        ));
+        let (attempt, pending) = policy.request_runtime(Arc::new(|| {}), Ok).unwrap();
+        assert_eq!(
+            checked_start(&attempt, || {
+                pending(BackgroundTransferStop::UserCancelled);
+                Ok(())
+            }),
+            Err(StartFailure::Stopped(Stop::UserCancelled))
+        );
+        let (attempt, ()) = policy.request_runtime(Arc::new(|| {}), |_| Ok(())).unwrap();
+        policy.invalidate(Stop::DeviceLocked);
+        assert_eq!(
+            checked_start::<()>(&attempt, || panic!(
+                "revoked startup waited for native time"
+            )),
+            Err(StartFailure::Stopped(Stop::DeviceLocked))
+        );
     }
 
     #[test]

@@ -227,18 +227,13 @@ impl HostJobs {
                     current.clone(),
                     lifetime.clone(),
                 );
-                context
-                    .checkpoint(JobUpdate::BeginStage)
-                    .map_err(|_| AttemptFailure::Authority)?;
-                context
-                    .checkpoint(JobUpdate::Streaming)
-                    .map_err(|_| AttemptFailure::Authority)?;
                 uploads::download_checkpointed(
                     client,
                     &targets,
                     uploads::CheckpointedDownload {
                         source: &source,
                         destination: &destination,
+                        expected_local: (recipe.local_root, recipe.local_parent),
                         expected_size: recipe.source_size,
                         current: &*current,
                     },
@@ -300,13 +295,25 @@ impl uploads::DownloadCheckpoint for Observer<'_> {
     ) -> uploads::DownloadCheckpointFuture<'_> {
         use uploads::DownloadCheckpointEvent::*;
         Box::pin(async move {
-            if matches!(event, StageCreated(_) | BeforePublish) {
+            if matches!(event, BeforeStage | StageCreated(_) | BeforePublish) {
                 self.authority
                     .check()
                     .map_err(|_| uploads::DownloadCheckpointError)?;
             }
+            if let StageCreated(stage) = event {
+                self.authority
+                    .context
+                    .checkpoint(JobUpdate::LocalStage(stage))
+                    .map_err(|_| uploads::DownloadCheckpointError)?;
+                return self
+                    .authority
+                    .context
+                    .checkpoint(JobUpdate::Streaming)
+                    .map_err(|_| uploads::DownloadCheckpointError);
+            }
             let update = match event {
-                StageCreated(stage) => JobUpdate::LocalStage(stage),
+                BeforeStage => JobUpdate::BeginStage,
+                StageCreated(_) => unreachable!("handled above"),
                 StageRemoved(stage) => JobUpdate::LocalStageRemoved(stage),
                 BeforePublish => JobUpdate::ArmPublication,
                 Published { .. } => JobUpdate::Published,

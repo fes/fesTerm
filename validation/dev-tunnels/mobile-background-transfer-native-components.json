@@ -36,7 +36,7 @@
   },
   "cleanup": "Owned emulator exited 0 with empty process group; ADB serial and 5580/5581/22220 listeners absent. VM baseline restored. App stopped; only three owned large downloads removed. Test profile, key, pin and cancelled record retained for next validation.",
   "remaining": [
-    "Physical iOS 27.2.1 continued-processing Live Activity, real background transfer progress, cancellation, lock and foreground recovery",
+    "Physical iOS 27.2.1 continued-processing progress/Live Activity, Cancel, lock/recovery and immediate app switch on the corrected default-on client; first large-file failures are preserved separately.",
     "Native Dev Tunnel background transfers with supporting authenticated HOST and prepared-root binding",
     "Older-iOS finite fallback retains source/target-check attribution; no older physical-device result claimed",
     "Fresh CI after the bounded MCP disconnect-fixture repair and final delivery qualification"
@@ -492,5 +492,18 @@
   "coverage_limits": [
     "No complete device network outage or every client/server background cross-product is claimed.",
     "Passing finite UIKit fallback alone will not qualify iOS continued processing."
-  ]
+  ],
+  "ios_owner_first_attempt": {
+    "client_source": "d9585bf49acff741b8305844395880e729b198a5",
+    "version": "0.17.31",
+    "build": "2611292010",
+    "ios": "27.2.1",
+    "host_source": "ec3060e0feab5d873d77ae5fb1e3c8231775d922",
+    "host_version": "0.17.31",
+    "host_executable_sha256": "c99df93dc0ec507ae18c2947dfff06204a4007ee354eac30283845737d357244",
+    "small_foreground_download": "PASS: owner downloaded README.txt while Background transfers was off.",
+    "large_foreground_download": "REFUSED: 64 MiB exceeded the documented 16 MiB foreground limit; misleading destination-authority error.",
+    "large_background_download": "FAILED: after explicitly enabling background transfers, owner saw Review and unconfirmed cleanup. Source diagnosis found inherited 16 MiB validation and premature staging phase, before any stage was allocated. No successful background runtime or continued-processing qualification claimed.",
+    "subsequent_scope_decision": "Owner requested background transfers default on (saved opt-out retained) and improved brief app-switch persistence. New source requires new native qualification."
+  }
 }

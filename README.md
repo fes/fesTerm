@@ -106,7 +106,7 @@ new allowlist requires the qualified 27.2.1 native containment boundary; older
 systems retain the existing singleton behavior.
 
 Mobile background file jobs are in implementation under
-[ADR 0090](docs/adr/0090-mobile-background-transfer-jobs.md): a default-off durable
+[ADR 0090](docs/adr/0090-mobile-background-transfer-jobs.md): a default-on durable
 queue, bounded native time, fresh pinned reconnection and safe restart from zero.
 Source/package checks do not qualify Android service execution or physical iOS
 continued processing; those native checks remain pending under MOB-14.

@@ -167,7 +167,7 @@ impl Profiles {
     pub(super) fn background_transfers_enabled(&self) -> Result<bool, String> {
         Self::read_bool_preference(
             self.directory.join("background-transfers"),
-            false,
+            true,
             "The background transfer preference is invalid",
             "The background transfer preference could not be read",
         )
@@ -869,6 +869,19 @@ pub(crate) mod testing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(feature = "live-ssh", unix))]
+    #[test]
+    fn background_transfers_default_on_honor_opt_out_and_refuse_invalid_storage() {
+        let profiles = testing::profiles();
+        assert!(profiles.background_transfers_enabled().unwrap());
+        profiles.save_background_transfers_enabled(false).unwrap();
+        assert!(!profiles.background_transfers_enabled().unwrap());
+        profiles.save_background_transfers_enabled(true).unwrap();
+        assert!(profiles.background_transfers_enabled().unwrap());
+        std::fs::write(profiles.directory.join("background-transfers"), "invalid").unwrap();
+        assert!(profiles.background_transfers_enabled().is_err());
+    }
 
     #[test]
     fn default_keyboard_errors_are_reported_instead_of_overwriting_the_preference() {

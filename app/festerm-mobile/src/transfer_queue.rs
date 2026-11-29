@@ -2,6 +2,14 @@
 use super::{transfer_jobs::*, transfer_owner::TransferOwner};
 use std::{path::PathBuf, sync::Arc};
 
+pub(super) fn background_runtime_supported() -> bool {
+    cfg!(test)
+        || !matches!(
+            festerm_ios_window::BackgroundTransferTask::capability(),
+            festerm_ios_window::BackgroundTransferCapability::Unsupported
+        )
+}
+
 pub(super) struct BackgroundQueue {
     pub owner: Arc<TransferOwner>,
     pub connection_label: String,
@@ -161,6 +169,23 @@ impl super::MobileApp {
         }
         let target = self.background_target();
         let Some(target) = target else {
+            // Prompted credentials cannot be recovered by a background job.
+            // The existing SFTP connection still owns its foreground queue.
+            if self.files_ctx.spec.is_some() {
+                self.files_ctx.background_ready = false;
+                return;
+            }
+            #[cfg(feature = "host-clients")]
+            if self
+                .files
+                .as_ref()
+                .and_then(|files| files.transfers.as_ref())
+                .and_then(|transfers| transfers.recovery_scope())
+                .is_some_and(|(_, binding)| binding.is_none())
+            {
+                self.files_ctx.background_ready = false;
+                return;
+            }
             if let Some(files) = self.files.as_mut() {
                 files.transfer_settings_outdated = true;
                 files.notice = Some("Background transfers need saved credentials and a trusted host. Save this connection or turn off Background transfers, then reopen Files.".into());
@@ -194,6 +219,7 @@ impl super::MobileApp {
         if let Some(target) = self.files_ctx.host.as_ref() {
             let (scope, recovery_binding) =
                 self.files.as_ref()?.transfers.as_ref()?.recovery_scope()?;
+            let recovery_binding = Some(recovery_binding?);
             return Some(TransferTarget::Host {
                 account: target.account.clone(),
                 destination: festerm_mobile_profiles::DevTunnelFilesProfile {

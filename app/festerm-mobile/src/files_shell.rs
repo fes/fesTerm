@@ -156,7 +156,14 @@ impl MobileApp {
         self.files_ctx.spec = Some(spec.clone());
         #[cfg(unix)]
         {
-            self.files_ctx.background_ready = self.shell.background_transfers_enabled;
+            self.files_ctx.background_ready = self.shell.background_transfers_enabled
+                && super::transfer_queue::background_runtime_supported()
+                && spec.profile.is_some()
+                && !matches!(spec.auth, festerm_mobile_profiles::SshAuth::Ask)
+                && self
+                    .profiles
+                    .as_ref()
+                    .is_some_and(|profiles| self.original_sftp_pin(spec, profiles).is_ok());
         }
         #[cfg(feature = "host-clients")]
         {
@@ -609,6 +616,59 @@ mod tests {
     use crate::files_fixture::{FixtureFs, FixtureTransfers};
     use festerm_sftp::PaneKind;
     use std::{cell::Cell, rc::Rc, sync::Arc};
+
+    #[test]
+    fn prompted_sftp_keeps_its_foreground_queue_when_background_is_default() {
+        let ctx = egui::Context::default();
+        let lifecycle = Rc::new(Cell::new(Lifecycle {
+            active: true,
+            resumes: 1,
+            ..Default::default()
+        }));
+        let mut app = MobileApp::new_terminal(lifecycle);
+        app.workspace = workspaces::Workspace::Files;
+        app.shell.background_transfers_enabled = true;
+        app.files_ctx.background_ready = true;
+        app.files_ctx.spec = Some(SftpSpec {
+            profile: None,
+            name: "Prompted connection".into(),
+            host: "example.test".into(),
+            port: 22,
+            username: "fixture".into(),
+            auth: festerm_mobile_profiles::SshAuth::Ask,
+            start_dir: None,
+        });
+        let local = tempfile::tempdir().unwrap();
+        let fs = |kind| {
+            Arc::new(FixtureFs {
+                kind,
+                home: "/",
+                entries: Vec::new(),
+            })
+        };
+        app.files = Some(Box::new(FilesSession::ready(
+            "Prompted connection".into(),
+            "SFTP".into(),
+            super::super::files::Ready {
+                remote: fs(PaneKind::Remote),
+                local: fs(PaneKind::Local),
+                local_root: local.path().to_owned(),
+                transfers: Arc::new(FixtureTransfers::new(Vec::new())),
+                start_dir: None,
+                initial_remote_listing: None,
+                remote_write: true,
+            },
+            &ctx,
+        )));
+        app.prepare_background_queue(&ctx);
+        app.poll_automatic_files_reconnect(&ctx);
+        let files = app.files.as_ref().unwrap();
+        assert!(files.is_ready());
+        assert!(files.transfers.is_some());
+        assert!(files.background.is_none());
+        assert!(!files.transfer_settings_outdated);
+        assert!(!app.files_ctx.background_ready);
+    }
 
     #[test]
     fn files_transfers_reaches_shared_resume_with_foreground_rows_and_a_retired_link() {

@@ -30,18 +30,29 @@ pub(super) struct Stage {
 #[cfg(unix)]
 impl Stage {
     pub(super) fn create(local: &Arc<Root>, directory: &str) -> Result<Self, SftpError> {
-        Self::create_with(local, directory, None)
+        Self::create_with(local, directory, None, None)
     }
     #[cfg(unix)]
-    pub(super) fn create_private(local: &Arc<Root>, directory: &str) -> Result<Self, SftpError> {
+    pub(super) fn create_private(
+        local: &Arc<Root>,
+        directory: &str,
+        expected: (
+            crate::transfer_jobs::LocalIdentity,
+            crate::transfer_jobs::LocalIdentity,
+        ),
+    ) -> Result<Self, SftpError> {
         let id = festerm_mobile_profiles::ProfileId::generate();
         let name = PathBuf::from(format!(".festerm-{}.part", id.as_str()));
-        Self::create_with(local, directory, Some(name))
+        Self::create_with(local, directory, Some(name), Some(expected))
     }
     fn create_with(
         local: &Arc<Root>,
         directory: &str,
         private_name: Option<PathBuf>,
+        expected: Option<(
+            crate::transfer_jobs::LocalIdentity,
+            crate::transfer_jobs::LocalIdentity,
+        )>,
     ) -> Result<Self, SftpError> {
         let components = path::local_components(directory)?
             .into_iter()
@@ -56,6 +67,14 @@ impl Stage {
         }
         festerm_unix_security::trusted_private_storage_ancestor(&parent)
             .map_err(|_| uncertain())?;
+        if let Some((expected_root, expected_parent)) = expected {
+            use crate::transfer_jobs::LocalIdentity;
+            if LocalIdentity::capture(&root_file).map_err(|_| uncertain())? != expected_root
+                || LocalIdentity::capture(&parent).map_err(|_| uncertain())? != expected_parent
+            {
+                return Err(uncertain());
+            }
+        }
         if let Some(name) = private_name {
             let file = festerm_unix_security::open_private_file(&parent, &name, true)
                 .map_err(|_| uncertain())?;

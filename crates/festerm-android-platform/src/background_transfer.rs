@@ -41,7 +41,7 @@ pub fn capability() -> BackgroundTransferCapability {
 type Stop = Arc<dyn Fn(BackgroundTransferStop) + Send + Sync>;
 
 struct Attempt {
-    started: Option<mpsc::SyncSender<()>>,
+    started: Option<mpsc::SyncSender<Instant>>,
     stop: Stop,
 }
 
@@ -59,11 +59,53 @@ pub struct BackgroundTransferTask {
     last_progress: Mutex<Option<Instant>>,
 }
 
+/// A foreground service request issued by the visible action. Waiting for
+/// promotion happens on the transfer worker, never on the rendering thread.
+pub struct PendingBackgroundTransferTask {
+    task: BackgroundTransferTask,
+    ready: mpsc::Receiver<Instant>,
+    requested_at: Instant,
+}
+
+impl PendingBackgroundTransferTask {
+    pub fn wait(self) -> Result<BackgroundTransferTask, &'static str> {
+        wait_for_promotion(&self.ready, self.requested_at)?;
+        Ok(self.task)
+    }
+}
+
+fn wait_for_promotion(
+    ready: &mpsc::Receiver<Instant>,
+    requested_at: Instant,
+) -> Result<(), &'static str> {
+    const UNAVAILABLE: &str = "Android background transfer service did not become ready in time";
+    let acknowledged_at = ready
+        .recv_timeout(START_TIMEOUT.saturating_sub(requested_at.elapsed()))
+        .map_err(|_| UNAVAILABLE)?;
+    // The worker can arrive after the deadline and still find a buffered
+    // reply. Only the time of the native acknowledgement grants admission.
+    if acknowledged_at
+        .checked_duration_since(requested_at)
+        .is_some_and(|elapsed| elapsed <= START_TIMEOUT)
+    {
+        Ok(())
+    } else {
+        Err(UNAVAILABLE)
+    }
+}
+
 impl BackgroundTransferTask {
     /// Call on a worker immediately after foreground user admission. Success
     /// means Android has already promoted the service and acknowledged this attempt.
     /// The stop callback runs on the Android main thread and must return promptly.
     pub fn start(stop: Stop) -> Result<Self, &'static str> {
+        Self::request(stop)?.wait()
+    }
+
+    /// Submits the existing service request while Android still sees the app
+    /// as resumed. This only issues the request. Wait for promotion before I/O.
+    pub fn request(stop: Stop) -> Result<PendingBackgroundTransferTask, &'static str> {
+        let requested_at = Instant::now();
         let token = NEXT_TOKEN
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |token| {
                 token.checked_add(1)
@@ -89,10 +131,11 @@ impl BackgroundTransferTask {
             dispatcher,
             last_progress: Mutex::new(None),
         };
-        ready
-            .recv_timeout(START_TIMEOUT)
-            .map_err(|_| "Android background transfer service did not become ready")?;
-        Ok(task)
+        Ok(PendingBackgroundTransferTask {
+            task,
+            ready,
+            requested_at,
+        })
     }
 
     pub fn update_progress(&self, completed: u64, total: Option<u64>) {
@@ -164,7 +207,7 @@ extern "system" fn Java_io_github_fes_festerm_BackgroundTransferService_nativeSt
     else {
         return JNI_FALSE;
     };
-    if started.send(()).is_ok() {
+    if started.send(Instant::now()).is_ok() {
         JNI_TRUE
     } else {
         attempts.remove(&token);
@@ -186,5 +229,24 @@ extern "system" fn Java_io_github_fes_festerm_BackgroundTransferService_nativeSt
             _ => BackgroundTransferStop::SystemStopped,
         };
         (attempt.stop)(reason);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{mpsc, wait_for_promotion, Duration, Instant, START_TIMEOUT};
+
+    #[test]
+    fn late_buffered_promotion_is_refused_even_when_the_worker_starts_late() {
+        let requested_at = Instant::now() - START_TIMEOUT - Duration::from_millis(20);
+        let deadline = requested_at + START_TIMEOUT;
+        for (acknowledged_at, accepted) in [
+            (deadline, true),
+            (deadline + Duration::from_millis(1), false),
+        ] {
+            let (started, ready) = mpsc::sync_channel(1);
+            started.send(acknowledged_at).unwrap();
+            assert_eq!(wait_for_promotion(&ready, requested_at).is_ok(), accepted);
+        }
     }
 }

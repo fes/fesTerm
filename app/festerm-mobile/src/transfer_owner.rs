@@ -4,7 +4,7 @@ use super::files::{RowState, TransferRow};
 use super::transfer_jobs::{
     JobError, JobPhase, JobUpdate, PauseReason, TransferAttempt, TransferJobs, TransferRecipe,
 };
-use super::transfer_time::{TimeLease, TransferTime};
+use super::transfer_time::{StartFailure, Stop, TimeLease, TransferTime};
 use festerm_mobile_profiles::ProfileId;
 use festerm_sftp::CancelToken;
 use std::{
@@ -766,18 +766,19 @@ impl TransferOwner {
         let progress = self.progress.clone();
         let wake = self.wake.clone();
         let failed_ids = ids.clone();
+        let batch_cancel = CancelToken::new();
+        let native_cancel = batch_cancel.clone();
+        let cancellation: Arc<dyn Fn() + Send + Sync> = Arc::new(move || native_cancel.cancel());
+        // The click must issue the native request before another app can
+        // take foreground. The worker still waits for OS acknowledgement.
+        let requested = (!recovery).then(|| time.request(cancellation.clone()));
         let spawn = std::thread::Builder::new()
             .name("festerm-transfer-jobs".into())
             .spawn(move || {
                 run_batch_worker(&ids, &journal, &state, &wake, |active_time| {
-                    let batch_cancel = CancelToken::new();
-                    let native_cancel = batch_cancel.clone();
-                    let cancellation: Arc<dyn Fn() + Send + Sync> =
-                        Arc::new(move || native_cancel.cancel());
-                    let native = if recovery {
-                        time.start_recovery(cancellation)
-                    } else {
-                        time.start(cancellation)
+                    let native = match requested {
+                        Some(requested) => requested.and_then(|pending| pending.wait()),
+                        None => time.start_recovery(cancellation),
                     };
                     let mut successful = true;
                     let total = batch.iter().try_fold(0_u64, |total, (_, recipe, _)| {
@@ -955,14 +956,24 @@ impl TransferOwner {
                             }
                             native.finish(successful);
                         }
-                        Err(_) => {
+                        Err(failure) => {
                             successful = false;
                             if let Ok(mut jobs) = journal.lock() {
-                                let ids = batch
-                                    .iter()
-                                    .map(|(id, _, _)| id.clone())
-                                    .collect::<Vec<_>>();
-                                let _ = jobs.pause_queued(&ids, PauseReason::RuntimeUnavailable);
+                                let reason = match failure {
+                                    StartFailure::Unavailable => PauseReason::RuntimeUnavailable,
+                                    StartFailure::Stopped(
+                                        Stop::DeviceLocked | Stop::PrivacyExpired,
+                                    ) => PauseReason::DeviceLocked,
+                                    StartFailure::Stopped(Stop::AuthorityChanged) => {
+                                        PauseReason::AuthorityChanged
+                                    }
+                                    StartFailure::Stopped(Stop::UserCancelled) => {
+                                        let _ = jobs.cancel_many(&ids);
+                                        return;
+                                    }
+                                    StartFailure::Stopped(_) => PauseReason::SystemStopped,
+                                };
+                                let _ = jobs.pause_queued(&ids, reason);
                             }
                         }
                     }

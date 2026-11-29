@@ -19,6 +19,7 @@ pub use accessibility::{
 mod background_transfer;
 pub use background_transfer::{
     BackgroundTransferCapability, BackgroundTransferStop, BackgroundTransferTask,
+    PendingBackgroundTransferTask,
 };
 mod field;
 pub use field::{FieldDocument, FieldInput, FieldKey, FieldModel, FieldSync};
