@@ -1599,7 +1599,17 @@ pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut F
             clear = true;
         }
         if active > 0 {
-            footnote(ui, "Keep fesTerm open until transfers finish.");
+            let foreground = rows
+                .iter()
+                .any(|row| !row.state.finished() && row.id < (1 << 63));
+            footnote(
+                ui,
+                if foreground {
+                    "Keep fesTerm open until transfers finish."
+                } else {
+                    "You can switch apps while these transfers run."
+                },
+            );
         }
     });
     if outcome.dismissed {

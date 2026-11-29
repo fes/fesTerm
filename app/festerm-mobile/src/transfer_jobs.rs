@@ -295,6 +295,7 @@ pub(super) struct RecordedLocalStage {
 #[serde(rename_all = "snake_case")]
 pub(super) enum PauseReason {
     Interrupted,
+    WorkerInterrupted,
     SystemStopped,
     DeviceLocked,
     AuthorityChanged,
@@ -655,6 +656,30 @@ impl TransferJobs {
             self.commit(next)?;
         }
         Ok(())
+    }
+
+    /// Settles phases still owned by a failed worker. These jobs need an
+    /// explicit Resume, even when the app is subsequently reopened.
+    pub fn interrupt_worker(&mut self, ids: &[ProfileId]) -> Result<(), JobError> {
+        let mut next = self.snapshot.clone();
+        let pause = |snapshot: &mut Snapshot| {
+            for job in &mut snapshot.jobs {
+                if ids.contains(&job.id) && (job.phase.working() || job.phase == JobPhase::Queued) {
+                    job.stop(JobPhase::Paused(PauseReason::WorkerInterrupted));
+                }
+            }
+        };
+        pause(&mut next);
+        if next == self.snapshot {
+            return Ok(());
+        }
+        let result = self.commit(next);
+        if result.is_err() {
+            // Storage failure still fences the owner. Its former worker has
+            // ended, so the in-memory queue must not keep showing active I/O.
+            pause(&mut self.snapshot);
+        }
+        result
     }
 
     pub fn resume(&mut self, id: &ProfileId) -> Result<(), JobError> {

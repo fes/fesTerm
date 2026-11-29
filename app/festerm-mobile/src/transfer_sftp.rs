@@ -3,7 +3,7 @@
 use super::{transfer_jobs::*, transfer_owner::*};
 use festerm_mobile_profiles::{ProfileKind, ProfileStore, SshAuth};
 use festerm_sftp::{
-    TransferPublicationCheckpoint as Checkpoint, TransferPublicationObserver,
+    CancelToken, TransferPublicationCheckpoint as Checkpoint, TransferPublicationObserver,
     TransferPublicationOutcome as Outcome,
 };
 use std::{
@@ -262,9 +262,20 @@ impl JobEngine for SftpJobs {
             };
             context.check(recipe)?;
             let (client, keepalive) = session.into_transport();
-            let client = festerm_sftp::SftpClient::from_russh(client, keepalive, festerm_sftp::ClientConfig {
-                request_timeout: Duration::from_secs(30), operation_timeout: Duration::from_secs(60),
-            }).map_err(|error| classify(&error, recipe.direction))?;
+            let client = start_client(&context.cancel, &context.batch_cancel, move |cancel| {
+                festerm_sftp::SftpClient::from_russh_with_cancel(
+                    client,
+                    keepalive,
+                    festerm_sftp::ClientConfig {
+                        request_timeout: Duration::from_secs(30),
+                        operation_timeout: Duration::from_secs(60),
+                    },
+                    Some(cancel),
+                )
+            })
+            .await;
+            context.check(recipe)?;
+            let client = client.map_err(|error| classify(&error, recipe.direction))?;
             let local = festerm_sftp::LocalFs::new(&self.documents).map_err(|_| AttemptFailure::Review)?;
             #[cfg(any(target_os = "ios", target_os = "android"))]
             let local = local.with_write_admission(Arc::new(WriteAdmission(context.clone())));
@@ -318,6 +329,33 @@ impl JobEngine for SftpJobs {
     }
 }
 
+async fn start_client<T: Send + 'static>(
+    job_cancel: &CancelToken,
+    batch_cancel: &CancelToken,
+    start: impl FnOnce(&CancelToken) -> festerm_sftp::Result<T> + Send + 'static,
+) -> festerm_sftp::Result<T> {
+    use festerm_sftp::SftpError;
+    if job_cancel.is_cancelled() || batch_cancel.is_cancelled() {
+        return Err(SftpError::Cancelled);
+    }
+    let startup_cancel = CancelToken::new();
+    let worker_cancel = startup_cancel.clone();
+    // The synchronous SFTP constructor drives a runtime of its own.
+    let mut worker = tokio::task::spawn_blocking(move || start(&worker_cancel));
+    tokio::select! {
+        biased;
+        _ = job_cancel.cancelled() => {},
+        _ = batch_cancel.cancelled() => {},
+        result = &mut worker => {
+            return result.map_err(|_| SftpError::Io("SFTP startup worker stopped".into()))?;
+        }
+    }
+    startup_cancel.cancel();
+    // Let startup drop the SSH transport before the caller settles the attempt.
+    drop(worker.await);
+    Err(SftpError::Cancelled)
+}
+
 fn profile_current(store: &ProfileStore, target: &TransferTarget) -> bool {
     let (profile, host, port, username, auth) = match target {
         TransferTarget::Sftp {
@@ -359,5 +397,54 @@ fn classify(error: &festerm_sftp::SftpError, direction: TransferDirection) -> At
             AttemptFailure::Transport
         }
         _ => AttemptFailure::Review,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn startup_can_drive_its_own_runtime_from_the_job_worker() {
+        let result = start_client(&CancelToken::new(), &CancelToken::new(), |_| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            Ok(runtime.block_on(async { 5 }))
+        })
+        .await;
+        assert_eq!(result.unwrap(), 5);
+    }
+
+    #[tokio::test]
+    async fn startup_observes_job_and_native_batch_cancellation() {
+        for cancel_batch in [false, true] {
+            let job = CancelToken::new();
+            let batch = CancelToken::new();
+            let signal = if cancel_batch { &batch } else { &job };
+            let (starting, started) = tokio::sync::oneshot::channel();
+            let (finished, mut done) = tokio::sync::oneshot::channel();
+            let open = start_client(&job, &batch, move |cancel| {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_time()
+                    .build()
+                    .unwrap();
+                starting.send(()).unwrap();
+                runtime.block_on(async {
+                    tokio::time::timeout(Duration::from_secs(5), cancel.cancelled())
+                        .await
+                        .unwrap();
+                });
+                finished.send(()).unwrap();
+                Ok(())
+            });
+            let stop = async {
+                started.await.unwrap();
+                signal.cancel();
+            };
+            let (result, ()) = tokio::join!(open, stop);
+            assert_eq!(result, Err(festerm_sftp::SftpError::Cancelled));
+            assert_eq!(done.try_recv(), Ok(()));
+        }
     }
 }

@@ -146,6 +146,15 @@ publication do not become retryable merely because the network returns.
 Explicit Cancel is durable and never automatically resumes. Process termination
 retains recoverable state; no platform force-stop policy is bypassed.
 
+The batch worker catches its own unwind, fences only its reserved jobs and ends
+its native runtime. It settles unfinished work as requiring explicit Resume,
+retains stage custody and leaves armed publication uncertain before releasing
+capacity. Terminal jobs and other batches remain unchanged. A failed durable
+settlement remains a visible storage refusal; recovery can use only the last
+durable checkpoint. This boundary does not claim to catch every transport-task
+panic. Synchronous SFTP startup runs outside the job's async runtime and observes
+both job and native cancellation before transfer admission.
+
 ## Alternatives considered
 
 - Let the whole foreground privacy epoch survive backgrounding: grants unrelated

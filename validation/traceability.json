@@ -8202,7 +8202,11 @@
         "sftp_automatic_reconnect_preserves_manual_path_after_one_resume_refusal",
         "sftp_automatic_connect_is_cancelled_by_native_privacy_without_a_frame",
         "cancelling_a_listing_during_readdir_stops_paging_and_closes_the_handle",
-        "cancelling_home_resolution_releases_the_transport_without_a_reply"
+        "cancelling_home_resolution_releases_the_transport_without_a_reply",
+        "startup_can_drive_its_own_runtime_from_the_job_worker",
+        "startup_observes_job_and_native_batch_cancellation",
+        "panicking_worker_releases_capacity_and_leaves_its_jobs_for_explicit_resume",
+        "worker_panic_after_arming_publication_preserves_uncertainty_and_other_batches"
       ],
       "manual_scenarios": [
         "MOB-14"

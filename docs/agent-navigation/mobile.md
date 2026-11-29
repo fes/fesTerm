@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "3ce906508c384866105ad1d5dd916713758a87bfcdc93181327f5730bffe9063"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "a26f6b095e7ae3263e3d092e9df8dd6835d43d0d59923d5b427c667648eb0227"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -10,9 +10,9 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 
 ## Runtime shell
 
-Use for: When booting the app, binding lifecycle/app-lock/keyboard bridges, or showing the tab shell.
+Use for: Booting the app, binding lifecycle/app-lock/keyboard bridges, or showing the tab shell.
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Starts the native event loop and app lock/window/keyboard bridging before first draw.
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Starts the native event loop and app lock/window/keyboard bridges before first draw.
 - [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — Renders the profiles/sessions/settings tab shell and shell actions.
 
 Evidence:
@@ -25,7 +25,7 @@ Caveats:
 
 ## Files pipeline
 
-Use for: When opening remote or local file panes, watching transfers, or enforcing remote-write gates.
+Use for: Opening remote or local file panes, watching transfers, or enforcing remote-write gates.
 
 - [`FilesSession`](../../app/festerm-mobile/src/files.rs) — Owns pane state, async listings, transfer decisions, and remote-write gating.
 - [`show_with_location_choice`](../../app/festerm-mobile/src/files_ui.rs) — Renders the pane UI and transfer/conflict sheets with location and admission checks.
@@ -40,7 +40,7 @@ Caveats:
 
 ## Host policy
 
-Use for: When selecting a saved host, resuming inventory, or deciding create/attach/review policy.
+Use for: Selecting a saved host, resuming inventory, or deciding create/attach/review policy.
 
 - [`connect_saved_host_profile`](../../app/festerm-mobile/src/host_clients.rs) — Loads a saved profile and continues offline host flow without minting authority.
 - [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — Resolves attach/resume/create policy from saved intent and authority.
@@ -53,11 +53,11 @@ Caveats:
 - Resume and attach compare exact logical generation and authority.
 - Selection stays offline until discovery is re-enabled.
 
-## Opt-in live SSH
+## Live SSH
 
-Use for: When debugging transient SSH/dev-tunnel sessions, async output, or background suspension behavior.
+Use for: Debugging transient SSH/dev-tunnel sessions, async output, or background suspension behavior.
 
-- [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — Opt-in transient SSH/dev-tunnel session bridge; mobile app remains the terminal writer.
+- [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — Opt-in transient SSH/dev-tunnel session bridge; the app remains the terminal writer.
 - [`Repaint`](../../app/festerm-mobile/src/live_ssh.rs) — Notifies the UI when live session output or prompting state changes.
 
 Evidence:
@@ -70,7 +70,7 @@ Caveats:
 
 ## Android JNI
 
-Use for: When checking Java/JNI dispatch, keyboard ownership, or native evidence gates for Android input.
+Use for: Checking Java/JNI dispatch, keyboard ownership, or native evidence gates for Android input.
 
 - [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Dispatches lifecycle, keyboard, IME, privacy, and native callbacks into the JNI bridge.
 

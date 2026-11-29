@@ -105,6 +105,121 @@ mod tests {
         assert_eq!(job.phase, JobPhase::Paused(PauseReason::RuntimeUnavailable));
     }
 
+    fn reserve_for_worker(owner: &TransferOwner, ids: &[ProfileId]) -> Vec<CancelToken> {
+        let mut state = owner.state.lock().unwrap();
+        state.batches += 1;
+        ids.iter()
+            .map(|id| {
+                let cancel = CancelToken::new();
+                assert!(state.jobs.insert(id.clone(), cancel.clone()).is_none());
+                cancel
+            })
+            .collect()
+    }
+
+    #[test]
+    fn panicking_worker_releases_capacity_and_leaves_its_jobs_for_explicit_resume() {
+        let (directory, owner, mut recipe, _) = fixture();
+        recipe.direction = TransferDirection::Download;
+        recipe.source = "/source.txt".into();
+        recipe.destination = String::new();
+        recipe.local_parent = recipe.local_root;
+        recipe.local_source = None;
+        let ids = owner
+            .journal
+            .lock()
+            .unwrap()
+            .admit(vec![recipe.clone(), recipe])
+            .unwrap();
+        let tokens = reserve_for_worker(&owner, &ids);
+        let stage = crate::transfer_jobs::LocalStage {
+            name: format!(".festerm-{}.part", ProfileId::generate()),
+            identity: crate::transfer_jobs::LocalIdentity {
+                device: 1,
+                inode: 2,
+            },
+        };
+        run_batch_worker(&ids, &owner.journal, &owner.state, &owner.wake, |_| {
+            {
+                let mut jobs = owner.journal.lock().unwrap();
+                let attempt = jobs.start(&ids[0]).unwrap();
+                jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+                jobs.update(&attempt, JobUpdate::LocalStage(stage.clone()))
+                    .unwrap();
+                jobs.update(&attempt, JobUpdate::Streaming).unwrap();
+            }
+            panic!("injected engine worker panic");
+        });
+        assert!(tokens.iter().all(CancelToken::is_cancelled));
+        assert_eq!(owner.state.lock().unwrap().batches, 0);
+        assert!(owner.state.lock().unwrap().jobs.is_empty());
+        drop(owner);
+        let mut jobs = TransferJobs::open(directory.path()).unwrap();
+        assert!(jobs
+            .jobs()
+            .iter()
+            .all(|job| job.phase == JobPhase::Paused(PauseReason::WorkerInterrupted)));
+        assert_eq!(jobs.jobs()[0].local_stages[0].stage, stage);
+        assert!(jobs.recover_interrupted().unwrap().is_empty());
+        jobs.resume(&ids[0]).unwrap();
+        assert_eq!(jobs.start(&ids[0]).unwrap().generation, 2);
+    }
+
+    #[test]
+    fn worker_panic_after_arming_publication_preserves_uncertainty_and_other_batches() {
+        let (directory, owner, recipe, _) = fixture();
+        let ids = owner
+            .journal
+            .lock()
+            .unwrap()
+            .admit(vec![recipe.clone(), recipe.clone(), recipe.clone(), recipe])
+            .unwrap();
+        let current = &ids[..3];
+        let unrelated = &ids[3..];
+        let tokens = reserve_for_worker(&owner, current);
+        let unrelated_tokens = reserve_for_worker(&owner, unrelated);
+        let unrelated_attempt = {
+            let mut jobs = owner.journal.lock().unwrap();
+            jobs.cancel(&current[1]).unwrap();
+            let completed = jobs.start(&current[2]).unwrap();
+            jobs.update(&completed, JobUpdate::Streaming).unwrap();
+            jobs.update(&completed, JobUpdate::ArmPublication).unwrap();
+            jobs.update(&completed, JobUpdate::Published).unwrap();
+            jobs.start(&unrelated[0]).unwrap()
+        };
+        run_batch_worker(current, &owner.journal, &owner.state, &owner.wake, |_| {
+            {
+                let mut jobs = owner.journal.lock().unwrap();
+                let attempt = jobs.start(&current[0]).unwrap();
+                jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+                jobs.update(&attempt, JobUpdate::Streaming).unwrap();
+                jobs.update(&attempt, JobUpdate::ArmPublication).unwrap();
+            }
+            panic!("injected panic after publication intent");
+        });
+        {
+            let state = owner.state.lock().unwrap();
+            assert_eq!(state.batches, 1);
+            assert_eq!(state.jobs.len(), 1);
+            assert!(state.jobs.contains_key(&unrelated[0]));
+        }
+        assert!(tokens.iter().all(CancelToken::is_cancelled));
+        assert!(!unrelated_tokens[0].is_cancelled());
+        assert!(owner.journal.lock().unwrap().current(&unrelated_attempt));
+        drop(owner);
+        let mut jobs = TransferJobs::open(directory.path()).unwrap();
+        let phases: Vec<_> = jobs.jobs().iter().map(|job| job.phase).collect();
+        assert_eq!(
+            phases[..3],
+            [
+                JobPhase::PublicationUncertain,
+                JobPhase::Cancelled,
+                JobPhase::Completed
+            ]
+        );
+        assert_eq!(jobs.resume(&current[0]), Err(JobError::WrongPhase));
+    }
+
     #[test]
     fn cancel_fences_io_before_waiting_for_a_durable_checkpoint() {
         let (_directory, owner, recipe, _) = fixture();
@@ -427,6 +542,45 @@ struct State {
     next: u64,
 }
 
+fn run_batch_worker(
+    ids: &[ProfileId],
+    journal: &Mutex<TransferJobs>,
+    state: &Mutex<State>,
+    wake: &WakeRelay,
+    work: impl FnOnce(&mut Option<Arc<TimeLease>>),
+) {
+    let mut active_time = None;
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&mut active_time)));
+    if result.is_err() {
+        // Keep these reservations while fencing I/O and settling the journal.
+        // An explicit Resume cannot adopt the same ID before this finishes.
+        {
+            let state = state.lock().unwrap_or_else(|error| error.into_inner());
+            for cancel in ids.iter().filter_map(|id| state.jobs.get(id)) {
+                cancel.cancel();
+            }
+        }
+        if let Some(time) = active_time.take() {
+            // Engine callbacks may retain clones of the lease after unwinding.
+            time.finish(false);
+        }
+        let settled = journal
+            .lock()
+            .is_ok_and(|mut jobs| jobs.interrupt_worker(ids).is_ok());
+        if !settled {
+            log::warn!("Could not settle a stopped background transfer worker");
+        }
+    }
+    {
+        let mut state = state.lock().unwrap_or_else(|error| error.into_inner());
+        state.batches = state.batches.saturating_sub(1);
+        for id in ids {
+            state.jobs.remove(id);
+        }
+    }
+    repaint(wake);
+}
+
 pub(super) struct TransferOwner {
     journal: Arc<Mutex<TransferJobs>>,
     time: Arc<TransferTime>,
@@ -583,6 +737,10 @@ impl TransferOwner {
             .lock()
             .map_err(|_| "Transfers are unavailable")?
             .clone();
+        *self
+            .wake
+            .lock()
+            .map_err(|_| "Transfer display is unavailable")? = wake.clone();
         let mut state = self.state.lock().map_err(|_| "Transfers are unavailable")?;
         if state.batches >= MAX_BATCHES {
             return Err("The background transfer queue is full".into());
@@ -606,51 +764,49 @@ impl TransferOwner {
         let time = self.time.clone();
         let local_root = self.local_root.clone();
         let progress = self.progress.clone();
-        *self
-            .wake
-            .lock()
-            .map_err(|_| "Transfer display is unavailable")? = wake.clone();
         let wake = self.wake.clone();
         let failed_ids = ids.clone();
         let spawn = std::thread::Builder::new()
             .name("festerm-transfer-jobs".into())
             .spawn(move || {
-                let batch_cancel = CancelToken::new();
-                let native_cancel = batch_cancel.clone();
-                let cancellation: Arc<dyn Fn() + Send + Sync> =
-                    Arc::new(move || native_cancel.cancel());
-                let native = if recovery {
-                    time.start_recovery(cancellation)
-                } else {
-                    time.start(cancellation)
-                };
-                let mut successful = true;
-                let total = batch.iter().try_fold(0_u64, |total, (_, recipe, _)| {
-                    total.checked_add(recipe.source_size?)
-                });
-                let mut completed = 0_u64;
-                match native {
-                    Ok(native) => {
-                        let native = Arc::new(native);
-                        for (id, recipe, cancel) in &batch {
-                            loop {
-                                if cancel.is_cancelled()
-                                    || batch_cancel.is_cancelled()
-                                    || native.check().is_err()
-                                {
-                                    if let Ok(mut jobs) = journal.lock() {
-                                        if native.stop_reason()
-                                            == Some(super::transfer_time::Stop::UserCancelled)
-                                        {
-                                            let ids = batch
-                                                .iter()
-                                                .map(|(id, _, _)| id.clone())
-                                                .collect::<Vec<_>>();
-                                            let _ = jobs.cancel_many(&ids);
-                                        } else if cancel.is_cancelled() {
-                                            let _ = jobs.cancel(id);
-                                        } else {
-                                            let reason = match native.stop_reason() {
+                run_batch_worker(&ids, &journal, &state, &wake, |active_time| {
+                    let batch_cancel = CancelToken::new();
+                    let native_cancel = batch_cancel.clone();
+                    let cancellation: Arc<dyn Fn() + Send + Sync> =
+                        Arc::new(move || native_cancel.cancel());
+                    let native = if recovery {
+                        time.start_recovery(cancellation)
+                    } else {
+                        time.start(cancellation)
+                    };
+                    let mut successful = true;
+                    let total = batch.iter().try_fold(0_u64, |total, (_, recipe, _)| {
+                        total.checked_add(recipe.source_size?)
+                    });
+                    let mut completed = 0_u64;
+                    match native {
+                        Ok(native) => {
+                            let native = Arc::new(native);
+                            *active_time = Some(native.clone());
+                            for (id, recipe, cancel) in &batch {
+                                loop {
+                                    if cancel.is_cancelled()
+                                        || batch_cancel.is_cancelled()
+                                        || native.check().is_err()
+                                    {
+                                        if let Ok(mut jobs) = journal.lock() {
+                                            if native.stop_reason()
+                                                == Some(super::transfer_time::Stop::UserCancelled)
+                                            {
+                                                let ids = batch
+                                                    .iter()
+                                                    .map(|(id, _, _)| id.clone())
+                                                    .collect::<Vec<_>>();
+                                                let _ = jobs.cancel_many(&ids);
+                                            } else if cancel.is_cancelled() {
+                                                let _ = jobs.cancel(id);
+                                            } else {
+                                                let reason = match native.stop_reason() {
                                                 Some(
                                                     super::transfer_time::Stop::DeviceLocked
                                                     | super::transfer_time::Stop::PrivacyExpired,
@@ -660,83 +816,85 @@ impl TransferOwner {
                                                 ) => PauseReason::AuthorityChanged,
                                                 _ => PauseReason::SystemStopped,
                                             };
-                                            let ids = batch
-                                                .iter()
-                                                .map(|(id, _, _)| id.clone())
-                                                .collect::<Vec<_>>();
-                                            let _ = jobs.pause_queued(&ids, reason);
+                                                let ids = batch
+                                                    .iter()
+                                                    .map(|(id, _, _)| id.clone())
+                                                    .collect::<Vec<_>>();
+                                                let _ = jobs.pause_queued(&ids, reason);
+                                            }
                                         }
-                                    }
-                                    successful = false;
-                                    break;
-                                }
-                                let attempt = match journal
-                                    .lock()
-                                    .ok()
-                                    .and_then(|mut jobs| jobs.start(id).ok())
-                                {
-                                    Some(attempt) => attempt,
-                                    None => {
                                         successful = false;
                                         break;
                                     }
-                                };
-                                let context = AttemptContext {
-                                    attempt,
-                                    cancel: cancel.clone(),
-                                    batch_cancel: batch_cancel.clone(),
-                                    journal: journal.clone(),
-                                    time: native.clone(),
-                                    local_root: local_root.clone(),
-                                    wake: wake.clone(),
-                                    progress: progress.clone(),
-                                    progress_base: completed,
-                                    progress_total: total,
-                                };
-                                let result = if context.attempt.retry_delay.is_zero() {
-                                    context
-                                        .cleanup_local_stages(recipe)
-                                        .and_then(|()| engine.run(recipe, &context))
-                                } else {
-                                    // Waiting is cancellable and bounded by the durable retry budget.
-                                    let until =
-                                        std::time::Instant::now() + context.attempt.retry_delay;
-                                    while std::time::Instant::now() < until
-                                        && context.check(recipe).is_ok()
+                                    let attempt = match journal
+                                        .lock()
+                                        .ok()
+                                        .and_then(|mut jobs| jobs.start(id).ok())
                                     {
-                                        std::thread::park_timeout(
-                                            std::time::Duration::from_millis(50),
-                                        );
-                                    }
-                                    context
-                                        .cleanup_local_stages(recipe)
-                                        .and_then(|()| engine.run(recipe, &context))
-                                };
-                                let update = match result {
-                                    Ok(()) => None,
-                                    Err(AttemptFailure::Transport) => Some(JobUpdate::Retry),
-                                    Err(AttemptFailure::Review) => {
-                                        Some(JobUpdate::Pause(PauseReason::ReviewNeeded))
-                                    }
-                                    Err(AttemptFailure::Authority) => {
-                                        Some(JobUpdate::Pause(PauseReason::AuthorityChanged))
-                                    }
-                                    Err(AttemptFailure::Locked) => {
-                                        Some(JobUpdate::Pause(PauseReason::DeviceLocked))
-                                    }
-                                    Err(AttemptFailure::Uncertain) => Some(JobUpdate::Uncertain),
-                                    Err(AttemptFailure::Stopped(reason)) => {
-                                        if reason == super::transfer_time::Stop::UserCancelled {
-                                            let ids = batch
-                                                .iter()
-                                                .map(|(id, _, _)| id.clone())
-                                                .collect::<Vec<_>>();
-                                            let _ = journal
-                                                .lock()
-                                                .map(|mut jobs| jobs.cancel_many(&ids));
-                                            None
-                                        } else {
-                                            Some(JobUpdate::Pause(match reason {
+                                        Some(attempt) => attempt,
+                                        None => {
+                                            successful = false;
+                                            break;
+                                        }
+                                    };
+                                    let context = AttemptContext {
+                                        attempt,
+                                        cancel: cancel.clone(),
+                                        batch_cancel: batch_cancel.clone(),
+                                        journal: journal.clone(),
+                                        time: native.clone(),
+                                        local_root: local_root.clone(),
+                                        wake: wake.clone(),
+                                        progress: progress.clone(),
+                                        progress_base: completed,
+                                        progress_total: total,
+                                    };
+                                    let result = if context.attempt.retry_delay.is_zero() {
+                                        context
+                                            .cleanup_local_stages(recipe)
+                                            .and_then(|()| engine.run(recipe, &context))
+                                    } else {
+                                        // Waiting is cancellable and bounded by the durable retry budget.
+                                        let until =
+                                            std::time::Instant::now() + context.attempt.retry_delay;
+                                        while std::time::Instant::now() < until
+                                            && context.check(recipe).is_ok()
+                                        {
+                                            std::thread::park_timeout(
+                                                std::time::Duration::from_millis(50),
+                                            );
+                                        }
+                                        context
+                                            .cleanup_local_stages(recipe)
+                                            .and_then(|()| engine.run(recipe, &context))
+                                    };
+                                    let update = match result {
+                                        Ok(()) => None,
+                                        Err(AttemptFailure::Transport) => Some(JobUpdate::Retry),
+                                        Err(AttemptFailure::Review) => {
+                                            Some(JobUpdate::Pause(PauseReason::ReviewNeeded))
+                                        }
+                                        Err(AttemptFailure::Authority) => {
+                                            Some(JobUpdate::Pause(PauseReason::AuthorityChanged))
+                                        }
+                                        Err(AttemptFailure::Locked) => {
+                                            Some(JobUpdate::Pause(PauseReason::DeviceLocked))
+                                        }
+                                        Err(AttemptFailure::Uncertain) => {
+                                            Some(JobUpdate::Uncertain)
+                                        }
+                                        Err(AttemptFailure::Stopped(reason)) => {
+                                            if reason == super::transfer_time::Stop::UserCancelled {
+                                                let ids = batch
+                                                    .iter()
+                                                    .map(|(id, _, _)| id.clone())
+                                                    .collect::<Vec<_>>();
+                                                let _ = journal
+                                                    .lock()
+                                                    .map(|mut jobs| jobs.cancel_many(&ids));
+                                                None
+                                            } else {
+                                                Some(JobUpdate::Pause(match reason {
                                                 super::transfer_time::Stop::DeviceLocked
                                                 | super::transfer_time::Stop::PrivacyExpired => {
                                                     PauseReason::DeviceLocked
@@ -746,75 +904,70 @@ impl TransferOwner {
                                                 }
                                                 _ => PauseReason::SystemStopped,
                                             }))
+                                            }
+                                        }
+                                    };
+                                    if let Some(update) = update {
+                                        let current = journal
+                                            .lock()
+                                            .is_ok_and(|jobs| jobs.current(&context.attempt));
+                                        if current {
+                                            let _ = context.checkpoint(update);
                                         }
                                     }
-                                };
-                                if let Some(update) = update {
-                                    let current = journal
-                                        .lock()
-                                        .is_ok_and(|jobs| jobs.current(&context.attempt));
-                                    if current {
-                                        let _ = context.checkpoint(update);
+                                    let phase = journal.lock().ok().and_then(|jobs| {
+                                        jobs.jobs()
+                                            .iter()
+                                            .find(|job| job.id == *id)
+                                            .map(|job| job.phase)
+                                    });
+                                    match phase {
+                                        Some(JobPhase::Queued) => continue,
+                                        Some(JobPhase::Completed) => {
+                                            let done = progress
+                                                .lock()
+                                                .ok()
+                                                .and_then(|progress| {
+                                                    progress.get(id).map(|(done, _)| *done)
+                                                })
+                                                .or(recipe.source_size)
+                                                .unwrap_or(0);
+                                            completed = completed.saturating_add(done);
+                                        }
+                                        Some(
+                                            JobPhase::Running
+                                            | JobPhase::StagePending
+                                            | JobPhase::Streaming,
+                                        ) => {
+                                            let _ = context.checkpoint(JobUpdate::Pause(
+                                                PauseReason::WorkerInterrupted,
+                                            ));
+                                            successful = false;
+                                        }
+                                        Some(JobPhase::PublicationArmed) => {
+                                            let _ = context.checkpoint(JobUpdate::Uncertain);
+                                            successful = false;
+                                        }
+                                        _ => successful = false,
                                     }
+                                    break;
                                 }
-                                let phase = journal.lock().ok().and_then(|jobs| {
-                                    jobs.jobs()
-                                        .iter()
-                                        .find(|job| job.id == *id)
-                                        .map(|job| job.phase)
-                                });
-                                match phase {
-                                    Some(JobPhase::Queued) => continue,
-                                    Some(JobPhase::Completed) => {
-                                        let done = progress
-                                            .lock()
-                                            .ok()
-                                            .and_then(|progress| {
-                                                progress.get(id).map(|(done, _)| *done)
-                                            })
-                                            .or(recipe.source_size)
-                                            .unwrap_or(0);
-                                        completed = completed.saturating_add(done);
-                                    }
-                                    Some(
-                                        JobPhase::Running
-                                        | JobPhase::StagePending
-                                        | JobPhase::Streaming,
-                                    ) => {
-                                        let _ = context
-                                            .checkpoint(JobUpdate::Pause(PauseReason::Interrupted));
-                                        successful = false;
-                                    }
-                                    Some(JobPhase::PublicationArmed) => {
-                                        let _ = context.checkpoint(JobUpdate::Uncertain);
-                                        successful = false;
-                                    }
-                                    _ => successful = false,
-                                }
-                                break;
+                            }
+                            native.finish(successful);
+                        }
+                        Err(_) => {
+                            successful = false;
+                            if let Ok(mut jobs) = journal.lock() {
+                                let ids = batch
+                                    .iter()
+                                    .map(|(id, _, _)| id.clone())
+                                    .collect::<Vec<_>>();
+                                let _ = jobs.pause_queued(&ids, PauseReason::RuntimeUnavailable);
                             }
                         }
-                        native.finish(successful);
                     }
-                    Err(_) => {
-                        successful = false;
-                        if let Ok(mut jobs) = journal.lock() {
-                            let ids = batch
-                                .iter()
-                                .map(|(id, _, _)| id.clone())
-                                .collect::<Vec<_>>();
-                            let _ = jobs.pause_queued(&ids, PauseReason::RuntimeUnavailable);
-                        }
-                    }
-                }
-                let _ = successful;
-                if let Ok(mut state) = state.lock() {
-                    state.batches = state.batches.saturating_sub(1);
-                    for (id, _, _) in &batch {
-                        state.jobs.remove(id);
-                    }
-                }
-                repaint(&wake);
+                    let _ = successful;
+                });
             });
         if spawn.is_err() {
             let mut state = self.state.lock().map_err(|_| "Transfers are unavailable")?;
@@ -873,6 +1026,7 @@ impl TransferOwner {
                 JobPhase::PublicationUncertain => (RowState::Failed, Some("The destination may already contain this file. Review it before starting another transfer.".into())),
                 JobPhase::Paused(reason) => (RowState::Failed, Some(match reason {
                     PauseReason::Interrupted => "Transfer interrupted",
+                    PauseReason::WorkerInterrupted => "Transfer interrupted. Resume when ready.",
                     PauseReason::SystemStopped => "Background time ended. Resume when ready.",
                     PauseReason::DeviceLocked => "Transfer paused while the device was locked",
                     PauseReason::AuthorityChanged => "Review the original account and destination before resuming",
