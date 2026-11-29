@@ -2,8 +2,8 @@
   "record_version": 1,
   "date_utc": "2026-11-29",
   "tracker": "https://github.com/fes/fesTerm/issues/938",
-  "status": "Scoped accepted native components; item25 and combined-release acceptance remain open",
-  "mobile_files_item25_complete": false,
+  "status": "Owner-accepted mobile Files item25 at attributed component scope; deferred native checks remain unqualified",
+  "mobile_files_item25_complete": true,
   "combined_release_qualified": false,
   "windows_backend_ci": {
     "source_author": "a34db798adb98572c1284ede90b0cf31b0e04581",
@@ -47,9 +47,42 @@
     "resource_closure_sha256": "869b6b089680684943037c45326027abad374dd348922813a438d16f1c53b9db",
     "limits": "Both product mkdir outcomes unobserved; neither product focus cause nor harness-only cause proved."
   },
-  "item25_remaining": [
-    "Actual iOS Remote folder creation and duplicate refusal on Linux and Windows",
-    "Linux same-inode/different-mount-identity whole case remains safety-blocked; no retry or substitute native pass"
-  ],
-  "history": "Existing attributed registries and accepted compositions remain unchanged; these entries add scope-specific outcomes only."
+  "item25_remaining": [],
+  "history": "Existing attributed registries and accepted compositions remain unchanged; these entries add scope-specific outcomes only.",
+  "owner_acceptance": {
+    "date_utc": "2026-11-29",
+    "owner": "fes",
+    "instruction": "I don’t think it is blocking and we don’t need physical phone checks at the moment.",
+    "scope": "Close backlog item25 using the existing attributed component coverage; defer the two direct native checks without marking them passed.",
+    "physical_phone_checks_required_for_this_closeout": false,
+    "combined_release_qualification_added": false
+  },
+  "ios_simulator_visible_key_attempt": {
+    "source": "d596c9f15a06c45ad3a259756ede0d26a09dac11",
+    "sdk_manifest_sha256": "15f826a4b94e532797a249cb7f5d8a67f0b3da34a5d3f075a0a88fdde04ed0b0",
+    "frozen_runner_manifest_sha256": "1b030cbd989252ec5c88ec1dbc3f2f5ada8a6f920f5afcd2a263432689edd85e",
+    "linux": "Linux119 ordinary Files Ready, target absent, one field tap; no software keys; Cancel and normal Files close",
+    "windows": "Windows96 ordinary Files Ready, target absent, one field tap; no software keys; Cancel and normal Files close",
+    "create_attempts": 0,
+    "duplicate_attempts": 0,
+    "private_native_result_sha256": "866318215680daf320d0cea8777ead7f1f0954dc8d865d55bd888bc3fffae2f3",
+    "original_resource_result_sha256": "79e682413c20b915bd0e2618caf8570666a9065a484aaeb8a8533d724d426777",
+    "later_independent_closure_sha256": "2991be33f2ab45d2b910ec540937ed2ca49583238cc737ae8e2f86718cf533da",
+    "preservation": "Original Mac after-check failed an exact-record comparison without capturing the mismatch. A later read-only check confirmed all four records exactly original, then the full Mac check passed. Current originals, Data/Documents and resource closure were independently verified. Original failed observation remains failed; no cause or cure inferred.",
+    "limits": "Direct creation outcomes remain unobserved; no product focus cause, harness-only cause, physical-device or combined-release qualification."
+  },
+  "deferred_native_checks": [
+    {
+      "check": "Actual iOS Remote folder creation and duplicate refusal on Linux and Windows",
+      "status": "Unobserved; deferred by owner acceptance",
+      "blocks_item25": false
+    },
+    {
+      "check": "Linux same-inode/different-mount-identity whole case",
+      "status": "Partial with safety-blocked continuation; narrower native predicate accepted separately",
+      "blocks_item25": false,
+      "tracker": "https://github.com/fes/fesTerm/issues/938",
+      "retry_or_transfer_authorized": false
+    }
+  ]
 }
