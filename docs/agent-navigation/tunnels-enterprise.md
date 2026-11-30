@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "40d34c5653868e0c019d88ef31c07bf6f5547429737062036e900c5f9beac7b3"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "39aa0dc3cb9e275ff0eda53dac291f88361eed418c6febbb6d5f5f51ff134844"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to

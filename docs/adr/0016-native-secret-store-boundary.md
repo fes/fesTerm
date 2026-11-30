@@ -35,6 +35,16 @@ process-local fence. GUI and foreground setup/operator processes never set it.
 Native work remains owned and drained; a failed credential persistence never
 publishes the refreshed identity or authorizes replay of token refresh.
 
+On Linux the current protected HOST policy reader constructs no unused
+interactive backend. Noninteractive reads and updates share one serialized
+encrypted Secret Service transport session, while each operation searches the
+exact current unlocked item and reads or updates it afresh. No item, secret,
+anchor or authority result is cached. Native transport/session failure retires
+the session without retrying that operation; a separately admitted later call
+may reconnect. Semantic lock, missing, ambiguous or oversized results refuse
+without negotiating another session. Normal interactive store construction
+retains its existing availability check and failure timing.
+
 The M8 password-credential slice persists only validated opaque SSH-password
 references in TOML. `festerm-ssh` resolves the secret on its background worker
 immediately before password authentication. It does not add persistence for
@@ -138,6 +148,16 @@ selector and failed macOS fence setup/readback. Synthetic HOST regressions
 cover persistence before readiness, changed scope, cancellation, retained-work
 draining and fatal uncertain renewal without replay. Platform typechecks do
 not establish native vault behavior.
+
+Linux session-reuse fixtures cover 2,000 fresh changing-value operations with
+one connection, semantic refusals that retain the session, and a broken session
+that is retired without replay. The Linux policy-reader fixture preserves the
+same enrollment/storage-selection checks and refuses interactive access and all
+writes. The existing opt-in disposable native-store lifecycle additionally
+performs 2,048 reads through freshly constructed policy-reader facades, then
+verifies a changed value and deletion are observed. Compilation and deterministic
+fixtures do not qualify actual Secret Service stability or throughput; the
+extended native fixture and full corrected HOST transfer remain pending.
 
 DT-05 additionally requires actual native noninteractive renewal in the same
 protected run, with no prompt and unchanged session/policy identity. macOS

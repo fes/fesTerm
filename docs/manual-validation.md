@@ -2313,6 +2313,24 @@ filled bar and rounded binary values, immediate Home, completion or an accuratel
 explained pause, then explicit Resume/Cancel. These corrections need a new phone
 run; prior partial progress and Resume visibility do not establish completion.
 
+The next Android866/current signed HOST32 batch confirmed immediate Home,
+same-partial background growth, automatic restoration of both folders after a
+9.5-second switch while the job streamed, and a proportional filled bar with
+rounded binary sizes. Full completion failed: the partial stalled at 98.6 MiB,
+then the job paused with its private stage removed. One explicit reconnect and
+fresh discovery both denied. The Linux HOST retained its process, policy and
+Listening state; its native GNOME credential service separately asserted,
+core-dumped and restarted during the failure interval, then reported its login
+collection locked. Do not claim completed throughput or a proved cause of the
+credential daemon crash. Source inspection found two new encrypted Secret
+Service sessions per protected policy read; the correction retains one encrypted
+noninteractive session and avoids constructing an unused interactive backend in
+the HOST policy path. Exact current-item/native anchor and protected-policy
+checks remain per operation, with no cached secret or authority result. Native
+completion and active Cancel on the corrected host remain open. All earlier
+jobs/profiles and original actors were preserved, and the owned emulator closed
+with all VMs restored. See the attributed current-pair component record.
+
 The first owner-phone large-file attempt had Background transfers off: the
 64 MiB foreground download was refused while the small README downloaded.
 Its generic destination error exposed a separate background-adapter defect:

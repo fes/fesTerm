@@ -6,7 +6,9 @@ use crate::{
     protected_state,
 };
 use festerm_host_protocol::{Capabilities, ContractError, Epoch, PrincipalId, Validate};
-use festerm_secret_store::{native_store, SecretBytes, SecretReference, SecretStore};
+use festerm_secret_store::{
+    native_store, SecretBytes, SecretReference, SecretStore, SecretStoreError,
+};
 use festerm_sessiond::private_storage as storage;
 use festerm_tunnel_bridge::host_identity::HostIdentity;
 pub use festerm_tunnel_bridge::owner_auth::owner_key_fingerprint;
@@ -516,7 +518,7 @@ impl CurrentOwnerPolicySource {
 
     pub fn current_policy(&self) -> Result<CurrentOwnerPolicy, ContractError> {
         self.installation
-            .owner_enrollment_with_storage(self.storage)
+            .owner_policy_enrollment(self.storage)
             .and_then(|enrollment| enrollment.current_policy())
             .map_err(|error| {
                 if error.kind() == io::ErrorKind::WouldBlock {
@@ -554,6 +556,46 @@ impl Store {
         &self,
         selected: OwnerStorage,
     ) -> io::Result<OwnerEnrollment<'_>> {
+        self.owner_enrollment_with_storage_using(selected, |origin| {
+            #[cfg(target_os = "macos")]
+            if origin == Origin::Desktop {
+                let store = crate::host_items::HostPurposeStore::open(
+                    festerm_secret_store::HostSecretPurpose::OwnerAnchor,
+                )?;
+                return Ok(Box::new(store));
+            }
+            let _ = origin;
+            native_store()
+        })
+    }
+
+    pub(crate) fn owner_policy_enrollment(
+        &self,
+        selected: OwnerStorage,
+    ) -> io::Result<OwnerEnrollment<'_>> {
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        {
+            self.owner_enrollment_with_storage_using(selected, |_| {
+                Ok(festerm_secret_store::native_noninteractive_read_store())
+            })
+        }
+        #[cfg(not(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        )))]
+        {
+            self.owner_enrollment_with_storage(selected)
+        }
+    }
+
+    fn owner_enrollment_with_storage_using(
+        &self,
+        selected: OwnerStorage,
+        open_native: impl FnOnce(Origin) -> Result<Box<dyn SecretStore>, SecretStoreError>,
+    ) -> io::Result<OwnerEnrollment<'_>> {
         self.with_locked(|directory, installation| {
             if selected == OwnerStorage::HeadlessProtectedFile
                 && installation.origin != Origin::Headless
@@ -586,19 +628,7 @@ impl Store {
             }
             let vault: Box<dyn SecretStore> = match selected {
                 OwnerStorage::NativeVault => {
-                    #[cfg(target_os = "macos")]
-                    if installation.origin == Origin::Desktop {
-                        Box::new(
-                            crate::host_items::HostPurposeStore::open(
-                                festerm_secret_store::HostSecretPurpose::OwnerAnchor,
-                            )
-                            .map_err(vault_error)?,
-                        )
-                    } else {
-                        native_store().map_err(vault_error)?
-                    }
-                    #[cfg(not(target_os = "macos"))]
-                    native_store().map_err(vault_error)?
+                    open_native(installation.origin).map_err(vault_error)?
                 }
                 OwnerStorage::HeadlessProtectedFile => Box::new(
                     festerm_tunnel_bridge::owner_auth::ExplicitHeadlessFileStore::select(
@@ -2632,6 +2662,44 @@ pub(crate) mod tests {
             .is_err());
     }
 
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    #[test]
+    fn native_policy_enrollment_opens_only_a_noninteractive_reader() {
+        let (_root, store, vault) = setup();
+        initialize(&fixture_owners(&store, vault));
+        let enrollment = store
+            .owner_policy_enrollment(OwnerStorage::NativeVault)
+            .unwrap();
+        let reference = SecretReference::generate();
+        let secret = SecretBytes::copy_from_slice(b"fixture");
+        let vault = enrollment.vault;
+
+        assert!(matches!(
+            vault.get(&reference),
+            Err(SecretStoreError::Unsupported)
+        ));
+        assert!(matches!(
+            vault.put(&secret),
+            Err(SecretStoreError::Unsupported)
+        ));
+        assert_eq!(
+            vault.create_reserved(&reference, &secret),
+            Err(SecretStoreError::Unsupported)
+        );
+        assert_eq!(
+            vault.update(&reference, &secret),
+            Err(SecretStoreError::Unsupported)
+        );
+        assert_eq!(
+            vault.update_noninteractive(&reference, &secret),
+            Err(SecretStoreError::Unsupported)
+        );
+        assert_eq!(vault.delete(&reference), Err(SecretStoreError::Unsupported));
+    }
+
     #[test]
     fn protected_owner_interrupted_initialization_cannot_switch_credential_storage() {
         for selected in [
@@ -2673,6 +2741,7 @@ pub(crate) mod tests {
                 OwnerStorage::HeadlessProtectedFile => OwnerStorage::NativeVault,
             };
             assert!(store.owner_enrollment_with_storage(other).is_err());
+            assert!(store.owner_policy_enrollment(other).is_err());
             let wrong = OwnerEnrollment {
                 installation: &store,
                 vault: Box::new(SharedVault(vault)),

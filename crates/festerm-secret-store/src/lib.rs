@@ -624,6 +624,17 @@ pub fn native_store() -> Result<Box<dyn SecretStore>, SecretStoreError> {
     native::create()
 }
 
+/// Native read-only access for current protected HOST policy. Construction
+/// opens no interactive backend and grants no credential access.
+#[cfg(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+#[doc(hidden)]
+pub fn native_noninteractive_read_store() -> Box<dyn SecretStore> {
+    Box::new(native::NoninteractiveReadStore)
+}
+
 #[cfg(target_os = "macos")]
 mod native {
     use super::*;
@@ -687,6 +698,33 @@ mod android_adapter_tests;
 ))]
 mod native {
     use super::*;
+
+    pub(super) struct NoninteractiveReadStore;
+
+    impl SecretStore for NoninteractiveReadStore {
+        fn put(&self, _: &SecretBytes) -> Result<SecretReference, SecretStoreError> {
+            Err(SecretStoreError::Unsupported)
+        }
+
+        fn get(&self, _: &SecretReference) -> Result<SecretBytes, SecretStoreError> {
+            Err(SecretStoreError::Unsupported)
+        }
+
+        fn get_noninteractive(
+            &self,
+            reference: &SecretReference,
+        ) -> Result<SecretBytes, SecretStoreError> {
+            noninteractive::get(reference)
+        }
+
+        fn update(&self, _: &SecretReference, _: &SecretBytes) -> Result<(), SecretStoreError> {
+            Err(SecretStoreError::Unsupported)
+        }
+
+        fn delete(&self, _: &SecretReference) -> Result<bool, SecretStoreError> {
+            Err(SecretStoreError::Unsupported)
+        }
+    }
 
     pub(super) fn create() -> Result<Box<dyn SecretStore>, SecretStoreError> {
         let store = zbus_secret_service_keyring_store::Store::new().map_err(map_keyring_error)?;

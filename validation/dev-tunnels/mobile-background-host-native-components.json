@@ -2,7 +2,7 @@
   "record_version": 1,
   "date_utc": "2026-11-29",
   "tracker": "https://github.com/fes/fesTerm/issues/991",
-  "status": "Scoped Android-to-Linux HOST background transfer components passed; returning to Files during a live download failed. Subsequent reconnect fixes require fresh native qualification.",
+  "status": "Current Android866/HOST32 pair confirms readable proportional progress and automatic folder restoration during streaming; full download stalled after 98.6 MiB and later authorization denied. Linux credential service crashed and restarted locked at the failure interval. Item26 remains incomplete.",
   "item26_complete": false,
   "combined_release_qualified": false,
   "client": {
@@ -37,8 +37,9 @@
   "diagnosis": "The live opening EOF cause was not proven. Source review found that initial HOST policy reads lacked the Busy-only retry already used by established requests. Do not infer occupied slots from EOF.",
   "cleanup": "Owned emulator exited 0 with empty process group and absent console ports; both temporarily suspended VMs restored. Pre-existing ADB server PID51981 from 15 November preserved. Owned source/final files retained for the next native check; no notification or timeout settings changed.",
   "remaining": [
-    "Fresh client/server native qualification of opening retry, retained folder and transfer queue during an active transfer.",
-    "Physical iOS continued-processing progress and cancellation remain unqualified."
+    "Fresh full download completion/hash and active Cancel on corrected Linux HOST; retained-channel and background components retain their attributed scope.",
+    "Physical iOS continued-processing completion, expiration explanation and cancellation remain unqualified on new build2611300119.",
+    "Official signed frontend/helper update and combined-release qualification remain pending."
   ],
   "private_artifact_receipts": [
     {
@@ -270,5 +271,58 @@
     "build": "2611300011",
     "result": "User reports Resume starts bytes, then again pauses with Background time ended; Resume controls are visible. Known 64 MiB transfer renders indeterminate raw bytes.",
     "disposition": "Completion unqualified. New vetted-size/native-fraction, binary-label and foreground scheduler-invocation corrections require fresh native evidence."
+  },
+  "current_pair_866_host32": {
+    "date_utc": "2026-11-30",
+    "client_source": "8665724927bf1842cb14a9458a565976d1681f1e",
+    "client_apk_sha256": "553ac58271db09faf4f7268ad419aaa065f805c08bed74f2be5edeaf09b6e2ce",
+    "server_source": "2ee76e46b000c85c35adfbb8e5ea92b4ca5801d4",
+    "server_version": "0.17.32",
+    "immediate_home_seconds": 0.13875333382748067,
+    "home_progress": "PASS: same hidden partial inode grew983040\u21925177344 bytes with Launcher top and native dataSync foreground service.",
+    "active_return": "PASS: automatic reconnect after9.503s Home restored both selected folders while the same job remained Streaming; no manual Reconnect.",
+    "progress": "PASS: queue rendered14.6 MiB of256 MiB, then60.6 MiB of256 MiB with visibly increasing proportional fill.",
+    "completion": "FAIL: peak103350272 bytes at158.591s; frozen through187.896s; durable Paused(review_needed), attempt2 by192.063s. No final file or completed hash.",
+    "effective_partial_mib_per_s": 0.621489399356143,
+    "throughput_limit": "Partial tap-to-peak only; no completed transfer speed or controlled old/new benchmark claim.",
+    "reconnect": "FAIL: one explicit reconnect and one fresh discovery authorization both denied under unchanged account/host/policy.",
+    "independent_active_cancel": "BLOCKED: new Files admission denied; no second job/folder created. Earlier attributed active Cancel passes are retained.",
+    "queue_after_failed_link": "PASS: direct durable queue and paused Resume visible.",
+    "preservation": "PASS: all14 old jobs and exact original account/profiles unchanged; only one new paused job, no partial/cleanup debt, empty destination. Same HOST PID/birth/epoch, policy/settings/catalog,26 actors and18 fixtures preserved.",
+    "credential_service": "Observed user-unit journal: GNOME Keyring assertions at17:28:33 PST, core-dump/TRAP and restart17:29:03; login collection subsequently Locked=true. No core/secret exported. HOST remained Listening with no restart. Post-failure22 FDs and>2.2GB filesystem free; no exhaustion established.",
+    "diagnostic_limit": "Credential-service crash and post-restart lock explain unavailable native authorization; repeated new DH sessions are confirmed in source, but their causation of the daemon crash is not established.",
+    "cleanup": "PASS: owned emulator exit0, process group empty/ports absent, lab lock released, all3 VMs restored; original ADB and unrelated processes preserved.",
+    "receipts": [
+      {
+        "original_filename": "R10-RESULT.json",
+        "bytes": 5312,
+        "sha256": "c4976b5dfcbf6b9a0a2bd89f632eac882ef129bc89f743f3c63f2e8083123efe"
+      },
+      {
+        "original_filename": "host-freeze-observation.json",
+        "bytes": 914,
+        "sha256": "d8521a0b47bb29697a82254c10fb3759b53498f8800df2f857c3c3bf697ce065"
+      },
+      {
+        "original_filename": "host-descriptor-count.json",
+        "bytes": 229,
+        "sha256": "0cef8de728873e2da73230c6ff6ae2d8f7aed9b1760705a552c7e81606079c4e"
+      },
+      {
+        "original_filename": "018-progress-queue.private.png",
+        "bytes": 281598,
+        "sha256": "8013ea0990ae28f447d402f239ed3532012e00b79e86f456831be5e40c7513e6"
+      },
+      {
+        "original_filename": "019-progress-queue-later.private.png",
+        "bytes": 281762,
+        "sha256": "bb5259268828776127982b9cb22cefecbbf9be080d3c51c92cd6966ebb2d2da1"
+      },
+      {
+        "original_filename": "032-fresh-denied-details.private.png",
+        "bytes": 291159,
+        "sha256": "c5e99413b1406512a876e20947e69c9d60643c866964cde6efda09298adabe8d"
+      }
+    ]
   }
 }
