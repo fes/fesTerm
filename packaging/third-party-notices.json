@@ -60,6 +60,8 @@
     "vendor/russh-sftp/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "vendor/russh/Cargo.toml": "e12fd33e82e3a171bdcf5b6b7cc479f5f4b31a6d28b1a52525fb94a232892b80",
     "vendor/russh/LICENSE-APACHE": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90",
+    "vendor/winit/Cargo.toml": "95c274ebb1c8353428c50a8130caf5cef1d47bb62ca0c74404f4fec0ba6c670a",
+    "vendor/winit/LICENSE": "6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a",
     "vendor/winrm-rs/Cargo.toml": "e2a34c918aec94ec4cc522ef57203c0f7d6e8fc723e529881b015b79511cf62b",
     "vendor/winrm-rs/LICENSE-APACHE": "09dfbd3bac71c5c32c4871b390740b9e2e8309ff4f3d25444d998b33e1acca21",
     "vendor/winrm-rs/LICENSE-MIT": "96b114d810362308fbd053b6a90ac1a552c29207bfe9f7b59771de055ebe1d36"
@@ -2946,8 +2948,8 @@
       "source": "registry+https://github.com/rust-lang/crates.io-index"
     },
     "winit@0.30.13": {
-      "checksum": "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d",
-      "source": "registry+https://github.com/rust-lang/crates.io-index"
+      "checksum": null,
+      "source": "path"
     },
     "winnow@1.0.4": {
       "checksum": "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81",
@@ -3173,6 +3175,9 @@
     ],
     "vendor/russh-sftp": [
       "vendor/russh-sftp/LICENSE"
+    ],
+    "vendor/winit": [
+      "vendor/winit/LICENSE"
     ],
     "vendor/winrm-rs": [
       "vendor/winrm-rs/LICENSE-APACHE",

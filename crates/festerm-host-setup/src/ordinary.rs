@@ -437,7 +437,7 @@ impl CurrentHostPolicySource {
             .clone()
             .ok_or(ContractError::Denied)?;
         self.store
-            .owner_enrollment_with_storage(self.storage)
+            .owner_policy_enrollment(self.storage)
             .and_then(|enrollment| {
                 Self::project_ordinary_current(
                     &enrollment,

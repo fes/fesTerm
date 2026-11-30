@@ -1,0 +1,509 @@
+{
+  "record_version": 1,
+  "date_utc": "2026-11-29",
+  "tracker": "https://github.com/fes/fesTerm/issues/991",
+  "status": "True byte-offset download Resume passed deterministic, isolated OpenSSH and native Android SFTP/HOST cold recovery. Matching physical iPhone lock/resume confirmation and fresh corrected CI remain pending; earlier background components retain attribution.",
+  "item26_complete": false,
+  "combined_release_qualified": false,
+  "client": {
+    "source": "cfbf38f88ef5f1b9410efc7ca6531d54966b6173",
+    "apk_sha256": "dd397a24493e426bfc10ffea5d754f3a24ca08fb8f0265b4a3e680968c333246",
+    "signer_certificate_sha256": "7f84ada8dfc60ce7895967e0ae9076f370e7f554a0ebb6299838a6f947f87b9c",
+    "avd": "native_tunnels_c450_API37",
+    "target_sdk": 36
+  },
+  "server": {
+    "version": "0.17.31",
+    "source": "ec3060e0feab5d873d77ae5fb1e3c8231775d922",
+    "pid": 3912956,
+    "runtime_epoch": 121,
+    "sha256": "030819c706a047fc182e5c79dcd4d878dedb08795ebf48da3015fbb6bf175c73",
+    "account": "fes-festerm1",
+    "root": "/home/evidence/festermfiles18",
+    "birth": 101705587
+  },
+  "components": {
+    "immediate_home": "PASS: Download tap to Home completed in 0.159 seconds without an intentional pause; native foreground dataSync service was active.",
+    "download": "PASS scoped: 256 MiB download progressed beyond 16 MiB and 30 seconds while Home; returned during streaming; Completed attempt 1. Does not claim the whole download ran while Home.",
+    "download_sha256": "a6d72ac7690f53be6ae46ba88506bd97302a093f7108472bd9efc3cefda06484",
+    "upload": "PASS: 32 MiB upload completed entirely while Home; same remote stage inode grew and was published; final hash matches source.",
+    "upload_sha256": "83ee47245398adee79bd9c0a8bc57b821e92aba10f5f9ade8a5d1fae4d8c4302",
+    "automatic_return": "FAIL: returning while download streamed produced rooted file transport failed awaiting host confirmation (UnexpectedEof). Download continued independently.",
+    "manual_reconnect_during_transfer": "FAIL: same opening EOF. Transfers queue entry point disappeared from the failed Files view.",
+    "manual_reconnect_after_completion": "PASS opening, FAIL navigation: reopened at root instead of the previous folder.",
+    "custody": "PASS: both jobs Completed attempt 1; no partial-stage custody or cleanup uncertainty remained.",
+    "metadata": "PASS: original profiles, account and five HOST recipes unchanged."
+  },
+  "diagnosis": "The live opening EOF cause was not proven. Source review found that initial HOST policy reads lacked the Busy-only retry already used by established requests. Do not infer occupied slots from EOF.",
+  "cleanup": "Owned emulator exited 0 with empty process group and absent console ports; both temporarily suspended VMs restored. Pre-existing ADB server PID51981 from 15 November preserved. Owned source/final files retained for the next native check; no notification or timeout settings changed.",
+  "remaining": [
+    "Matching physical iPhone lock/resume byte-offset check on 0.17.33(2611300609); prior physical recovery restarted at zero. Android SFTP/HOST positive-offset process-loss recovery now passed at61169b58.",
+    "Fresh applicable CI and matching package/native follow-through before merge/release.",
+    "Full device network outages, uniform mobile/server background cross-products and immutable original source-version guarantees are not claimed."
+  ],
+  "private_artifact_receipts": [
+    {
+      "original_filename": "case.json",
+      "bytes": 3699,
+      "sha256": "b0c0dbb68a6a7ea7ccec891a7c01be14d65c40e05369692cb3ec232faa9c3947"
+    },
+    {
+      "original_filename": "immediate-home.json",
+      "bytes": 188,
+      "sha256": "4706392ab7ffe433c8b5ee890b5c2cc71b3a0c63ffed5db1fb7f0c08bb0173ec"
+    },
+    {
+      "original_filename": "upload-home.json",
+      "bytes": 104,
+      "sha256": "5b188ffc1bb77afeb0df7dacd7ef911784f68d35e26092b0b54aa7e237a1b2c8"
+    },
+    {
+      "original_filename": "final-journal.private.json",
+      "bytes": 14916,
+      "sha256": "86f0487873ab2e5262ee9b4a5d83541f94352024deced2d63f1928f6208a0c69"
+    },
+    {
+      "original_filename": "profile-preservation.json",
+      "bytes": 67,
+      "sha256": "66d32d55080d528b4e39e54003de704a8156f513f51976555c196004f99c647b"
+    },
+    {
+      "original_filename": "emulator-exit.json",
+      "bytes": 105,
+      "sha256": "6910b30d3b1682164036ffb4d1cbfb7556a35db9c5f0ed67c287ddad789a11d6"
+    },
+    {
+      "original_filename": "vm-restoration.json",
+      "bytes": 177,
+      "sha256": "033510850645539660e931fc3033b87ed377335194b1dea27e1125d2aceb3840"
+    },
+    {
+      "original_filename": "017-small.png",
+      "bytes": 74026,
+      "sha256": "e7d31e74ac6c648d399745a319270bdf8a883f05039400c8d6d6fcaba571494d"
+    },
+    {
+      "original_filename": "019-small.png",
+      "bytes": 69503,
+      "sha256": "a4ed9db9484b9e9dfaff8b3201a92fd989f437d9b6f4ccffac23018e160ee376"
+    },
+    {
+      "original_filename": "021-small.png",
+      "bytes": 172216,
+      "sha256": "0edf867a6b97fd999bf6695e0320a2714311ef4eb7c5fa7c50206d894e6bdafd"
+    },
+    {
+      "original_filename": "R11/R11-RESULT.json",
+      "bytes": 10132,
+      "sha256": "2ad0de5336b4264c2731effca00de90468c86cc7e97740d98c7970a66c243e49"
+    },
+    {
+      "original_filename": "R11/legacy-entry.json",
+      "bytes": 199,
+      "sha256": "fcbe6b65fc6f17c4d99b2b2b1543f331618549eb5841867f59f04b15d3b4e44e"
+    },
+    {
+      "original_filename": "R11/legacy-after-launch.json",
+      "bytes": 247,
+      "sha256": "98a55f63023fba6f0b5c40419dbf60064c2dc82e1d682a3484f45b0ae6b7c575"
+    }
+  ],
+  "later_client_0_17_32": {
+    "source": "e592babda7ff50549f74ffec1d6601105c362771",
+    "apk_sha256": "9f62e7c069a19c418c1587c340d907397f63fc757979f4eab9a34c15589cb142",
+    "server": "Same authenticated Linux HOST31/ec306 and original binding; new server opening fix not qualified by this run.",
+    "short_return": "FAIL after2.215s Home: Connection closed; no same-channel claim.",
+    "manual_restore": "PASS: explicit Reconnect restored both remote item26-cfbf and local Documents/r8-e592.",
+    "immediate_download": "Native foreground service and Streaming journal observed on Home at10s/35s. Actual56,426,496-byte partial observed after return, UI88.9MB beforeCancel. Home listing omitted hidden files, so this run does not claim measured byte growth while Home; earlier pinned R7 retains that proof.",
+    "long_return": "FAIL: bounded Files reconnect timeout during independent streaming; Transfers remained accessible.",
+    "active_cancel": "PASS: Cancel stopped the active HOST download, removed the actual partial, durably recorded Cancelled with no stage/cleanup uncertainty, and ended native foreground service.",
+    "diagnosis": "Source review found passive focus-loss redraw could clear settled eligibility, and renderer/native foreground callbacks could arrive in either order. These valid orderings are now covered by a composed regression; the exact triggering ordering was not logged in R8. Corrected source needs fresh native qualification.",
+    "cleanup": "SDK work deadline ended the run normally: exit0, empty process group, console ports absent, global lab lock released, both suspended VMs restored. Existing ADB51981 preserved. No OS settings changes. Final account/profile comparison and post-cancel Reconnect were not captured before deadline. Only verified completed R7 download fixture was retired to free installation space; journal, source and receipt retained.",
+    "receipts": [
+      {
+        "original_filename": "case.json",
+        "bytes": 3550,
+        "sha256": "eccabfa7f24c423f810fb8d44d73f7641ab9406f3b2be5ae62a7f3bf3f742d4c"
+      },
+      {
+        "original_filename": "idle-short-return.json",
+        "bytes": 836,
+        "sha256": "8ba5d3c8f02bbce0bcc027348a1858e220619e8d8f07bc514e7f244db9a5c3cd"
+      },
+      {
+        "original_filename": "015-idle-short-return.png",
+        "bytes": 77856,
+        "sha256": "d9ec8feb0dc29b284c3e6b6f8130cd83206b36e95c210c67af7516c2832cb1e0"
+      },
+      {
+        "original_filename": "016-manual-reconnect.png",
+        "bytes": 169185,
+        "sha256": "041255987389a47d34f672a2533bd301d533e89e33becc43846b2cf2417a0b67"
+      },
+      {
+        "original_filename": "download-immediate-home.json",
+        "bytes": 134,
+        "sha256": "90cd7a003033bb50df8e9e927948094c98e1a55dbc835d721b225aae90b6844c"
+      },
+      {
+        "original_filename": "download-home10-journal.private.txt",
+        "bytes": 16362,
+        "sha256": "96ba413887afa698ab3ae63bb0b11805bb030517d882d590ec28f424b1f12d58"
+      },
+      {
+        "original_filename": "download-home35-journal.private.txt",
+        "bytes": 16362,
+        "sha256": "96ba413887afa698ab3ae63bb0b11805bb030517d882d590ec28f424b1f12d58"
+      },
+      {
+        "original_filename": "019-current-transfer.png",
+        "bytes": 87826,
+        "sha256": "a12d8fe7a9e1da187c3f3a2c3eca567d3ce45c940e4bc42c8d96e38ba62d3bd6"
+      },
+      {
+        "original_filename": "after-cancel-journal.private.txt",
+        "bytes": 16236,
+        "sha256": "fd4ea5734bb04ed838c9031f4cf129560b5c22886561e50c48b9e20639b7af36"
+      },
+      {
+        "original_filename": "after-cancel-files.private.txt",
+        "bytes": 120,
+        "sha256": "94b84e0090862faac8e840517a88bf85172ef21d91b0e78309822de0afbf6b43"
+      },
+      {
+        "original_filename": "after-cancel-service.private.txt",
+        "bytes": 66,
+        "sha256": "e9990d2b9ce9e862271712ca1ecd0c280ac8cd7a2fd48fc18fb69623521c33b0"
+      },
+      {
+        "original_filename": "021-cancel-result.png",
+        "bytes": 353539,
+        "sha256": "aa71fe292e93374e21d72cedf86bc86d01599ee84d5405595fc5b26a305d724f"
+      },
+      {
+        "original_filename": "owned-completed-file-retirement.json",
+        "bytes": 410,
+        "sha256": "e90497341e7d63daa79611badaa01d2fb3a843f3d1777719c3d5be0200debdf3"
+      },
+      {
+        "original_filename": "emulator-exit.json",
+        "bytes": 109,
+        "sha256": "862588594ecde5e4fab095b0cd84f254999a2e6e396e6a6b97e32e487abdf94a"
+      },
+      {
+        "original_filename": "vm-restoration.json",
+        "bytes": 177,
+        "sha256": "4084ef1cc1b94a747c4f73ba694b418e2ac0fcf00cbcca0ca29bc9d7dfa49b1e"
+      }
+    ]
+  },
+  "foreground_return_component": {
+    "date_utc": "2026-11-30",
+    "client_source": "2ee76e46b000c85c35adfbb8e5ea92b4ca5801d4",
+    "apk_sha256": "d1a055ccab2f8022cbd85c52a772f29450cc2269d0ba06ded1894b03c8388076",
+    "server_version": "0.17.31",
+    "server_source": "ec3060e0feab5d873d77ae5fb1e3c8231775d922",
+    "result": "PASS scoped: 2.002 seconds on Android Home then HOT return; both remote and local folders visible about 0.45 seconds later, no reconnect UI.",
+    "socket_observation": "The unique socket inode associated with opening Files survived Home/return. Android refused endpoint inspection; this is correlated app-owned FD evidence, not decoded wire proof.",
+    "queue": "PASS Ready Files Transfers opens the durable queue directly; a paused row shows Resume/Cancel. Existing jobs were not acted on.",
+    "profiles": "Exact raw comparison to entry and R8: one account and five HOST recipes unchanged.",
+    "journal": "Not qualified: probe used a nonexistent journal path; no byte-level comparison of the actual journal was made.",
+    "not_exercised": [
+      "Failed-link variant did not arise and was not forced.",
+      "No new transfer or server32/read-range throughput case in this batch."
+    ],
+    "cleanup": "SDK exit0, empty owned process group and absent ports/emulator ADB entry; original ADB and unrelated Copilot processes preserved; all three VMs restored, lab lock released.",
+    "private_artifact_receipts": [
+      {
+        "original_filename": "native-work-result.json",
+        "bytes": 1977,
+        "sha256": "eb17a8d261d14ceb02675d9cb67d81617f12442c25e6eb77fedaf2462f99ae23"
+      },
+      {
+        "original_filename": "015-settled-return.private.png",
+        "bytes": 169318,
+        "sha256": "c2e6bed9d93713058caa5cfcbb9b43b4d29cfcff773fa55c2ef016891a10678a"
+      },
+      {
+        "original_filename": "016-direct-queue.private.png",
+        "bytes": 288050,
+        "sha256": "a538d9327cff1c9623ec2c50ce449745a516514b509e6a2ac259327b728a73ea"
+      },
+      {
+        "original_filename": "emulator-exit.json",
+        "bytes": 106,
+        "sha256": "e36e4e82764bb9b73bb389ffbcee59adc570041f08a27221172710b877063420"
+      },
+      {
+        "original_filename": "vm-restoration.json",
+        "bytes": 177,
+        "sha256": "4084ef1cc1b94a747c4f73ba694b418e2ac0fcf00cbcca0ca29bc9d7dfa49b1e"
+      }
+    ]
+  },
+  "server_0_17_32_update": {
+    "date_utc": "2026-11-30",
+    "source": "2ee76e46b000c85c35adfbb8e5ea92b4ca5801d4",
+    "signed_run": 46327013429,
+    "bundle_sha256": "fffdae33054a36f897f769a490c94d9de006839e5b7475d3441d2c6ca22026db",
+    "executable_sha256": "cebc8eaa3b36169f9b78f0dde92e41a82855e4c96b9f496aea9527ce2534e150",
+    "result": "PASS normal GUI Disable31, signed local-file stopped Update32, separate Enable32. Listening with zero restarts after frontend close.",
+    "preservation": "Account/installation bindings, policy/settings, original config, catalog, 26 original shell actors, 18 original fixtures and two owned R7 files match before/after.",
+    "native_epoch": 122,
+    "runtime_epoch": 123,
+    "qualification": "HOST update readiness component; does not qualify the new client/server read-range transfer.",
+    "private_artifact_receipts": [
+      {
+        "original_filename": "HOST32-RESULT.json",
+        "bytes": 2858,
+        "sha256": "3faa1a305146c75594a898d09c85df5618d7eff4f02cefb0b0f5deafe8a61de5"
+      },
+      {
+        "original_filename": "19-disabled31.stdout",
+        "bytes": 1648,
+        "sha256": "789cad6c6acee3de901172102c450a4c2ec6fb2ae987fe5ecc9db1632fcc6ce1"
+      },
+      {
+        "original_filename": "47-installed32-disabled.stdout",
+        "bytes": 1648,
+        "sha256": "d16815d33f9fcce47bb22c70d0ef451857d81a1807439d0201318e989d370cd7"
+      },
+      {
+        "original_filename": "58-host32-listening.stdout",
+        "bytes": 1835,
+        "sha256": "9d4d0691bec91c2e19424a8a786f0330fbf7a0177a9a4fc9e2a5197462ddcc94"
+      },
+      {
+        "original_filename": "after-close.stdout",
+        "bytes": 1835,
+        "sha256": "9d4d0691bec91c2e19424a8a786f0330fbf7a0177a9a4fc9e2a5197462ddcc94"
+      }
+    ]
+  },
+  "owner_phone_2611300011": {
+    "client_source": "2ee76e46b000c85c35adfbb8e5ea92b4ca5801d4",
+    "version": "0.17.32",
+    "build": "2611300011",
+    "result": "User reports Resume starts bytes, then again pauses with Background time ended; Resume controls are visible. Known 64 MiB transfer renders indeterminate raw bytes.",
+    "disposition": "Completion unqualified. New vetted-size/native-fraction, binary-label and foreground scheduler-invocation corrections require fresh native evidence."
+  },
+  "current_pair_866_host32": {
+    "date_utc": "2026-11-30",
+    "client_source": "8665724927bf1842cb14a9458a565976d1681f1e",
+    "client_apk_sha256": "553ac58271db09faf4f7268ad419aaa065f805c08bed74f2be5edeaf09b6e2ce",
+    "server_source": "2ee76e46b000c85c35adfbb8e5ea92b4ca5801d4",
+    "server_version": "0.17.32",
+    "immediate_home_seconds": 0.13875333382748067,
+    "home_progress": "PASS: same hidden partial inode grew983040\u21925177344 bytes with Launcher top and native dataSync foreground service.",
+    "active_return": "PASS: automatic reconnect after9.503s Home restored both selected folders while the same job remained Streaming; no manual Reconnect.",
+    "progress": "PASS: queue rendered14.6 MiB of256 MiB, then60.6 MiB of256 MiB with visibly increasing proportional fill.",
+    "completion": "FAIL: peak103350272 bytes at158.591s; frozen through187.896s; durable Paused(review_needed), attempt2 by192.063s. No final file or completed hash.",
+    "effective_partial_mib_per_s": 0.621489399356143,
+    "throughput_limit": "Partial tap-to-peak only; no completed transfer speed or controlled old/new benchmark claim.",
+    "reconnect": "FAIL: one explicit reconnect and one fresh discovery authorization both denied under unchanged account/host/policy.",
+    "independent_active_cancel": "BLOCKED: new Files admission denied; no second job/folder created. Earlier attributed active Cancel passes are retained.",
+    "queue_after_failed_link": "PASS: direct durable queue and paused Resume visible.",
+    "preservation": "PASS: all14 old jobs and exact original account/profiles unchanged; only one new paused job, no partial/cleanup debt, empty destination. Same HOST PID/birth/epoch, policy/settings/catalog,26 actors and18 fixtures preserved.",
+    "credential_service": "Observed user-unit journal: GNOME Keyring assertions at17:28:33 PST, core-dump/TRAP and restart17:29:03; login collection subsequently Locked=true. No core/secret exported. HOST remained Listening with no restart. Post-failure22 FDs and>2.2GB filesystem free; no exhaustion established.",
+    "diagnostic_limit": "Credential-service crash and post-restart lock explain unavailable native authorization; repeated new DH sessions are confirmed in source, but their causation of the daemon crash is not established.",
+    "cleanup": "PASS: owned emulator exit0, process group empty/ports absent, lab lock released, all3 VMs restored; original ADB and unrelated processes preserved.",
+    "receipts": [
+      {
+        "original_filename": "R10-RESULT.json",
+        "bytes": 5312,
+        "sha256": "c4976b5dfcbf6b9a0a2bd89f632eac882ef129bc89f743f3c63f2e8083123efe"
+      },
+      {
+        "original_filename": "host-freeze-observation.json",
+        "bytes": 914,
+        "sha256": "d8521a0b47bb29697a82254c10fb3759b53498f8800df2f857c3c3bf697ce065"
+      },
+      {
+        "original_filename": "host-descriptor-count.json",
+        "bytes": 229,
+        "sha256": "0cef8de728873e2da73230c6ff6ae2d8f7aed9b1760705a552c7e81606079c4e"
+      },
+      {
+        "original_filename": "018-progress-queue.private.png",
+        "bytes": 281598,
+        "sha256": "8013ea0990ae28f447d402f239ed3532012e00b79e86f456831be5e40c7513e6"
+      },
+      {
+        "original_filename": "019-progress-queue-later.private.png",
+        "bytes": 281762,
+        "sha256": "bb5259268828776127982b9cb22cefecbbf9be080d3c51c92cd6966ebb2d2da1"
+      },
+      {
+        "original_filename": "032-fresh-denied-details.private.png",
+        "bytes": 291159,
+        "sha256": "c5e99413b1406512a876e20947e69c9d60643c866964cde6efda09298adabe8d"
+      }
+    ]
+  },
+  "owner_phone_2611300119": {
+    "result": "PASS scoped physical iPhone background completion",
+    "bytes": 67108864,
+    "source": "8665724927bf1842cb14a9458a565976d1681f1e",
+    "build": "0.17.32 (2611300119)",
+    "background": "Owner explicitly confirmed finished while remaining in another app.",
+    "speed": "Owner reports noticeably faster but still slow; no measured rate or elapsed time.",
+    "cleanup": "Two older Cancelled download records still show cleanup uncertainty and cannot clear; new automatic local reconciliation awaits native owner check.",
+    "limits": "No hash, uniform mobile/server cross-product, system Cancel, or updated server throughput claimed."
+  },
+  "current_pair_701_host33": {
+    "date_utc": "2026-11-30",
+    "client_source": "701d3e50cee4d14ede34c5bf475c42842eeddbdc",
+    "client_apk_sha256": "cd3af178236c23c87ec617eda79affbacd5cda34b5eec713b4f73c8f818e0cc7",
+    "server_source": "863c808209eadb4c496ada614aa33cfee385d952",
+    "server_version": "0.17.33",
+    "server_executable_sha256": "f45dd449adaadf50f599abfe78211fe9146aa8fc6e4b58529fd0868858a09278",
+    "immediate_home_seconds": 0.1461883750744164,
+    "home_progress": "PASS: Launcher foreground and dataSync service; exact private inode57465 grew3,670,016 to15,073,280 bytes.",
+    "active_return": "PASS: HOT return after9.503s automatically restored both original folders while same attempt1 streamed, without manual Reconnect.",
+    "progress": [
+      "57.2 MiB of 256 MiB",
+      "124.2 MiB of 256 MiB"
+    ],
+    "download": {
+      "bytes": 268435456,
+      "sha256": "a6d72ac7690f53be6ae46ba88506bd97302a093f7108472bd9efc3cefda06484",
+      "mode": "0600",
+      "same_stage_inode": true,
+      "attempt": 1,
+      "completion_observed_seconds": [
+        137.1692156670615,
+        141.39444787497632
+      ],
+      "effective_mib_per_second": [
+        1.8105,
+        1.8663
+      ],
+      "limits": "One same-file lab run; Home growth then foreground return, not entire download on Home or a general throughput guarantee."
+    },
+    "cancel": "PASS separate new attempt: actual26,673,152-byte private stage removed, Cancelled durably within observed0.963s, destination empty, custody settled and foreground service stopped.",
+    "legacy_cleanup": "PASS: registered old partial was absent before launch; fresh foreground automatically cleared only recorded stage custody and settled flag on one existing Cancelled row. Other14 old rows and original profiles exact. No old Resume/Cancel/Clear action.",
+    "host_service": "Same HOST4017055/birth103577704/Listening125, zero restarts,24 descriptors. RSS91,816\u219291,952KiB. Account, settings, catalog,26 original actors,18 original fixtures and earlier case files preserved.",
+    "credential_service": "Same native provider3993867/birth103075144 and bus owner; Login unlocked, RSS10,660KiB and13 descriptors before/after. No crash in this run; earlier daemon crash cause remains unproved.",
+    "cleanup": "SDK exited0 with empty process group, emulator ports/ADB registration absent, pre-existing ADB and unrelated Copilot identities preserved; original VM states restored and lab lock released.",
+    "scope": "Attributed native component, not a uniform latest combined release. Does not execute later review corrections or phone cleanup."
+  },
+  "owner_phone_2611300315": {
+    "source": "7c9aaef8aa6aafc421eba0f1b1f06e37d2ddbb4a",
+    "version": "0.17.33",
+    "build": "2611300315",
+    "result": "Owner confirmed system Cancel, lock/unlock recovery, process-loss/manual reopen and old cancelled-row cleanup preserving completed file. Recovery restarted at zero; this does not qualify true byte-offset Resume."
+  },
+  "verified_download_offset_components": {
+    "source_parent": "a9f96655caf6dc6a5b1392f0a3cf59860ac0d16c",
+    "changed_rust_manifest_content_sha256": "dd385df486814a436da5941a8851582b2eb559f804768c035ace672eb2354235",
+    "status": "Automated, isolated OpenSSH and Android SFTP/HOST cold-recovery offset components passed; matching physical iPhone lock/resume confirmation and fresh corrected CI pending.",
+    "tests": {
+      "mobile_host": {
+        "passed": 538,
+        "ignored": 9,
+        "log_sha256": "0190d5a224026b3ac3871f1b875562b9d7bfc91b6504e793b0355b71f8ad297f"
+      },
+      "mobile_live": {
+        "passed": 330,
+        "ignored": 6,
+        "log_sha256": "d45b8857bece9f552822d574f5bd38ebed2d283d92696129ded822f97b334dfa"
+      },
+      "sftp_unit": {
+        "passed": 21,
+        "ignored": 0,
+        "log_sha256": "ac041070c22ff45ee1c581f1c1141c6727913d8c3052727ea4ef5859f66bc6b6"
+      },
+      "bridge": {
+        "passed": 389,
+        "ignored": 23,
+        "log_sha256": "691e43deee1517710ba80af8791d2bc11a989de11fb6b9d782edc494b33b556c"
+      }
+    },
+    "strict_checks": [
+      "mobile host-clients all-target Clippy",
+      "SFTP all-target Clippy",
+      "aarch64-apple-ios host-clients check"
+    ],
+    "openssh": {
+      "test": "checkpointed_download_adopts_same_stage_after_remote_prefix_verification",
+      "passed": 1,
+      "log_sha256": "addfa39fa6010706d72751c5469ca7edfb53012453c3dbf27837c6f3c7741d0b",
+      "result": "Positive saved cursor, remote prefix mismatch refused despite unchanged size/mtime, restored source resumed same private inode and exact final bytes. Isolated loopback listener closed and original private fixture directory restored."
+    },
+    "scope": "SFTP prefix verification rereads the prefix over the network but never rewrites it locally; supporting HOSTs negotiate held-source digest. Missing verified checkpoints, uploads and previously attempted V1 jobs require explicit Restart transfer. No upload offset-resume claim.",
+    "implementation_source": "61169b58c2aff7e7f6be3ba5cbec5052104c2907",
+    "android_native": {
+      "source": "61169b58c2aff7e7f6be3ba5cbec5052104c2907",
+      "apk_sha256": "43ed7253b74638bbb57d9738f86517beee738f95a3edb40a1deea005712ab513",
+      "signer_sha256": "7f84ada8dfc60ce7895967e0ae9076f370e7f554a0ebb6299838a6f947f87b9c",
+      "fixture_bytes": 268435456,
+      "fixture_sha256": "b583e8ea25f88de27e16c1592ca71f7fec0c3228582052547b000ccbbaed42d1",
+      "fixture_nonrepeating": true,
+      "sftp": {
+        "result": "PASS native Android SFTP positive offset cold recovery",
+        "source": "61169b58c2aff7e7f6be3ba5cbec5052104c2907",
+        "job_id": "0b5dc4df-6b6f-4674-a7d7-1f9e9993142d",
+        "offset_at_stop": 1114112,
+        "same_stage_inode": 57790,
+        "final_bytes": 268435456,
+        "sha256": "b583e8ea25f88de27e16c1592ca71f7fec0c3228582052547b000ccbbaed42d1",
+        "attempt": 2,
+        "custody_settled": true,
+        "wire_claim": "SFTP prefix reread for proof; remaining local writes append, no reduced network traffic claim."
+      },
+      "host": {
+        "result": "PASS native Android HOST positive offset cold recovery",
+        "source": "61169b58c2aff7e7f6be3ba5cbec5052104c2907",
+        "server_source": "863c808209eadb4c496ada614aa33cfee385d952",
+        "job_id": "527fa8dd-95cc-4f60-8d39-255d4c8d2170",
+        "offset_at_stop": 1114112,
+        "same_stage_inode": 57769,
+        "final_bytes": 268435456,
+        "sha256": "b583e8ea25f88de27e16c1592ca71f7fec0c3228582052547b000ccbbaed42d1",
+        "attempt": 2,
+        "custody_settled": true,
+        "observed_streaming_same_stage": true,
+        "wire_claim": "Existing signed HOST33 uses READ prefix verification fallback; new digest capability not qualified by this native pair."
+      },
+      "metadata": "All earlier journal fields and immutable recipes preserved; V2 adds fields. Profile settings preserved with expected saved-SFTP last-used timestamp change only. Both exact completed owned output fixtures removed after verification; an older completed R11 test fixture was hash-verified and archived outside the emulator to allow APK installation. No partial or record was removed to make install succeed.",
+      "closure": "Owned emulator exited0 with empty group, console ports and serial absent, original VM states restored, original ADB process/birth preserved, SFTP listener closed, original fixture directory retained, and lab lock released. Linux HOST and unlocked secret service retained identities; no HOST restarts.",
+      "private_receipts": [
+        {
+          "filename": "sftp-cut-proof.json",
+          "sha256": "08d2166c62f5ee0177d5e1f2413564d7e1cd213d645ba9605244b814f254435f"
+        },
+        {
+          "filename": "sftp-result.json",
+          "sha256": "227b399b42e35d645f7a459b3f2d3e7daa5d0c496cb507f3a002e758a12fb4bf"
+        },
+        {
+          "filename": "host-cut-proof.json",
+          "sha256": "fa92a4af9814532813fa7123c4fa1b25d4e9e2302868bd30c698c043531c25e7"
+        },
+        {
+          "filename": "host-result.json",
+          "sha256": "e49c315ffcebb331f837f3ca9eb8184eac43cd357d439d7d9ab00c9f02cc2166"
+        },
+        {
+          "filename": "metadata-preservation.json",
+          "sha256": "67b8ebf09703c6af717e238e7c9239b06569b0b756061e292ccff3e6e09f6952"
+        },
+        {
+          "filename": "closure.json",
+          "sha256": "db9c20c2971437c958295a474606fa4b541ac7ef7450606c2f9749a325028894"
+        },
+        {
+          "filename": "owned-completed-fixture-cleanup.json",
+          "sha256": "b9c1835441506239c3b11df8a8db48143fcde7dc57ec0c57ba9c9e4296722cef"
+        }
+      ]
+    },
+    "ios_beta": {
+      "source": "61169b58c2aff7e7f6be3ba5cbec5052104c2907",
+      "version": "0.17.33",
+      "build": "2611300609",
+      "apple_processing": "VALID",
+      "physical_offset_result": "pending owner response"
+    }
+  }
+}

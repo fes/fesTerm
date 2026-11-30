@@ -1,73 +1,76 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8ce5fd8fca65f883e2f2ed4076c88fb6512087642a16be07f316a626fb03f370"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "050cb06e7e8241e03dbb9c7a41523dbf57f9e8d7d8608589ea3ecc19b01fb7fb"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the app-level action pipeline, tab close fallback policy, staged input gates, and editor Ex-command parsing that turn gestures into safe state transitions.
+Owns the application command intent flow, tab lifecycle, keyboard gates, and editor command parsing used to route user actions safely.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
 ## Command route
 
-Use for: A widget or launcher needs a gesture turned into a state-changing app intent.
+Use for: A widget or menu emits an app action and it must be routed through the canonical state mutation path.
 
-- [`AppCommand`](../../app/festerm/src/tabs.rs) — canonical app action emitted by widgets and menus
-- [`dispatch`](../../app/festerm/src/tabs.rs) — single mutation path from command to tab and session state
-
-Evidence:
-- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — open-from fallback outranks adjacent-tab fallback
-- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — launcher/settings/profile surfaces are excluded from close targets
-
-Caveats:
-- Widgets emit commands; they do not own tab or session policy.
-- dispatch is the single state mutation path.
-- Launcher, Settings, and Profiles are singleton surfaces and not valid close targets.
-
-## Close flow
-
-Use for: A tab is closing and the fallback focus target must be chosen.
-
-- [`close`](../../app/festerm/src/tabs.rs) — removes the tab and resolves the next active tab
-- [`AppState`](../../app/festerm/src/tabs.rs) — tracks activation history and fallback order for close decisions
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — Canonical app intent emitted from UI surfaces
+- [`dispatch`](../../app/festerm/src/tabs.rs) — Single state-mutation handoff from command to tab state
+- [`AppState`](../../app/festerm/src/tabs.rs) — Window tab stack and active history behind actions
 
 Evidence:
-- [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — neighbor fallback when activation history is empty
-- [`closing_the_leftmost_tab_without_a_history_falls_back_to_the_rightmost`](../../app/festerm/src/tabs.rs) — wrap-around fallback preserves a non-empty root state
+- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close routing preserves activation history
+- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — Singleton surfaces are excluded from close fallback
 
 Caveats:
-- Only remembered tabs are recorded; singleton surfaces are skipped.
-- A closed tab is removed from activation history before fallback selection.
-- The root window never goes empty; it reopens the launcher.
+- Widgets do not own tab policy.
+- dispatch is the single mutation path.
+- Singleton surfaces are not valid close targets.
 
-## Input gates
+## Close fallback
 
-Use for: A raw key event or modal overlay must be checked for eligibility, capture, and input blocking.
+Use for: A tab closes and the next focus target must preserve history and singleton rules.
 
-- [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — scope gate for terminal, markdown, document, and global actions
-- [`OverlayState`](../../app/festerm/src/overlay_state.rs) — single holder for modal blockers and confirmation prompts
+- [`close`](../../app/festerm/src/tabs.rs) — Removes a tab and resolves fallback activation
+- [`remember_departing_tab`](../../app/festerm/src/tabs.rs) — Records the last content tab left, deduplicated and ordered by recency
+- [`AppState`](../../app/festerm/src/tabs.rs) — Stores activation history and fallback selection rules
 
 Evidence:
-- [`keyboard_cancellation_and_consumption_share_contextual_eligibility`](../../app/festerm/src/keyboard.rs) — scope gating and capture stay aligned
-- [`blocks_terminal_input_ignores_password_store_and_transient_notice`](../../app/festerm/src/overlay_state.rs) — passive notices do not block terminal input
+- [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — Neighbor fallback when history is empty
+- [`closing_the_leftmost_tab_without_a_history_falls_back_to_the_rightmost`](../../app/festerm/src/tabs.rs) — Wrap-around fallback preserves a non-empty window
+- [`a_revisited_tab_is_remembered_once_and_most_recently`](../../app/festerm/src/tabs.rs) — History is deduplicated and ordered by recency
 
 Caveats:
-- Exact modifier and key matching is enforced for shortcut activation.
+- Only remembered content tabs enter activation history.
+- A closed tab is removed before fallback selection.
+- Root window reopens launcher instead of emptying.
+
+## Input gating
+
+Use for: A raw key event or modal overlay must be checked for terminal or input blocking.
+
+- [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — Scope gate for terminal, markdown, document, and global actions
+- [`OverlayState`](../../app/festerm/src/overlay_state.rs) — Single holder for blocking confirmations and notices
+
+Evidence:
+- [`keyboard_cancellation_and_consumption_share_contextual_eligibility`](../../app/festerm/src/keyboard.rs) — Scope gating and capture stay aligned
+- [`blocks_terminal_input_ignores_password_store_and_transient_notice`](../../app/festerm/src/overlay_state.rs) — Passive notices do not block terminal input
+
+Caveats:
+- Exact modifier and key matching is enforced.
 - Unbound actions fall through and never invent terminal bytes.
-- Password-store lookups and transient notices are excluded from terminal blocking.
+- Password-store lookups and transient notices are not blocking.
 
 ## Editor commands
 
-Use for: A user types a Vim-style command in the command area and needs it mapped to app behavior.
+Use for: A user types a Vim-style command and it must map to existing safe app operations.
 
-- [`ViCommand`](../../app/festerm/src/vi_command.rs) — typed Ex-command semantics mapped to save, close, and refresh
-- [`parse`](../../app/festerm/src/vi_command.rs) — turns one command line into a supported action or a refusal
+- [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command mapped to Save, Close, and Refresh actions
+- [`parse`](../../app/festerm/src/vi_command.rs) — Parses a single command line into a supported action or refusal
 
 Evidence:
-- [`write_without_a_destination_is_the_ordinary_save`](../../app/festerm/src/vi_command.rs) — plain save resolves through the ordinary save logic
-- [`the_wider_ex_environment_is_refused_by_name`](../../app/festerm/src/vi_command.rs) — unsupported Vim configuration commands are rejected
+- [`write_without_a_destination_is_the_ordinary_save`](../../app/festerm/src/vi_command.rs) — Plain save resolves through ordinary save logic
+- [`the_wider_ex_environment_is_refused_by_name`](../../app/festerm/src/vi_command.rs) — Unsupported Vim config commands are rejected
 
 Caveats:
 - Unsupported commands are refused with no side effects.
 - Substitution parsing reuses the shared find-bar engine.
-- Completion offers only commands that are actually valid.
+- Completion offers only commands that actually parse.

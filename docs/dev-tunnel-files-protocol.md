@@ -357,6 +357,54 @@ empty page with `done:false` and skipped entries: continue until `done:true`.
 No entire directory/file is buffered; recursive transfers are client-driven
 enumeration plus mkdir and individual file transfers.
 
+## Optional bounded download ranges
+
+A reviewed HOST stream can advertise `read_range` in the existing operation
+list. Opening versions, the base chunk limit and the legacy `read` operation
+have the same encodings. An opted-in dedicated download client uses legacy
+`read` when the capability is absent.
+
+`read_range` takes the same connection-local read handle, canonical offset and
+nonzero length as `read`. Length is the limit for each individual chunk. One
+request yields up to eight consecutive `read` response and DATA pairs under its
+original request ID. The client validates each offset, length and EOF against
+the size captured by the open handle. EOF or an error ends the range. The
+client sends another request only after consuming the range and still closes
+the handle after EOF.
+
+The server admits one chunk at a time and rechecks current policy, the rooted
+open-file proof and the file stamp before disclosure. The client checks current
+authority before receiving and before giving each chunk to its sink. One
+30-second deadline covers the whole range on each peer. Each application read
+or write step processes one chunk and the underlying transport keeps its
+configured flow-control bounds. Cancellation, timeout or failure inside the
+range retires the dedicated stream. The client issues Close only at a complete
+wire boundary and selects the legacy path before opening the file. The
+local publisher still owns staging, cleanup and final publication.
+
+## Optional held download prefix digest
+
+A reviewed HOST can advertise `read_prefix_digest` in its existing operation
+list. The request takes a connection-local read handle and a canonical offset
+no greater than the open file size. The reply echoes the offset and includes
+the open file metadata and exactly 32 SHA-256 digest bytes as a JSON array.
+It hashes the bytes from zero up to the offset and sends no DATA frame.
+
+The operation uses the existing protected request and disclosure checks,
+validates the rooted open file and its change stamp before and after hashing,
+and checks cancellation and the operation's 30-second deadline between
+fixed-size reads. It uses one bounded native buffer and retains the stream's
+charge while native work drains. Older clients ignore the optional name. When
+the name is absent, a client can verify a prefix with ordinary bounded
+`read` requests on the same open handle. It must honor a refusal from a
+HOST that advertises the operation.
+
+The digest verifies prefix contents on the current held handle. It is neither
+a stable file identity across connections nor evidence of unchanged suffix
+bytes during an interruption. After verification, the caller can read from
+the offset on that same handle and apply the ordinary per-read checks. Local
+staging and publication remain the caller's responsibility.
+
 ## Uploads, replacement and cancellation
 
 Create is the default (`expected:null`): an existing destination refuses, both
@@ -882,3 +930,23 @@ Owner Start preflight and fresh runtime Start validation use the same bounded
 resolver. A missing or denied Start still refuses default navigation; old clients
 may refuse an alias through strict first listing. Native Desktop/mobile workflow
 qualification remains a separate gate under DTFILES-02 / DT-07 and MOB-11.
+
+## Mobile background job recovery (ADR 0090)
+
+A supporting server may advertise the optional read-only `recovery_binding`
+operation. It returns an opaque UUIDv4 encoded as 32 lowercase hexadecimal characters
+without hyphens for the prepared filesystem
+instance; channels from that preparation share it, and a new preparation changes
+it even if the host scope remains equal. Older peers retain their existing
+foreground wire behavior. A display path or host epoch alone cannot authorize
+an automatic mutation after reconnection.
+
+Opted-in mobile jobs capture that binding alongside the exact account and host
+identity, then revalidate it through a fresh existing-key-only channel before
+recovery. Missing or changed proof pauses automatic writes. Files view recovery
+also verifies the original scope/binding and exact selector before listing; it
+never remaps a label to a new allowed location. Previews and destructive actions
+retain their foreground authority. Interrupted jobs restart from zero under
+recorded private-stage custody; an unacknowledged publication remains uncertain
+and is never automatically replayed. Native background qualification is tracked
+separately under MOB-14.

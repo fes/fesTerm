@@ -6,7 +6,8 @@ use crate::{
     protocol::{Target, DESCRIPTION, DISCOVER},
     wire::{write_frame, DEADLINE},
 };
-use std::{collections::HashMap, fmt, io, sync::Arc};
+use sha2::{Digest, Sha256};
+use std::{collections::HashMap, fmt, future::Future, io, pin::Pin, sync::Arc};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
@@ -26,6 +27,60 @@ pub enum OpeningPhase {
     Ready,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UploadCheckpointEvent {
+    BeforeBegin,
+    BeginAcknowledged,
+    BeginRefused { code: rpc::ErrorCode },
+    BeginUncertain,
+    BeforeFinish,
+    FinishAcknowledged { size: u64 },
+    FinishRefused { code: rpc::ErrorCode },
+    FinishUncertain,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UploadCheckpointError;
+impl fmt::Display for UploadCheckpointError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("upload recovery could not be recorded")
+    }
+}
+impl std::error::Error for UploadCheckpointError {}
+
+pub type UploadCheckpointFuture<'a> =
+    Pin<Box<dyn Future<Output = std::result::Result<(), UploadCheckpointError>> + Send + 'a>>;
+
+pub type UploadProgress<'a> = &'a mut (dyn FnMut(u64) -> io::Result<()> + Send);
+
+/// An optional operation journal. Returning success for either `Before` event
+/// certifies that the intent is durable before the client can send the request.
+/// A dropped future may leave the latest durable intent without settlement.
+pub trait UploadCheckpoint: Send {
+    fn record(&mut self, event: UploadCheckpointEvent) -> UploadCheckpointFuture<'_>;
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum UploadInterruption {
+    NoRequest,
+    StageMayExist,
+    PublicationMayHaveOccurred,
+}
+
+pub(crate) struct UploadObservation<'checkpoint, 'interruption, 'progress> {
+    pub checkpoint: &'checkpoint mut dyn UploadCheckpoint,
+    pub interruption: &'interruption mut UploadInterruption,
+    pub progress: Option<UploadProgress<'progress>>,
+}
+
+impl UploadObservation<'_, '_, '_> {
+    fn report(&mut self, bytes: u64) -> io::Result<()> {
+        self.progress
+            .as_mut()
+            .map_or(Ok(()), |progress| progress(bytes))
+    }
+}
+
 #[derive(Debug)]
 pub enum Error {
     Closed,
@@ -39,6 +94,7 @@ pub enum Error {
         kind: io::ErrorKind,
     },
     LocalIo(io::ErrorKind),
+    UploadCheckpoint(UploadCheckpointError),
     /// Local I/O ended, but closing its connection-local transfer handle was
     /// not confirmed. Preserve both failures; never retry the transfer.
     CleanupFailed {
@@ -71,6 +127,7 @@ impl fmt::Display for Error {
                 write!(f, "rooted file transport failed {frame} ({kind:?})")
             }
             Self::LocalIo(kind) => write!(f, "local transfer I/O failed ({kind:?})"),
+            Self::UploadCheckpoint(error) => fmt::Display::fmt(error, f),
             Self::CleanupFailed { operation, cleanup } => write!(
                 f,
                 "{operation}; transfer handle cleanup could not be confirmed: {cleanup}"
@@ -165,6 +222,7 @@ enum State {
     Read {
         path: String,
         size: u64,
+        modified_ms: Option<String>,
         strict: bool,
     },
     Upload {
@@ -225,6 +283,43 @@ async fn bounded_until<T>(
     tokio::select! { biased;
         _ = cancel.cancelled() => Err(Error::Cancelled),
         result = tokio::time::timeout_at(deadline, work) => result.map_err(|_| Error::Deadline)?,
+    }
+}
+
+async fn range_step<T>(
+    cancel: &CancellationToken,
+    deadline: tokio::time::Instant,
+    work: impl std::future::Future<Output = Result<T>>,
+) -> Result<T> {
+    use std::task::Poll;
+
+    let check = || {
+        if cancel.is_cancelled() {
+            Err(Error::Cancelled)
+        } else if tokio::time::Instant::now() >= deadline {
+            Err(Error::Deadline)
+        } else {
+            Ok(())
+        }
+    };
+    tokio::pin!(work);
+    // Tokio's timer rounds to a millisecond tick. Check the exact deadline
+    // on each poll, and fence a result that became late during the poll.
+    let guarded = std::future::poll_fn(|context| {
+        if let Err(error) = check() {
+            return Poll::Ready(Err(error));
+        }
+        let result = work.as_mut().poll(context);
+        if let Err(error) = check() {
+            return Poll::Ready(Err(error));
+        }
+        result
+    });
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err(Error::Cancelled),
+        _ = tokio::time::sleep_until(deadline) => Err(Error::Deadline),
+        result = guarded => result,
     }
 }
 fn transport(error: io::Error) -> Error {
@@ -314,6 +409,54 @@ async fn response(stream: &mut (impl AsyncRead + Unpin), id: u32) -> Result<rpc:
         return Err(Error::Protocol);
     }
     Ok(value)
+}
+
+async fn response_with_data(
+    stream: &mut (impl AsyncRead + Unpin),
+    id: u32,
+    chunk_limit: usize,
+) -> Result<(rpc::Response, Option<Vec<u8>>)> {
+    let value = response(stream, id).await?;
+    let data = if let Some(Reply::Read { length, .. }) = &value.result {
+        if *length as usize > chunk_limit {
+            return Err(Error::Protocol);
+        }
+        let bytes = frame(stream, rpc::DATA, *length as usize + 4).await?;
+        if bytes.len() != *length as usize + 4 || bytes[..4] != id.to_be_bytes() {
+            return Err(Error::Protocol);
+        }
+        Some(bytes[4..].to_vec())
+    } else {
+        None
+    };
+    Ok((value, data))
+}
+
+fn checked_chunk(
+    reply: Reply,
+    bytes: Option<Vec<u8>>,
+    offset: u64,
+    size: u64,
+    length: u32,
+) -> Option<Chunk> {
+    let expected = (size - offset).min(u64::from(length));
+    match (reply, bytes) {
+        (
+            Reply::Read {
+                offset: got,
+                length: got_length,
+                eof,
+            },
+            Some(bytes),
+        ) if rpc::decimal(&got) == Some(offset)
+            && u64::from(got_length) == expected
+            && bytes.len() as u64 == expected
+            && eof == (offset + expected == size) =>
+        {
+            Some(Chunk { bytes, eof })
+        }
+        _ => None,
+    }
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
@@ -633,7 +776,23 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             .is_some_and(|ops| ops.allows_delete())
     }
 
-    /// Initial navigation only. Legacy peers keep their historical root start.
+    /// Returns the prepared namespace binding only when advertised on this
+    /// stream. Compare it after a fresh authenticated opening and before work.
+    pub async fn recovery_binding(&mut self) -> Result<Option<rpc::RecoveryBinding>> {
+        self.ready()?;
+        if !self
+            .operations
+            .as_ref()
+            .is_some_and(rpc::OperationCapabilities::allows_recovery_binding)
+        {
+            return Ok(None);
+        }
+        match self.exchange(Operation::RecoveryBinding {}, None).await? {
+            (Reply::RecoveryBinding { binding }, None) => Ok(Some(binding)),
+            _ => self.protocol(),
+        }
+    }
+
     /// Current-grant locations; absent metadata is the unchanged singleton.
     pub async fn locations(&mut self) -> Result<Option<Vec<rpc::FileLocation>>> {
         self.ready()?;
@@ -733,7 +892,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
     pub fn check_current(&mut self) -> Result<()> {
         self.ready()
     }
-    fn ready(&mut self) -> Result<()> {
+    fn check_authority(&mut self) -> Result<()> {
         #[cfg(feature = "host-routing")]
         if self
             .host_guard
@@ -747,6 +906,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             self.stream = None;
             return Err(Error::Cancelled);
         }
+        Ok(())
+    }
+    fn ready(&mut self) -> Result<()> {
+        self.check_authority()?;
         if self.stream.is_none() {
             return Err(Error::Closed);
         }
@@ -794,11 +957,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             return self.protocol();
         };
         self.next_id = id;
+        let strict_deadline = matches!(&operation, Operation::ReadPrefixDigest { .. });
         let bytes = json(&rpc::Request { id, operation })?;
         // Ownership moves into this future before I/O. Dropping the future,
         // cancellation, timeout or malformed input closes the stream immediately.
         let mut stream = self.stream.take().ok_or(Error::Closed)?;
-        let received = bounded(&self.cancel, async {
+        let work = async {
             write_frame(&mut stream, rpc::REQUEST, &bytes)
                 .await
                 .map_err(transport)?;
@@ -810,22 +974,13 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
                     .await
                     .map_err(transport)?;
             }
-            let value = response(&mut stream, id).await?;
-            let data = if let Some(Reply::Read { length, .. }) = &value.result {
-                if *length as usize > self.capabilities.chunk_limit {
-                    return Err(Error::Protocol);
-                }
-                let bytes = frame(&mut stream, rpc::DATA, *length as usize + 4).await?;
-                if bytes.len() != *length as usize + 4 || bytes[..4] != id.to_be_bytes() {
-                    return Err(Error::Protocol);
-                }
-                Some(bytes[4..].to_vec())
-            } else {
-                None
-            };
-            Ok((value, data))
-        })
-        .await?;
+            response_with_data(&mut stream, id, self.capabilities.chunk_limit).await
+        };
+        let received = if strict_deadline {
+            range_step(&self.cancel, tokio::time::Instant::now() + DEADLINE, work).await?
+        } else {
+            bounded(&self.cancel, work).await?
+        };
         self.stream = Some(stream);
         self.ready()?; // account/current-scope fence before disclosing the reply
         match received {
@@ -1169,6 +1324,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
                     State::Read {
                         path: value.into(),
                         size: metadata(&info)?,
+                        modified_ms: info.modified_ms.clone(),
                         strict: !readable,
                     },
                 )?;
@@ -1185,8 +1341,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         if length == 0 || length as usize > self.capabilities.chunk_limit || offset > size {
             return Err(Error::Invalid);
         }
-        let expected = (size - offset).min(u64::from(length));
-        match self
+        let (reply, bytes) = self
             .exchange(
                 Operation::Read {
                     handle: handle.id,
@@ -1195,24 +1350,151 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
                 },
                 None,
             )
-            .await?
-        {
-            (
-                Reply::Read {
-                    offset: got,
-                    length: got_length,
-                    eof,
-                },
-                Some(bytes),
-            ) if rpc::decimal(&got) == Some(offset)
-                && u64::from(got_length) == expected
-                && bytes.len() as u64 == expected
-                && eof == (offset + expected == size) =>
-            {
-                Ok(Chunk { bytes, eof })
-            }
-            _ => self.protocol(),
+            .await?;
+        if let Some(chunk) = checked_chunk(reply, bytes, offset, size, length) {
+            Ok(chunk)
+        } else {
+            self.protocol()
         }
+    }
+
+    /// Verifies the first `offset` bytes of this connection-local read handle.
+    /// Older peers use bounded ordinary reads on the same handle. An advertised
+    /// digest operation that fails is never retried as ordinary reads.
+    pub async fn verify_read_prefix(
+        &mut self,
+        handle: &Handle,
+        offset: u64,
+        expected_digest: [u8; 32],
+    ) -> Result<()> {
+        let State::Read {
+            size, modified_ms, ..
+        } = self.state(handle)?
+        else {
+            return Err(Error::Invalid);
+        };
+        if offset > *size {
+            return Err(Error::Invalid);
+        }
+        let digest = if self
+            .operations
+            .as_ref()
+            .is_some_and(rpc::OperationCapabilities::allows_read_prefix_digest)
+        {
+            let (size, modified_ms) = (*size, modified_ms.clone());
+            match self
+                .exchange(
+                    Operation::ReadPrefixDigest {
+                        handle: handle.id,
+                        offset: offset.to_string(),
+                    },
+                    None,
+                )
+                .await?
+            {
+                (
+                    Reply::ReadPrefixDigest {
+                        offset: echoed,
+                        digest,
+                        metadata: info,
+                    },
+                    None,
+                ) if rpc::decimal(&echoed) == Some(offset)
+                    && matches!(info.kind, rpc::Kind::File)
+                    && metadata(&info).ok() == Some(size)
+                    && info.modified_ms == modified_ms =>
+                {
+                    digest
+                }
+                _ => return self.protocol(),
+            }
+        } else {
+            let mut hasher = Sha256::new();
+            let mut position = 0;
+            while position < offset {
+                let length = (offset - position).min(self.capabilities.chunk_limit as u64) as u32;
+                let chunk = self.read(handle, position, length).await?;
+                hasher.update(&chunk.bytes);
+                position += chunk.bytes.len() as u64;
+            }
+            hasher.finalize().into()
+        };
+        self.ready()?;
+        if digest != expected_digest {
+            return Err(Error::Remote {
+                code: rpc::ErrorCode::Conflict,
+                recovery_path: None,
+            });
+        }
+        Ok(())
+    }
+
+    async fn read_range_to(
+        &mut self,
+        handle: &Handle,
+        mut offset: u64,
+        size: u64,
+        sink: &mut (impl AsyncWrite + Unpin),
+    ) -> Result<u64> {
+        self.ready()?;
+        let chunk_limit = self.capabilities.chunk_limit;
+        let length = chunk_limit as u32;
+        let Some(id) = self.next_id.checked_add(1) else {
+            return self.protocol();
+        };
+        self.next_id = id;
+        let bytes = json(&rpc::Request {
+            id,
+            operation: Operation::ReadRange {
+                handle: handle.id,
+                offset: offset.to_string(),
+                length,
+            },
+        })?;
+        // Retire the channel on any interrupted range. It may have undisclosed
+        // continuation frames, so it cannot safely send Close or another request.
+        let mut stream = self.stream.take().ok_or(Error::Closed)?;
+        let deadline = tokio::time::Instant::now() + DEADLINE;
+        range_step(&self.cancel, deadline, async {
+            write_frame(&mut stream, rpc::REQUEST, &bytes)
+                .await
+                .map_err(transport)
+        })
+        .await?;
+        for _ in 0..rpc::READ_RANGE_CHUNKS {
+            self.check_authority()?;
+            let (response, bytes) = range_step(
+                &self.cancel,
+                deadline,
+                response_with_data(&mut stream, id, chunk_limit),
+            )
+            .await?;
+            self.check_authority()?;
+            let reply = match (response.result, response.error) {
+                (Some(reply), None) => reply,
+                (None, Some(code)) => {
+                    return Err(Error::Remote {
+                        code,
+                        recovery_path: response.recovery_path,
+                    });
+                }
+                _ => return Err(Error::Protocol),
+            };
+            let chunk = checked_chunk(reply, bytes, offset, size, length).ok_or(Error::Protocol)?;
+            range_step(&self.cancel, deadline, async {
+                sink.write_all(&chunk.bytes)
+                    .await
+                    .map_err(|error| Error::LocalIo(error.kind()))
+            })
+            .await?;
+            offset += chunk.bytes.len() as u64;
+            if chunk.eof {
+                break;
+            }
+        }
+        self.stream = Some(stream);
+        self.ready()?;
+        Ok(offset)
     }
     pub async fn begin_upload(
         &mut self,
@@ -1220,22 +1502,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         size: u64,
         expected: Option<&Handle>,
     ) -> Result<Handle> {
-        path(value)?;
-        self.capacity()?;
-        if !self.capabilities.write
-            || self
-                .handles
-                .values()
-                .any(|(_, state)| matches!(state, State::Upload { .. }))
-        {
-            return Err(Error::Invalid);
-        }
-        if let Some(handle) = expected {
-            if !matches!(self.state(handle)?, State::Read { path, strict: true, .. } if path == value)
-            {
-                return Err(Error::Invalid);
-            }
-        }
+        self.validate_upload_begin(value, expected)?;
         match self
             .exchange(
                 Operation::BeginUpload {
@@ -1252,6 +1519,25 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             }
             _ => self.protocol(),
         }
+    }
+    fn validate_upload_begin(&self, value: &str, expected: Option<&Handle>) -> Result<()> {
+        path(value)?;
+        self.capacity()?;
+        if !self.capabilities.write
+            || self
+                .handles
+                .values()
+                .any(|(_, state)| matches!(state, State::Upload { .. }))
+        {
+            return Err(Error::Invalid);
+        }
+        if let Some(handle) = expected {
+            if !matches!(self.state(handle)?, State::Read { path, strict: true, .. } if path == value)
+            {
+                return Err(Error::Invalid);
+            }
+        }
+        Ok(())
     }
     pub async fn write(&mut self, handle: &Handle, bytes: &[u8]) -> Result<u64> {
         let (size, written) = match self.state(handle)? {
@@ -1346,7 +1632,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         value: &str,
         sink: &mut (impl AsyncWrite + Unpin),
     ) -> Result<u64> {
-        self.download_path(value, sink, false).await
+        self.download_path(value, sink, false, false).await
     }
     pub async fn download_readable_path(
         &mut self,
@@ -1354,13 +1640,54 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         sink: &mut (impl AsyncWrite + Unpin),
     ) -> Result<u64> {
         let readable = self.read_links_advertised();
-        self.download_path(value, sink, readable).await
+        self.download_path(value, sink, readable, false).await
     }
+    /// For a dedicated transfer channel. Uses bounded ranges on supporting
+    /// hosts and selects single-chunk requests before opening on older hosts.
+    /// An interrupted range retires the channel; it never replays a request.
+    pub async fn download_readable_path_batched(
+        &mut self,
+        value: &str,
+        sink: &mut (impl AsyncWrite + Unpin),
+    ) -> Result<u64> {
+        let readable = self.read_links_advertised();
+        let ranged = self
+            .operations
+            .as_ref()
+            .is_some_and(rpc::OperationCapabilities::allows_read_range);
+        self.download_path(value, sink, readable, ranged).await
+    }
+
+    /// Streams the suffix of an already-open file into a sink positioned at
+    /// `offset`, then closes the handle and flushes the sink. The caller owns
+    /// prefix verification, local staging, and publication. Returns full size.
+    pub async fn download_readable_handle_from(
+        &mut self,
+        handle: Handle,
+        offset: u64,
+        sink: &mut (impl AsyncWrite + Unpin),
+    ) -> Result<u64> {
+        let size = match self.state(&handle)? {
+            State::Read { size, .. } if offset <= *size => *size,
+            _ => return Err(Error::Invalid),
+        };
+        let ranged = self
+            .operations
+            .as_ref()
+            .is_some_and(rpc::OperationCapabilities::allows_read_range);
+        let transfer = Transfer {
+            client: self,
+            complete: false,
+        };
+        Self::download_opened(transfer, handle, offset, size, sink, ranged).await
+    }
+
     async fn download_path(
         &mut self,
         value: &str,
         sink: &mut (impl AsyncWrite + Unpin),
         readable: bool,
+        ranged: bool,
     ) -> Result<u64> {
         let transfer = Transfer {
             client: self,
@@ -1368,8 +1695,28 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         };
         let (handle, info) = transfer.client.open_read_path(value, readable).await?;
         let size = metadata(&info)?;
-        let mut offset = 0;
+        Self::download_opened(transfer, handle, 0, size, sink, ranged).await
+    }
+
+    async fn download_opened(
+        transfer: Transfer<'_, S>,
+        handle: Handle,
+        mut offset: u64,
+        size: u64,
+        sink: &mut (impl AsyncWrite + Unpin),
+        ranged: bool,
+    ) -> Result<u64> {
         loop {
+            if ranged {
+                offset = transfer
+                    .client
+                    .read_range_to(&handle, offset, size, sink)
+                    .await?;
+                if offset == size {
+                    break;
+                }
+                continue;
+            }
             let chunk = transfer
                 .client
                 .read(
@@ -1426,14 +1773,105 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         expected: Option<&Handle>,
         source: &mut (impl AsyncRead + Unpin),
     ) -> Result<u64> {
+        self.upload_observed(value, size, expected, source, None)
+            .await
+    }
+
+    pub async fn upload_checkpointed(
+        &mut self,
+        value: &str,
+        size: u64,
+        expected: Option<&Handle>,
+        source: &mut (impl AsyncRead + Unpin),
+        checkpoint: &mut dyn UploadCheckpoint,
+    ) -> Result<u64> {
+        self.upload_checkpointed_with_progress(value, size, expected, source, checkpoint, None)
+            .await
+    }
+
+    /// Reports only server-acknowledged offsets, including the initial zero
+    /// after Begin. A callback error aborts the exact unfinished handle.
+    pub async fn upload_checkpointed_with_progress(
+        &mut self,
+        value: &str,
+        size: u64,
+        expected: Option<&Handle>,
+        source: &mut (impl AsyncRead + Unpin),
+        checkpoint: &mut dyn UploadCheckpoint,
+        progress: Option<UploadProgress<'_>>,
+    ) -> Result<u64> {
+        let mut interruption = UploadInterruption::NoRequest;
+        self.upload_observed(
+            value,
+            size,
+            expected,
+            source,
+            Some(UploadObservation {
+                checkpoint,
+                interruption: &mut interruption,
+                progress,
+            }),
+        )
+        .await
+    }
+
+    pub(crate) async fn upload_observed(
+        &mut self,
+        value: &str,
+        size: u64,
+        expected: Option<&Handle>,
+        source: &mut (impl AsyncRead + Unpin),
+        mut observation: Option<UploadObservation<'_, '_, '_>>,
+    ) -> Result<u64> {
+        use UploadCheckpointEvent as Event;
+        if let Some(observation) = &mut observation {
+            self.validate_upload_begin(value, expected)?;
+            self.ready()?;
+            checkpoint_before(&self.cancel, observation.checkpoint, Event::BeforeBegin).await?;
+            *observation.interruption = UploadInterruption::StageMayExist;
+        }
         // The exchange itself closes uncertain/dropped admission. A fully
         // received pre-admission refusal has created no upload and must leave
         // the source unread so the caller can obtain a fresh collision review.
-        let handle = self.begin_upload(value, size, expected).await?;
+        let handle = match self.begin_upload(value, size, expected).await {
+            Ok(handle) => handle,
+            Err(error) => {
+                if let Some(observation) = &mut observation {
+                    match &error {
+                        Error::Remote { code, .. } => {
+                            *observation.interruption = UploadInterruption::NoRequest;
+                            checkpoint_settlement(
+                                observation.checkpoint,
+                                Event::BeginRefused { code: *code },
+                            )
+                            .await?;
+                        }
+                        _ => {
+                            // The original wire failure remains the primary result.
+                            let _ = checkpoint_settlement(
+                                observation.checkpoint,
+                                Event::BeginUncertain,
+                            )
+                            .await;
+                        }
+                    }
+                }
+                return Err(error);
+            }
+        };
         let transfer = Transfer {
             client: self,
             complete: false,
         };
+        if let Some(observation) = &mut observation {
+            checkpoint_settlement(observation.checkpoint, Event::BeginAcknowledged).await?;
+            if let Err(error) = observation.report(0) {
+                let deadline = tokio::time::Instant::now() + DEADLINE;
+                return Err(transfer
+                    .abort(&handle, Error::LocalIo(error.kind()), deadline)
+                    .await);
+            }
+        }
         let mut bytes = vec![0; transfer.client.capabilities.chunk_limit];
         let mut offset = 0;
         while offset < size {
@@ -1457,6 +1895,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
                 return Err(Error::Invalid);
             }
             offset = transfer.client.write(&handle, &bytes[..read]).await?;
+            if let Some(observation) = &mut observation {
+                if let Err(error) = observation.report(offset) {
+                    let deadline = tokio::time::Instant::now() + DEADLINE;
+                    return Err(transfer
+                        .abort(&handle, Error::LocalIo(error.kind()), deadline)
+                        .await);
+                }
+            }
         }
         transfer.client.ready()?;
         let deadline = tokio::time::Instant::now() + DEADLINE;
@@ -1476,7 +1922,43 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         if extra != 0 {
             return Err(Error::Invalid);
         }
-        match transfer.client.finish_upload(&handle).await {
+        if let Some(observation) = &mut observation {
+            transfer.client.ready()?;
+            checkpoint_before(
+                &transfer.client.cancel,
+                observation.checkpoint,
+                Event::BeforeFinish,
+            )
+            .await?;
+            *observation.interruption = UploadInterruption::PublicationMayHaveOccurred;
+        }
+        let result = transfer.client.finish_upload(&handle).await;
+        if let Some(observation) = &mut observation {
+            let event = match &result {
+                Ok(size) => Event::FinishAcknowledged { size: *size },
+                Err(Error::Remote { code, .. }) if *code != rpc::ErrorCode::RecoveryRequired => {
+                    Event::FinishRefused { code: *code }
+                }
+                _ => Event::FinishUncertain,
+            };
+            let settled = checkpoint_settlement(observation.checkpoint, event).await;
+            if event != Event::FinishUncertain {
+                settled.map_err(|error| Error::UncertainFinish(Box::new(error)))?;
+            }
+            if event == Event::FinishUncertain {
+                return result.map_err(|error| match error {
+                    Error::UncertainFinish(_)
+                    | Error::Remote {
+                        code: rpc::ErrorCode::RecoveryRequired,
+                        ..
+                    } => error,
+                    // An armed job stays uncertain even if this invocation
+                    // encountered a final local retirement before exchange.
+                    other => Error::UncertainFinish(Box::new(other)),
+                });
+            }
+        }
+        match result {
             Ok(size) => {
                 transfer.finish();
                 Ok(size)
@@ -1496,6 +1978,32 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             Err(error) => Err(error),
         }
     }
+}
+
+async fn checkpoint_before(
+    cancel: &CancellationToken,
+    checkpoint: &mut dyn UploadCheckpoint,
+    event: UploadCheckpointEvent,
+) -> Result<()> {
+    bounded(cancel, async {
+        checkpoint
+            .record(event)
+            .await
+            .map_err(Error::UploadCheckpoint)
+    })
+    .await
+}
+
+async fn checkpoint_settlement(
+    checkpoint: &mut dyn UploadCheckpoint,
+    event: UploadCheckpointEvent,
+) -> Result<()> {
+    // A typed result may already have crossed the wire. Allow the local journal
+    // to settle that observation even if the account is concurrently retiring.
+    tokio::time::timeout(DEADLINE, async { checkpoint.record(event).await })
+        .await
+        .map_err(|_| Error::Deadline)?
+        .map_err(Error::UploadCheckpoint)
 }
 // Also abort on a dropped high-level transfer future while local I/O is pending.
 struct Transfer<'a, S> {
@@ -2807,6 +3315,215 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn upload_checkpoints_fence_begin_finish_and_observed_settlement() {
+        use std::sync::Mutex;
+        use UploadCheckpointEvent as Event;
+
+        struct Journal {
+            events: Arc<Mutex<Vec<Event>>>,
+            fail: Option<Event>,
+        }
+        impl UploadCheckpoint for Journal {
+            fn record(&mut self, event: Event) -> UploadCheckpointFuture<'_> {
+                Box::pin(async move {
+                    self.events.lock().unwrap().push(event);
+                    if self.fail == Some(event) {
+                        return Err(UploadCheckpointError);
+                    }
+                    Ok(())
+                })
+            }
+        }
+
+        #[derive(Clone, Copy)]
+        enum Case {
+            BeforeBeginFailed,
+            BeginRefused,
+            BeginLost,
+            BeforeFinishFailed,
+            FinishLost,
+            FinishRefused,
+            FinishRecoveryRequired,
+            CompletionFailed,
+            Completed,
+        }
+        use Case::*;
+        for case in [
+            BeforeBeginFailed,
+            BeginRefused,
+            BeginLost,
+            BeforeFinishFailed,
+            FinishLost,
+            FinishRefused,
+            FinishRecoveryRequired,
+            CompletionFailed,
+            Completed,
+        ] {
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let events = Arc::new(Mutex::new(Vec::new()));
+            let observed = events.clone();
+            let server = tokio::spawn(async move {
+                scripted_open(&mut peer).await;
+                if matches!(case, BeforeBeginFailed) {
+                    assert!(crate::wire::read_frame(&mut peer).await.is_err());
+                    return;
+                }
+                let begin = request(&mut peer).await;
+                assert!(matches!(begin.operation, Operation::BeginUpload { .. }));
+                assert_eq!(*observed.lock().unwrap(), [Event::BeforeBegin]);
+                if matches!(case, BeginLost) {
+                    return;
+                }
+                let mut refusal = match case {
+                    BeginRefused => Some(rpc::ErrorCode::Exists),
+                    _ => None,
+                };
+                if refusal.is_none() {
+                    reply(&mut peer, begin.id, Reply::Upload { handle: 1 }).await;
+                }
+                let id = if refusal.is_some() {
+                    begin.id
+                } else {
+                    if matches!(case, BeforeFinishFailed) {
+                        assert!(crate::wire::read_frame(&mut peer).await.is_err());
+                        return;
+                    }
+                    let finish = request(&mut peer).await;
+                    assert!(matches!(
+                        finish.operation,
+                        Operation::FinishUpload { handle: 1 }
+                    ));
+                    assert_eq!(
+                        *observed.lock().unwrap(),
+                        [
+                            Event::BeforeBegin,
+                            Event::BeginAcknowledged,
+                            Event::BeforeFinish
+                        ]
+                    );
+                    match case {
+                        FinishLost => return,
+                        FinishRefused => refusal = Some(rpc::ErrorCode::Conflict),
+                        FinishRecoveryRequired => refusal = Some(rpc::ErrorCode::RecoveryRequired),
+                        _ => {
+                            reply(&mut peer, finish.id, Reply::Finished { size: "0".into() }).await
+                        }
+                    }
+                    finish.id
+                };
+                if let Some(code) = refusal {
+                    write_frame(
+                        &mut peer,
+                        rpc::RESPONSE,
+                        &json(&rpc::Response {
+                            id,
+                            result: None,
+                            error: Some(code),
+                            recovery_path: (code == rpc::ErrorCode::RecoveryRequired)
+                                .then(|| "/.festerm-transfer-fixture".to_owned()),
+                        })
+                        .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                }
+                assert!(crate::wire::read_frame(&mut peer).await.is_err());
+            });
+            let (_, target) = selected();
+            let mut client = Client::open(stream, target, CancellationToken::new())
+                .await
+                .unwrap();
+            let mut journal = Journal {
+                events: events.clone(),
+                fail: match case {
+                    BeforeBeginFailed => Some(Event::BeforeBegin),
+                    BeforeFinishFailed => Some(Event::BeforeFinish),
+                    CompletionFailed => Some(Event::FinishAcknowledged { size: 0 }),
+                    _ => None,
+                },
+            };
+            let result = client
+                .upload_checkpointed("/empty", 0, None, &mut tokio::io::empty(), &mut journal)
+                .await;
+            let mut expected = vec![Event::BeforeBegin];
+            match case {
+                BeforeBeginFailed => assert!(matches!(result, Err(Error::UploadCheckpoint(_)))),
+                BeginRefused => {
+                    expected.push(Event::BeginRefused {
+                        code: rpc::ErrorCode::Exists,
+                    });
+                    assert!(matches!(
+                        result,
+                        Err(Error::Remote {
+                            code: rpc::ErrorCode::Exists,
+                            ..
+                        })
+                    ));
+                }
+                BeginLost => {
+                    expected.push(Event::BeginUncertain);
+                    assert!(matches!(result, Err(Error::Transport(_))));
+                }
+                _ => {
+                    expected.extend([Event::BeginAcknowledged, Event::BeforeFinish]);
+                    match case {
+                        BeforeFinishFailed => {
+                            assert!(matches!(result, Err(Error::UploadCheckpoint(_))))
+                        }
+                        FinishLost => {
+                            expected.push(Event::FinishUncertain);
+                            assert!(matches!(result, Err(Error::UncertainFinish(_))));
+                        }
+                        FinishRefused => {
+                            expected.push(Event::FinishRefused {
+                                code: rpc::ErrorCode::Conflict,
+                            });
+                            assert!(matches!(
+                                result,
+                                Err(Error::Remote {
+                                    code: rpc::ErrorCode::Conflict,
+                                    ..
+                                })
+                            ));
+                        }
+                        FinishRecoveryRequired => {
+                            expected.push(Event::FinishUncertain);
+                            assert!(matches!(
+                                result,
+                                Err(Error::Remote {
+                                    code: rpc::ErrorCode::RecoveryRequired,
+                                    ..
+                                })
+                            ));
+                        }
+                        CompletionFailed => {
+                            expected.push(Event::FinishAcknowledged { size: 0 });
+                            assert!(
+                                matches!(result, Err(Error::UncertainFinish(error)) if matches!(*error, Error::UploadCheckpoint(_)))
+                            );
+                        }
+                        Completed => {
+                            expected.push(Event::FinishAcknowledged { size: 0 });
+                            assert_eq!(result.unwrap(), 0);
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+            }
+            assert_eq!(*events.lock().unwrap(), expected);
+            assert_eq!(
+                client.available(),
+                matches!(
+                    case,
+                    BeforeBeginFailed | BeginRefused | FinishRefused | Completed
+                )
+            );
+            drop(client);
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
     async fn rooted_client_dropped_finish_future_cannot_be_replayed() {
         let (stream, mut peer) = tokio::io::duplex(8192);
         let (received, finish_received) = tokio::sync::oneshot::channel();
@@ -3546,6 +4263,559 @@ mod tests {
             epoch: "29".into(),
         }
     }
+
+    async fn range_fixture_chunk(
+        stream: &mut DuplexStream,
+        id: u32,
+        offset: usize,
+        bytes: &[u8],
+        eof: bool,
+    ) {
+        reply(
+            stream,
+            id,
+            Reply::Read {
+                offset: offset.to_string(),
+                length: bytes.len() as u32,
+                eof,
+            },
+        )
+        .await;
+        let mut data = id.to_be_bytes().to_vec();
+        data.extend_from_slice(bytes);
+        write_frame(stream, rpc::DATA, &data).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn read_prefix_digest_verifies_before_suffix_and_only_falls_back_when_absent() {
+        const SOURCE: &[u8] = b"prefix|suffix";
+        const OFFSET: usize = 7;
+        #[derive(Clone, Copy)]
+        enum Peer {
+            Advertised,
+            Older,
+            Refused,
+            Mismatched,
+        }
+
+        for mode in [
+            Peer::Advertised,
+            Peer::Older,
+            Peer::Refused,
+            Peer::Mismatched,
+        ] {
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let scope = reviewed_scope();
+            let host_scope = scope.clone();
+            let server = tokio::spawn(async move {
+                let operations = if matches!(mode, Peer::Older) {
+                    vec![]
+                } else {
+                    vec![
+                        rpc::READ_PREFIX_DIGEST_OPERATION.into(),
+                        rpc::READ_RANGE_OPERATION.into(),
+                    ]
+                };
+                reviewed_open(&mut peer, &host_scope, operations).await;
+                let opened = request(&mut peer).await;
+                assert!(matches!(opened.operation, Operation::OpenRead { .. }));
+                let info = rpc::Metadata {
+                    kind: rpc::Kind::File,
+                    size: SOURCE.len().to_string(),
+                    modified_ms: Some("29".into()),
+                };
+                reply(
+                    &mut peer,
+                    opened.id,
+                    Reply::File {
+                        handle: 1,
+                        metadata: info.clone(),
+                    },
+                )
+                .await;
+                let prefix = request(&mut peer).await;
+                if matches!(mode, Peer::Older) {
+                    assert!(matches!(
+                        prefix.operation,
+                        Operation::Read { handle: 1, ref offset, length }
+                            if offset == "0" && length as usize == OFFSET
+                    ));
+                    range_fixture_chunk(&mut peer, prefix.id, 0, &SOURCE[..OFFSET], false).await;
+                } else {
+                    assert!(matches!(
+                        prefix.operation,
+                        Operation::ReadPrefixDigest { handle: 1, ref offset }
+                            if rpc::decimal(offset) == Some(OFFSET as u64)
+                    ));
+                    if matches!(mode, Peer::Refused) {
+                        write_frame(
+                            &mut peer,
+                            rpc::RESPONSE,
+                            &json(&rpc::Response {
+                                id: prefix.id,
+                                result: None,
+                                error: Some(rpc::ErrorCode::Denied),
+                                recovery_path: None,
+                            })
+                            .unwrap(),
+                        )
+                        .await
+                        .unwrap();
+                    } else {
+                        let digest = if matches!(mode, Peer::Mismatched) {
+                            Sha256::digest(b"changed prefix")
+                        } else {
+                            Sha256::digest(&SOURCE[..OFFSET])
+                        };
+                        reply(
+                            &mut peer,
+                            prefix.id,
+                            Reply::ReadPrefixDigest {
+                                offset: OFFSET.to_string(),
+                                digest: digest.into(),
+                                metadata: info,
+                            },
+                        )
+                        .await;
+                    }
+                }
+                if matches!(mode, Peer::Refused | Peer::Mismatched) {
+                    let mut byte = [0];
+                    assert_eq!(peer.read(&mut byte).await.unwrap(), 0);
+                    return;
+                }
+                let suffix = request(&mut peer).await;
+                match (&suffix.operation, mode) {
+                    (
+                        Operation::Read {
+                            handle: 1, offset, ..
+                        },
+                        Peer::Older,
+                    )
+                    | (
+                        Operation::ReadRange {
+                            handle: 1, offset, ..
+                        },
+                        Peer::Advertised,
+                    ) => {
+                        assert_eq!(rpc::decimal(offset), Some(OFFSET as u64));
+                    }
+                    _ => panic!("unexpected first suffix request: {:?}", suffix.operation),
+                }
+                range_fixture_chunk(&mut peer, suffix.id, OFFSET, &SOURCE[OFFSET..], true).await;
+                let close = request(&mut peer).await;
+                assert!(matches!(close.operation, Operation::Close { handle: 1 }));
+                reply(&mut peer, close.id, Reply::Closed).await;
+            });
+            let (mut client, _) = Client::open_host_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let (handle, _) = client.open_readable_file("/source").await.unwrap();
+            let mut suffix = Vec::new();
+            let result = client
+                .verify_read_prefix(
+                    &handle,
+                    OFFSET as u64,
+                    Sha256::digest(&SOURCE[..OFFSET]).into(),
+                )
+                .await;
+            match mode {
+                Peer::Advertised | Peer::Older => {
+                    result.unwrap();
+                    assert_eq!(
+                        client
+                            .download_readable_handle_from(handle, OFFSET as u64, &mut suffix)
+                            .await
+                            .unwrap(),
+                        SOURCE.len() as u64
+                    );
+                    assert_eq!(suffix, SOURCE[OFFSET..]);
+                }
+                Peer::Refused | Peer::Mismatched => {
+                    let expected = if matches!(mode, Peer::Refused) {
+                        rpc::ErrorCode::Denied
+                    } else {
+                        rpc::ErrorCode::Conflict
+                    };
+                    assert!(matches!(result, Err(Error::Remote { code, .. }) if code == expected));
+                    assert!(suffix.is_empty());
+                }
+            }
+            drop(client);
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn read_range_amortizes_latency_and_keeps_old_host_fallback() {
+        const RTT: std::time::Duration = std::time::Duration::from_millis(60);
+        const FULL_CHUNKS: usize = 16;
+        let contents = Arc::new(
+            (0..rpc::CHUNK_LIMIT * FULL_CHUNKS + 17)
+                .map(|position| (position % 251) as u8)
+                .collect::<Vec<_>>(),
+        );
+        for (advertised, expected_requests) in [(false, 17), (true, 3)] {
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let scope = reviewed_scope();
+            let host_scope = scope.clone();
+            let source = contents.clone();
+            let server = tokio::spawn(async move {
+                let operations = advertised
+                    .then(|| rpc::READ_RANGE_OPERATION.to_owned())
+                    .into_iter()
+                    .collect();
+                reviewed_open(&mut peer, &host_scope, operations).await;
+                let opened = request(&mut peer).await;
+                assert!(matches!(opened.operation, Operation::OpenRead { .. }));
+                reply(
+                    &mut peer,
+                    opened.id,
+                    Reply::File {
+                        handle: 1,
+                        metadata: rpc::Metadata {
+                            kind: rpc::Kind::File,
+                            size: source.len().to_string(),
+                            modified_ms: None,
+                        },
+                    },
+                )
+                .await;
+                let mut offset = 0;
+                let mut requests = 0;
+                while offset < source.len() {
+                    let call = request(&mut peer).await;
+                    let (handle, requested, length, count) = match call.operation {
+                        Operation::ReadRange {
+                            handle,
+                            offset,
+                            length,
+                        } if advertised => (handle, offset, length, rpc::READ_RANGE_CHUNKS),
+                        Operation::Read {
+                            handle,
+                            offset,
+                            length,
+                        } if !advertised => (handle, offset, length, 1),
+                        _ => panic!("unexpected download operation"),
+                    };
+                    assert_eq!(handle, 1);
+                    assert_eq!(requested, offset.to_string());
+                    assert_eq!(length as usize, rpc::CHUNK_LIMIT);
+                    requests += 1;
+                    tokio::time::sleep(RTT).await;
+                    for _ in 0..count {
+                        let next = (offset + length as usize).min(source.len());
+                        let eof = next == source.len();
+                        range_fixture_chunk(&mut peer, call.id, offset, &source[offset..next], eof)
+                            .await;
+                        offset = next;
+                        if eof {
+                            break;
+                        }
+                    }
+                }
+                let close = request(&mut peer).await;
+                assert!(matches!(close.operation, Operation::Close { handle: 1 }));
+                reply(&mut peer, close.id, Reply::Closed).await;
+                requests
+            });
+            let (mut client, _) = Client::open_host_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let started = tokio::time::Instant::now();
+            let mut output = Vec::new();
+            assert_eq!(
+                client
+                    .download_readable_path_batched("/source", &mut output)
+                    .await
+                    .unwrap(),
+                contents.len() as u64
+            );
+            assert_eq!(&output, contents.as_ref());
+            assert_eq!(started.elapsed(), RTT * expected_requests as u32);
+            assert_eq!(server.await.unwrap(), expected_requests);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn read_range_stall_or_cancel_retires_the_dedicated_stream_without_replay() {
+        use std::{
+            pin::Pin,
+            task::{Context, Poll},
+        };
+
+        struct Sink {
+            seen: Vec<u8>,
+            cancel: Option<CancellationToken>,
+        }
+        impl AsyncWrite for Sink {
+            fn poll_write(
+                mut self: Pin<&mut Self>,
+                _: &mut Context<'_>,
+                bytes: &[u8],
+            ) -> Poll<io::Result<usize>> {
+                self.seen.extend_from_slice(bytes);
+                if let Some(cancel) = &self.cancel {
+                    cancel.cancel();
+                }
+                Poll::Ready(Ok(bytes.len()))
+            }
+            fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+            fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+        }
+
+        for cancel_during_range in [false, true] {
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let scope = reviewed_scope();
+            let host_scope = scope.clone();
+            let server = tokio::spawn(async move {
+                reviewed_open(
+                    &mut peer,
+                    &host_scope,
+                    vec![rpc::READ_RANGE_OPERATION.into()],
+                )
+                .await;
+                let opened = request(&mut peer).await;
+                assert!(matches!(opened.operation, Operation::OpenRead { .. }));
+                reply(
+                    &mut peer,
+                    opened.id,
+                    Reply::File {
+                        handle: 1,
+                        metadata: rpc::Metadata {
+                            kind: rpc::Kind::File,
+                            size: (rpc::CHUNK_LIMIT + 1).to_string(),
+                            modified_ms: None,
+                        },
+                    },
+                )
+                .await;
+                let range = request(&mut peer).await;
+                assert!(matches!(
+                    range.operation,
+                    Operation::ReadRange { handle: 1, .. }
+                ));
+                range_fixture_chunk(&mut peer, range.id, 0, &vec![0xa1; rpc::CHUNK_LIMIT], false)
+                    .await;
+                assert!(crate::wire::read_frame(&mut peer).await.is_err());
+            });
+            let cancel = CancellationToken::new();
+            let (mut client, _) = Client::open_host_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                cancel.clone(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let mut sink = Sink {
+                seen: Vec::new(),
+                cancel: cancel_during_range.then_some(cancel),
+            };
+            let started = tokio::time::Instant::now();
+            let result = client
+                .download_readable_path_batched("/source", &mut sink)
+                .await;
+            if cancel_during_range {
+                assert!(matches!(result, Err(Error::Cancelled)));
+            } else {
+                assert!(matches!(result, Err(Error::Deadline)));
+                assert_eq!(started.elapsed(), DEADLINE);
+            }
+            assert_eq!(sink.seen, vec![0xa1; rpc::CHUNK_LIMIT]);
+            assert!(!client.available());
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn read_range_pending_sink_write_cannot_resume_at_exact_deadline() {
+        use std::{
+            task::{Context, Poll, Waker},
+            time::Duration,
+        };
+        use tokio::time::{advance, Instant};
+
+        // Put the exact deadline between timer ticks. The range fence still
+        // needs to win when the sink wakes before the rounded timer.
+        advance(Duration::from_nanos(1)).await;
+        for cancel_at_deadline in [false, true] {
+            let cancel = CancellationToken::new();
+            let (mut sink, mut peer) = tokio::io::duplex(1);
+            sink.write_all(b"a").await.unwrap();
+            let deadline = Instant::now() + DEADLINE;
+            {
+                let write = range_step(&cancel, deadline, async {
+                    sink.write_all(b"b")
+                        .await
+                        .map_err(|error| Error::LocalIo(error.kind()))
+                });
+                tokio::pin!(write);
+                let mut context = Context::from_waker(Waker::noop());
+                assert!(write.as_mut().poll(&mut context).is_pending());
+                advance(DEADLINE).await;
+                assert_eq!(Instant::now(), deadline);
+                let mut first = [0];
+                peer.read_exact(&mut first).await.unwrap();
+                assert_eq!(&first, b"a");
+                if cancel_at_deadline {
+                    cancel.cancel();
+                }
+                let outcome = write.as_mut().poll(&mut context);
+                assert!(matches!(
+                    (cancel_at_deadline, outcome),
+                    (false, Poll::Ready(Err(Error::Deadline)))
+                        | (true, Poll::Ready(Err(Error::Cancelled)))
+                ));
+            }
+            drop(sink);
+            assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn recovery_binding_requires_advertisement_and_canonical_response() {
+        for (advertised, binding) in [
+            (false, "".to_owned()),
+            (true, "0".repeat(31)),
+            (true, "0123456789ab4def8123456789abcdeF".to_owned()),
+            (true, "0123456789ab4def7123456789abcdef".to_owned()),
+            (true, "a".repeat(2048)),
+        ] {
+            let scope = reviewed_scope();
+            let expected = scope.clone();
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let server = tokio::spawn(async move {
+                let operations = advertised
+                    .then(|| rpc::RECOVERY_BINDING_OPERATION.to_owned())
+                    .into_iter()
+                    .collect();
+                reviewed_open(&mut peer, &expected, operations).await;
+                let call = request(&mut peer).await;
+                if advertised {
+                    assert!(matches!(call.operation, Operation::RecoveryBinding {}));
+                    let payload = serde_json::json!({
+                        "id": call.id,
+                        "result": {"type": "recovery_binding", "binding": binding},
+                    });
+                    write_frame(
+                        &mut peer,
+                        rpc::RESPONSE,
+                        &serde_json::to_vec(&payload).unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                } else {
+                    assert!(matches!(call.operation, Operation::Ping {}));
+                    reply(&mut peer, call.id, Reply::Pong).await;
+                }
+            });
+            let (mut client, _) = Client::open_host_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            if advertised {
+                assert!(matches!(
+                    client.recovery_binding().await,
+                    Err(Error::Protocol)
+                ));
+                assert!(!client.available());
+            } else {
+                assert_eq!(client.recovery_binding().await.unwrap(), None);
+                client.ping().await.unwrap();
+            }
+            server.await.unwrap();
+        }
+    }
+
+    #[cfg(feature = "host-routing")]
+    #[tokio::test]
+    async fn recovery_binding_account_cutover_fences_request_and_reply() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        for before_request in [true, false] {
+            let scope = reviewed_scope();
+            let expected = scope.clone();
+            let active = Arc::new(AtomicBool::new(true));
+            let server_active = active.clone();
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let server = tokio::spawn(async move {
+                reviewed_open(
+                    &mut peer,
+                    &expected,
+                    vec![rpc::RECOVERY_BINDING_OPERATION.into()],
+                )
+                .await;
+                if !before_request {
+                    let call = request(&mut peer).await;
+                    assert!(matches!(call.operation, Operation::RecoveryBinding {}));
+                    server_active.store(false, Ordering::Release);
+                    reply(
+                        &mut peer,
+                        call.id,
+                        Reply::RecoveryBinding {
+                            binding: rpc::RecoveryBinding::new(),
+                        },
+                    )
+                    .await;
+                }
+                assert!(crate::wire::read_frame(&mut peer).await.is_err());
+            });
+            let current = active.clone();
+            let guard = crate::host_client::ordinary::OrdinaryAccountGuard::new(
+                CancellationToken::new(),
+                Arc::new(move || {
+                    if current.load(Ordering::Acquire) {
+                        Ok(())
+                    } else {
+                        Err(festerm_host_protocol::ContractError::Stale)
+                    }
+                }),
+            );
+            let (mut client, _) = Client::open_host_guarded_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                Some(&scope),
+                guard,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            if before_request {
+                active.store(false, Ordering::Release);
+            }
+            assert!(matches!(
+                client.recovery_binding().await,
+                Err(Error::Cancelled)
+            ));
+            assert!(!client.available());
+            server.await.unwrap();
+        }
+    }
+
     #[tokio::test]
     async fn allowed_locations_v4_opening_refuses_off_and_missing_mandatory_operations() {
         for case in 0..5 {
@@ -4071,6 +5341,7 @@ mod tests {
     {
         for operations in [
             vec!["delete".into(), "delete".into()],
+            vec![rpc::READ_PREFIX_DIGEST_OPERATION.into(); 2],
             vec![
                 "locations".into(),
                 "start_directory".into(),

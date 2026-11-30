@@ -123,6 +123,15 @@ impl RemoteLocation {
 }
 
 pub(crate) trait Transfers: Send + Sync {
+    #[cfg(feature = "host-clients")]
+    fn recovery_scope(
+        &self,
+    ) -> Option<(
+        festerm_tunnel_bridge::file_protocol::HostScope,
+        Option<festerm_tunnel_bridge::file_protocol::RecoveryBinding>,
+    )> {
+        None
+    }
     fn remote_locations(&self) -> Option<Vec<RemoteLocation>> {
         None
     }
@@ -207,6 +216,9 @@ pub(crate) trait Transfers: Send + Sync {
         source: &str,
         destination_dir: &str,
     ) -> Result<u64, String>;
+    fn enqueue_preview(&self, source: &str, destination_dir: &str) -> Result<u64, String> {
+        self.enqueue(Direction::Download, source, destination_dir)
+    }
     fn cancel(&self, id: u64);
     fn resolve(&self, id: u64, policy: ConflictPolicy, remember: bool);
     fn clear_finished(&self);
@@ -586,6 +598,60 @@ pub(crate) struct Ready {
     pub initial_remote_listing: Option<Listing>,
 }
 
+#[cfg(all(feature = "live-ssh", unix))]
+#[derive(Clone)]
+pub(super) struct FilesViewFolders {
+    pub remote: String,
+    pub local: String,
+    pub local_root: PathBuf,
+    identity: Arc<std::fs::File>,
+}
+
+#[cfg(all(feature = "live-ssh", unix))]
+fn open_view_root(path: &std::path::Path) -> Result<std::fs::File, String> {
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let selected = path
+        .strip_prefix("/var")
+        .ok()
+        .map(|rest| std::path::Path::new("/private/var").join(rest));
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let path = selected.as_deref().unwrap_or(path);
+    festerm_unix_security::open_absolute_directory_read_nofollow(path)
+        .map_err(|_| "The original local Files folder is unavailable".into())
+}
+
+#[cfg(all(feature = "live-ssh", unix))]
+fn view_root_identity(file: &std::fs::File) -> Result<(u64, u64), String> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = file
+        .metadata()
+        .map_err(|_| "The local Files folder is unavailable")?;
+    if metadata.nlink() == 0 {
+        return Err("The original local Files folder changed".into());
+    }
+    Ok((metadata.dev(), metadata.ino()))
+}
+
+#[cfg(all(feature = "live-ssh", unix))]
+impl FilesViewFolders {
+    pub fn validate_local(&self) -> Result<(), String> {
+        let mut directory = open_view_root(&self.local_root)?;
+        if view_root_identity(&directory)? != view_root_identity(&self.identity)? {
+            return Err("The original local Files folder changed".into());
+        }
+        for component in festerm_sftp::path::local_components(&self.local)
+            .map_err(|_| "The original local Files folder is unavailable")?
+        {
+            directory = festerm_unix_security::open_directory_read_nofollow(
+                &directory,
+                std::path::Path::new(component),
+            )
+            .map_err(|_| "The original local Files folder is unavailable")?;
+        }
+        Ok(())
+    }
+}
+
 pub(crate) enum LinkEvent {
     Status(String),
     HostKey(HostVerification),
@@ -599,6 +665,9 @@ pub(crate) enum LinkEvent {
 /// `festerm-ssh` in `sftp_link`; tests use a scripted fake.
 pub(crate) trait Connector {
     fn poll(&mut self) -> Vec<LinkEvent>;
+    fn installation_error(&self) -> Option<String> {
+        None
+    }
     fn resolve_host(&mut self, decision: HostDecision);
     fn submit_password(&mut self, password: String);
     fn cancel(&mut self);
@@ -630,12 +699,17 @@ impl FolderDraft {
 }
 
 pub(crate) struct FilesSession {
+    pub(crate) transfer_settings_outdated: bool,
+    #[cfg(all(feature = "live-ssh", unix))]
+    pub(crate) background: Option<super::transfer_queue::BackgroundQueue>,
     #[cfg(feature = "host-clients")]
     pub(crate) deletion: Option<deletion::Draft>,
     #[cfg(feature = "host-clients")]
     delete_result: Option<String>,
     #[cfg(feature = "host-clients")]
     delete_recovery: Option<String>,
+    #[cfg(feature = "host-clients")]
+    delete_uncertain: bool,
     pub(crate) remote_write: bool,
     pub(crate) folder: Option<FolderDraft>,
     pub(crate) title: String,
@@ -654,12 +728,72 @@ pub(crate) struct FilesSession {
     pub(crate) password: PasswordBuffer,
     connector: Option<Box<dyn Connector>>,
     local_root: Option<PathBuf>,
+    #[cfg(all(feature = "live-ssh", unix))]
+    local_identity: Option<Arc<std::fs::File>>,
+    #[cfg(all(feature = "live-ssh", unix))]
+    restore_view: Option<FilesViewFolders>,
     finished_seen: HashSet<u64>,
     opening: Option<(u64, String, String, String)>,
     cache_counter: u32,
 }
 
 impl FilesSession {
+    #[cfg(all(feature = "live-ssh", unix))]
+    pub(super) fn automatic_reconnect_allowed(&self) -> bool {
+        self.connector.is_none()
+            && !self.transfer_settings_outdated
+            && self.transfer_settings_reconnect_allowed()
+    }
+
+    #[cfg(all(feature = "live-ssh", unix))]
+    pub(super) fn view_folders(&self) -> Option<FilesViewFolders> {
+        Some(FilesViewFolders {
+            remote: self.remote.as_ref()?.path.clone(),
+            local: self.local.as_ref()?.path.clone(),
+            local_root: self.local_root.clone()?,
+            identity: self.local_identity.clone()?,
+        })
+    }
+
+    #[cfg(all(feature = "live-ssh", unix))]
+    pub(super) fn restoring_view(&mut self, old: &mut Self, folders: FilesViewFolders) {
+        self.link = Link::Connecting("Reconnecting".into());
+        self.restore_view = Some(folders);
+        self.background = old.background.take();
+        self.transfers_sheet = old.transfers_sheet;
+        if let Some(background) = &self.background {
+            self.rows = background.owner.rows();
+        }
+        // Retiring a transport during automatic navigation must not run the
+        // explicit-close cache deletion or cancel any projected queue rows.
+        old.local_root = None;
+        old.rows.clear();
+    }
+
+    #[cfg(all(feature = "live-ssh", unix))]
+    pub(super) fn cancel_automatic_reconnect(&mut self) {
+        self.cancel_connect();
+        self.connector = None;
+    }
+    pub(crate) fn new_transfers_available(&self) -> bool {
+        !self.transfer_settings_outdated
+    }
+
+    pub(crate) fn transfer_settings_reconnect_allowed(&self) -> bool {
+        if self.folder.is_some() || self.opening.is_some() {
+            return false;
+        }
+        #[cfg(feature = "host-clients")]
+        if self.deletion.is_some() || self.delete_uncertain {
+            return false;
+        }
+        // Read the actual foreground backend, rather than a previous frame's
+        // combined rows. Background jobs retain their independent owner.
+        self.transfers
+            .as_ref()
+            .is_none_or(|transfers| transfers.rows().iter().all(|row| row.state.finished()))
+    }
+
     pub(crate) fn remote_locations(&self) -> Option<Vec<RemoteLocation>> {
         self.transfers
             .as_ref()
@@ -706,6 +840,7 @@ impl FilesSession {
         connector: Box<dyn Connector>,
     ) -> Self {
         Self {
+            transfer_settings_outdated: false,
             title,
             subtitle,
             link: Link::Connecting("Connecting".to_owned()),
@@ -715,6 +850,8 @@ impl FilesSession {
             delete_result: None,
             #[cfg(feature = "host-clients")]
             delete_recovery: None,
+            #[cfg(feature = "host-clients")]
+            delete_uncertain: false,
             remote_write: false,
             folder: None,
             remote: None,
@@ -722,12 +859,18 @@ impl FilesSession {
             transfers: None,
             rows: Vec::new(),
             transfers_sheet: false,
+            #[cfg(all(feature = "live-ssh", unix))]
+            background: None,
             remember: false,
             notice: None,
             reconnect_error: None,
             password: PasswordBuffer::default(),
             connector: Some(connector),
             local_root: None,
+            #[cfg(all(feature = "live-ssh", unix))]
+            local_identity: None,
+            #[cfg(all(feature = "live-ssh", unix))]
+            restore_view: None,
             finished_seen: HashSet::new(),
             opening: None,
             cache_counter: 0,
@@ -758,6 +901,21 @@ impl FilesSession {
             .start_dir
             .clone()
             .unwrap_or_else(|| ready.remote.home());
+        #[cfg(all(feature = "live-ssh", unix))]
+        let restore = self.restore_view.take();
+        #[cfg(all(feature = "live-ssh", unix))]
+        if let Some(folders) = &restore {
+            if ready.local_root.as_os_str() != folders.local_root.as_os_str()
+                || remote_start != folders.remote
+            {
+                self.link = Link::Failed("The original Files folders changed".into());
+                return;
+            }
+            if let Err(error) = folders.validate_local() {
+                self.link = Link::Failed(error);
+                return;
+            }
+        }
         let mut remote = Pane::new(ready.remote, remote_start.clone());
         if let Some(listing) = ready.initial_remote_listing {
             if listing.path != remote_start {
@@ -769,17 +927,53 @@ impl FilesSession {
             remote.load(remote_start, ctx);
         }
         let local_start = ready.local.home();
+        #[cfg(all(feature = "live-ssh", unix))]
+        let local_start = restore.map_or(local_start, |folders| folders.local);
         let mut local = Pane::new(ready.local, local_start.clone());
         local.load(local_start, ctx);
         self.remote = Some(remote);
         self.local = Some(local);
         self.transfers = Some(ready.transfers);
+        #[cfg(all(feature = "live-ssh", unix))]
+        {
+            self.local_identity = open_view_root(&ready.local_root).ok().map(Arc::new);
+        }
         self.local_root = Some(ready.local_root);
         self.link = Link::Ready;
     }
 
     pub(crate) fn is_ready(&self) -> bool {
         self.link == Link::Ready
+    }
+
+    pub(crate) fn has_background_transfers(&self) -> bool {
+        #[cfg(all(feature = "live-ssh", unix))]
+        return self.background.is_some();
+        #[cfg(not(all(feature = "live-ssh", unix)))]
+        false
+    }
+
+    pub(crate) fn cancel_transfer(&self, id: u64) {
+        #[cfg(all(feature = "live-ssh", unix))]
+        if let Some(background) = self.background.as_ref().filter(|_| id >= (1 << 63)) {
+            background.owner.cancel_row(id);
+            return;
+        }
+        if let Some(transfers) = &self.transfers {
+            transfers.cancel(id);
+        }
+    }
+
+    pub(crate) fn clear_finished_transfers(&mut self) {
+        if let Some(transfers) = &self.transfers {
+            transfers.clear_finished();
+        }
+        #[cfg(all(feature = "live-ssh", unix))]
+        if let Some(background) = &self.background {
+            if let Err(error) = background.owner.clear_finished() {
+                self.notice = Some(error);
+            }
+        }
     }
 
     pub(crate) fn resolve_host(&mut self, decision: HostDecision) {
@@ -823,7 +1017,11 @@ impl FilesSession {
                         events.push(FilesEvent::Trust(identity, fingerprint));
                     }
                     LinkEvent::Ready(ready) => {
-                        self.install(*ready, ctx);
+                        if let Some(message) = connector.installation_error() {
+                            self.link = Link::Failed(message);
+                        } else {
+                            self.install(*ready, ctx);
+                        }
                         self.connector = None;
                         break;
                     }
@@ -848,6 +1046,10 @@ impl FilesSession {
         let _ = changed;
         if let Some(transfers) = self.transfers.clone() {
             self.rows = transfers.rows();
+            #[cfg(all(feature = "live-ssh", unix))]
+            if let Some(background) = self.background.as_ref() {
+                self.rows.extend(background.owner.rows());
+            }
             if let Some(message) = transfers.connection_error() {
                 self.link = Link::Failed(message);
             }
@@ -857,6 +1059,12 @@ impl FilesSession {
                 // A completed remote preview is still an automatic disclosure.
                 // Retirement drops that intent, not the downloaded local file.
                 self.notice = None;
+            }
+        }
+        #[cfg(all(feature = "live-ssh", unix))]
+        if self.transfers.is_none() {
+            if let Some(background) = &self.background {
+                self.rows = background.owner.rows();
             }
         }
         #[cfg(feature = "host-clients")]
@@ -1088,7 +1296,7 @@ impl FilesSession {
                 self.notice = Some("Could not prepare storage for the document".to_owned());
                 return None;
             }
-            match transfers.enqueue(Direction::Download, &path, &directory) {
+            match transfers.enqueue_preview(&path, &directory) {
                 Ok(id) => {
                     self.opening = Some((
                         id,
@@ -1121,6 +1329,10 @@ impl FilesSession {
 
     /// Queues the selected files of one pane toward the other.
     pub(crate) fn start_transfer(&mut self, upload: bool) {
+        if !self.new_transfers_available() {
+            self.notice = Some("Reconnect to apply transfer settings".into());
+            return;
+        }
         if upload && !self.can_upload() {
             self.notice = Some("Upload is unavailable in this read-only Files view".into());
             return;
@@ -1139,6 +1351,8 @@ impl FilesSession {
         let destination = target.path.clone();
         let mut queued = 0;
         let mut failure = None;
+        #[cfg(all(feature = "live-ssh", unix))]
+        let mut background_recipes = Vec::new();
         for entry in source.selected_files() {
             let Ok(path) = source.fs.join(&source.path, &entry.name) else {
                 continue;
@@ -1148,9 +1362,50 @@ impl FilesSession {
             } else {
                 Direction::Download
             };
+            #[cfg(all(feature = "live-ssh", unix))]
+            if let Some(background) = self.background.as_ref() {
+                let (source_label, destination_label) = if upload {
+                    (
+                        format!("Documents/{}", festerm_sftp::path::display_name(&path)),
+                        transfers.remote_path_label(&destination),
+                    )
+                } else {
+                    (
+                        transfers.remote_path_label(&path),
+                        format!(
+                            "Documents/{}",
+                            festerm_sftp::path::display_name(&destination)
+                        ),
+                    )
+                };
+                match background.recipe(
+                    direction,
+                    &path,
+                    &destination,
+                    entry.size,
+                    source_label,
+                    destination_label,
+                ) {
+                    Ok(recipe) => background_recipes.push(recipe),
+                    Err(error) => failure = Some(error),
+                }
+                continue;
+            }
             match transfers.enqueue(direction, &path, &destination) {
                 Ok(_) => queued += 1,
                 Err(error) => failure = Some(error),
+            }
+        }
+        #[cfg(all(feature = "live-ssh", unix))]
+        if !background_recipes.is_empty() {
+            if let Some(background) = self.background.as_ref() {
+                match background
+                    .owner
+                    .enqueue(background_recipes, &background.wake)
+                {
+                    Ok(ids) => queued += ids.len(),
+                    Err(error) => failure = Some(error),
+                }
             }
         }
         if let Some(pane) = if upload {
@@ -1214,7 +1469,7 @@ impl Drop for FilesSession {
 }
 
 #[cfg(test)]
-struct NoConnector;
+pub(super) struct NoConnector;
 
 #[cfg(test)]
 impl Connector for NoConnector {
@@ -1227,21 +1482,22 @@ impl Connector for NoConnector {
 }
 
 pub(crate) fn format_size(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
-    if bytes < 1000 {
+    const UNITS: [&str; 6] = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+    if bytes < 1024 {
         return format!("{bytes} B");
     }
-    let mut value = bytes as f64 / 1000.0;
+    let mut value = bytes as f64 / 1024.0;
     let mut unit = 0;
-    while value >= 1000.0 && unit + 1 < UNITS.len() {
-        value /= 1000.0;
+    while value >= 1024.0 && unit + 1 < UNITS.len() {
+        value /= 1024.0;
         unit += 1;
     }
-    if value >= 100.0 {
-        format!("{value:.0} {}", UNITS[unit])
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
-    }
+    let rounded = format!("{value:.1}");
+    format!(
+        "{} {}",
+        rounded.strip_suffix(".0").unwrap_or(&rounded),
+        UNITS[unit]
+    )
 }
 
 /// `2026-10-31` from Unix seconds (UTC), without a calendar dependency.
@@ -1270,8 +1526,10 @@ mod tests {
     #[test]
     fn files_format_sizes_and_dates_for_rows() {
         assert_eq!(format_size(512), "512 B");
-        assert_eq!(format_size(38_400_000), "38.4 MB");
-        assert_eq!(format_size(1_200_000_000), "1.2 GB");
+        assert_eq!(format_size(54 * 1024), "54 KiB");
+        assert_eq!(format_size(120 * 1024 * 1024 + 734_003), "120.7 MiB");
+        assert_eq!(format_size(38_400_000), "36.6 MiB");
+        assert_eq!(format_size(1_200_000_000), "1.1 GiB");
         assert_eq!(format_date(0), "1970-01-01");
         assert_eq!(format_date(1_782_864_000), "2026-07-01");
         assert!(is_markdown("README.MD") && !is_markdown("notes.txt"));
@@ -1341,6 +1599,119 @@ mod tests {
             start_dir: None,
             initial_remote_listing: None,
         }
+    }
+
+    #[test]
+    fn changed_transfer_settings_fence_new_work_and_wait_for_actual_foreground_jobs() {
+        let ctx = egui::Context::default();
+        let mut rows = crate::files_fixture::transfer_rows(false);
+        rows.truncate(1);
+        rows[0].state = RowState::Active;
+        let mut session = FilesSession::ready(
+            "Files".into(),
+            "Host".into(),
+            ready(Arc::new(FixtureTransfers::new(rows.clone()))),
+            &ctx,
+        );
+        // A stale/empty presented snapshot must not permit dropping live work.
+        session.rows.clear();
+        session.transfer_settings_outdated = true;
+        assert!(!session.new_transfers_available());
+        assert!(!session.transfer_settings_reconnect_allowed());
+        session.start_transfer(false);
+        assert_eq!(
+            session.notice.as_deref(),
+            Some("Reconnect to apply transfer settings")
+        );
+        assert_eq!(session.transfers.as_ref().unwrap().rows(), rows);
+        rows[0].state = RowState::Cancelled;
+        session.transfers = Some(Arc::new(FixtureTransfers::new(rows)));
+        assert!(session.transfer_settings_reconnect_allowed());
+        session.transfer_settings_outdated = false;
+        assert!(session.new_transfers_available());
+    }
+
+    #[test]
+    fn changed_transfer_settings_keep_mutation_drafts_and_unknown_delete_results() {
+        let ctx = egui::Context::default();
+        let mut session = FilesSession::ready(
+            "Files".into(),
+            "Host".into(),
+            ready(Arc::new(FixtureTransfers::new(Vec::new()))),
+            &ctx,
+        );
+        settle(&mut session, &ctx);
+        session.transfer_settings_outdated = true;
+        session.new_folder(false);
+        assert!(session.folder.is_some());
+        assert!(!session.transfer_settings_reconnect_allowed());
+        session.folder = None;
+        assert!(session.transfer_settings_reconnect_allowed());
+        #[cfg(feature = "host-clients")]
+        {
+            session.delete_uncertain = true;
+            session.delete_result = Some("Original unobserved result".into());
+            assert!(!session.transfer_settings_reconnect_allowed());
+            assert_eq!(
+                session.deletion_result(),
+                Some("Original unobserved result")
+            );
+        }
+    }
+
+    #[test]
+    fn changed_transfer_settings_ui_disables_both_directions_until_reconnect() {
+        use egui_kittest::{kittest::Queryable, Harness};
+        let ctx = egui::Context::default();
+        let mut rows = crate::files_fixture::transfer_rows(false);
+        rows.truncate(1);
+        rows[0].state = RowState::Active;
+        let mut session = FilesSession::ready(
+            "Files".into(),
+            "Host".into(),
+            ready(Arc::new(FixtureTransfers::new(rows.clone()))),
+            &ctx,
+        );
+        settle(&mut session, &ctx);
+        session
+            .remote
+            .as_mut()
+            .unwrap()
+            .selected
+            .insert("README.md".into());
+        session
+            .local
+            .as_mut()
+            .unwrap()
+            .selected
+            .insert("README.md".into());
+        session.transfer_settings_outdated = true;
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(375.0, 853.0))
+            .build_ui_state(
+                |ui, session: &mut FilesSession| {
+                    ui.set_style(crate::mobile_style(ui.style()));
+                    crate::files_ui::show(ui, session);
+                },
+                session,
+            );
+        harness.run_steps(5);
+        harness.get_by_label("Reconnect to apply transfer settings");
+        for label in ["Upload 1", "Download 1", "Reconnect"] {
+            harness.get(
+                egui_kittest::kittest::By::new()
+                    .label(label)
+                    .predicate(|node| node.is_disabled()),
+            );
+        }
+        rows[0].state = RowState::Cancelled;
+        harness.state_mut().transfers = Some(Arc::new(FixtureTransfers::new(rows)));
+        harness.run_steps(3);
+        harness.get(
+            egui_kittest::kittest::By::new()
+                .label("Reconnect")
+                .predicate(|node| !node.is_disabled()),
+        );
     }
 
     #[test]

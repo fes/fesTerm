@@ -989,3 +989,39 @@ Files remote rows retain that unavailable meaning even though the shared SFTP
 item uses Other; generic SFTP Other behavior is unchanged. Whole mixed selections
 are refused before enqueue, with no server or wire-policy change. Corrected
 native rendering remains separate from this deterministic regression.
+
+## Bounded ranges for detached HOST downloads
+
+Journal-owned HOST downloads can opt into the reviewed stream's additive
+[`read_range` operation](../dev-tunnel-files-protocol.md#optional-bounded-download-ranges).
+A single request returns up to eight original-sized chunks in order. The
+server uses the existing rooted read and protected-policy checks for every chunk.
+One range deadline bounds all of that request's chunks. There continues to be
+one request and one native file job at a time per stream. The client validates
+each chunk and gives it directly to the existing private stage writer. The
+negotiated operation preserves the existing chunk size and channel limits.
+
+Hosts without the optional operation continue to serve single-chunk requests.
+An unconsumed range closes the dedicated transfer channel. The durable
+publication barrier and no-clobber commit remain with the journal owner.
+
+Validation impact covers GUI:DTFILES-03 and GUI:MOB-14. The framed latency
+fixture compares the same bytes with and without the optional operation.
+Additional fixtures cover per-chunk protected admission, cancellation and
+deadline retirement. Physical network throughput and native runtime remain
+separate qualification.
+
+## Prefix verification for detached HOST download recovery
+
+The additive [`read_prefix_digest` operation](../dev-tunnel-files-protocol.md#optional-held-download-prefix-digest)
+verifies a local durable prefix without transmitting those bytes again. It
+hashes the prefix of the current held read handle with bounded memory and
+revalidates its rooted identity and change stamp before disclosure. The client
+selects ordinary same-handle reads for prefix verification when an older
+HOST does not advertise the operation. The first suffix request uses the
+verified offset on that same handle. A mismatch prevents suffix writes.
+
+This establishes equality of the accepted prefix with the current remote
+file. It does not assert an immutable remote version across connections or
+grant permission to publish a local stage. Validation impact covers
+GUI:DTFILES-03 and GUI:MOB-14.

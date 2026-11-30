@@ -105,6 +105,16 @@ qualification remains open; production HOME access is unchanged. On macOS, the
 new allowlist requires the qualified 27.2.1 native containment boundary; older
 systems retain the existing singleton behavior.
 
+Mobile background file jobs are in implementation under
+[ADR 0090](docs/adr/0090-mobile-background-transfer-jobs.md): a default-on durable
+queue, bounded native time and fresh pinned reconnection. Interrupted downloads
+retain a verified private prefix and resume at its durable byte offset; jobs
+without such a checkpoint offer an explicit restart.
+Attributed Android native components qualify background byte transfers,
+active cancellation and folder restoration; the owner also confirmed a physical
+iPhone 64 MiB download completed while another app remained open. Remaining
+cleanup/lifecycle gates and exact build attribution are recorded under MOB-14.
+
 An independent [read-only observation protocol](docs/remote-observation-protocol.md)
 adds explicitly approved roots, revision-checked offset reads, bounded native
 watches and daemon generation correlation. It never grants transfer writes or

@@ -174,6 +174,7 @@ impl FilesSession {
                 };
                 self.folder = None;
                 self.delete_result = None;
+                self.delete_uncertain = false;
                 self.delete_recovery = None;
                 self.notice = None;
                 self.transfers_sheet = false;
@@ -283,10 +284,12 @@ impl FilesSession {
                 self.notice = Some(message);
             }
             Received::Commit(Err(message)) => {
+                self.delete_uncertain = true;
                 self.cancel_delete();
                 self.record_delete_result(message);
             }
             Received::Commit(Ok(outcome)) => {
+                self.delete_uncertain = outcome.unknown;
                 let local = draft.local;
                 let show_recovery = local && !draft.stop.is_cancelled();
                 self.cancel_delete();

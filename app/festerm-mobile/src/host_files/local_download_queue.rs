@@ -33,7 +33,8 @@ fn refused() -> SftpSessionError {
 #[cfg(unix)]
 mod platform {
     use super::*;
-    use std::{fs::File, os::unix::fs::MetadataExt};
+    use crate::transfer_jobs::{DownloadCheckpoint, LocalIdentity, LocalStage};
+    use std::{fs::File, io, os::unix::fs::MetadataExt};
     #[derive(Clone, Copy, PartialEq, Eq)]
     struct Stamp {
         device: u64,
@@ -132,14 +133,125 @@ mod platform {
                 permissions: None,
             })
         }
+
+        fn stage_directory<'a>(&self, destination: &'a Path) -> Result<&'a str, SftpSessionError> {
+            Path::new(self.relative(destination)?)
+                .parent()
+                .and_then(Path::to_str)
+                .ok_or_else(refused)
+        }
+
+        fn output(
+            &self,
+            stage: local_download::Stage,
+            destination: &Path,
+            review: Option<Arc<Review>>,
+            byte_limit: u64,
+            checkpoint_offset: Option<u64>,
+        ) -> Result<Output, SftpSessionError> {
+            let name = destination
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(refused)?
+                .to_owned();
+            let file = if checkpoint_offset.is_none() {
+                Some(stage.writer().map_err(|_| refused())?)
+            } else {
+                None
+            };
+            Ok(Output {
+                stage,
+                file,
+                name,
+                destination: destination.to_owned(),
+                root: self.root.clone(),
+                current: self.current.clone(),
+                cancel: self.cancel.clone(),
+                review,
+                written: checkpoint_offset.unwrap_or_default(),
+                byte_limit,
+            })
+        }
+
+        #[cfg(unix)]
+        pub(in crate::host_files) fn create_checkpointed(
+            &self,
+            destination: &Path,
+            size: u64,
+            expected: (LocalIdentity, LocalIdentity),
+        ) -> Result<(Output, LocalStage), SftpSessionError> {
+            self.check()?;
+            if size > festerm_sftp::TransferConfig::default().max_file_size {
+                return Err(refused());
+            }
+            let stage = local_download::Stage::create_private(
+                &self.root,
+                self.stage_directory(destination)?,
+                expected,
+            )
+            .map_err(|_| refused())?;
+            let record = stage.recovery_record().map_err(|_| refused())?;
+            let output = self.output(stage, destination, None, size, Some(0))?;
+            Ok((output, record))
+        }
+
+        pub(in crate::host_files) fn reopen_checkpointed(
+            &self,
+            destination: &Path,
+            expected: (LocalIdentity, LocalIdentity),
+            saved: &DownloadCheckpoint,
+        ) -> Result<local_download::ReopenedStage, SftpSessionError> {
+            self.check()?;
+            local_download::Stage::reopen_private(
+                &self.root,
+                self.stage_directory(destination)?,
+                expected,
+                saved,
+                || self.check().map_err(|_| SftpError::Cancelled),
+            )
+            .map_err(|_| refused())
+        }
+
+        pub(in crate::host_files) fn resume_checkpointed(
+            &self,
+            stage: local_download::ReopenedStage,
+            destination: &Path,
+            saved: &DownloadCheckpoint,
+        ) -> Result<(Output, sha2::Sha256), SftpSessionError> {
+            let (stage, hash) = stage
+                .prepare(|| self.check().map_err(|_| SftpError::Cancelled))
+                .map_err(|_| refused())?;
+            let output = self.output(stage, destination, None, saved.total, Some(saved.offset))?;
+            Ok((output, hash))
+        }
+
+        pub(in crate::host_files) fn validate_checkpointed_source(
+            &self,
+            metadata: &SftpPathMetadata,
+        ) -> Result<(), SftpSessionError> {
+            self.check()?;
+            if metadata.file_type != SftpEntryType::File
+                || metadata
+                    .size
+                    .is_none_or(|size| size > festerm_sftp::TransferConfig::default().max_file_size)
+            {
+                return Err(refused());
+            }
+            Ok(())
+        }
     }
     impl LocalDownloadDestinations for Destinations {
         fn validate_source(&self, metadata: &SftpPathMetadata) -> Result<(), SftpSessionError> {
             self.check()?;
-            if metadata.file_type != SftpEntryType::File
-                || metadata.size.is_none_or(|size| size > MAX_DOWNLOAD)
-            {
+            if metadata.file_type != SftpEntryType::File || metadata.size.is_none() {
                 return Err(refused());
+            }
+            if metadata.size.is_some_and(|size| size > MAX_DOWNLOAD) {
+                return Err(SftpSessionError::LocalOperationFailed {
+                    operation: "download file",
+                    path: "Documents".into(),
+                    reason: "Enable Background transfers in Settings and reopen Files to download files larger than 16 MiB.".into(),
+                });
             }
             Ok(())
         }
@@ -209,16 +321,7 @@ mod platform {
             expected: Option<LocalReplacementReview>,
         ) -> Result<Box<dyn LocalDownloadFile>, SftpSessionError> {
             self.check()?;
-            let relative = self.relative(destination)?;
-            let parent = Path::new(relative)
-                .parent()
-                .and_then(Path::to_str)
-                .ok_or_else(refused)?;
-            let name = destination
-                .file_name()
-                .and_then(|s| s.to_str())
-                .ok_or_else(refused)?
-                .to_owned();
+            let parent = self.stage_directory(destination)?;
             let review = if let Some(expected) = expected {
                 let (id, review) = self.review.as_ref().ok_or_else(refused)?;
                 if *id != expected || review.path != destination {
@@ -229,23 +332,18 @@ mod platform {
                 None
             };
             let stage = local_download::Stage::create(&self.root, parent).map_err(|_| refused())?;
-            let file = stage.writer().map_err(|_| refused())?;
-            Ok(Box::new(Output {
+            Ok(Box::new(self.output(
                 stage,
-                file,
-                name,
-                destination: destination.to_owned(),
-                root: self.root.clone(),
-                current: self.current.clone(),
-                cancel: self.cancel.clone(),
+                destination,
                 review,
-                written: 0,
-            }))
+                MAX_DOWNLOAD,
+                None,
+            )?))
         }
     }
-    struct Output {
+    pub(in crate::host_files) struct Output {
         stage: local_download::Stage,
-        file: tokio::fs::File,
+        file: Option<tokio::fs::File>,
         name: String,
         destination: PathBuf,
         root: Arc<local_root::Root>,
@@ -253,8 +351,28 @@ mod platform {
         cancel: CancellationToken,
         review: Option<Arc<Review>>,
         written: u64,
+        byte_limit: u64,
     }
     impl Output {
+        pub(in crate::host_files) fn sync_prefix(&mut self, expected_len: u64) -> io::Result<()> {
+            self.check().map_err(|_| io::ErrorKind::PermissionDenied)?;
+            self.stage
+                .sync_prefix(expected_len)
+                .map_err(|_| io::ErrorKind::Other.into())
+        }
+
+        pub(in crate::host_files) fn retire_checkpointed(&self) -> Result<(), SftpSessionError> {
+            self.check()?;
+            self.stage
+                .retire_checkpointed(|| {
+                    if self.cancel.is_cancelled() {
+                        return Err(SftpError::Cancelled);
+                    }
+                    (self.current)()
+                })
+                .map_err(|_| refused())
+        }
+
         fn check(&self) -> Result<(), SftpSessionError> {
             if self.cancel.is_cancelled() {
                 return Err(refused());
@@ -287,21 +405,33 @@ mod platform {
             if self.check().is_err() {
                 return Poll::Ready(Err(std::io::ErrorKind::PermissionDenied.into()));
             }
-            if bytes.len() as u64 > MAX_DOWNLOAD.saturating_sub(self.written) {
+            if bytes.len() as u64 > self.byte_limit.saturating_sub(self.written) {
                 return Poll::Ready(Err(std::io::ErrorKind::FileTooLarge.into()));
             }
-            let n = std::task::ready!(Pin::new(&mut self.file).poll_write(cx, bytes))?;
+            let n = if let Some(file) = &mut self.file {
+                std::task::ready!(Pin::new(file).poll_write(cx, bytes))?
+            } else {
+                // The checkpointed transfer owns its background worker and
+                // its mutation permit through this synchronous file write.
+                self.stage.write_at(bytes, self.written)?
+            };
             self.written += n as u64;
             Poll::Ready(Ok(n))
         }
         fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-            Pin::new(&mut self.file).poll_flush(cx)
+            match &mut self.file {
+                Some(file) => Pin::new(file).poll_flush(cx),
+                None => Poll::Ready(Ok(())),
+            }
         }
         fn poll_shutdown(
             mut self: Pin<&mut Self>,
             cx: &mut Context<'_>,
         ) -> Poll<std::io::Result<()>> {
-            Pin::new(&mut self.file).poll_shutdown(cx)
+            match &mut self.file {
+                Some(file) => Pin::new(file).poll_shutdown(cx),
+                None => Poll::Ready(Ok(())),
+            }
         }
     }
     impl LocalDownloadFile for Output {
@@ -346,6 +476,8 @@ mod platform {
 }
 #[cfg(unix)]
 pub(super) use platform::Destinations;
+#[cfg(unix)]
+pub(super) use platform::Output;
 
 #[cfg(not(unix))]
 pub(super) struct Destinations;
@@ -393,6 +525,89 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
     use tokio::io::AsyncWriteExt;
+
+    #[test]
+    fn checkpointed_download_accepts_large_source_but_bounds_exact_admitted_bytes() {
+        let base = tempfile::tempdir().unwrap();
+        let root = local_root::Root::open(base.path()).unwrap();
+        let destinations =
+            Destinations::new(root.clone(), Arc::new(|| Ok(())), CancellationToken::new());
+        let mut metadata = SftpPathMetadata {
+            path: SftpPath::remote("/large"),
+            file_type: SftpEntryType::File,
+            size: Some(64 * 1024 * 1024),
+            modified_at: None,
+            permissions: None,
+        };
+        let foreground = destinations.validate_source(&metadata).unwrap_err();
+        assert!(foreground.to_string().contains("16 MiB"));
+        assert!(destinations.validate_checkpointed_source(&metadata).is_ok());
+        metadata.size = Some(festerm_sftp::TransferConfig::default().max_file_size);
+        assert!(destinations.validate_checkpointed_source(&metadata).is_ok());
+        metadata.size = metadata.size.map(|size| size + 1);
+        assert!(destinations
+            .validate_checkpointed_source(&metadata)
+            .is_err());
+        metadata.size = None;
+        assert!(destinations
+            .validate_checkpointed_source(&metadata)
+            .is_err());
+        metadata.size = Some(1);
+        metadata.file_type = SftpEntryType::Directory;
+        assert!(destinations
+            .validate_checkpointed_source(&metadata)
+            .is_err());
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (mut output, _) = destinations
+                .create_checkpointed(&root.root().join("bounded"), 3, {
+                    let identity =
+                        crate::transfer_jobs::LocalIdentity::capture(&root.directory().unwrap())
+                            .unwrap();
+                    (identity, identity)
+                })
+                .unwrap();
+            output.write_all(b"abc").await.unwrap();
+            assert!(output.write_all(b"d").await.is_err());
+            output.flush().await.unwrap();
+            output.publish().unwrap();
+            output.cleanup().unwrap();
+        });
+        assert_eq!(std::fs::read(root.root().join("bounded")).unwrap(), b"abc");
+    }
+
+    #[test]
+    fn checkpointed_download_refuses_replaced_parent_before_allocating_a_stage() {
+        use crate::transfer_jobs::LocalIdentity;
+        let base = tempfile::tempdir().unwrap();
+        let root = local_root::Root::open(base.path()).unwrap();
+        let parent = root.root().join("selected");
+        std::fs::create_dir(&parent).unwrap();
+        let expected_root = LocalIdentity::capture(&root.directory().unwrap()).unwrap();
+        let expected_parent =
+            LocalIdentity::capture(&std::fs::File::open(&parent).unwrap()).unwrap();
+        std::fs::rename(&parent, root.root().join("original")).unwrap();
+        std::fs::create_dir(&parent).unwrap();
+        let destinations = Destinations::new(root, Arc::new(|| Ok(())), CancellationToken::new());
+        assert!(destinations
+            .create_checkpointed(
+                &parent.join("download"),
+                3,
+                (expected_root, expected_parent)
+            )
+            .is_err());
+        assert_eq!(std::fs::read_dir(&parent).unwrap().count(), 0);
+        assert_eq!(
+            std::fs::read_dir(base.path().join("original"))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
 
     #[test]
     fn host_download_destination_caps_sources_and_actual_bytes_and_retires_authority() {

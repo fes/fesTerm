@@ -1,73 +1,69 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "b3b205d14033d29e632d441fc0b6ec270ae1c68dc14f46921950acf70b9da9b7"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8c7a78260d0c47f6120b2be2dfe627295aa3cd9e8fc59bdb4b9fca404aca9dbe"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native app bridges, packaged update gates, and OS wake/privacy hooks for desktop builds.
+Owns desktop packaging gates, live native smoke validation, and OS wake/open-document bridges for packaged desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
 ## Packaging gate
 
-Use for: When a packaged app decides whether it may check or install updates.
+Use for: Which packaged build can self-update and what install gate does it enforce?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker chooses developer, managed, or self-update.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns install kind, key, and the gated update flow.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating gate.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns public-key gating, scheduling, and the install-worker flow.
 
 Evidence:
-- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject checks without a verification key.
-- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only supported packaged markers self-install.
+- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject missing verification keys.
+- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only app, appimage, and nsis installs self-update.
 
 Caveats:
-- Install markers gate availability, not code signing.
 - Developer builds disable update checks by design.
-- Managed installs may check but cannot self-install.
+- Package-managed installs may check but cannot install.
 
 ## Native smoke
 
-Use for: When CI must prove a live native window and PTY work in the app event loop.
+Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
-- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the live PTY smoke flow inside the production event loop.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Builds a smoke run from env vars and requires explicit result paths.
+- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Real-window smoke driver used only in scheduled CI.
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Reads one smoke env and resolves the required child path.
 
 Evidence:
-- [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Enforces the one-of env-var contract for smoke mode.
-- [`native_emoji_fixture_requires_double_width_clusters_and_trailing_ascii`](../../app/festerm/src/native_smoke.rs) — Validates emoji width and trailing ASCII in the smoke fixture.
+- [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — Startup output alone does not count as OS-input pass.
+- [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Exactly one smoke kind and result path may be active.
 
 Caveats:
-- Exactly one smoke mode and result path may be active.
-- This exercises the live app and PTY, not mocks.
-- Platform-specific expectations stay OS-specific.
+- Exactly one smoke kind and result path may be active.
+- This exercises the live PTY and window, not mocks.
 
 ## macOS bridge
 
-Use for: When Finder and AppKit events turn into app commands and opened files.
+Use for: How do Finder opens and menu actions cross into the app?
 
-- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open events until the app drains and routes them.
-- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Emits app commands from native AppKit menu selectors.
+- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open-document AppleEvents until callbacks attach.
+- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — AppKit menu actions map to shared app commands.
 
 Evidence:
-- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Exercises Finder file-open AppleEvents through URL conversion.
-- [`native_menu_actions_map_to_shared_commands`](../../crates/festerm-macos-window/src/lib.rs) — Confirms AppKit menu actions map to shared app commands.
+- [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — Wake callback is replaceable without stale reentrancy.
+- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Finder file URLs become bounded filesystem paths.
 
 Caveats:
-- Finder opens are buffered until the app drains and routes them.
-- Menu semantics stay in app policy; the bridge only emits commands.
-- Native payloads are bounded and dropped instead of silently stored.
+- Finder opens are buffered until app callbacks drain them.
+- Bridge emits commands; app policy decides semantics.
 
 ## Wake and privacy
 
-Use for: When resume or privacy signals should wake the app or count as loss.
+Use for: Which resume events wake the app or count as a loss?
 
-- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind resume and wakes once per resume.
-- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for Windows resume broadcasts and wakes once per resume.
+- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind PrepareForSleep(false) resume signals only.
+- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for WM_POWERBROADCAST resume notifications only.
 
 Evidence:
-- [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Only resume edges wake; suspend is intentionally ignored.
-- [`automatic_and_user_visible_resume_events_wake`](../../crates/festerm-windows-power/src/lib.rs) — Treats resume broadcasts as actual wake events.
+- [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Suspend is ignored; resume is the only wake edge.
+- [`automatic_and_user_visible_resume_events_wake`](../../crates/festerm-windows-power/src/lib.rs) — Automatic and user-visible resume broadcasts wake the app.
 
 Caveats:
 - Resume counts as wake; suspend is intentionally ignored.
-- Linux privacy depends on logind and a compatible desktop session.
-- Unknown or broken platform state counts as privacy loss.
+- Linux depends on logind and a compatible desktop session.

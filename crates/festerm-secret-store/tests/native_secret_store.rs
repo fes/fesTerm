@@ -104,10 +104,38 @@ fn native_store_runs_a_disposable_put_get_update_delete_lifecycle() {
     let retrieved = require_native_result("get after put", store.get(&reference));
     retrieved.with_bytes(|bytes| assert_eq!(bytes, original.as_slice()));
 
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    for _ in 0..2048 {
+        // Match current HOST policy admission: recreate its read-only facade,
+        // but retain one encrypted provider session and read the item afresh.
+        let reader = festerm_secret_store::native_noninteractive_read_store();
+        let retrieved = require_native_result(
+            "repeated noninteractive read",
+            reader.get_noninteractive(&reference),
+        );
+        retrieved.with_bytes(|bytes| assert_eq!(bytes, original.as_slice()));
+    }
+
     let updated_secret = SecretBytes::copy_from_slice(&updated);
     require_native_result("update", store.update(&reference, &updated_secret));
     let retrieved = require_native_result("get after update", store.get(&reference));
     retrieved.with_bytes(|bytes| assert_eq!(bytes, updated.as_slice()));
+
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    {
+        let reader = festerm_secret_store::native_noninteractive_read_store();
+        let retrieved = require_native_result(
+            "fresh noninteractive value after update",
+            reader.get_noninteractive(&reference),
+        );
+        retrieved.with_bytes(|bytes| assert_eq!(bytes, updated.as_slice()));
+    }
 
     assert!(
         require_native_result("delete", store.delete(&reference)),
@@ -115,6 +143,14 @@ fn native_store_runs_a_disposable_put_get_update_delete_lifecycle() {
     );
 
     require_missing("get after delete", store.get(&reference));
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    require_missing(
+        "fresh noninteractive absence after delete",
+        festerm_secret_store::native_noninteractive_read_store().get_noninteractive(&reference),
+    );
     assert!(
         !require_native_result("repeat delete", store.delete(&reference)),
         "repeat delete must report that the disposable entry is absent"

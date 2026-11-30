@@ -6,9 +6,11 @@ use crate::{
 };
 use cap_fs_ext::DirExt;
 use cap_std::fs::Dir;
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs::File,
+    future::Future,
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Component, Path},
     sync::{Arc, Mutex},
@@ -40,6 +42,7 @@ pub fn allowed_locations_platform_supported() -> bool {
 }
 
 pub struct Filesystem {
+    recovery_binding: rpc::RecoveryBinding,
     root: Option<Dir>,
     locations: Option<Vec<locations::Location>>,
     start_in: String,
@@ -96,6 +99,7 @@ impl Filesystem {
             policy.initial_directory().to_owned()
         };
         let filesystem = Arc::new(Self {
+            recovery_binding: rpc::RecoveryBinding::new(),
             root: directory,
             locations,
             start_in,
@@ -193,7 +197,12 @@ impl Filesystem {
             version: rpc::HOST_REVIEWED_VERSION,
             write: base.write,
             operations: {
-                let mut operations = vec!["start_directory".into()];
+                let mut operations = vec![
+                    "start_directory".into(),
+                    rpc::RECOVERY_BINDING_OPERATION.into(),
+                    rpc::READ_RANGE_OPERATION.into(),
+                    rpc::READ_PREFIX_DIGEST_OPERATION.into(),
+                ];
                 if self.locations.is_some() {
                     operations.push("locations".into());
                     operations.push(rpc::READ_LINKS_OPERATION.into());
@@ -583,43 +592,67 @@ fn scoped_admission(
     deadline: tokio::time::Instant,
     cancel: CancellationToken,
 ) -> Admission {
-    Arc::new(move |stage| {
-        let mut busy = None;
-        loop {
-            if cancel.is_cancelled() {
-                return Err(io::ErrorKind::PermissionDenied.into());
+    Arc::new(move |stage| retry_policy_read(deadline, &cancel, || admission(stage)))
+}
+
+pub(crate) fn retry_policy_read<T>(
+    deadline: tokio::time::Instant,
+    cancel: &CancellationToken,
+    mut read: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
+    let mut busy = None;
+    loop {
+        if cancel.is_cancelled() {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(busy.unwrap_or_else(|| io::ErrorKind::TimedOut.into()));
+        }
+        match read() {
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                busy = Some(error);
+                // The failed callback has released its lease before waiting.
+                if !cancel.is_cancelled() {
+                    if let Some(remaining) =
+                        deadline.checked_duration_since(tokio::time::Instant::now())
+                    {
+                        std::thread::sleep(remaining.min(std::time::Duration::from_millis(25)));
+                    }
+                }
             }
-            let Some(_) = deadline
-                .checked_duration_since(tokio::time::Instant::now())
-                .filter(|remaining| !remaining.is_zero())
-            else {
-                return Err(busy.unwrap_or_else(|| io::ErrorKind::TimedOut.into()));
-            };
-            match admission(stage) {
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    busy = Some(error);
-                    // The failed callback has released its lease before waiting.
-                    if !cancel.is_cancelled() {
-                        if let Some(remaining) =
-                            deadline.checked_duration_since(tokio::time::Instant::now())
-                        {
-                            std::thread::sleep(remaining.min(std::time::Duration::from_millis(25)));
-                        }
-                    }
+            Err(error) => return Err(error),
+            Ok(value) => {
+                if cancel.is_cancelled() {
+                    return Err(io::ErrorKind::PermissionDenied.into());
                 }
-                Err(error) => return Err(error),
-                Ok(()) => {
-                    if cancel.is_cancelled() {
-                        return Err(io::ErrorKind::PermissionDenied.into());
-                    }
-                    if tokio::time::Instant::now() >= deadline {
-                        return Err(busy.unwrap_or_else(|| io::ErrorKind::TimedOut.into()));
-                    }
-                    return Ok(());
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(busy.unwrap_or_else(|| io::ErrorKind::TimedOut.into()));
                 }
+                return Ok(value);
             }
         }
-    })
+    }
+}
+
+/// A ready operation cannot win once its wire deadline has expired.
+pub(crate) async fn before_wire_deadline<F: Future>(
+    deadline: tokio::time::Instant,
+    cancel: &CancellationToken,
+    operation: F,
+) -> Option<F::Output> {
+    tokio::pin!(operation);
+    let guarded = std::future::poll_fn(|context| {
+        if tokio::time::Instant::now() >= deadline || cancel.is_cancelled() {
+            return std::task::Poll::Ready(None);
+        }
+        operation.as_mut().poll(context).map(Some)
+    });
+    tokio::select! {
+        biased;
+        _ = tokio::time::sleep_until(deadline) => None,
+        _ = cancel.cancelled() => None,
+        result = guarded => result,
+    }
 }
 
 struct Session {
@@ -832,6 +865,91 @@ impl Session {
         result
     }
 
+    fn read_prefix_digest(
+        &mut self,
+        id: u32,
+        offset: u64,
+        budget: &mut locations::ReadBudget,
+        cancel: &CancellationToken,
+        deadline: tokio::time::Instant,
+    ) -> Outcome<Reply> {
+        if !self.reviewed_operations {
+            return Err(ErrorCode::Denied.into());
+        }
+        let Some(Handle::Read {
+            stamp: captured, ..
+        }) = self.handles.get(&id)
+        else {
+            return Err(ErrorCode::Invalid.into());
+        };
+        if offset > captured.length {
+            return Err(ErrorCode::Invalid.into());
+        }
+        let Some(mut handle) = self.handles.remove(&id) else {
+            return Err(ErrorCode::Invalid.into());
+        };
+        let result = (|| {
+            let Handle::Read {
+                file,
+                path,
+                stamp: expected,
+                readable_proof,
+                ..
+            } = &mut handle
+            else {
+                return Err(ErrorCode::Invalid.into());
+            };
+            let validate = |file: &File, budget: &mut locations::ReadBudget| -> Outcome<()> {
+                budget.check()?;
+                if let Some(proof) = readable_proof.as_ref() {
+                    proof.validate(&self.filesystem, file, budget)?;
+                } else if self.filesystem.has_locations() {
+                    locations::check_file(&self.filesystem, path, file)?;
+                } else if !same(&self.filesystem.read_file(path)?.0, file)? {
+                    return Err(ErrorCode::Conflict.into());
+                }
+                if stamp(file)? != *expected {
+                    return Err(ErrorCode::Conflict.into());
+                }
+                Ok(())
+            };
+            validate(file, budget)?;
+            file.seek(SeekFrom::Start(0))?;
+            let mut hasher = Sha256::new();
+            let mut buffer = vec![0; rpc::CHUNK_LIMIT];
+            let mut remaining = offset;
+            while remaining != 0 {
+                if cancel.is_cancelled() {
+                    return Err(ErrorCode::Denied.into());
+                }
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(io::Error::from(io::ErrorKind::TimedOut).into());
+                }
+                let count = remaining.min(buffer.len() as u64) as usize;
+                file.read_exact(&mut buffer[..count])?;
+                hasher.update(&buffer[..count]);
+                remaining -= count as u64;
+            }
+            budget.check()?;
+            let info = metadata(file)?;
+            validate(file, budget)?;
+            Ok(Reply::ReadPrefixDigest {
+                offset: offset.to_string(),
+                digest: hasher.finalize().into(),
+                metadata: info,
+            })
+        })();
+        self.handles.insert(
+            id,
+            if result.is_ok() {
+                handle
+            } else {
+                Handle::Retired
+            },
+        );
+        result
+    }
+
     #[cfg(test)]
     fn execute(
         &mut self,
@@ -861,6 +979,14 @@ impl Session {
         }
         let mut budget = locations::ReadBudget::new(deadline, cancel.clone());
         let reply = match operation {
+            Operation::RecoveryBinding {} => {
+                if !self.reviewed_operations {
+                    return Err(ErrorCode::Denied.into());
+                }
+                Reply::RecoveryBinding {
+                    binding: self.filesystem.recovery_binding.clone(),
+                }
+            }
             Operation::StartDirectory {} => {
                 if !self.reviewed_operations {
                     return Err(ErrorCode::Denied.into());
@@ -1181,6 +1307,14 @@ impl Session {
                     Some(bytes),
                 ));
             }
+            Operation::ReadRange { .. } => return Err(ErrorCode::Invalid.into()),
+            Operation::ReadPrefixDigest { handle, offset } => self.read_prefix_digest(
+                handle,
+                rpc::decimal(&offset).ok_or(ErrorCode::Invalid)?,
+                &mut budget,
+                cancel,
+                deadline,
+            )?,
             Operation::Mkdir { path } => {
                 if !self.filesystem.write {
                     return Err(ErrorCode::Denied.into());
@@ -1449,7 +1583,16 @@ pub(crate) async fn serve_authorized(
     if filesystem.has_locations() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    serve_authorized_mode(stream, filesystem, admission, cancel, false, None).await
+    serve_authorized_mode(
+        stream,
+        filesystem,
+        admission,
+        cancel,
+        false,
+        None,
+        tokio::time::Instant::now() + DEADLINE,
+    )
+    .await
 }
 #[cfg(test)]
 pub(crate) async fn serve_authorized_reviewed(
@@ -1458,7 +1601,16 @@ pub(crate) async fn serve_authorized_reviewed(
     admission: Admission,
     cancel: CancellationToken,
 ) -> io::Result<()> {
-    serve_authorized_mode(stream, filesystem, admission, cancel, true, None).await
+    serve_authorized_mode(
+        stream,
+        filesystem,
+        admission,
+        cancel,
+        true,
+        None,
+        tokio::time::Instant::now() + DEADLINE,
+    )
+    .await
 }
 #[cfg(feature = "host-routing")]
 pub(crate) async fn serve_host_authorized(
@@ -1468,31 +1620,40 @@ pub(crate) async fn serve_host_authorized(
     cancel: CancellationToken,
     reviewed_operations: bool,
     opening_charge: Arc<festerm_tunnel_client::host_control::ConnectionPermit>,
+    opening_deadline: tokio::time::Instant,
 ) -> io::Result<()> {
     let permit = match filesystem.slots.clone().try_acquire_owned() {
         Ok(permit) => Arc::new(permit),
         Err(_) => {
-            let deadline = tokio::time::Instant::now() + DEADLINE;
-            let disclose = admission.clone();
-            tokio::time::timeout_at(deadline, async {
+            let disclose = scoped_admission(admission, opening_deadline, cancel.clone());
+            let native_charge = opening_charge.clone();
+            before_wire_deadline(opening_deadline, &cancel, async {
                 tokio::task::spawn_blocking(move || {
                     // Retain the existing aggregate HOST charge until the real
                     // native admission completes, even if async work retires.
-                    let _charge = opening_charge;
+                    let _charge = native_charge;
                     disclose(AdmissionStage::Disclosure)
                 })
                 .await
-                .map_err(|_| invalid())??;
-                let response = rpc::Response {
-                    id: 0,
-                    result: None,
-                    error: Some(ErrorCode::Busy),
-                    recovery_path: None,
-                };
-                write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&response)?).await
             })
             .await
+            .ok_or_else(invalid)?
             .map_err(|_| invalid())??;
+            let response = rpc::Response {
+                id: 0,
+                result: None,
+                error: Some(ErrorCode::Busy),
+                recovery_path: None,
+            };
+            before_wire_deadline(
+                opening_deadline,
+                &cancel,
+                write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&response)?),
+            )
+            .await
+            .ok_or_else(invalid)??;
+            // The live wire reply also owns the connection charge.
+            drop(opening_charge);
             return Err(invalid());
         }
     };
@@ -1503,6 +1664,7 @@ pub(crate) async fn serve_host_authorized(
         cancel,
         reviewed_operations,
         Some(permit),
+        opening_deadline,
     )
     .await
 }
@@ -1514,6 +1676,7 @@ async fn serve_authorized_mode(
     cancel: CancellationToken,
     reviewed_operations: bool,
     reserved: Option<Arc<tokio::sync::OwnedSemaphorePermit>>,
+    opening_deadline: tokio::time::Instant,
 ) -> io::Result<()> {
     // A file close retires only this stream. Global shutdown propagates down
     // through the child; stream retirement must never cancel the HOST parent.
@@ -1529,17 +1692,17 @@ async fn serve_authorized_mode(
                 .map_err(|_| invalid())?,
         ),
     };
-    let disclose = admission.clone();
+    let disclose = scoped_admission(admission.clone(), opening_deadline, cancel.clone());
     let charge = permit.clone();
-    tokio::time::timeout(
-        DEADLINE,
+    before_wire_deadline(opening_deadline, &cancel, async {
         tokio::task::spawn_blocking(move || {
             let _charge = charge;
             disclose(AdmissionStage::Disclosure)
-        }),
-    )
+        })
+        .await
+    })
     .await
-    .map_err(|_| invalid())?
+    .ok_or_else(invalid)?
     .map_err(|_| invalid())??;
     let ready = rpc::Response {
         id: 0,
@@ -1555,7 +1718,13 @@ async fn serve_authorized_mode(
         error: None,
         recovery_path: None,
     };
-    write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&ready)?).await?;
+    before_wire_deadline(
+        opening_deadline,
+        &cancel,
+        write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&ready)?),
+    )
+    .await
+    .ok_or_else(invalid)??;
     let state = Arc::new(Mutex::new(Session {
         reviewed_operations,
         #[cfg(test)]
@@ -1578,6 +1747,13 @@ async fn serve_authorized_mode(
             return Err(invalid());
         }
         previous = request.id;
+        if matches!(&request.operation, Operation::ReadRange { .. }) {
+            if !reviewed_operations {
+                return Err(invalid());
+            }
+            serve_read_range(&mut stream, &state, request, &cancel, &admission).await?;
+            continue;
+        }
         let data = if let Operation::Write { length, .. } = &request.operation {
             if *length == 0 || *length as usize > rpc::CHUNK_LIMIT {
                 return Err(invalid());
@@ -1595,67 +1771,277 @@ async fn serve_authorized_mode(
         } else {
             Vec::new()
         };
-        let session = state.clone();
-        let token = cancel.clone();
         let deadline = tokio::time::Instant::now() + DEADLINE;
-        let admission = scoped_admission(admission.clone(), deadline, token.clone());
-        let job = tokio::task::spawn_blocking(move || {
-            admission(AdmissionStage::Request)?;
-            let result = session
-                .lock()
-                .map_err(|_| Failure::from(ErrorCode::Io))
-                .and_then(|mut session| {
-                    // Queue/lock time cannot renew the admission budget.
-                    if token.is_cancelled() {
-                        return Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
-                    }
-                    if tokio::time::Instant::now() >= deadline {
-                        return Err(io::Error::from(io::ErrorKind::TimedOut).into());
-                    }
-                    session.execute_admitted(request.operation, data, &token, &admission, deadline)
-                });
-            // Admission of this concrete disclosure precedes releasing its
-            // result to async framing. No lease crosses filesystem/network I/O.
-            admission(AdmissionStage::Disclosure)?;
-            Ok::<_, io::Error>(result)
-        });
-        let result = tokio::time::timeout_at(deadline, job)
+        let prefix = matches!(&request.operation, Operation::ReadPrefixDigest { .. });
+        let execute = execute_request(
+            &state,
+            request.operation,
+            data,
+            &cancel,
+            &admission,
+            deadline,
+        );
+        if prefix {
+            let result = before_wire_deadline(deadline, &cancel, execute)
+                .await
+                .ok_or_else(invalid)??;
+            before_wire_deadline(
+                deadline,
+                &cancel,
+                write_response(&mut stream, previous, result),
+            )
             .await
-            .map_err(|_| invalid())?
-            .map_err(|_| invalid())??;
-        let (response, data) = match result {
-            Ok((result, data)) => (
-                rpc::Response {
-                    id: previous,
-                    result: Some(result),
-                    error: None,
-                    recovery_path: None,
-                },
-                data,
-            ),
-            Err(error) => (
-                rpc::Response {
-                    id: previous,
-                    result: None,
-                    error: Some(error.code),
-                    recovery_path: error.recovery,
-                },
-                None,
-            ),
-        };
-        write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&response)?).await?;
-        if let Some(data) = data {
-            let mut bytes = Vec::with_capacity(data.len() + 4);
-            bytes.extend_from_slice(&previous.to_be_bytes());
-            bytes.extend(data);
-            write_frame(&mut stream, rpc::DATA, &bytes).await?;
+            .ok_or_else(invalid)??;
+        } else {
+            write_response(&mut stream, previous, execute.await?).await?;
         }
     }
+}
+
+async fn execute_request(
+    state: &Arc<Mutex<Session>>,
+    operation: Operation,
+    data: Vec<u8>,
+    cancel: &CancellationToken,
+    admission: &Admission,
+    deadline: tokio::time::Instant,
+) -> io::Result<Outcome<(Reply, Option<Vec<u8>>)>> {
+    let session = state.clone();
+    let token = cancel.clone();
+    let admission = scoped_admission(admission.clone(), deadline, token.clone());
+    let job = tokio::task::spawn_blocking(move || {
+        admission(AdmissionStage::Request)?;
+        let result = session
+            .lock()
+            .map_err(|_| Failure::from(ErrorCode::Io))
+            .and_then(|mut session| {
+                // Queue/lock time cannot renew the admission budget.
+                if token.is_cancelled() {
+                    return Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
+                }
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(io::Error::from(io::ErrorKind::TimedOut).into());
+                }
+                session.execute_admitted(operation, data, &token, &admission, deadline)
+            });
+        // Admission of this concrete disclosure precedes releasing its
+        // result to async framing. No lease crosses filesystem/network I/O.
+        admission(AdmissionStage::Disclosure)?;
+        Ok::<_, io::Error>(result)
+    });
+    tokio::time::timeout_at(deadline, job)
+        .await
+        .map_err(|_| invalid())?
+        .map_err(|_| invalid())?
+}
+
+async fn write_response(
+    stream: &mut (impl AsyncWrite + Unpin),
+    id: u32,
+    result: Outcome<(Reply, Option<Vec<u8>>)>,
+) -> io::Result<()> {
+    let (response, data) = match result {
+        Ok((result, data)) => (
+            rpc::Response {
+                id,
+                result: Some(result),
+                error: None,
+                recovery_path: None,
+            },
+            data,
+        ),
+        Err(error) => (
+            rpc::Response {
+                id,
+                result: None,
+                error: Some(error.code),
+                recovery_path: error.recovery,
+            },
+            None,
+        ),
+    };
+    write_frame(stream, rpc::RESPONSE, &serde_json::to_vec(&response)?).await?;
+    if let Some(data) = data {
+        let mut bytes = Vec::with_capacity(data.len() + 4);
+        bytes.extend_from_slice(&id.to_be_bytes());
+        bytes.extend(data);
+        write_frame(stream, rpc::DATA, &bytes).await?;
+    }
+    Ok(())
+}
+
+async fn serve_read_range(
+    stream: &mut (impl AsyncWrite + Unpin),
+    state: &Arc<Mutex<Session>>,
+    request: rpc::Request,
+    cancel: &CancellationToken,
+    admission: &Admission,
+) -> io::Result<()> {
+    let Operation::ReadRange {
+        handle,
+        offset,
+        length,
+    } = request.operation
+    else {
+        return Err(invalid());
+    };
+    let mut offset = rpc::decimal(&offset).ok_or_else(invalid)?;
+    if length == 0 || length as usize > rpc::CHUNK_LIMIT {
+        return Err(invalid());
+    }
+    let deadline = tokio::time::Instant::now() + DEADLINE;
+    for _ in 0..rpc::READ_RANGE_CHUNKS {
+        // Process and disclose one original-sized chunk at a time. Each one
+        // uses the existing native admission, rooted proof and stamp checks.
+        let result = before_wire_deadline(
+            deadline,
+            cancel,
+            execute_request(
+                state,
+                Operation::Read {
+                    handle,
+                    offset: offset.to_string(),
+                    length,
+                },
+                Vec::new(),
+                cancel,
+                admission,
+                deadline,
+            ),
+        )
+        .await
+        .ok_or_else(invalid)??;
+        let next = match &result {
+            Ok((
+                Reply::Read {
+                    length, eof: false, ..
+                },
+                Some(_),
+            )) => Some(offset.checked_add(u64::from(*length)).ok_or_else(invalid)?),
+            _ => None,
+        };
+        before_wire_deadline(deadline, cancel, write_response(stream, request.id, result))
+            .await
+            .ok_or_else(invalid)??;
+        if let Some(next) = next {
+            offset = next;
+        } else {
+            break;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn rooted_opening_frame_ready_at_deadline_stays_off_wire() {
+        use tokio::io::AsyncReadExt;
+        use tokio::time::{sleep_until, Instant};
+
+        let (mut server, mut client) = tokio::io::duplex(8192);
+        let deadline = Instant::now() + DEADLINE;
+        let result = before_wire_deadline(deadline, &CancellationToken::new(), async {
+            sleep_until(deadline).await;
+            write_frame(&mut server, rpc::RESPONSE, b"late opening response").await
+        })
+        .await;
+        assert!(result.is_none());
+        assert!(Instant::now() >= deadline);
+        drop(server);
+        let mut received = Vec::new();
+        client.read_to_end(&mut received).await.unwrap();
+        assert!(received.is_empty());
+    }
+
+    #[tokio::test]
+    async fn read_range_revalidates_real_rooted_bytes_before_each_chunk() {
+        use crate::file_client::{Client, Error};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        for revoke_before_second_chunk in [false, true] {
+            let (path, session) = session(false);
+            let content = vec![0x6d; rpc::CHUNK_LIMIT * 2 + 1];
+            std::fs::write(path.join("source"), &content).unwrap();
+            let filesystem = session.filesystem.clone();
+            let scope = rpc::HostScope {
+                host: Default::default(),
+                installation: Default::default(),
+                epoch: "1".into(),
+            };
+            let expected = scope.clone();
+            let counts = Arc::new(AtomicUsize::new(0));
+            let checks = counts.clone();
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let worker = tokio::spawn(async move {
+                write_frame(
+                    &mut peer,
+                    rpc::HOST_DESCRIPTION,
+                    &serde_json::to_vec(&rpc::HostDescription {
+                        version: rpc::HOST_VERSION,
+                        scope: expected.clone(),
+                        filesystem: Some(filesystem.capabilities()),
+                    })
+                    .unwrap(),
+                )
+                .await
+                .unwrap();
+                let (kind, payload) = read_client_frame(&mut peer).await.unwrap();
+                let opened: rpc::HostOpen = serde_json::from_slice(&payload).unwrap();
+                assert_eq!(kind, rpc::OPEN);
+                assert_eq!(opened.version, rpc::HOST_REVIEWED_VERSION);
+                assert_eq!(opened.scope, expected);
+                serve_authorized_reviewed(
+                    peer,
+                    filesystem,
+                    Arc::new(move |stage| {
+                        if stage == AdmissionStage::Request
+                            && checks.fetch_add(1, Ordering::SeqCst) == 2
+                            && revoke_before_second_chunk
+                        {
+                            return Err(io::ErrorKind::PermissionDenied.into());
+                        }
+                        Ok(())
+                    }),
+                    CancellationToken::new(),
+                )
+                .await
+            });
+            let (mut client, _) = Client::open_host_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let mut output = Vec::new();
+            let result = client
+                .download_readable_path_batched("/source", &mut output)
+                .await;
+            if revoke_before_second_chunk {
+                assert!(matches!(
+                    result,
+                    Err(Error::Transport(io::ErrorKind::UnexpectedEof))
+                ));
+                assert_eq!(output, content[..rpc::CHUNK_LIMIT]);
+                assert!(!client.available());
+                assert_eq!(counts.load(Ordering::SeqCst), 3);
+            } else {
+                assert_eq!(result.unwrap(), content.len() as u64);
+                assert_eq!(output, content);
+                assert_eq!(counts.load(Ordering::SeqCst), 5);
+            }
+            drop(client);
+            worker.await.unwrap().unwrap_err();
+            drop(session);
+            std::fs::remove_file(path.join("source")).unwrap();
+            std::fs::remove_dir(path).unwrap();
+        }
+    }
 
     fn session(write: bool) -> (std::path::PathBuf, Session) {
         let path = crate::test_support::private_directory("festerm-rooted-files");
@@ -1696,6 +2082,82 @@ mod tests {
             .execute(operation, Vec::new(), &CancellationToken::new())
             .unwrap_or_else(|error| panic!("{:?}", error.code))
             .0
+    }
+
+    #[test]
+    fn read_prefix_digest_hashes_held_bytes_and_refuses_changed_source() {
+        let (root, mut session) = session(false);
+        let path = root.join("source");
+        let bytes = (0..rpc::CHUNK_LIMIT * 2 + 13)
+            .map(|position| (position % 251) as u8)
+            .collect::<Vec<_>>();
+        std::fs::write(&path, &bytes).unwrap();
+        let opened = run(
+            &mut session,
+            Operation::OpenRead {
+                path: "/source".into(),
+            },
+        );
+        let id = handle(opened);
+        let offset = rpc::CHUNK_LIMIT + 127;
+        let digest = |offset: usize| Operation::ReadPrefixDigest {
+            handle: id,
+            offset: offset.to_string(),
+        };
+        let cancel = CancellationToken::new();
+        assert_eq!(
+            session
+                .execute(digest(offset), vec![], &cancel)
+                .unwrap_err()
+                .code,
+            ErrorCode::Denied
+        );
+        session.reviewed_operations = true;
+        assert_eq!(
+            session
+                .execute(digest(bytes.len() + 1), vec![], &cancel)
+                .unwrap_err()
+                .code,
+            ErrorCode::Invalid
+        );
+        let (result, payload) = session.execute(digest(offset), vec![], &cancel).unwrap();
+        assert!(payload.is_none());
+        let Reply::ReadPrefixDigest {
+            offset: echoed,
+            digest: actual,
+            metadata: info,
+        } = result
+        else {
+            panic!("expected prefix digest");
+        };
+        assert_eq!(echoed, offset.to_string());
+        assert_eq!(info.size, bytes.len().to_string());
+        let expected: [u8; 32] = Sha256::digest(&bytes[..offset]).into();
+        assert_eq!(actual, expected);
+
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(offset as u64)
+            .unwrap();
+        assert_eq!(
+            session
+                .execute(digest(offset), vec![], &cancel)
+                .unwrap_err()
+                .code,
+            ErrorCode::Conflict
+        );
+        assert_eq!(
+            session
+                .execute(digest(offset), vec![], &cancel)
+                .unwrap_err()
+                .code,
+            ErrorCode::Invalid
+        );
+        drop(session);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(root).unwrap();
     }
 
     fn locations_session(policy: rpc::Policy) -> Session {
@@ -4527,6 +4989,7 @@ mod tests {
             CancellationToken::new(),
             false,
             charge,
+            tokio::time::Instant::now() + DEADLINE,
         )
         .await
         .unwrap_err();
@@ -4592,6 +5055,7 @@ mod tests {
                 CancellationToken::new(),
                 false,
                 charge,
+                tokio::time::Instant::now() + DEADLINE,
             ));
             waiting.await.unwrap();
             if abort {

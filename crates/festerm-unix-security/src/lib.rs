@@ -617,12 +617,14 @@ mod imp {
         name: &std::ffi::OsStr,
         limit: usize,
     ) -> io::Result<bool> {
-        directory_find(directory, limit, |entry| entry == name)
+        directory_has_matching_entry(directory, limit, |entry| entry == name)
     }
     pub fn directory_is_empty(directory: &File) -> io::Result<bool> {
-        directory_find(directory, 1, |_| true).map(|found| !found)
+        directory_has_matching_entry(directory, 1, |_| true).map(|found| !found)
     }
-    fn directory_find(
+    /// Checks native entry names in a retained directory without opening them.
+    /// Returns an error if proving absence would require more than `limit` entries.
+    pub fn directory_has_matching_entry(
         directory: &File,
         limit: usize,
         mut matches: impl FnMut(&std::ffi::OsStr) -> bool,
@@ -1464,8 +1466,9 @@ mod imp {
 #[cfg(unix)]
 pub use imp::{
     create_download_file, create_private_directory, current_user_home, current_user_id,
-    current_user_shell, directory_has_exact_entry, directory_is_empty, download_file_matches,
-    is_current_user_only, is_current_user_only_executable, make_private, make_private_directory,
+    current_user_shell, directory_has_exact_entry, directory_has_matching_entry,
+    directory_is_empty, download_file_matches, is_current_user_only,
+    is_current_user_only_executable, make_private, make_private_directory,
     open_absolute_directory_read_nofollow, open_directory_read_nofollow,
     open_directory_search_nofollow, open_download_parent, open_file_nofollow, open_private_file,
     preserve_security_metadata, private_storage_ancestor_qualified, remove_download_file,
@@ -1495,6 +1498,30 @@ mod tests {
         process,
         sync::atomic::{AtomicU64, Ordering},
     };
+
+    #[test]
+    fn directory_match_requires_a_complete_bounded_scan_to_prove_absence() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let fixture = TemporaryDirectory::new();
+        fs::write(fixture.0.join("ordinary"), b"ordinary").unwrap();
+        let found = |name: &std::ffi::OsStr| name.as_bytes().starts_with(b".festerm-");
+        let directory = File::open(&fixture.0).unwrap();
+        assert!(!directory_has_matching_entry(&directory, 1, found).unwrap());
+
+        fs::write(fixture.0.join("also-ordinary"), b"ordinary").unwrap();
+        assert_eq!(
+            directory_has_matching_entry(&directory, 1, found)
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::InvalidData
+        );
+        assert!(!directory_has_matching_entry(&directory, 2, found).unwrap());
+
+        // Check an actual directory entry, even for a dangling symlink.
+        std::os::unix::fs::symlink("absent", fixture.0.join(".festerm-example.part")).unwrap();
+        assert!(directory_has_matching_entry(&directory, 3, found).unwrap());
+    }
 
     #[test]
     fn absolute_directory_walk_rejects_aliases_and_preserves_search_only_ancestors() {

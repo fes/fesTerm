@@ -118,6 +118,50 @@ fn ordinary_native_key_reopens_exact_account_route_and_uses_distinct_purpose() {
 }
 
 #[test]
+fn background_files_key_reopen_only_uses_existing_ready_bound_state() {
+    let root = festerm_sessiond::private_storage::private_test_directory();
+    let index = OrdinaryKeyIndex::in_app_sandbox(root.path()).unwrap();
+    let vault = Arc::new(Vault::new(CancellationToken::new()));
+    let selected = binding(42);
+    let count = std::fs::read_dir(root.path()).unwrap().count();
+    assert!(index
+        .reopen_bound_with(vault.clone(), &selected, None, &guard())
+        .is_err());
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), count);
+    assert_eq!(vault.writes.load(Ordering::SeqCst), 0);
+    assert_eq!(vault.gets.load(Ordering::SeqCst), 0);
+
+    let first = index
+        .prepare_with(vault.clone(), &selected, &guard())
+        .unwrap();
+    let reopened = index
+        .reopen_bound_with(vault.clone(), &selected, None, &guard())
+        .unwrap();
+    assert_eq!(first.key.public_key(), reopened.key.public_key());
+    assert!(first.reference == reopened.reference);
+    let mut other_account = selected.clone();
+    other_account.account = "github:43".into();
+    assert!(index
+        .reopen_bound_with(vault.clone(), &other_account, None, &guard())
+        .is_err());
+    let path = root
+        .path()
+        .join("host-client-approvals")
+        .join(selected.name("json").unwrap());
+    let mut record: Record = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    record.ready = false;
+    let unready = serde_json::to_vec(&record).unwrap();
+    std::fs::write(&path, &unready).unwrap();
+    let gets = vault.gets.load(Ordering::SeqCst);
+    assert!(index
+        .reopen_bound_with(vault.clone(), &selected, None, &guard())
+        .is_err());
+    assert_eq!(vault.gets.load(Ordering::SeqCst), gets);
+    assert_eq!(vault.writes.load(Ordering::SeqCst), 1);
+    assert_eq!(std::fs::read(path).unwrap(), unready);
+}
+
+#[test]
 fn ordinary_ready_mismatched_key_diagnostic_never_replaces_key_or_record() {
     let root = festerm_sessiond::private_storage::private_test_directory();
     let index = OrdinaryKeyIndex::in_app_sandbox(root.path()).unwrap();

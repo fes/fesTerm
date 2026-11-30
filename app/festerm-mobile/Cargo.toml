@@ -10,8 +10,8 @@ publish = false
 
 [features]
 default = []
-live-ssh = ["dep:festerm-session", "dep:festerm-mobile-tunnels", "dep:festerm-recording", "dep:festerm-recording-export", "dep:festerm-recording-apple", "dep:festerm-unix-security", "dep:tokio"]
-host-clients = ["live-ssh", "dep:festerm-tunnel-bridge", "festerm-tunnel-bridge/host-routing", "festerm-tunnel-bridge/files-transfer", "dep:festerm-tunnel-client", "dep:festerm-host-protocol", "dep:tokio-util", "dep:serde_json"]
+live-ssh = ["dep:festerm-session", "dep:festerm-mobile-tunnels", "dep:festerm-recording", "dep:festerm-recording-export", "dep:festerm-recording-apple", "dep:festerm-unix-security", "dep:tokio", "dep:serde", "dep:serde_json"]
+host-clients = ["live-ssh", "dep:festerm-tunnel-bridge", "festerm-tunnel-bridge/host-routing", "festerm-tunnel-bridge/files-transfer", "dep:festerm-tunnel-client", "dep:festerm-host-protocol", "dep:tokio-util", "dep:serde_json", "dep:sha2"]
 native-document-smoke = ["festerm-ios-window/native-document-smoke"]
 
 [dependencies]
@@ -33,6 +33,8 @@ festerm-tunnel-client = { path = "../../crates/festerm-tunnel-client", optional 
 festerm-host-protocol = { path = "../../crates/festerm-host-protocol", optional = true }
 tokio-util = { version = "0.7", features = ["rt"], optional = true }
 serde_json = { version = "1", optional = true }
+sha2 = { version = "0.11", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
 festerm-session = { path = "../../crates/festerm-session", optional = true }
 festerm-sftp = { path = "../../crates/festerm-sftp" }
 festerm-ssh = { path = "../../crates/festerm-ssh" }
@@ -48,7 +50,7 @@ festerm-mobile-tunnels = { path = "../../crates/festerm-mobile-tunnels", feature
 festerm-unix-security = { path = "../../crates/festerm-unix-security" }
 festerm-tunnel-bridge = { path = "../../crates/festerm-tunnel-bridge", default-features = false, features = ["client", "testing", "relay"] }
 russh = { version = "0.62.5", default-features = false, features = ["ring"] }
-tokio = { version = "1.17.0", default-features = false, features = ["net", "rt", "sync", "time", "io-util", "macros"] }
+tokio = { version = "1.17.0", default-features = false, features = ["net", "rt", "sync", "time", "io-util", "macros", "test-util"] }
 egui_kittest = { version = "0.36", features = ["snapshot", "wgpu"] }
 serde_json = "1"
 sha2 = "0.11"

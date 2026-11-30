@@ -2,7 +2,7 @@ package io.github.fes.festerm;
 
 import java.io.IOException;
 
-/** Shared metadata predicates; only the Activity can turn OS handles into capabilities. */
+/** Shared metadata predicates used before native app storage is exposed. */
 final class NativeStorageChecks {
     static void privateEntry(int process, int application, int owner, int mode,
             long links, boolean correctType, boolean directory) throws IOException {

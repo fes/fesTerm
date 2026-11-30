@@ -18,6 +18,8 @@ pub enum SftpError {
     Disconnected(String),
     Timeout(String),
     Cancelled,
+    /// The final publication may have occurred without a durable result.
+    PublicationUncertain,
     /// A configured resource bound was hit.
     LimitExceeded(String),
     Unsupported(String),
@@ -41,6 +43,9 @@ impl fmt::Display for SftpError {
             Self::Disconnected(m) => write!(f, "disconnected: {m}"),
             Self::Timeout(m) => write!(f, "timed out: {m}"),
             Self::Cancelled => f.write_str("cancelled"),
+            Self::PublicationUncertain => {
+                f.write_str("publication is uncertain. Review the destination before retrying")
+            }
             Self::LimitExceeded(m) => write!(f, "limit exceeded: {m}"),
             Self::Unsupported(m) => write!(f, "unsupported: {m}"),
             Self::Remote(m) => write!(f, "server error: {m}"),

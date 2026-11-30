@@ -3544,6 +3544,9 @@ pub enum GuiSftpSessionConnectError {
     InteractiveAuthenticationUnsupported,
     HostKeyRejected,
     Cancelled,
+    /// The SSH establishment worker classified this pre-authentication
+    /// failure as transport-retryable. Host trust and auth refusals stay distinct.
+    TransportUnavailable(String),
     /// A GUI SFTP session could not be established, carrying a short,
     /// human-readable detail (e.g. "connection refused", "SSH shell request
     /// was rejected", "authentication failed") so the UI can surface a
@@ -3559,7 +3562,7 @@ impl fmt::Display for GuiSftpSessionConnectError {
             ),
             Self::HostKeyRejected => formatter.write_str("SSH host key was rejected"),
             Self::Cancelled => formatter.write_str("GUI SFTP connection was cancelled"),
-            Self::ConnectionFailed(detail) => {
+            Self::TransportUnavailable(detail) | Self::ConnectionFailed(detail) => {
                 write!(formatter, "could not establish GUI SFTP session: {detail}")
             }
         }
@@ -3728,6 +3731,9 @@ async fn establish_gui_sftp_session(
         AuthenticatedHandleAttempt::Permanent(ConnectionFailure::HostTrust, _)
         | AuthenticatedHandleAttempt::Retryable(ConnectionFailure::HostTrust, _) => {
             return Err(GuiSftpSessionConnectError::HostKeyRejected);
+        }
+        AuthenticatedHandleAttempt::Retryable(ConnectionFailure::Transport, detail) => {
+            return Err(GuiSftpSessionConnectError::TransportUnavailable(detail));
         }
         AuthenticatedHandleAttempt::Retryable(_, detail)
         | AuthenticatedHandleAttempt::Permanent(_, detail) => {

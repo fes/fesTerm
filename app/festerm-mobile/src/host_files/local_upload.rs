@@ -197,6 +197,28 @@ mod platform {
         pub(crate) fn release(&self, path: &Path) {
             self.held.lock().unwrap().remove(path);
         }
+        #[cfg(unix)]
+        pub(in crate::host_files) fn verify_attempt_source(
+            &self,
+            path: &Path,
+            expected: &crate::transfer_jobs::LocalSource,
+        ) -> Result<(), SftpSessionError> {
+            let held = self
+                .held
+                .lock()
+                .map_err(|_| refused())?
+                .get(path)
+                .cloned()
+                .ok_or_else(refused)?;
+            held.check()?;
+            // Compare against the actual retained descriptor, not a separate reopen.
+            if crate::transfer_jobs::LocalSource::capture(&held.file).map_err(|_| refused())?
+                != *expected
+            {
+                return Err(refused());
+            }
+            held.check()
+        }
     }
     struct Reader {
         held: Arc<Held>,
@@ -272,6 +294,14 @@ impl Sources {
         Err(denied())
     }
     pub(super) fn release(&self, _: &Path) {}
+    #[cfg(unix)]
+    pub(in crate::host_files) fn verify_attempt_source(
+        &self,
+        _: &Path,
+        _: &crate::transfer_jobs::LocalSource,
+    ) -> Result<(), SftpSessionError> {
+        Err(refused())
+    }
 }
 #[cfg(not(unix))]
 impl LocalUploadSources for Sources {
@@ -308,6 +338,21 @@ mod tests {
             }),
         );
         (root, local, current, sources)
+    }
+    #[test]
+    fn retained_upload_attempt_refuses_a_different_file_with_identical_bytes() {
+        let (_root, local, _, sources) = fixture();
+        let source = local.root().join("public.txt");
+        let original = std::fs::File::open(&source).unwrap();
+        let expected = crate::transfer_jobs::LocalSource::capture(&original).unwrap();
+        std::fs::rename(&source, local.root().join("retained.txt")).unwrap();
+        std::fs::write(&source, b"public source").unwrap();
+        let admitted = sources.admit("public.txt").unwrap();
+        assert!(sources.verify_attempt_source(&admitted, &expected).is_err());
+        let replacement = std::fs::File::open(&source).unwrap();
+        let current = crate::transfer_jobs::LocalSource::capture(&replacement).unwrap();
+        sources.verify_attempt_source(&admitted, &current).unwrap();
+        sources.release(&admitted);
     }
     #[test]
     fn host_files_upload_source_replacement_and_size_change_refuse_held_authority() {

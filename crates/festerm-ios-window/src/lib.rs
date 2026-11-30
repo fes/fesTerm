@@ -16,6 +16,11 @@ pub use accessibility::{
     AccessibilityAdapter, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler,
     TreeUpdate,
 };
+mod background_transfer;
+pub use background_transfer::{
+    BackgroundTransferCapability, BackgroundTransferStop, BackgroundTransferTask,
+    PendingBackgroundTransferTask,
+};
 mod field;
 pub use field::{FieldDocument, FieldInput, FieldKey, FieldModel, FieldSync};
 mod dictation;
@@ -38,7 +43,8 @@ pub use document::{
     MAX_DOCUMENT_BYTES, MAX_NATIVE_DOCUMENTS,
 };
 pub use document_writer::{
-    local_file_mutation_epoch, try_local_file_mutation, DocumentWritePermit,
+    local_file_io_active, local_file_mutation_epoch, try_local_file_cleanup,
+    try_local_file_mutation, DocumentWritePermit,
 };
 #[cfg(target_os = "ios")]
 pub use recording_folder_ios::{

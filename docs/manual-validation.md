@@ -2268,6 +2268,131 @@ remains blocked on this gate and a hosting go/no-go decision.
 | MOB-11 | iOS/Android `host-clients`; controlled ordinary Files-enabled and Files-off hosts | From authenticated host inventory, open Files without creating/attaching a shell, with shell creation both ON and OFF. Confirm rooted browse/stat and bounded Markdown preview. With a new server, show its full physical root label and disable Up there while actual request paths remain virtual; an older server shows Shared folder. Unsupported entries must say Unavailable with a distinct neutral icon and no regular-file action; do not infer a symlink or follow it. A read-only grant disables Upload and remote writes; writable flows are covered under MOB-12. Download one owned public regular file into app Documents and observe byte progress; repeat with an existing destination, mid-transfer cancellation, account removal, lock and suspension. Confirm no corrupt final file, no deletion of replacement parents/partials, explicit truthful cleanup uncertainty, other terminal actors unchanged, and explicit fresh Reconnect without transfer replay. Missing/unsupported Files authority must remain separate from terminal availability. Restore owned preferences/data and close normally. Source tests cover the adapter, actual partial writes, account/lock fences and retained-identity adversarial cases; ordinary Android components are accepted below. The scoped Simulator and emulator cases below cover positive macOS locations and links. Corrected iOS same-host Start recovery passed. Android Windows92 failed-Start recovery is separately accepted; remaining lifecycle delivery is listed below. MOB-12 tracks upload/mkdir. |
 | MOB-12 | iOS/Android `host-clients`; controlled writable/read-only Files hosts and owned Documents files | Confirm Upload and New remote folder are disabled for a read-only grant. On a writable host, upload one regular file with live byte progress; exercise Skip, Keep Both and a fresh reviewed Replace while independently checking originals/finals. Change a queued source name/size or retire its account and require refusal without unadmitted bytes. Cancel active work and retain truthful uncertainty/cleanup status. At 360/375-point widths, focus Folder name with the software keyboard visible and verify the full typed name plus Create/Cancel remain above it; Cancel must keep the directory unchanged. Create Unicode/spaced local and remote folders, reject separators/oversize names and handle existing names without replacement. Reconnect must use fresh authority and an empty queue; source files, other sessions and configured grants remain preserved. Ordinary Android components are accepted below; the remaining native scenarios stay pending. Framed queue and source/UI tests remain implementation evidence. Saved Files profiles and mobile reviewed Delete are covered under MOB-13; a durable mobile recovery ledger remains outside this tranche. |
 | MOB-13 | iOS/Android `host-clients`; controlled Files host with separate Delete ON/OFF, original account and owned files/empty folders | Verify the narrow Files selector is fully visible and the header uses the chosen host or typed name. At 360/375-point widths and phone height, Save/Edit is in More, each pane has a 44-point New folder icon, Upload/Download share one row and several complete file rows remain visible within normal insets. Existing profile and keyboard-safe forms must remain reachable on shorter screens. Unknown selected-file sizes must not claim zero bytes. Save a Files destination, restart and open it with fresh authority; edit/remove the shortcut without a shell action. Sign out and require inert original-account guidance; restore the same account and reject changed host/key/installation/principal. Confirm old clients refuse the version-2 store without rewriting it. Remote Delete OFF offers no remote deletion action; Delete ON reviews up to eight owned remote files/empty folders, Cancel then independently verify preservation, and separately Confirm. Local Delete independence from remote write/Delete OFF is classified as automated: the actual shared widget, real worker and independent Documents owner cover the OFF flags with no remote mutation RPC. The scoped iOS Simulator/Linux RO107 run below also verified Local Delete with both remote flags off. A separate Android/Linux OFF-grant component verifies the controls, download and Local Delete; wider native cases remain pending. Native failed refresh, stale side/selection/location/account, child insertion, Save overlap and unsafe capture restoration must still refuse honestly without replay or unrelated loss. For both Remote and Local, replace a selected file with an empty folder before review and require its freshly reviewed current kind in confirmation, not the cached listing kind. Files show the reviewed size, or an explicit unknown size. Changes after review must refuse. Recovery locations must disappear after later authority retirement while counts remain. Local root says Documents and folder labels mask controls without changing real paths. Scoped iOS Local Delete file/empty-folder Cancel and fresh Confirm are accepted in [the attributed Local Delete record](../validation/dev-tunnels/mobile-files-ios-local-delete-native.json); broader native cases remain pending. Change selection/location or retire the account while reviewing and require no stale mutation. Suppress a mutation result and distinguish confirmed, unknown and untouched entries with no replay; preserve the result after connection failure. Keep unrelated actors/grants/data, use normal cleanup. Ordinary Android foreground components are accepted below; the pinned private-SDK iOS browse/default-profile/upload/preview/regular-file remote Delete components are recorded in [the scoped iOS record](../validation/dev-tunnels/mobile-files-ios-native-components.json). Reuse accepted ordinary and process-restart components at their attributed scope; the current evidence disposition and remaining native gates are listed below. |
+| MOB-14 | Physical iOS 26+ (owner phone reports 27.2.1), older-iOS finite fallback, owned Android API29+/35+ device/emulator; controlled SFTP and supporting HOST | Verify background transfers default on and an explicit opt-out survives restart. For eligible idle HOST Files views opened from discovery and from a saved profile, verify a brief app switch retains the same channel/folders after validation, admits no requests while inactive, and repeated inactivity does not extend the eight-second/AppLock grace; expiration and actual lock retain pinned reconnect. This new socket-retention path still requires native qualification. In one owned batch, test upload/download progress while switching apps, native Cancel, device/AppLock loss, network loss/return, process termination and foreground recovery, and closing/reopening Files. Verify data hashes, native time acquisition before I/O, one current attempt, original pins/scope/prepared-root and local root/source/parent checks, strict no-clobber, bounded retries, private recorded stage cleanup, sticky lost publication ack, corrupt storage refusal and sign-out revocation. Explicit iOS transfer may use continued processing; automatic cold recovery must use finite time. Exercise Android notification denial/availability, timeout and START_NOT_STICKY without force-stop bypass. Keep preview/browse/Delete/mkdir/shell privacy behavior separate. Package/Simulator/unit passes do not qualify physical iOS background execution. |
+
+The owner subsequently confirmed system Cancel, lock/unlock recovery and manual
+reopening after process loss on TestFlight0.17.33(2611300315), and confirmed old
+cancelled rows clear while the completed file remains. Those recovery checks
+restarted at byte zero. The owner now requires true byte-offset download Resume
+in item26 before closeout. The new implementation must retain the exact synced
+partial and committed prefix, verify local and fresh remote bytes, then append
+from a nonzero offset with progress retained. Changed source/stage/root and
+uncertain publication must refuse without resetting to zero. Use a nonrepeating
+owned fixture and correlate the durable cursor, retained inode, first suffix
+request/write, completed bytes/hash and custody settlement. Verify current
+native iOS lock/Resume and Android HOST/SFTP interruption/reopen separately;
+earlier restart-only passes do not qualify the new offset path. Uploads and
+legacy jobs without a safe byte checkpoint must visibly say Restart transfer.
+
+Android source `61169b58` passed separate SFTP and signed Linux HOST33
+process-loss checks with a nonrepeating 256 MiB fixture. Each stopped after a
+durable 1,114,112-byte prefix, recovered in attempt two using the same private
+inode, completed with the expected SHA-256, and settled custody. The HOST pair
+uses the older server's prefix-read fallback; it does not qualify the new
+negotiated server digest. Earlier job fields and recipes were preserved.
+TestFlight 0.17.33(2611300609) is available for the remaining physical iPhone
+lock/Resume offset check. Detailed attribution is in the scoped HOST background
+components record below.
+
+MOB-14 has [scoped Android SFTP components](../validation/dev-tunnels/mobile-background-transfer-native-components.json):
+background upload/download with matching hashes, warm Activity recreation,
+manual foreground recovery after process termination, verified Cancel/lock
+cleanup, shared Resume from Files, and retry after an owned server transfer
+channel closes. A separate pinned batch exercised the real notification Cancel
+action and Android's OS timeout callback with an explicitly approved temporary
+timeout; original permission flags and timeout settings were restored. Preserve
+the first startup and cleanup failures and the resource-aborted component at
+their recorded source. Full device network outage and uniform client/server
+background cross-products are not claimed. A separate [Android-to-Linux HOST batch](../validation/dev-tunnels/mobile-background-host-native-components.json)
+passed immediate Home, background progress beyond 16 MiB/30 seconds, a 256 MiB
+download and a fully background 32 MiB upload with matching hashes. Returning
+during the download failed to reopen Files, while the transfer continued.
+Manual reconnect after completion reopened at the root and lost the prior
+folder. Preserve those failures; the subsequent opening retry and retained
+folder/queue corrections require a fresh native check. A later client32 batch
+confirmed manual restoration of both folders and active HOST Cancel with stage
+cleanup, but brief return still closed Files and a longer return timed out while
+the independent job streamed. The new focus/native-foreground ordering fix
+has a scoped client2ee/older HOST31 native pass for a two-second return with
+both folders and no reconnect UI, plus direct paused Resume controls. Profiles
+matched entry/R8 exactly; the journal comparison was not captured at its actual
+path. The normal signed Linux31→32 GUI update separately passed and preserved
+all original actors/settings. Fresh pair/throughput and active-return evidence
+remains required. Preserve the first failures. Earlier physical iOS attempts lacked completed
+background execution. The owner reported background byte progress
+and the iOS continued-processing indicator on 0.17.32 (2611292247), followed by
+"Background time ended" and confusing recovery screens. This qualifies neither
+completion nor usable Resume. Background-only Files → Transfers now opens the
+durable queue directly, with newest jobs first and Resume/Cancel on each paused
+row; rejected Resume remains visible in that sheet. Mixed foreground/background
+queues retain the explicit Transfer queue action. Verify those routes after a
+failed Files reconnect as well as while browsing; preserve uncertain older jobs.
+On build 2611300011, the owner confirmed Resume starts bytes and remains visible,
+but the transfer again paused for background time. Its 64 MiB row remained
+indeterminate, exposing the omitted vetted-size progress flow. The client now
+reports validated totals before bytes, uses real native fractions and distinct
+finite/continued expiration explanations, and acknowledges iOS request
+invocation before returning from the foreground action (without waiting for a grant). Verify a new transfer's
+filled bar and rounded binary values, immediate Home, completion or an accurately
+explained pause, then explicit Resume/Cancel. The later build2611300119 owner result below establishes scoped completion;
+prior partial progress and Resume visibility alone do not.
+
+The next Android866/current signed HOST32 batch confirmed immediate Home,
+same-partial background growth, automatic restoration of both folders after a
+9.5-second switch while the job streamed, and a proportional filled bar with
+rounded binary sizes. Full completion failed: the partial stalled at 98.6 MiB,
+then the job paused with its private stage removed. One explicit reconnect and
+fresh discovery both denied. The Linux HOST retained its process, policy and
+Listening state; its native GNOME credential service separately asserted,
+core-dumped and restarted during the failure interval, then reported its login
+collection locked. Do not claim completed throughput or a proved cause of the
+credential daemon crash. Source inspection found two new encrypted Secret
+Service sessions per protected policy read; the correction retains one encrypted
+noninteractive session and avoids constructing an unused interactive backend in
+the HOST policy path. Exact current-item/native anchor and protected-policy
+checks remain per operation, with no cached secret or authority result. Native
+completion and active Cancel were still open for that failed cohort; the later
+Android701/HOST33 batch below supplies those corrected-host components. All earlier
+jobs/profiles and original actors were preserved, and the owned emulator closed
+with all VMs restored. See the attributed current-pair component record.
+
+The corrected Android701/signed Linux HOST33 batch passed the full 256 MiB
+hash on its first attempt, with Download→Home in 0.146s, exact private-stage
+growth while Launcher was foreground, and automatic restoration of both folders
+after a 9.503s app switch while the same job streamed. Rounded MiB labels and
+proportional fill were visible. Completion was observed at 137.169–141.394s,
+about 1.81–1.87 MiB/s for this one lab run; it was not entirely on Home and is
+not a general performance guarantee. Separate active Cancel removed an actual
+25.4 MiB partial within observed 0.963s, settled custody, left no final and
+stopped the service. Fresh foreground also automatically reconciled one older
+Cancelled row whose registered partial was already absent, preserving the other
+14 old rows and all profiles. HOST and credential-provider process identities
+remained unchanged, Login stayed unlocked and no restart occurred. Original
+actors/settings/fixtures were preserved, the emulator closed, all VM states
+restored and the lab lock released. These passes retain source701/HOST863
+attribution; the cleanup Clear-status/snapshot and stale foreground-admission
+review corrections are separate and require fresh regression checks.
+
+On TestFlight 0.17.32 (2611300119), the owner confirmed the complete 64 MiB
+download finished while staying in another app. This is a physical iPhone
+background-completion pass; the owner reports improved but still slow speed,
+without a measured rate or elapsed time. It does not establish a hash, system
+Cancel, native cleanup of older jobs or new server throughput. The owner also
+reported two older cancelled download records that Clear finished could not
+remove because cleanup uncertainty remained latched. Automatic foreground local
+reconciliation now handles recorded, missing and no-stage legacy cases with
+original-folder identity/absence proof, no host connection, and brief status.
+Verify those old rows clear after updating while preserving completed downloads
+and unrelated files. This owner-phone cleanup check remains pending.
+
+The first owner-phone large-file attempt had Background transfers off: the
+64 MiB foreground download was refused while the small README downloaded.
+Its generic destination error exposed a separate background-adapter defect:
+checkpointed HOST downloads also inherited the foreground 16 MiB and aggregate
+30-second limits. A deterministic streamed regression now crosses both limits,
+with exact published bytes and journal events; new native qualification is still
+required after this correction. Foreground oversize refusal now explains the
+limit and the background/reopen path. The owner subsequently requested default-on background transfers with an opt-out; new defaults preserve explicit saved opt-outs.
 
 MOB-11–13 current disposition: reuse the attributed [iOS](../validation/dev-tunnels/mobile-files-ios-native-components.json)
 and [Android](../validation/dev-tunnels/mobile-files-android-native-components.json)

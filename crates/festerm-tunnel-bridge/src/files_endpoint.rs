@@ -1,7 +1,10 @@
 //! Shared Files transfer adapter. Authentication and GUI lifecycles stay with
 //! their application owners; this adapter owns one already-authorized stream.
 use crate::{
-    file_client::{self, Client, Handle, ReadablePathMetadata},
+    file_client::{
+        self, Client, Handle, ReadablePathMetadata, UploadCheckpoint, UploadInterruption,
+        UploadObservation,
+    },
     file_protocol as rpc,
     host_client::ordinary::{Files, FilesStream},
 };
@@ -68,7 +71,7 @@ pub struct FilesEndpoint<S> {
     locally_retired: bool,
     next: u64,
     generation: uuid::Uuid,
-    in_flight_upload: Option<(uuid::Uuid, String)>,
+    in_flight_upload: Option<(uuid::Uuid, String, UploadInterruption)>,
     directory: Option<(u64, Handle, String)>,
     review: Option<(u64, Handle, String)>,
     delete_review: Option<reviewed_delete::PreparedDelete>,
@@ -240,6 +243,73 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> FilesEndpoint<S> {
         }
         Ok(&mut self.client)
     }
+
+    /// Observes this exact upload and any already-retained replacement review.
+    /// The caller owns per-job journal admission and supplies the checkpoint
+    /// directly, so another queued job cannot consume it.
+    pub async fn upload_checkpointed(
+        &mut self,
+        path: &str,
+        size: u64,
+        expected: Option<RemoteReplacementReview>,
+        source: &mut (dyn AsyncRead + Unpin + Send),
+        checkpoint: &mut dyn UploadCheckpoint,
+    ) -> Result<u64, SftpSessionError> {
+        self.upload_observed(path, size, expected, source, Some(checkpoint))
+            .await
+    }
+
+    async fn upload_observed(
+        &mut self,
+        path: &str,
+        size: u64,
+        expected: Option<RemoteReplacementReview>,
+        mut source: &mut (dyn AsyncRead + Unpin + Send),
+        checkpoint: Option<&mut dyn UploadCheckpoint>,
+    ) -> Result<u64, SftpSessionError> {
+        let expected = match expected {
+            Some(id) => {
+                let (active, handle, reviewed_path) = self
+                    .review
+                    .as_ref()
+                    .ok_or(SftpSessionError::SessionClosed)?;
+                if *active != id.0 || reviewed_path != path {
+                    return Err(SftpSessionError::SessionClosed);
+                }
+                Some(handle)
+            }
+            None => None,
+        };
+        let phase = if checkpoint.is_some() {
+            UploadInterruption::NoRequest
+        } else {
+            UploadInterruption::PublicationMayHaveOccurred
+        };
+        let (_, _, interruption) =
+            self.in_flight_upload
+                .insert((self.generation, path.into(), phase));
+        let result = self
+            .client
+            .upload_observed(
+                path,
+                size,
+                expected,
+                &mut source,
+                checkpoint.map(|checkpoint| UploadObservation {
+                    checkpoint,
+                    interruption,
+                    progress: None,
+                }),
+            )
+            .await;
+        if let Err(error) = &result {
+            self.record_transfer_failure("upload", error);
+        }
+        // All returned outcomes retain their actual classification. A drop
+        // leaves only the latest phase known to this connection owner.
+        self.in_flight_upload = None;
+        result.map_err(|error| Self::error(path, "upload", error))
+    }
 }
 impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RemoteTransferEndpoint
     for FilesEndpoint<S>
@@ -290,10 +360,20 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RemoteTransferEndpoint
                     failure = Some(Self::error(&path, "close replacement review", error));
                 }
             }
-            if let Some((generation, path)) = interrupted {
-                self.locally_retired = true;
-                self.client.cancel();
-                return Err(SftpSessionError::PublicationUncertain { path, reason: format!("The upload future ended before its publication result was observed (connection {generation}). Inspect before starting new work.") });
+            if let Some((generation, path, phase)) = interrupted {
+                match phase {
+                    UploadInterruption::NoRequest => {}
+                    UploadInterruption::StageMayExist => {
+                        self.locally_retired = true;
+                        self.client.cancel();
+                        return Err(SftpSessionError::PartialFileOwnershipUnconfirmed { path });
+                    }
+                    UploadInterruption::PublicationMayHaveOccurred => {
+                        self.locally_retired = true;
+                        self.client.cancel();
+                        return Err(SftpSessionError::PublicationUncertain { path, reason: format!("The upload future ended before its publication result was observed (connection {generation}). Inspect before starting new work.") });
+                    }
+                }
             }
             if let Some(error) = failure {
                 self.client.cancel();
@@ -455,32 +535,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> RemoteTransferEndpoint
         path: &'a str,
         size: u64,
         expected: Option<RemoteReplacementReview>,
-        mut source: &'a mut (dyn AsyncRead + Unpin + Send),
+        source: &'a mut (dyn AsyncRead + Unpin + Send),
     ) -> RemoteTransferFuture<'a, u64> {
-        Box::pin(async move {
-            let expected = match expected {
-                Some(id) => {
-                    let (active, handle, reviewed_path) = self
-                        .review
-                        .as_ref()
-                        .ok_or(SftpSessionError::SessionClosed)?;
-                    if *active != id.0 || reviewed_path != path {
-                        return Err(SftpSessionError::SessionClosed);
-                    }
-                    Some(handle)
-                }
-                None => None,
-            };
-            self.in_flight_upload = Some((self.generation, path.into()));
-            let result = self.client.upload(path, size, expected, &mut source).await;
-            if let Err(error) = &result {
-                self.record_transfer_failure("upload", error);
-            }
-            // All returned outcomes retain their actual classification. Only a
-            // dropped opaque future leaves the conservative observation marker.
-            self.in_flight_upload = None;
-            result.map_err(|error| Self::error(path, "upload", error))
-        })
+        Box::pin(self.upload_observed(path, size, expected, source, None))
     }
     fn download<'a>(
         &'a mut self,
@@ -775,6 +832,76 @@ mod tests {
             directory: None,
             review: None,
             delete_review: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn checkpointed_upload_drop_distinguishes_begin_from_finish() {
+        struct Journal;
+        impl UploadCheckpoint for Journal {
+            fn record(
+                &mut self,
+                _: file_client::UploadCheckpointEvent,
+            ) -> file_client::UploadCheckpointFuture<'_> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+
+        for hold_finish in [false, true] {
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let (sent, request_received) = tokio::sync::oneshot::channel();
+            let server = tokio::spawn(async move {
+                opened(&mut peer).await;
+                let begin = request(&mut peer).await;
+                assert!(matches!(
+                    begin.operation,
+                    rpc::Operation::BeginUpload { .. }
+                ));
+                if hold_finish {
+                    reply(
+                        &mut peer,
+                        begin.id,
+                        Some(rpc::Result::Upload { handle: 1 }),
+                        None,
+                    )
+                    .await;
+                    let finish = request(&mut peer).await;
+                    assert!(matches!(
+                        finish.operation,
+                        rpc::Operation::FinishUpload { handle: 1 }
+                    ));
+                }
+                sent.send(()).unwrap();
+                assert!(read_frame(&mut peer).await.is_err());
+            });
+            let mut endpoint = endpoint(stream, CancellationToken::new()).await;
+            let mut source = tokio::io::empty();
+            let mut journal = Journal;
+            let mut upload = Box::pin(endpoint.upload_checkpointed(
+                "/empty",
+                0,
+                None,
+                &mut source,
+                &mut journal,
+            ));
+            tokio::select! {
+                received = request_received => received.unwrap(),
+                result = &mut upload => panic!("the peer has not settled the request: {result:?}"),
+            }
+            drop(upload);
+            let cleanup = endpoint.cleanup().await;
+            if hold_finish {
+                assert!(matches!(
+                    cleanup,
+                    Err(SftpSessionError::PublicationUncertain { .. })
+                ));
+            } else {
+                assert!(matches!(
+                    cleanup,
+                    Err(SftpSessionError::PartialFileOwnershipUnconfirmed { .. })
+                ));
+            }
+            server.await.unwrap();
         }
     }
     async fn joined(task: tokio::task::JoinHandle<()>) {

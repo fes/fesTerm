@@ -158,6 +158,29 @@ fn probe_secret_store(
 }
 
 impl Profiles {
+    #[cfg(all(feature = "live-ssh", unix))]
+    pub(super) fn transfer_directory(&self) -> &Path {
+        &self.directory
+    }
+
+    #[cfg(all(feature = "live-ssh", unix))]
+    pub(super) fn background_transfers_enabled(&self) -> Result<bool, String> {
+        Self::read_bool_preference(
+            self.directory.join("background-transfers"),
+            true,
+            "The background transfer preference is invalid",
+            "The background transfer preference could not be read",
+        )
+    }
+
+    #[cfg(all(feature = "live-ssh", unix))]
+    pub(super) fn save_background_transfers_enabled(&self, enabled: bool) -> Result<(), String> {
+        std::fs::write(
+            self.directory.join("background-transfers"),
+            if enabled { "true" } else { "false" },
+        )
+        .map_err(|_| "The background transfer preference could not be saved".into())
+    }
     #[cfg(all(feature = "host-clients", not(target_os = "android")))]
     pub(super) fn host_approval_directory(&self) -> PathBuf {
         self.directory.clone()
@@ -170,10 +193,20 @@ impl Profiles {
     ) -> Result<Self, String> {
         std::fs::create_dir_all(directory)
             .map_err(|_| "Profile storage could not be created".to_owned())?;
-        let store = ProfileStore::open(directory, secrets).map_err(|error| describe(&error))?;
+        #[cfg(all(feature = "live-ssh", any(target_os = "ios", target_os = "android")))]
+        let (store, durable_credentials) = super::process_profiles::load_or_reuse(
+            directory,
+            secrets,
+            durable_credentials,
+            ProfileStore::open,
+        )?;
+        #[cfg(not(all(feature = "live-ssh", any(target_os = "ios", target_os = "android"))))]
+        let store = Arc::new(Mutex::new(
+            ProfileStore::open(directory, secrets).map_err(|error| describe(&error))?,
+        ));
         let hosts = KnownHosts::open(directory).map_err(|error| error.to_string())?;
         Ok(Self {
-            store: Arc::new(Mutex::new(store)),
+            store,
             hosts,
             durable_credentials,
             directory: directory.to_path_buf(),
@@ -319,6 +352,9 @@ impl Profiles {
     /// Keychain). When no secure store exists the app still works, but
     /// credentials only last until it closes, and the UI says so.
     pub fn open_default() -> Result<Self, String> {
+        #[cfg(all(feature = "live-ssh", target_os = "android"))]
+        let _native_directory = festerm_android_platform::application_private_directory()
+            .map_err(|_| "Native profile storage is unavailable".to_owned())?;
         let directory = Self::default_directory()
             .ok_or_else(|| "No application storage directory is available".to_owned())?;
         match festerm_secret_store::native_store().and_then(|native| {
@@ -833,6 +869,19 @@ pub(crate) mod testing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(feature = "live-ssh", unix))]
+    #[test]
+    fn background_transfers_default_on_honor_opt_out_and_refuse_invalid_storage() {
+        let profiles = testing::profiles();
+        assert!(profiles.background_transfers_enabled().unwrap());
+        profiles.save_background_transfers_enabled(false).unwrap();
+        assert!(!profiles.background_transfers_enabled().unwrap());
+        profiles.save_background_transfers_enabled(true).unwrap();
+        assert!(profiles.background_transfers_enabled().unwrap());
+        std::fs::write(profiles.directory.join("background-transfers"), "invalid").unwrap();
+        assert!(profiles.background_transfers_enabled().is_err());
+    }
 
     #[test]
     fn default_keyboard_errors_are_reported_instead_of_overwriting_the_preference() {

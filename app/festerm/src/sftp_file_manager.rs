@@ -6139,7 +6139,8 @@ async fn connect_remote_session(
             "The SSH host key was rejected or the trust prompt expired.".to_owned()
         }
         GuiSftpSessionConnectError::Cancelled => "The SFTP connection was cancelled.".to_owned(),
-        GuiSftpSessionConnectError::ConnectionFailed(detail) => {
+        GuiSftpSessionConnectError::TransportUnavailable(detail)
+        | GuiSftpSessionConnectError::ConnectionFailed(detail) => {
             format!("The SSH/SFTP connection could not be established: {detail}")
         }
     })? {
@@ -6161,7 +6162,8 @@ async fn connect_remote_session(
                         "The SSH host key was rejected or the trust prompt expired.".to_owned()
                     }
                     GuiSftpSessionConnectError::Cancelled => "The SFTP connection was cancelled.".to_owned(),
-                    GuiSftpSessionConnectError::ConnectionFailed(detail) => {
+                    GuiSftpSessionConnectError::TransportUnavailable(detail)
+                    | GuiSftpSessionConnectError::ConnectionFailed(detail) => {
                         format!("The SSH/SFTP connection could not be established: {detail}")
                     }
                 },

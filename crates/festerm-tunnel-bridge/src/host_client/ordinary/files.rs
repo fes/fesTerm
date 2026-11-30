@@ -114,13 +114,12 @@ pub async fn open_files(
     open_files_mode(
         identity,
         locator,
-        index,
+        KeySource::Bootstrap(index),
         budgets,
         account_guard,
         request_cancel,
         pinned,
         false,
-        None,
     )
     .await
 }
@@ -138,13 +137,12 @@ pub async fn open_files_reviewed(
     open_files_mode(
         identity,
         locator,
-        index,
+        KeySource::Bootstrap(index),
         budgets,
         account_guard,
         request_cancel,
         pinned,
         true,
-        None,
     )
     .await
 }
@@ -165,13 +163,12 @@ pub async fn open_files_pinned(
     open_files_mode(
         identity,
         locator,
-        index,
+        KeySource::PinnedBootstrap(index, expected.clone()),
         budgets,
         account_guard,
         request_cancel,
         pinned,
         false,
-        Some(expected),
     )
     .await
 }
@@ -192,13 +189,38 @@ pub async fn open_files_pinned_reviewed(
     open_files_mode(
         identity,
         locator,
-        index,
+        KeySource::PinnedBootstrap(index, expected.clone()),
         budgets,
         account_guard,
         request_cancel,
         pinned,
         true,
-        Some(expected),
+    )
+    .await
+}
+
+/// Opens freshly authenticated Files for a recovered transfer without preparing
+/// or replacing a native route credential. A missing or unready key refuses.
+#[allow(clippy::too_many_arguments)]
+pub async fn open_files_pinned_existing_reviewed(
+    identity: &Identity,
+    locator: &str,
+    index: OrdinaryKeyIndex,
+    budgets: &Budgets,
+    account_guard: OrdinaryAccountGuard,
+    request_cancel: &CancellationToken,
+    pinned: &HostScope,
+    expected: &ExpectedHost,
+) -> Result<Option<Files>, FilesError> {
+    open_files_mode(
+        identity,
+        locator,
+        KeySource::PinnedExisting(index, expected.clone()),
+        budgets,
+        account_guard,
+        request_cancel,
+        Some(pinned),
+        true,
     )
     .await
 }
@@ -207,18 +229,13 @@ pub async fn open_files_pinned_reviewed(
 async fn open_files_mode(
     identity: &Identity,
     locator: &str,
-    index: OrdinaryKeyIndex,
+    source: KeySource,
     budgets: &Budgets,
     account_guard: OrdinaryAccountGuard,
     request_cancel: &CancellationToken,
     pinned: Option<&HostScope>,
     reviewed: bool,
-    expected: Option<&ExpectedHost>,
 ) -> Result<Option<Files>, FilesError> {
-    let source = match expected {
-        Some(expected) => KeySource::PinnedBootstrap(index, expected.clone()),
-        None => KeySource::Bootstrap(index),
-    };
     let Authenticated {
         stream,
         permit,

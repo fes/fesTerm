@@ -1,0 +1,510 @@
+{
+  "record_version": 1,
+  "date_utc": "2026-11-29",
+  "tracker": "https://github.com/fes/fesTerm/issues/991",
+  "status": "Pinned Android SFTP background transfer, lifecycle, notification Cancel and OS-timeout components pass. Later Android701/HOST33 full hash/return/cancel and physical iPhone64MiB background-completion components are separately attributed in the HOST record; remaining physical iOS cleanup/lifecycle checks are not passed.",
+  "item26_complete": false,
+  "combined_release_qualified": false,
+  "client": {
+    "commit": "ec3060e0feab5d873d77ae5fb1e3c8231775d922",
+    "apk_sha256": "4c6e52a39206c6fa10dee079907224323ae788cc36bcb4ac6dc0091eebaf303c",
+    "abi": "arm64-v8a",
+    "features": [
+      "host-clients"
+    ],
+    "signing": "development-only; same signer as retained installation",
+    "avd": "native_tunnels_c450_API37"
+  },
+  "server": "Controlled loopback OpenSSH SFTP fixture with saved app-generated public-key authentication and independently retained host-key pin. No Dev Tunnel HOST evidence in this batch.",
+  "components": {
+    "automatic_saved_job_recovery": "PASS: retained Running attempt 1 from failed prior build became Streaming attempt 2 after manual app launch, then Completed.",
+    "background_download": "PASS: partial grew from 121831424 to 262602752 bytes while on Android home screen; native dataSync service foreground; 268435456-byte final SHA256 matches source.",
+    "warm_activity_recreation": "PASS: PID 3429 retained; ActivityRecord 142841425 replaced by 31103563 while journal Streaming; final Completed and matching hash.",
+    "background_upload": "PASS: remote partial grew from 15400960 to 157220864 bytes while on home screen; final 268435456-byte SHA256 matches.",
+    "download_upload_sha256": "08e4326ce5efda38f383df5b7e39b2a8595c17d9dee868bc9dce930e491c0077",
+    "cancel": "PARTIAL: Cancel stopped active transfer and removed actual partial; cancelled job was not replayed. Saved custody record remained and UI reported unconfirmed cleanup. Fix requires fresh native validation.",
+    "lock": "PARTIAL: streaming job became Paused(DeviceLocked), actual partial removed. Same stale custody problem. Manual Resume was available in Settings transfer queue.",
+    "manual_resume_and_process_loss": "PASS scoped: explicit Resume started attempt 2; exact app force-stopped while partial held 183369728 bytes; PID/service absent before manual reopen; new PID 4088 started attempt 3, removed old owned partial, completed with matching hash. Does not claim automatic force-stop relaunch.",
+    "resumed_file_sha256": "b4768c247851463cd878496a21115b09365b3ac13f01aa6c31a7f3a753c8e635",
+    "network_loss": "UNOBSERVED: stopping listener did not cut its separately running accepted sessions; named network fixture completed ordinary transfer. No retry qualification.",
+    "metadata": "Original five HOST recipes and one account metadata unchanged. Baseline ordinary SFTP profiles zero; one owned test profile added."
+  },
+  "prior_failure": {
+    "commit": "f394c7fa53bce3713757fe52763cff574d962bce",
+    "result": "Native worker panicked before copying bytes because synchronous SFTP initialization drove a Tokio runtime inside another runtime. Left Running journal. Preserved; corrected by ec3060.",
+    "separate_component": "Native AppServices secure-root read after Activity destruction passed on f394 only; no new-head relabelling."
+  },
+  "cleanup": "Owned emulator exited 0 with empty process group; ADB serial and 5580/5581/22220 listeners absent. VM baseline restored. App stopped; only three owned large downloads removed. Test profile, key, pin and cancelled record retained for next validation.",
+  "remaining": [
+    "Physical iOS system Cancel/custody, lock/process-loss foreground recovery and legacy Cancelled-row cleanup remain unqualified. Owner reports full64MiB background completion on866/TestFlight2611300119; this scoped pass does not supply those other observations.",
+    "Older-iOS finite fallback retains source/target-check attribution; no older physical-device result claimed.",
+    "Full device network outage and uniform client/server background cross-products remain unclaimed.",
+    "Fresh CI for the later cleanup Clear-status/snapshot and stale foreground-admission review corrections; current Android701/HOST33 native pass retains its source attribution."
+  ],
+  "private_artifact_receipts": [
+    {
+      "original_filename": "case.json",
+      "bytes": 1323,
+      "sha256": "b313d54d2f9df8fe76ef4540c24a644e39a612b193b2ae49f1a6589768edb538"
+    },
+    {
+      "original_filename": "after-launch-journal.private.json",
+      "bytes": 1224,
+      "sha256": "1bfd0761cd8a58756a1c6d7425642006a63ffedb347d3913bc1d7177878d8e8d"
+    },
+    {
+      "original_filename": "before-home-files.private.txt",
+      "bytes": 1152,
+      "sha256": "3d5378ab19c5cf5d8f7633d182571d9f16fd06aad4fb0210d6d721393d21da20"
+    },
+    {
+      "original_filename": "after-home-files.private.txt",
+      "bytes": 1152,
+      "sha256": "f9c8a761daef6281ccdf791ae58be2a78f932c033a7fe4f9391d0e1c1b6329f2"
+    },
+    {
+      "original_filename": "later-home-files.private.txt",
+      "bytes": 1152,
+      "sha256": "c9287626a9340bd14eb1498ce21932aea631a2611320d6572878474968868c1d"
+    },
+    {
+      "original_filename": "after-home-service.private.txt",
+      "bytes": 2194,
+      "sha256": "53fab7d8b76e28898ad909a6e0314ae01020878f8174aef3f4fb2d50a4e49a85"
+    },
+    {
+      "original_filename": "pre-recreate-activity.private.txt",
+      "bytes": 32364,
+      "sha256": "dd31525562630a800ecde5594308f340b8c7bfa7861be440707e43e1920d50f6"
+    },
+    {
+      "original_filename": "post-recreate-activity.private.txt",
+      "bytes": 31738,
+      "sha256": "1c2965771cd353352aaa3d762a4396edbae1b99c893912c0c6b766b561a7e395"
+    },
+    {
+      "original_filename": "post-recreate-journal.private.json",
+      "bytes": 1224,
+      "sha256": "1bfd0761cd8a58756a1c6d7425642006a63ffedb347d3913bc1d7177878d8e8d"
+    },
+    {
+      "original_filename": "completed-journal.private.json",
+      "bytes": 1099,
+      "sha256": "ad9a0bfca8555b0b1e1f8d5dd7d0d01d187776732b6d6b03b7b0f0d3e4d560cd"
+    },
+    {
+      "original_filename": "cancel-settled-journal.private.json",
+      "bytes": 2301,
+      "sha256": "eb1e4eec63ba2fa3b6794218679951a7aa49eb3777eda61bf7d840c0a215e68b"
+    },
+    {
+      "original_filename": "cancel-settled-files.private.txt",
+      "bytes": 1124,
+      "sha256": "7867ba0be345c004011f2010612fadc21a4d67e0cd9913413a54200baa0e63fd"
+    },
+    {
+      "original_filename": "lock-before-journal.private.json",
+      "bytes": 3497,
+      "sha256": "95e924389d00c395da24f30efc954490cc021bb24b9a2063ff944a508582a001"
+    },
+    {
+      "original_filename": "lock-after-journal.private.json",
+      "bytes": 3519,
+      "sha256": "67806ba0747184182431a79809102098a6cb3927bf784f79c3ff543f1534fccd"
+    },
+    {
+      "original_filename": "lock-after-files.private.txt",
+      "bytes": 1124,
+      "sha256": "935400b78b9f3c99888d7ed356456e77bf53033a504170b47c5c8300f36739e9"
+    },
+    {
+      "original_filename": "upload-after-home-service.private.txt",
+      "bytes": 2191,
+      "sha256": "e5658a7660ca5ffac26ceae7ba0cda26bb3966b1e5c7424b15f6aef322e4a9f8"
+    },
+    {
+      "original_filename": "upload-later-home-files.txt",
+      "bytes": 184,
+      "sha256": "3d511d86aa2371ee04553b22fbbefe620154cea476ae68b09b47f2755bd8ccd8"
+    },
+    {
+      "original_filename": "upload-final-journal.private.json",
+      "bytes": 4780,
+      "sha256": "6f8ea12b45d1bfc47c8a0d21dda4a0c05ff4f3280b36c496ce3d326dde31ad4e"
+    },
+    {
+      "original_filename": "stopped-journal.private.json",
+      "bytes": 5838,
+      "sha256": "e0fbce51174c4e27abcf483f4d4394ae7338fd43319c465e29507cf50ef66a44"
+    },
+    {
+      "original_filename": "stopped-files.private.txt",
+      "bytes": 1303,
+      "sha256": "953ec3d8f8a670cdffedc9765da36d70d47b4818821ff02880421f08cb6f08f0"
+    },
+    {
+      "original_filename": "relaunch-later-journal.private.json",
+      "bytes": 5838,
+      "sha256": "f9e8ebe97224a398ae3583e6d9f9dfe30e0a51705eba6be530e1599cdae19879"
+    },
+    {
+      "original_filename": "relaunch-later-files.private.txt",
+      "bytes": 1303,
+      "sha256": "26d331e78af2daa4d8309297c878de4985741782cf93eabf79621bcb5907b39a"
+    },
+    {
+      "original_filename": "final-journal.private.json",
+      "bytes": 5713,
+      "sha256": "f23280f64b26b4ccc446ef1a951ceac28fdbcf15942db22c26ab957cde1f70de"
+    },
+    {
+      "original_filename": "component-results.json",
+      "bytes": 2098,
+      "sha256": "6b7254ee6fe8ff55d6bd02e6421a4e7fec267950d9994f2704dfd57095f86a0a"
+    },
+    {
+      "original_filename": "cleanup.json",
+      "bytes": 429,
+      "sha256": "fe9fcf7009554f19440c4ede26e0e85e8dd49f7c8162c5934c9889666473411d"
+    },
+    {
+      "original_filename": "006-recreated-ready.png",
+      "bytes": 262161,
+      "sha256": "895bff02a7f2ce076fd65f41e0b8bb3e7932c2f0e38551c209cb907438d25415"
+    },
+    {
+      "original_filename": "009-cancel-transfer.png",
+      "bytes": 593129,
+      "sha256": "3af05e7cad9894f0e43b7ec67aba57186c75dccf9e0bff912ee7a9ebbfd8e54b"
+    },
+    {
+      "original_filename": "015-paused-queue.png",
+      "bytes": 608742,
+      "sha256": "e177e37d3d812b533e7117768895164a2b911a7d6b4fbd7d9e7a4fe90f8aac2c"
+    },
+    {
+      "original_filename": "022-global-queue.png",
+      "bytes": 423965,
+      "sha256": "ca4a25855dc0acaef28564d6e2ff581af9c96db903b0cd85c28d94cad1d50799"
+    }
+  ],
+  "corrected_android_components": [
+    {
+      "case": "item26-native-android-r3",
+      "client_commit": "d9585bf49acff741b8305844395880e729b198a5",
+      "apk_sha256": "2721b56d5a58de8343ef199053601d23418b674832ea78fd29e3c43b48ef7605",
+      "results": {
+        "cancel": "Passed: active download cancelled through Files; partial removed, journal local_stages empty and local_stage_settled true.",
+        "device_lock": "Passed: active download paused as DeviceLocked; partial and custody record settled.",
+        "files_queue_route": "Passed: Files → Transfers → Transfer queue displayed the shared Resume control. Resume execution was not observed in this run.",
+        "resource_abort": "Stopped by unchanged memory-pressure guard at pressure level 2 and 43% free. Owned emulator exited 0 with no group members; VM baseline restored. No resource threshold weakened.",
+        "server_lifetime": "The existing owned SFTP server continued within its original bounded lifetime for the next batch."
+      },
+      "private_artifact_receipts": [
+        {
+          "original_filename": "case.json",
+          "bytes": 1306,
+          "sha256": "c63ad00f66fac98768ea8a9c4e98e9fbca09070fb8b71bdd5ecf79f6d04c0c76"
+        },
+        {
+          "original_filename": "cancel-before-journal.private.json",
+          "bytes": 6899,
+          "sha256": "950e012a4bab603fadfa6c54a064d9e9d5d12ead00e23008afa2e889f7d14917"
+        },
+        {
+          "original_filename": "cancel-after-journal.private.json",
+          "bytes": 6773,
+          "sha256": "bb47412d26305952286712e72c1de5f73d353613e144308213c9d053c65e90f4"
+        },
+        {
+          "original_filename": "cancel-after-files.private.txt",
+          "bytes": 1034,
+          "sha256": "c697feac3798d693516de2be823a906f9d71ffec9d58b86fa0f02a7f7030a60c"
+        },
+        {
+          "original_filename": "lock-before-journal.private.json",
+          "bytes": 7953,
+          "sha256": "41cec1e3370fa4a47e2254f024a291167203e7198523eb7fe2aea3df694a1c76"
+        },
+        {
+          "original_filename": "lock-after-journal.private.json",
+          "bytes": 7849,
+          "sha256": "8618d8054fb21c31f936967b0f9f186d56e29dad9625c50f86dbadd579c4fde3"
+        },
+        {
+          "original_filename": "lock-after-files.private.txt",
+          "bytes": 1034,
+          "sha256": "c697feac3798d693516de2be823a906f9d71ffec9d58b86fa0f02a7f7030a60c"
+        },
+        {
+          "original_filename": "component-results.json",
+          "bytes": 860,
+          "sha256": "77c1b757c247ead671a1f241b59e28a02877c839ba9d4e97ee2bac07dbe7f581"
+        },
+        {
+          "original_filename": "emulator-exit.json",
+          "bytes": 111,
+          "sha256": "ec969c8e8881f776c7fbd906edb480e89bf8e81c5dceb9c46363fa6e4a5dd2b9"
+        },
+        {
+          "original_filename": "resource-stop.json",
+          "bytes": 75,
+          "sha256": "bebbf0c0096636f3050614ff2f40891eace79d3cb6d3c15004e6442c18d325a5"
+        },
+        {
+          "original_filename": "vm-restoration.json",
+          "bytes": 91,
+          "sha256": "dc260fa78c7c4551a609eff1dd1a946db4d982246b05ab63bf04a9191c13218d"
+        },
+        {
+          "original_filename": "005-cancel-active.png",
+          "bytes": 460880,
+          "sha256": "88968752d41e117c1c05638313132755a5f604e9fe72382a60c76b8a737faa6f"
+        },
+        {
+          "original_filename": "006-cancel-settled.png",
+          "bytes": 483109,
+          "sha256": "80fec77bf87b95e5d4a1267ab7a5e23d770642bee75f1a218c3e120f667de4ec"
+        },
+        {
+          "original_filename": "007-lock-paused.png",
+          "bytes": 457416,
+          "sha256": "4d33db5e8b8df84af26ee5bae372a7c24ddd3ead2a90ca215dfdc47aa651e001"
+        },
+        {
+          "original_filename": "008-shared-resume.png",
+          "bytes": 352782,
+          "sha256": "167b2aa181e3d34a57f402c609cafc671eecd8a67c4e938822acf5b5454ea2fb"
+        }
+      ]
+    },
+    {
+      "case": "item26-native-android-r4",
+      "client_commit": "d9585bf49acff741b8305844395880e729b198a5",
+      "apk_sha256": "2721b56d5a58de8343ef199053601d23418b674832ea78fd29e3c43b48ef7605",
+      "results": {
+        "resume": "Passed: explicit Resume through Files started attempt 2 and completed a 256 MiB file with matching SHA-256.",
+        "resume_sha256": "27b2de45999417bb4c1a01e02408e0e9ad77001a6bc04608f861739addccd1af",
+        "channel_interruption": "Passed: terminated only the verified owned SFTP subsystem with the selected source open. The job established a fresh channel, started attempt 2 and completed with matching SHA-256. A second active job completed and cancelled jobs remained cancelled.",
+        "channel_recovery_sha256": "beba85a8d0baf2df03b2d1062c52280c293ef0f8a4bb2d8ba31f04308652c16f",
+        "coverage_boundary": "This closes a server transfer channel, not the device network or every host connection.",
+        "cleanup": "Owned SDK process needed the existing bounded termination escalation after acknowledging normal shutdown; final exit -9, no group members. Ports/ADB absent, owned SFTP server exited 0, both suspended VMs restored."
+      },
+      "private_artifact_receipts": [
+        {
+          "original_filename": "case.json",
+          "bytes": 1345,
+          "sha256": "39fa9a5317724591e3fb6fde9d5c001ef23600fb2b1f737001bb701c32280a28"
+        },
+        {
+          "original_filename": "resumed-journal.private.json",
+          "bytes": 7953,
+          "sha256": "8775cd7fe4cc3dad1e2539f8217e1d0037bcee87e4ee9fa0c0ba7dc51f6f3f4e"
+        },
+        {
+          "original_filename": "resumed-files.private.txt",
+          "bytes": 1136,
+          "sha256": "3072a8a4ca51d327e65294621b09fec4aa1968bc64ea0ec2e791c8629ac1366d"
+        },
+        {
+          "original_filename": "network-before-journal.private.json",
+          "bytes": 13729,
+          "sha256": "d7fb727a3f8c8784d5ff1c0e703ec4e3111f2aae1d737c821a056fec36c6b5f7"
+        },
+        {
+          "original_filename": "network-before-files.private.txt",
+          "bytes": 1255,
+          "sha256": "8d1126ac8e3ce5f0ba45cfc52c9654f4f174f14dd8afe6714bc996de29c8c6b7"
+        },
+        {
+          "original_filename": "owned-network-cut.json",
+          "bytes": 1033,
+          "sha256": "1f00322cb83464288b3cf2b2d6cf50965c902a384914c5a9f0e649a574501127"
+        },
+        {
+          "original_filename": "network-current-journal.private.json",
+          "bytes": 9017,
+          "sha256": "ebe9db665e790d3e218bb056ba4c528a6c6159d81c64aafbffd64052e0335a38"
+        },
+        {
+          "original_filename": "network-retry-journal.private.json",
+          "bytes": 9017,
+          "sha256": "ebe9db665e790d3e218bb056ba4c528a6c6159d81c64aafbffd64052e0335a38"
+        },
+        {
+          "original_filename": "network-retry-files.private.txt",
+          "bytes": 1213,
+          "sha256": "907f5737e8400ac6eae9f38c2be55d2ae30f745a8405b91b33b9fef88f5a0a24"
+        },
+        {
+          "original_filename": "final-journal.private.json",
+          "bytes": 8892,
+          "sha256": "79c2d6600c95c77787dec6868ab856cecc663bc00aaaa955048ab5a4c364e762"
+        },
+        {
+          "original_filename": "component-results.json",
+          "bytes": 1035,
+          "sha256": "b6ceb2c9f6cde64737c5c6e47954e99bf9c2449758207b29a944810daff47956"
+        },
+        {
+          "original_filename": "cleanup.json",
+          "bytes": 424,
+          "sha256": "55e11b1b7793d506e24a4ecd7bd1d0ab9066949c98f4bbeadfc605db6eaab878"
+        },
+        {
+          "original_filename": "002-resume-ready.png",
+          "bytes": 352573,
+          "sha256": "303782b62396c4338d8290523eb612d9400ef8872707af01b834d193cc81c3e5"
+        }
+      ]
+    },
+    {
+      "case": "item26-native-android-r6",
+      "client_commit": "d9585bf49acff741b8305844395880e729b198a5",
+      "apk_sha256": "2721b56d5a58de8343ef199053601d23418b674832ea78fd29e3c43b48ef7605",
+      "results": {
+        "notification_cancel": "Passed: a real Android notification showed advancing progress and Cancel transfers. Clicking its action during a 512 MiB download cancelled the job, removed its partial and settled custody. The first 256 MiB trial completed before the tap and remains unobserved for cancellation.",
+        "os_timeout": "Passed: with owner-approved 12,000 ms timeout, Android ActivityManager logged dataSync FGS timed out at 12:33:45.160. After 18.4 seconds the job was Paused(SystemStopped), its partial and custody settled, service absent and app process alive. No fatal/ANR/RemoteServiceException in retained log.",
+        "permission_denial_composition": "Earlier pinned batches demonstrated foreground-service promotion and real transfer progress while notification permission was ungranted; this run separately exercises drawer delivery with permission granted.",
+        "settings_restoration": "Verified: original ungranted notification permission and exact flags restored; original absent timeout override restored by deletion. No compat flags or other device configuration changed. The owner explicitly approved this temporary test exception. Production does not automatically request notification permission.",
+        "cleanup": "Verified normal emulator exit 0, empty group, ports and ADB absent, owned SFTP server exit 0 and original three-VM baseline restored.",
+        "metadata": "Original five HOST recipes and one account metadata unchanged. Test SFTP profile, key, pin, background opt-in and one owned upload source retained for HOST qualification."
+      },
+      "private_artifact_receipts": [
+        {
+          "original_filename": "case.json",
+          "bytes": 1508,
+          "sha256": "fa7ce9bd8e0fbdcb18d592a8321e772cf5602e5f3122b211f99e1b346466a956"
+        },
+        {
+          "original_filename": "settings-lease.json",
+          "bytes": 561,
+          "sha256": "815b5baf38a08460fc53bd9488a750730cf1034c436848fe7340d968581fdd61"
+        },
+        {
+          "original_filename": "notice-first-result.json",
+          "bytes": 270,
+          "sha256": "32bff99c81f319e3f0cad8fbd205abb89fc67d8474d0d6caff248269d5744448"
+        },
+        {
+          "original_filename": "notice-active-journal.private.json",
+          "bytes": 15039,
+          "sha256": "5e2436c6169130cc3321b6cbcda91264bd0b24a5f7ad2caa0bdfff7ef8eae94a"
+        },
+        {
+          "original_filename": "notice-repeat-before-journal.private.json",
+          "bytes": 16628,
+          "sha256": "2d7ed209d77b5927944c331c2cd8afff51cd0a8e20fcebdfc394deb2eff868b0"
+        },
+        {
+          "original_filename": "notice-repeat-before-files.private.txt",
+          "bytes": 1277,
+          "sha256": "c8d6d11376bade3ce0d6c7dea371eea98c698d2cca2639f9e4863b8851e9a857"
+        },
+        {
+          "original_filename": "notice-repeat-after-journal.private.json",
+          "bytes": 11034,
+          "sha256": "56c3b048cf6eeaba5dc514c9e438d3383e7b50de53fec3f8dd9c6e91561d4ed3"
+        },
+        {
+          "original_filename": "notice-repeat-after-files.private.txt",
+          "bytes": 1174,
+          "sha256": "4a12af6f3986ba6041a3fe775aa5032d9e1c6892e27d7a393bcc108d71079f94"
+        },
+        {
+          "original_filename": "notice-repeat-after-service.private.txt",
+          "bytes": 66,
+          "sha256": "e9990d2b9ce9e862271712ca1ecd0c280ac8cd7a2fd48fc18fb69623521c33b0"
+        },
+        {
+          "original_filename": "timeout-before-journal.private.json",
+          "bytes": 18198,
+          "sha256": "4304939cef7a6ef771556006610714e1dd5d94115fe4b7446afe123397e1d9ed"
+        },
+        {
+          "original_filename": "timeout-before-service.private.txt",
+          "bytes": 2190,
+          "sha256": "1c477dcded205bf296127d50bc5ba610dd89da13ec128aad8902556ce51843f5"
+        },
+        {
+          "original_filename": "timeout-before-files.private.txt",
+          "bytes": 1277,
+          "sha256": "02f395e0243135d1500b3cbab85de590950635e6ad63919a19de10b2c13f5f6e"
+        },
+        {
+          "original_filename": "timeout-home-activity.txt",
+          "bytes": 117,
+          "sha256": "edfe9cffdbd6b74a792fb64529830c853bcee670d665469a5596520cb6b5ffca"
+        },
+        {
+          "original_filename": "timeout-after-journal.private.json",
+          "bytes": 12120,
+          "sha256": "b37d263a384d6f8b7470fc56ff6c1ce93d85739b184bce458404383408ea8e61"
+        },
+        {
+          "original_filename": "timeout-after-files.private.txt",
+          "bytes": 1174,
+          "sha256": "c2dd734d8aeb55719db7b4f4e143bee1bb039534feffabcf3e09e158df38dd83"
+        },
+        {
+          "original_filename": "timeout-after-service.private.txt",
+          "bytes": 66,
+          "sha256": "e9990d2b9ce9e862271712ca1ecd0c280ac8cd7a2fd48fc18fb69623521c33b0"
+        },
+        {
+          "original_filename": "timeout-after.private.log",
+          "bytes": 316244,
+          "sha256": "c6c943b7a5fbef927e744404c2453e4fe3618d1e1844caf21ca0bd1662c260a5"
+        },
+        {
+          "original_filename": "final-journal.private.json",
+          "bytes": 12120,
+          "sha256": "b37d263a384d6f8b7470fc56ff6c1ce93d85739b184bce458404383408ea8e61"
+        },
+        {
+          "original_filename": "component-results.json",
+          "bytes": 1424,
+          "sha256": "ce410ba4569a7bb8f18129368d4a0b6e866fba94e86e551e6a810fe787afb61f"
+        },
+        {
+          "original_filename": "cleanup.json",
+          "bytes": 427,
+          "sha256": "4b23298b785ee13dc2f152f457c42d1e9be6d8a0e6764b56dc3e19e5e2b44cd3"
+        },
+        {
+          "original_filename": "settings-restore-supervisor.txt",
+          "bytes": 69,
+          "sha256": "a40816b7ec09ebc1c67ebecbbdbee80eb07fb35cace3a63203eba4b78f3d8614"
+        },
+        {
+          "original_filename": "014-repeat-notification.png",
+          "bytes": 520535,
+          "sha256": "6a89d0aedd34c792fe9c4377d0bc978c22841bf23621645131beaedbf557a750"
+        },
+        {
+          "original_filename": "015-repeat-action.png",
+          "bytes": 519826,
+          "sha256": "6bcf03438526a3290e04575da3b53515a205fb8791f1b6fc790b19de258c15aa"
+        }
+      ]
+    }
+  ],
+  "coverage_limits": [
+    "No complete device network outage or every client/server background cross-product is claimed.",
+    "Passing finite UIKit fallback alone will not qualify iOS continued processing."
+  ],
+  "ios_owner_first_attempt": {
+    "client_source": "d9585bf49acff741b8305844395880e729b198a5",
+    "version": "0.17.31",
+    "build": "2611292010",
+    "ios": "27.2.1",
+    "host_source": "ec3060e0feab5d873d77ae5fb1e3c8231775d922",
+    "host_version": "0.17.31",
+    "host_executable_sha256": "c99df93dc0ec507ae18c2947dfff06204a4007ee354eac30283845737d357244",
+    "small_foreground_download": "PASS: owner downloaded README.txt while Background transfers was off.",
+    "large_foreground_download": "REFUSED: 64 MiB exceeded the documented 16 MiB foreground limit; misleading destination-authority error.",
+    "large_background_download": "FAILED: after explicitly enabling background transfers, owner saw Review and unconfirmed cleanup. Source diagnosis found inherited 16 MiB validation and premature staging phase, before any stage was allocated. No successful background runtime or continued-processing qualification claimed.",
+    "subsequent_scope_decision": "Owner requested background transfers default on (saved opt-out retained) and improved brief app-switch persistence. New source requires new native qualification."
+  },
+  "later_host_components": "mobile-background-host-native-components.json"
+}

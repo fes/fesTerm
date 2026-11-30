@@ -47,6 +47,8 @@ class IosSshDependencyTests(unittest.TestCase):
     def test_only_live_bundle_declares_local_network_use_for_selected_ssh_hosts(self):
         self.assertNotIn("NSLocalNetworkUsageDescription", build.bundle_info())
         self.assertIn("SSH hosts you choose", build.bundle_info(True)["NSLocalNetworkUsageDescription"])
+        self.assertEqual(build.bundle_info(True)["BGTaskSchedulerPermittedIdentifiers"],
+                         ["org.festerm.mobile-spike.file-transfer.*"])
 
     def test_bundle_declares_face_id_usage_for_app_lock(self):
         self.assertIn("Face ID", build.bundle_info()["NSFaceIDUsageDescription"])

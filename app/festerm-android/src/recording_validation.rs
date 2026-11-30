@@ -57,6 +57,43 @@ extern "system" fn Java_io_github_fes_festerm_RecordingNativeTest_applicationPri
 }
 
 #[unsafe(no_mangle)]
+extern "system" fn Java_io_github_fes_festerm_RecordingNativeTest_processStorageAfterActivity(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    reference: JString<'_>,
+) -> jint {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        use festerm_android_platform as native;
+        if native::request_repaint() != Err("Android activity is unavailable") {
+            return Err(());
+        }
+        let path = native::storage_directory().map_err(|_| ())?;
+        let expected = path.metadata().map_err(|_| ())?;
+        let root = native::application_private_directory().map_err(|_| ())?;
+        let held = root.metadata().map_err(|_| ())?;
+        if (held.dev(), held.ino()) != (expected.dev(), expected.ino()) {
+            return Err(());
+        }
+        let reference: String = env.get_string(&reference).map_err(|_| ())?.into();
+        let fixture = b"process-scoped native storage fixture";
+        if !native::secret_write(&reference, fixture, false).map_err(|_| ())? {
+            return Err(());
+        }
+        let observed = native::secret_read(&reference);
+        let removed = native::secret_delete(&reference);
+        if !matches!(&observed, Ok(Some(bytes)) if bytes == fixture) || removed != Ok(true) {
+            return Err(());
+        }
+        Ok(())
+    }));
+    match result {
+        Ok(Ok(())) => 0,
+        Ok(Err(())) => 1,
+        Err(_) => 2,
+    }
+}
+
+#[unsafe(no_mangle)]
 extern "system" fn Java_io_github_fes_festerm_RecordingNativeTest_nativeIndexForget(
     _env: JNIEnv<'_>,
     _class: JClass<'_>,

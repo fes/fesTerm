@@ -840,14 +840,14 @@ fn transfer_buttons(ui: &mut Ui, session: &mut FilesSession, minimal: bool) {
             ui,
             ButtonKind::Primary,
             &upload,
-            upload_count > 0 && session.can_upload(),
+            upload_count > 0 && session.can_upload() && session.new_transfers_available(),
             size,
         );
         let down = button_sized(
             ui,
             ButtonKind::Secondary,
             &download,
-            download_count > 0,
+            download_count > 0 && session.new_transfers_available(),
             size,
         );
         if up.clicked() {
@@ -884,6 +884,16 @@ pub(crate) fn show_with_location_choice(
     #[cfg(feature = "host-clients")]
     session.clear_retired_delete_recovery();
     let mut outcome = FilesOutcome::default();
+    if session.transfer_settings_outdated {
+        footnote(ui, "Reconnect to apply transfer settings");
+        let allowed = session.transfer_settings_reconnect_allowed();
+        if session.is_ready() && button(ui, ButtonKind::Secondary, "Reconnect", allowed).clicked() {
+            outcome.retry = true;
+        }
+        if !allowed {
+            footnote(ui, "Finish or cancel current transfers and close file reviews first. Unobserved deletion results stay here for inspection.");
+        }
+    }
     let ctx = ui.ctx().clone();
     // Pane minimum heights may expand max_rect; sheets belong to the original
     // visible viewport, including its existing native-keyboard clip.
@@ -1364,14 +1374,30 @@ fn connecting_body(
             }
             ui.add_space(space::LG);
             ui.allocate_ui(egui::vec2(220.0, 48.0), |ui| {
-                if button(ui, ButtonKind::Primary, "Reconnect", true).clicked() {
+                if button(
+                    ui,
+                    ButtonKind::Primary,
+                    "Reconnect",
+                    !session.transfer_settings_outdated
+                        || session.transfer_settings_reconnect_allowed(),
+                )
+                .clicked()
+                {
                     outcome.retry = true;
                 }
             });
             if can_choose_location {
                 ui.add_space(space::SM);
                 ui.allocate_ui(egui::vec2(220.0, 48.0), |ui| {
-                    if button(ui, ButtonKind::Secondary, "Choose location", true).clicked() {
+                    if button(
+                        ui,
+                        ButtonKind::Secondary,
+                        "Choose location",
+                        !session.transfer_settings_outdated
+                            || session.transfer_settings_reconnect_allowed(),
+                    )
+                    .clicked()
+                    {
                         outcome.choose_location = true;
                     }
                 });
@@ -1394,6 +1420,18 @@ fn connecting_body(
             );
         }
     });
+    if session.has_background_transfers()
+        && matches!(session.link, Link::Connecting(_) | Link::Failed(_))
+    {
+        ui.vertical_centered(|ui| {
+            ui.add_space(space::SM);
+            ui.allocate_ui(egui::vec2(220.0, 48.0), |ui| {
+                if button(ui, ButtonKind::Secondary, "Transfers", true).clicked() {
+                    session.transfers_sheet = true;
+                }
+            });
+        });
+    }
 }
 
 fn progress_bar(ui: &mut Ui, fraction: f32) {
@@ -1431,11 +1469,16 @@ fn eta_text(row: &TransferRow) -> String {
     text
 }
 
-/// Transfers sheet (mock-up 08). Returns a transfer to cancel, if any.
-pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut FilesSession) {
+/// Transfers sheet (mock-up 08). Returns true when the background queue was requested.
+pub(crate) fn transfers_sheet(
+    ctx: &egui::Context,
+    bounds: Rect,
+    session: &mut FilesSession,
+) -> bool {
     let mut close = false;
     let mut cancel = None;
     let mut clear = false;
+    let mut open_background_queue = false;
     let rows = session.rows.clone();
     let active = rows.iter().filter(|row| !row.state.finished()).count();
     let outcome = bottom_sheet(ctx, "transfers", bounds, |ui| {
@@ -1445,6 +1488,13 @@ pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut F
             format!("Transfers {}", rows.len())
         };
         close |= sheet_title(ui, &title, Some("Done"));
+        if session.has_background_transfers() {
+            open_background_queue =
+                button(ui, ButtonKind::Secondary, "Transfer queue", true).clicked();
+        }
+        if let Some(notice) = session.notice.as_deref() {
+            footnote(ui, notice);
+        }
         if rows.is_empty() {
             footnote(ui, "Uploads and downloads you start appear here.");
         }
@@ -1554,6 +1604,11 @@ pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut F
                                 );
                             }
                         }
+                        if row.state != RowState::Failed {
+                            if let Some(error) = row.error.as_deref() {
+                                footnote(ui, error);
+                            }
+                        }
                     });
                 });
                 ui.add_space(space::SM);
@@ -1565,23 +1620,32 @@ pub(crate) fn transfers_sheet(ctx: &egui::Context, bounds: Rect, session: &mut F
             clear = true;
         }
         if active > 0 {
-            footnote(ui, "Keep fesTerm open until transfers finish.");
+            let foreground = rows
+                .iter()
+                .any(|row| !row.state.finished() && row.id < (1 << 63));
+            footnote(
+                ui,
+                if foreground {
+                    "Keep fesTerm open until transfers finish."
+                } else {
+                    "You can switch apps while these transfers run."
+                },
+            );
         }
     });
     if outcome.dismissed {
         close = true;
     }
-    if let Some(transfers) = session.transfers.clone() {
-        if let Some(id) = cancel {
-            transfers.cancel(id);
-        }
-        if clear {
-            transfers.clear_finished();
-        }
+    if let Some(id) = cancel {
+        session.cancel_transfer(id);
     }
-    if close {
+    if clear {
+        session.clear_finished_transfers();
+    }
+    if close || open_background_queue {
         session.transfers_sheet = false;
     }
+    open_background_queue
 }
 
 fn facts_text(facts: super::files::FileFacts) -> (String, String) {

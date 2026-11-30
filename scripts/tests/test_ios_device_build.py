@@ -174,6 +174,7 @@ class DeviceBuildTests(unittest.TestCase):
             self.assertEqual(receipt["prototype_mode"], "offline-fixture")
             self.assertEqual(receipt["cargo_features"], [])
             self.assertNotIn("NSLocalNetworkUsageDescription", info)
+            self.assertNotIn("BGTaskSchedulerPermittedIdentifiers", info)
             cargo = next(args for args, _ in calls if args[:2] == ("cargo", "build"))
             self.assertNotIn("--features", cargo)
             self.assertFalse(receipt["source_dirty"])
@@ -211,6 +212,7 @@ class DeviceBuildTests(unittest.TestCase):
             info = plistlib.loads((output / "fesTermSpike.app/Info.plist").read_bytes())
             self.assertEqual(info["CFBundleSupportedPlatforms"], ["iPhoneOS"])
             self.assertEqual(info["CFBundleIdentifier"], BUNDLE)
+            self.assertEqual(info["BGTaskSchedulerPermittedIdentifiers"], [f"{BUNDLE}.file-transfer.*"])
             self.assertEqual(info["NSLocalNetworkUsageDescription"],
                              device.spike.bundle_info(True)["NSLocalNetworkUsageDescription"])
             cargo = next(args for args, _ in calls if args[:2] == ("cargo", "build"))

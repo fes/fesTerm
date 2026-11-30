@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "automation", "generator": "2", "model": "codex-source-verified", "sources": "eab265877fa4ccb3dd4fd8361f3d23b51ce2cef343045a31d1fd950764869944"} -->
+<!-- agent-navigation: {"domain": "automation", "generator": "2", "model": "mai-code-1.1-flash", "sources": "6c3ff9a894024cea0dd3ae4919956f8af9d033879fbc779ef131490e619d7e3d"} -->
 # Automation, workflows, and MCP
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns brokered automation authority, workflow validation, and MCP protocol gating for observation and control.
+Automation owns brokered authority, frozen workflow inputs, and MCP/controller gating before any terminal observation or input is admitted.
 
 Canonical docs: [docs/automation-design.md](../../docs/automation-design.md)
 
@@ -20,16 +20,15 @@ Evidence:
 
 Caveats:
 - A connection is never a grant; only broker-owned approval yields authority.
-- Exact target refs and epochs must match or the approval is revoked.
+- Exact target refs and epochs must match or an approval is revoked.
 - Grant admission and revocation enforce the same target identity, not bundle name.
 
 ## Workflow intake
 
 Use for: When a selected bundle, parameter mapping, and native approval are validated before a workflow run starts.
 
-- [`FrozenInvocation`](../../crates/festerm-automation-workflow/src/lib.rs) — Binds the approved bundle, parameter digest, target map, and requested scope.
+- [`FrozenInvocation`](../../crates/festerm-automation-workflow/src/lib.rs) — Binds the reviewed bundle, parameter digest, target map, and requested scope.
 - [`NativeCommand`](../../app/festerm/src/automation/mod.rs) — Routes native review, workflow start, and approval or denial commands.
-- [`Selection`](../../app/festerm/src/automation/workflow_selection.rs) — Captures and stages user-selected bundles before the native approval gate.
 
 Evidence:
 - [`workflow_concurrency_is_bounded_per_principal_and_globally`](../../crates/festerm-automation/src/tests.rs) — Shows workflow approvals and starts are bounded and cannot replay stale input.
@@ -43,7 +42,7 @@ Caveats:
 
 Use for: When adapter channels, privacy gates, and controller enrollment are checked before terminal actions are sent.
 
-- [`freeze_association`](../../app/festerm/src/automation/controller.rs) — Locks a reviewed controller enrollment to its exact target and valid window.
+- [`freeze_association`](../../app/festerm/src/automation/controller.rs) — Locks a reviewed controller enrollment to its exact target and validity window.
 - [`FrozenAssociation`](../../app/festerm/src/automation/controller.rs) — Carries the exact identity, target, and validity token for a live enrollment.
 
 Evidence:
@@ -70,9 +69,9 @@ Caveats:
 - Client metadata and JSON-RPC IDs are never treated as identity or grant.
 - Staged qualification gates catalog and input features separately from backend authorization.
 
-## JavaScript terminal programs
+## JavaScript runtime
 
-Use for: Contained runtime and digest-bound storage
+Use for: For contained program execution and digest-bound save storage, without granting automation authority.
 
 - [`JavaScriptProgramLaunch`](../../crates/festerm-automation-js/src/program.rs) — Captures reviewed terminal-only launch capabilities.
 - [`ProgramSupervisor`](../../crates/festerm-automation-js/src/program_supervisor.rs) — Owns confined workers and disclosure fences.
@@ -82,4 +81,6 @@ Evidence:
 - [`tw2k2_plays_through_the_confined_program_worker`](../../crates/festerm-automation-js/tests/tw2k2_program_compatibility.rs) — Exercises the real contained program worker.
 
 Caveats:
-- Own-terminal programs do not gain automation-target authority or unreviewed storage; developer routes remain default-off.
+- Own-terminal programs do not gain automation-target authority or unreviewed storage.
+- The worker generation and delivery fence must remain live before process IPC or events.
+- Developer routes remain default-off and must be selected explicitly.

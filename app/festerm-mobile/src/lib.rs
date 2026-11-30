@@ -28,6 +28,12 @@ mod local_input;
 #[allow(dead_code)] // design-system surface used by the gallery before production wiring
 mod model;
 mod password_buffer;
+#[cfg(all(
+    feature = "live-ssh",
+    unix,
+    any(target_os = "ios", target_os = "android", test)
+))]
+mod process_profiles;
 mod profiles;
 #[cfg(all(
     feature = "live-ssh",
@@ -65,6 +71,18 @@ mod terminal_gesture;
 mod terminal_keyboard;
 #[allow(dead_code)] // design-system surface used by the gallery before production wiring
 mod theme;
+#[cfg(all(feature = "live-ssh", unix))]
+mod transfer_jobs;
+#[cfg(all(feature = "live-ssh", unix))]
+mod transfer_local;
+#[cfg(all(feature = "live-ssh", unix))]
+mod transfer_owner;
+#[cfg(all(feature = "live-ssh", unix))]
+mod transfer_queue;
+#[cfg(all(feature = "live-ssh", unix))]
+mod transfer_sftp;
+#[cfg(feature = "live-ssh")]
+mod transfer_time;
 #[cfg(feature = "live-ssh")]
 mod tunnel_link;
 #[cfg(feature = "live-ssh")]
@@ -413,9 +431,12 @@ impl Lifecycle {
 
 /// Clears sensitive SSH prompts; retains established tunnels with input gated until checked.
 #[cfg(feature = "live-ssh")]
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct SuspensionHandle {
     sign_in: festerm_mobile_tunnels::SignInActivity,
+    transfer_time: std::sync::Arc<transfer_time::TransferTime>,
+    #[cfg(unix)]
+    sftp_view: std::sync::Arc<files_shell::SftpForeground>,
     #[cfg(feature = "host-clients")]
     host: std::sync::Arc<host_clients::Privacy>,
     connection: Rc<RefCell<Option<live_ssh::LiveSsh>>>,
@@ -425,6 +446,24 @@ pub struct SuspensionHandle {
     export: std::sync::Arc<
         std::sync::Mutex<Option<std::sync::Weak<festerm_recording_export::ExportCancellation>>>,
     >,
+}
+
+#[cfg(feature = "live-ssh")]
+impl Default for SuspensionHandle {
+    fn default() -> Self {
+        Self {
+            sign_in: Default::default(),
+            transfer_time: transfer_time::process_time(),
+            #[cfg(unix)]
+            sftp_view: Default::default(),
+            #[cfg(feature = "host-clients")]
+            host: Default::default(),
+            connection: Default::default(),
+            background: Default::default(),
+            recording: Default::default(),
+            export: Default::default(),
+        }
+    }
 }
 
 #[cfg(feature = "live-ssh")]
@@ -525,21 +564,30 @@ impl SuspensionHandle {
         let recording = self.recording.clone();
         let export = self.export.clone();
         let sign_in = self.sign_in.clone();
+        let transfer_time = self.transfer_time.clone();
+        #[cfg(unix)]
+        let sftp_view = self.sftp_view.clone();
         #[cfg(feature = "host-clients")]
         let host = self.host.clone();
         move |reason| {
             match reason {
                 festerm_ios_lock::ContentLockReason::Inactive => {
+                    transfer_time.inactive();
                     tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeInactive);
                     sign_in.set_foreground(false);
+                    #[cfg(feature = "host-clients")]
+                    host.inactive();
                 }
                 festerm_ios_lock::ContentLockReason::Locked => {
+                    transfer_time.invalidate(transfer_time::Stop::DeviceLocked);
                     tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeLocked);
                     sign_in.cancel();
+                    #[cfg(feature = "host-clients")]
+                    host.invalidate();
                 }
             }
-            #[cfg(feature = "host-clients")]
-            host.invalidate();
+            #[cfg(unix)]
+            sftp_view.invalidate();
             Self::stop_shared_recording(&recording);
             Self::cancel_shared_export(&export);
         }
@@ -818,12 +866,17 @@ impl SuspensionHandle {
     }
 
     pub fn suspend(&self) {
+        self.transfer_time.inactive();
         tunnel_link::sign_in_progress(tunnel_link::SignInProgress::NativeSuspended);
         self.sign_in.set_foreground(false);
-        self.suspend_transports();
+        self.suspend_transports(true);
     }
 
-    fn suspend_transports(&self) {
+    fn suspend_transports(&self, native_suspend: bool) {
+        #[cfg(not(feature = "host-clients"))]
+        let _ = native_suspend;
+        #[cfg(unix)]
+        self.sftp_view.invalidate();
         #[cfg(feature = "host-clients")]
         {
             if let Some(live) = self.connection.borrow_mut().as_mut() {
@@ -832,7 +885,11 @@ impl SuspensionHandle {
             for (_, live) in self.background.borrow_mut().iter_mut() {
                 live.arm_host_resume();
             }
-            self.host.invalidate();
+            if native_suspend {
+                self.host.inactive();
+            } else {
+                self.host.invalidate_foreground();
+            }
         }
         self.stop_recording();
         if let Some(live) = self.connection.borrow_mut().as_mut() {
@@ -1195,6 +1252,10 @@ pub struct MobileApp {
     workspace: workspaces::Workspace,
     files: Option<Box<files::FilesSession>>,
     files_ctx: files_shell::FilesContext,
+    #[cfg(all(feature = "live-ssh", unix))]
+    background_transfers: Option<std::sync::Arc<transfer_owner::TransferOwner>>,
+    #[cfg(all(feature = "live-ssh", unix))]
+    background_initialization_attempted: bool,
     markdown: Option<workspaces::MarkdownWorkspace>,
     documents: documents::DocumentHost,
     surface: Surface,
@@ -1296,6 +1357,10 @@ impl MobileApp {
             workspace: workspaces::Workspace::Terminal,
             files: None,
             files_ctx: files_shell::FilesContext::default(),
+            #[cfg(all(feature = "live-ssh", unix))]
+            background_transfers: None,
+            #[cfg(all(feature = "live-ssh", unix))]
+            background_initialization_attempted: false,
             markdown: None,
             documents: documents::DocumentHost::default(),
             #[cfg(feature = "live-ssh")]
@@ -1379,6 +1444,14 @@ impl MobileApp {
         };
         #[cfg(all(feature = "live-ssh", unix))]
         {
+            self.shell.background_transfers_enabled = match profiles.background_transfers_enabled()
+            {
+                Ok(enabled) => enabled,
+                Err(error) => {
+                    self.notice.get_or_insert(error);
+                    false
+                }
+            };
             self.shell.session_recording_enabled = match profiles.session_recording_enabled() {
                 Ok(enabled) => enabled,
                 Err(error) => {
@@ -2352,7 +2425,7 @@ impl MobileApp {
     #[cfg(feature = "live-ssh")]
     fn suspend_sessions(&mut self) {
         // A delayed UI frame replays transport cleanup, not native auth lifecycle.
-        self.sink.live.suspend_transports();
+        self.sink.live.suspend_transports(false);
         for tab in &mut self.tabs {
             tab.reconnect_armed = true;
         }
@@ -2360,7 +2433,57 @@ impl MobileApp {
 
     fn show_content(&mut self, ui: &mut egui::Ui) {
         let lifecycle = self.lifecycle.get();
+        // Only an interactive frame can change the settled view. An unfocused
+        // redraw can precede native Inactive and must preserve its idle budget.
+        #[cfg(all(feature = "host-clients", unix))]
+        if self.native_host_files_foreground(ui.ctx()) {
+            if let Some(idle) = &self.files_ctx.host_idle {
+                idle.disarm();
+            }
+        }
+        #[cfg(all(feature = "live-ssh", unix))]
+        let mut transfer_foreground = false;
+        #[cfg(feature = "live-ssh")]
+        if lifecycle.active && ui.input(|input| input.focused) {
+            if let Some(lock) = self.lock.as_ref() {
+                let time = &self.sink.live.transfer_time;
+                let epoch = time.foreground_epoch();
+                if lock.recording_privacy_generation().is_ok() {
+                    let settings = lock.view().settings;
+                    let admitted = time.foreground_if_current(
+                        epoch,
+                        if settings.enabled {
+                            settings.background_grace.duration()
+                        } else {
+                            None
+                        },
+                    );
+                    #[cfg(unix)]
+                    {
+                        transfer_foreground = admitted;
+                    }
+                    #[cfg(not(unix))]
+                    let _ = admitted;
+                }
+            }
+        }
+        #[cfg(all(feature = "live-ssh", unix))]
+        if transfer_foreground
+            && self.shell.background_transfers_enabled
+            && !self.background_initialization_attempted
+        {
+            self.background_initialization_attempted = true;
+            if let Err(error) = self.ensure_background_owner(ui.ctx()) {
+                self.notice = Some(error);
+            }
+        }
         // Permission alerts never count as suspensions (see NativeLifecycle).
+        #[cfg(all(feature = "live-ssh", unix))]
+        if transfer_foreground {
+            if let Some(owner) = self.background_transfers.as_ref() {
+                owner.cleanup_finished();
+            }
+        }
         if (self.dictation_open() && !self.dictation_destination_valid())
             || lifecycle.suspensions != self.observed_suspensions
         {
@@ -2442,6 +2565,15 @@ impl MobileApp {
             any(test, target_os = "android", target_os = "ios")
         ))]
         self.show_recording_status(ui);
+        #[cfg(all(feature = "host-clients", unix))]
+        if self.surface == Surface::Terminal
+            && self.workspace == workspaces::Workspace::Files
+            && self.idle_host_files_awaits_foreground(ui.ctx())
+        {
+            // No Files actions from a frame between the independent focus and
+            // native privacy events. The platform's AppLock shield runs above.
+            return;
+        }
         #[cfg(feature = "host-clients")]
         if self.hosts.open {
             self.show_hosts_in_bounds(ui.ctx(), bounds);
@@ -2470,10 +2602,14 @@ impl MobileApp {
         });
         self.show_sheets(ui.ctx(), bounds);
         self.show_files_sheets(ui.ctx(), bounds);
+        #[cfg(all(feature = "live-ssh", unix))]
+        self.show_background_transfers(ui.ctx(), bounds);
         self.show_host_setup(ui.ctx(), bounds);
         self.documents
             .show_sheets(ui.ctx(), bounds, self.surface == Surface::Documents);
         self.finish_local_dictation_action(ui.ctx());
+        #[cfg(all(feature = "host-clients", unix))]
+        self.arm_idle_host_files(ui.ctx());
     }
 
     fn show_host_setup(&mut self, ctx: &egui::Context, bounds: egui::Rect) {
@@ -2644,6 +2780,35 @@ impl MobileApp {
                     }
                 }
                 #[cfg(all(feature = "live-ssh", unix))]
+                ShellAction::SetBackgroundTransfers(enabled) => {
+                    let result = self
+                        .profiles
+                        .as_ref()
+                        .ok_or_else(|| "Saved device settings are unavailable".to_owned())
+                        .and_then(|profiles| profiles.save_background_transfers_enabled(enabled));
+                    match result {
+                        Ok(()) => {
+                            self.shell.background_transfers_enabled = enabled;
+                            #[cfg(feature = "host-clients")]
+                            if let Some(idle) = &self.files_ctx.host_idle {
+                                idle.retire();
+                            }
+                            if let Some(files) = self.files.as_mut() {
+                                // Existing attempts keep their admitted mode and
+                                // lifetime. Only a fresh connection adopts this
+                                // preference; never promote a foreground queue.
+                                files.transfer_settings_outdated =
+                                    enabled != self.files_ctx.background_ready;
+                            }
+                        }
+                        Err(error) => self.notice = Some(error),
+                    }
+                }
+                #[cfg(all(feature = "live-ssh", unix))]
+                ShellAction::OpenBackgroundTransfers => {
+                    self.shell.background_transfers_open = true;
+                }
+                #[cfg(all(feature = "live-ssh", unix))]
                 ShellAction::SetSessionRecordingEnabled(enabled) => {
                     self.set_session_recording_enabled(enabled);
                 }
@@ -2688,6 +2853,11 @@ impl MobileApp {
                     self.connect_profile(ctx, &id);
                 }
                 ShellAction::ForgetHost(index) => {
+                    #[cfg(feature = "live-ssh")]
+                    self.sink
+                        .live
+                        .transfer_time
+                        .invalidate(transfer_time::Stop::AuthorityChanged);
                     if let Some(profiles) = self.profiles.as_mut() {
                         let hosts = profiles.trusted_hosts();
                         if let Some(host) = hosts.get(index) {
@@ -3569,6 +3739,12 @@ impl MobileApp {
         if self.workspace == workspaces::Workspace::Terminal {
             if let Some(focus) = self.view.relinquish_transient_input() {
                 route_input(&mut self.terminal, InputEvent::Focus(focus), &mut self.sink);
+            }
+        }
+        #[cfg(feature = "host-clients")]
+        if self.workspace == workspaces::Workspace::Files {
+            if let Some(idle) = &self.files_ctx.host_idle {
+                idle.retire();
             }
         }
         self.workspace = workspace;

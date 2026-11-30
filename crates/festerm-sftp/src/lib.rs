@@ -41,6 +41,7 @@ pub use model::{
 };
 pub use remote::{ClientConfig, SftpClient, MAX_SYMLINK_RESOLVES};
 pub use transfer::{
-    Direction, Progress, TransferConfig, TransferEvent, TransferId, TransferInfo, TransferManager,
-    TransferRequest, TransferState,
+    Direction, DownloadResume, Progress, TransferConfig, TransferEvent, TransferId, TransferInfo,
+    TransferManager, TransferPublicationCheckpoint, TransferPublicationObserver,
+    TransferPublicationOutcome, TransferPublicationTarget, TransferRequest, TransferState,
 };

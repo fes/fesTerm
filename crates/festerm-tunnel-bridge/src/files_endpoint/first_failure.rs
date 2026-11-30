@@ -184,6 +184,7 @@ impl FirstFailure {
                 ("transport", Some(*kind), None)
             }
             Error::LocalIo(kind) => ("local_io", Some(*kind), None),
+            Error::UploadCheckpoint(_) => ("checkpoint", None, None),
             Error::CleanupFailed { .. } => ("cleanup_unconfirmed", None, None),
             Error::Remote {
                 code: rpc::ErrorCode::RecoveryRequired,

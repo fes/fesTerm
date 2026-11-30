@@ -172,31 +172,23 @@ pub(super) fn update(
     reference: &SecretReference,
     secret: &SecretBytes,
 ) -> Result<(), SecretStoreError> {
-    use secret_service::{blocking::SecretService, EncryptionType};
-    fn error(e: secret_service::Error) -> SecretStoreError {
-        match e {
-            secret_service::Error::Locked
-            | secret_service::Error::Prompt
-            | secret_service::Error::Unavailable => SecretStoreError::LockedOrUnavailable,
-            secret_service::Error::NoResult => SecretStoreError::Missing,
-            _ => SecretStoreError::BackendFailure,
-        }
-    }
     check_size(secret)?;
-    let service = SecretService::connect(EncryptionType::Dh).map_err(error)?;
     let account = reference.account_name();
-    let found = service
-        .search_items(HashMap::from([
-            ("service", SERVICE_NAMESPACE),
-            ("username", account.as_str()),
-        ]))
-        .map_err(error)?;
-    // Retain exactly the searched unlocked item. SetSecret has no prompt
-    // output; a lock/deletion race refuses, never Unlock/CreateItem/Prompt.
-    unlocked_update(found.locked.len(), found.unlocked, |item| {
-        item.ensure_unlocked().map_err(error)?;
-        item.set_secret(secret.as_slice(), "text/plain")
-            .map_err(error)
+    linux_session::with_session(|service, retire| {
+        let error = |error| linux_session::error(error, retire);
+        let found = service
+            .search_items(HashMap::from([
+                ("service", SERVICE_NAMESPACE),
+                ("username", account.as_str()),
+            ]))
+            .map_err(error)?;
+        // Retain exactly the searched unlocked item. SetSecret has no prompt
+        // output; a lock/deletion race refuses, never Unlock/CreateItem/Prompt.
+        unlocked_update(found.locked.len(), found.unlocked, |item| {
+            item.ensure_unlocked().map_err(error)?;
+            item.set_secret(secret.as_slice(), "text/plain")
+                .map_err(error)
+        })
     })
 }
 
@@ -205,34 +197,169 @@ pub(super) fn update(
     not(any(target_os = "macos", target_os = "ios", target_os = "android"))
 ))]
 pub(super) fn get(reference: &SecretReference) -> Result<SecretBytes, SecretStoreError> {
+    let account = reference.account_name();
+    linux_session::with_session(|service, retire| {
+        let error = |error| linux_session::error(error, retire);
+        let result = service
+            .search_items(HashMap::from([
+                ("service", SERVICE_NAMESPACE),
+                ("username", account.as_str()),
+            ]))
+            .map_err(error)?;
+        // SearchItems and GetSecret do not call Unlock or Prompt. A lock race must
+        // fail from GetSecret; it never retries via the interactive keyring adapter.
+        unlocked_result(result.locked.len(), result.unlocked, |item| {
+            item.get_secret().map_err(error)
+        })
+    })
+}
+
+#[cfg(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+mod linux_session {
+    use super::SecretStoreError;
     use secret_service::{blocking::SecretService, EncryptionType};
-    fn error(e: secret_service::Error) -> SecretStoreError {
-        match e {
-            secret_service::Error::Locked
-            | secret_service::Error::Prompt
-            | secret_service::Error::Unavailable => SecretStoreError::LockedOrUnavailable,
+    use std::{cell::Cell, sync::Mutex};
+
+    // Retain only the encrypted transport session, never item results or secret
+    // values. Every operation still searches and reads the current native item.
+    // Opening a new D-Bus/DH session for every Files chunk burdens the provider.
+    static SESSION: Mutex<Option<SecretService<'static>>> = Mutex::new(None);
+
+    pub(super) fn with_session<T>(
+        operation: impl FnOnce(&SecretService<'_>, &Cell<bool>) -> Result<T, SecretStoreError>,
+    ) -> Result<T, SecretStoreError> {
+        let mut session = SESSION
+            .lock()
+            .map_err(|_| SecretStoreError::BackendFailure)?;
+        super::use_session(
+            &mut session,
+            || {
+                SecretService::connect(EncryptionType::Dh)
+                    .map_err(|cause| error(cause, &Cell::new(false)))
+            },
+            operation,
+        )
+    }
+    pub(super) fn error(cause: secret_service::Error, retire: &Cell<bool>) -> SecretStoreError {
+        match cause {
+            secret_service::Error::Locked | secret_service::Error::Prompt => {
+                SecretStoreError::LockedOrUnavailable
+            }
             secret_service::Error::NoResult => SecretStoreError::Missing,
-            _ => SecretStoreError::BackendFailure,
+            secret_service::Error::Unavailable => {
+                retire.set(true);
+                SecretStoreError::LockedOrUnavailable
+            }
+            _ => {
+                retire.set(true);
+                SecretStoreError::BackendFailure
+            }
         }
     }
-    let service = SecretService::connect(EncryptionType::Dh).map_err(error)?;
-    let account = reference.account_name();
-    let result = service
-        .search_items(HashMap::from([
-            ("service", SERVICE_NAMESPACE),
-            ("username", account.as_str()),
-        ]))
-        .map_err(error)?;
-    // SearchItems and GetSecret do not call Unlock or Prompt. A lock race must
-    // fail from GetSecret; it never retries via the interactive keyring adapter.
-    unlocked_result(result.locked.len(), result.unlocked, |item| {
-        item.get_secret().map_err(error)
-    })
+}
+
+#[cfg(any(
+    test,
+    all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    )
+))]
+fn use_session<S, T>(
+    slot: &mut Option<S>,
+    connect: impl FnOnce() -> Result<S, SecretStoreError>,
+    operation: impl FnOnce(&S, &std::cell::Cell<bool>) -> Result<T, SecretStoreError>,
+) -> Result<T, SecretStoreError> {
+    if slot.is_none() {
+        *slot = Some(connect()?);
+    }
+    let retire = std::cell::Cell::new(false);
+    let result = operation(slot.as_ref().expect("initialized above"), &retire);
+    // Fail this operation without reconnecting or replaying a read/update. A
+    // later separately admitted operation may establish a fresh native session.
+    if retire.get() {
+        *slot = None;
+    }
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reused_encrypted_session_keeps_reads_fresh_and_semantic_refusals_do_not_reconnect() {
+        use std::cell::Cell;
+        let connections = Cell::new(0);
+        let current = Cell::new(0);
+        let mut slot = None;
+        for value in 0..2000 {
+            current.set(value);
+            let got = use_session(
+                &mut slot,
+                || {
+                    connections.set(connections.get() + 1);
+                    Ok(())
+                },
+                |_, _| Ok(current.get()),
+            );
+            assert_eq!(got, Ok(value));
+        }
+        assert_eq!(connections.get(), 1);
+        for error in [
+            SecretStoreError::Missing,
+            SecretStoreError::LockedOrUnavailable,
+            SecretStoreError::TooLarge,
+            SecretStoreError::BackendFailure,
+        ] {
+            assert_eq!(
+                use_session(
+                    &mut slot,
+                    || panic!("session already connected"),
+                    |_, _| Err::<(), _>(error)
+                ),
+                Err(error)
+            );
+            assert!(slot.is_some());
+        }
+    }
+
+    #[test]
+    fn broken_native_session_is_retired_without_replaying_read_or_update() {
+        use std::cell::Cell;
+        let sent = Cell::new(0);
+        let mut slot = Some(());
+        assert_eq!(
+            use_session(
+                &mut slot,
+                || panic!("no same-call reconnect"),
+                |_, retire| {
+                    retire.set(true);
+                    sent.set(sent.get() + 1);
+                    Err::<(), _>(SecretStoreError::BackendFailure)
+                }
+            ),
+            Err(SecretStoreError::BackendFailure)
+        );
+        assert_eq!(sent.get(), 1);
+        assert!(slot.is_none());
+        let connected = Cell::new(0);
+        assert_eq!(
+            use_session(
+                &mut slot,
+                || {
+                    connected.set(connected.get() + 1);
+                    Ok(())
+                },
+                |_, _| Ok(17)
+            ),
+            Ok(17)
+        );
+        assert_eq!(connected.get(), 1);
+        assert_eq!(sent.get(), 1);
+    }
     #[test]
     fn headless_fence_requires_successful_set_and_false_readback() {
         let reads = std::cell::Cell::new(0);

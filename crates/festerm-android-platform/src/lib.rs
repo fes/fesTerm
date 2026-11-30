@@ -142,6 +142,8 @@ pub fn hinge_span(left: f32, right: f32) -> Option<(f32, f32)> {
 }
 
 #[cfg(target_os = "android")]
+pub mod background_transfer;
+#[cfg(target_os = "android")]
 mod native;
 #[cfg(target_os = "android")]
 pub use native::*;
