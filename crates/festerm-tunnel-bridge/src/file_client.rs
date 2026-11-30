@@ -283,6 +283,43 @@ async fn bounded_until<T>(
         result = tokio::time::timeout_at(deadline, work) => result.map_err(|_| Error::Deadline)?,
     }
 }
+
+async fn range_step<T>(
+    cancel: &CancellationToken,
+    deadline: tokio::time::Instant,
+    work: impl std::future::Future<Output = Result<T>>,
+) -> Result<T> {
+    use std::task::Poll;
+
+    let check = || {
+        if cancel.is_cancelled() {
+            Err(Error::Cancelled)
+        } else if tokio::time::Instant::now() >= deadline {
+            Err(Error::Deadline)
+        } else {
+            Ok(())
+        }
+    };
+    tokio::pin!(work);
+    // Tokio's timer rounds to a millisecond tick. Check the exact deadline
+    // on each poll, and fence a result that became late during the poll.
+    let guarded = std::future::poll_fn(|context| {
+        if let Err(error) = check() {
+            return Poll::Ready(Err(error));
+        }
+        let result = work.as_mut().poll(context);
+        if let Err(error) = check() {
+            return Poll::Ready(Err(error));
+        }
+        result
+    });
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err(Error::Cancelled),
+        _ = tokio::time::sleep_until(deadline) => Err(Error::Deadline),
+        result = guarded => result,
+    }
+}
 fn transport(error: io::Error) -> Error {
     Error::Transport(error.kind())
 }
@@ -370,6 +407,54 @@ async fn response(stream: &mut (impl AsyncRead + Unpin), id: u32) -> Result<rpc:
         return Err(Error::Protocol);
     }
     Ok(value)
+}
+
+async fn response_with_data(
+    stream: &mut (impl AsyncRead + Unpin),
+    id: u32,
+    chunk_limit: usize,
+) -> Result<(rpc::Response, Option<Vec<u8>>)> {
+    let value = response(stream, id).await?;
+    let data = if let Some(Reply::Read { length, .. }) = &value.result {
+        if *length as usize > chunk_limit {
+            return Err(Error::Protocol);
+        }
+        let bytes = frame(stream, rpc::DATA, *length as usize + 4).await?;
+        if bytes.len() != *length as usize + 4 || bytes[..4] != id.to_be_bytes() {
+            return Err(Error::Protocol);
+        }
+        Some(bytes[4..].to_vec())
+    } else {
+        None
+    };
+    Ok((value, data))
+}
+
+fn checked_chunk(
+    reply: Reply,
+    bytes: Option<Vec<u8>>,
+    offset: u64,
+    size: u64,
+    length: u32,
+) -> Option<Chunk> {
+    let expected = (size - offset).min(u64::from(length));
+    match (reply, bytes) {
+        (
+            Reply::Read {
+                offset: got,
+                length: got_length,
+                eof,
+            },
+            Some(bytes),
+        ) if rpc::decimal(&got) == Some(offset)
+            && u64::from(got_length) == expected
+            && bytes.len() as u64 == expected
+            && eof == (offset + expected == size) =>
+        {
+            Some(Chunk { bytes, eof })
+        }
+        _ => None,
+    }
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
@@ -805,7 +890,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
     pub fn check_current(&mut self) -> Result<()> {
         self.ready()
     }
-    fn ready(&mut self) -> Result<()> {
+    fn check_authority(&mut self) -> Result<()> {
         #[cfg(feature = "host-routing")]
         if self
             .host_guard
@@ -819,6 +904,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             self.stream = None;
             return Err(Error::Cancelled);
         }
+        Ok(())
+    }
+    fn ready(&mut self) -> Result<()> {
+        self.check_authority()?;
         if self.stream.is_none() {
             return Err(Error::Closed);
         }
@@ -882,20 +971,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
                     .await
                     .map_err(transport)?;
             }
-            let value = response(&mut stream, id).await?;
-            let data = if let Some(Reply::Read { length, .. }) = &value.result {
-                if *length as usize > self.capabilities.chunk_limit {
-                    return Err(Error::Protocol);
-                }
-                let bytes = frame(&mut stream, rpc::DATA, *length as usize + 4).await?;
-                if bytes.len() != *length as usize + 4 || bytes[..4] != id.to_be_bytes() {
-                    return Err(Error::Protocol);
-                }
-                Some(bytes[4..].to_vec())
-            } else {
-                None
-            };
-            Ok((value, data))
+            response_with_data(&mut stream, id, self.capabilities.chunk_limit).await
         })
         .await?;
         self.stream = Some(stream);
@@ -1257,8 +1333,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         if length == 0 || length as usize > self.capabilities.chunk_limit || offset > size {
             return Err(Error::Invalid);
         }
-        let expected = (size - offset).min(u64::from(length));
-        match self
+        let (reply, bytes) = self
             .exchange(
                 Operation::Read {
                     handle: handle.id,
@@ -1267,24 +1342,80 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
                 },
                 None,
             )
-            .await?
-        {
-            (
-                Reply::Read {
-                    offset: got,
-                    length: got_length,
-                    eof,
-                },
-                Some(bytes),
-            ) if rpc::decimal(&got) == Some(offset)
-                && u64::from(got_length) == expected
-                && bytes.len() as u64 == expected
-                && eof == (offset + expected == size) =>
-            {
-                Ok(Chunk { bytes, eof })
-            }
-            _ => self.protocol(),
+            .await?;
+        if let Some(chunk) = checked_chunk(reply, bytes, offset, size, length) {
+            Ok(chunk)
+        } else {
+            self.protocol()
         }
+    }
+
+    async fn read_range_to(
+        &mut self,
+        handle: &Handle,
+        mut offset: u64,
+        size: u64,
+        sink: &mut (impl AsyncWrite + Unpin),
+    ) -> Result<u64> {
+        self.ready()?;
+        let chunk_limit = self.capabilities.chunk_limit;
+        let length = chunk_limit as u32;
+        let Some(id) = self.next_id.checked_add(1) else {
+            return self.protocol();
+        };
+        self.next_id = id;
+        let bytes = json(&rpc::Request {
+            id,
+            operation: Operation::ReadRange {
+                handle: handle.id,
+                offset: offset.to_string(),
+                length,
+            },
+        })?;
+        // Retire the channel on any interrupted range. It may have undisclosed
+        // continuation frames, so it cannot safely send Close or another request.
+        let mut stream = self.stream.take().ok_or(Error::Closed)?;
+        let deadline = tokio::time::Instant::now() + DEADLINE;
+        range_step(&self.cancel, deadline, async {
+            write_frame(&mut stream, rpc::REQUEST, &bytes)
+                .await
+                .map_err(transport)
+        })
+        .await?;
+        for _ in 0..rpc::READ_RANGE_CHUNKS {
+            self.check_authority()?;
+            let (response, bytes) = range_step(
+                &self.cancel,
+                deadline,
+                response_with_data(&mut stream, id, chunk_limit),
+            )
+            .await?;
+            self.check_authority()?;
+            let reply = match (response.result, response.error) {
+                (Some(reply), None) => reply,
+                (None, Some(code)) => {
+                    return Err(Error::Remote {
+                        code,
+                        recovery_path: response.recovery_path,
+                    });
+                }
+                _ => return Err(Error::Protocol),
+            };
+            let chunk = checked_chunk(reply, bytes, offset, size, length).ok_or(Error::Protocol)?;
+            range_step(&self.cancel, deadline, async {
+                sink.write_all(&chunk.bytes)
+                    .await
+                    .map_err(|error| Error::LocalIo(error.kind()))
+            })
+            .await?;
+            offset += chunk.bytes.len() as u64;
+            if chunk.eof {
+                break;
+            }
+        }
+        self.stream = Some(stream);
+        self.ready()?;
+        Ok(offset)
     }
     pub async fn begin_upload(
         &mut self,
@@ -1422,7 +1553,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         value: &str,
         sink: &mut (impl AsyncWrite + Unpin),
     ) -> Result<u64> {
-        self.download_path(value, sink, false).await
+        self.download_path(value, sink, false, false).await
     }
     pub async fn download_readable_path(
         &mut self,
@@ -1430,13 +1561,30 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         sink: &mut (impl AsyncWrite + Unpin),
     ) -> Result<u64> {
         let readable = self.read_links_advertised();
-        self.download_path(value, sink, readable).await
+        self.download_path(value, sink, readable, false).await
     }
+    /// For a dedicated transfer channel. Uses bounded ranges on supporting
+    /// hosts and selects single-chunk requests before opening on older hosts.
+    /// An interrupted range retires the channel; it never replays a request.
+    pub async fn download_readable_path_batched(
+        &mut self,
+        value: &str,
+        sink: &mut (impl AsyncWrite + Unpin),
+    ) -> Result<u64> {
+        let readable = self.read_links_advertised();
+        let ranged = self
+            .operations
+            .as_ref()
+            .is_some_and(rpc::OperationCapabilities::allows_read_range);
+        self.download_path(value, sink, readable, ranged).await
+    }
+
     async fn download_path(
         &mut self,
         value: &str,
         sink: &mut (impl AsyncWrite + Unpin),
         readable: bool,
+        ranged: bool,
     ) -> Result<u64> {
         let transfer = Transfer {
             client: self,
@@ -1446,6 +1594,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         let size = metadata(&info)?;
         let mut offset = 0;
         loop {
+            if ranged {
+                offset = transfer
+                    .client
+                    .read_range_to(&handle, offset, size, sink)
+                    .await?;
+                if offset == size {
+                    break;
+                }
+                continue;
+            }
             let chunk = transfer
                 .client
                 .read(
@@ -3990,6 +4148,266 @@ mod tests {
             host: Default::default(),
             installation: Default::default(),
             epoch: "29".into(),
+        }
+    }
+
+    async fn range_fixture_chunk(
+        stream: &mut DuplexStream,
+        id: u32,
+        offset: usize,
+        bytes: &[u8],
+        eof: bool,
+    ) {
+        reply(
+            stream,
+            id,
+            Reply::Read {
+                offset: offset.to_string(),
+                length: bytes.len() as u32,
+                eof,
+            },
+        )
+        .await;
+        let mut data = id.to_be_bytes().to_vec();
+        data.extend_from_slice(bytes);
+        write_frame(stream, rpc::DATA, &data).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn read_range_amortizes_latency_and_keeps_old_host_fallback() {
+        const RTT: std::time::Duration = std::time::Duration::from_millis(60);
+        const FULL_CHUNKS: usize = 16;
+        let contents = Arc::new(
+            (0..rpc::CHUNK_LIMIT * FULL_CHUNKS + 17)
+                .map(|position| (position % 251) as u8)
+                .collect::<Vec<_>>(),
+        );
+        for (advertised, expected_requests) in [(false, 17), (true, 3)] {
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let scope = reviewed_scope();
+            let host_scope = scope.clone();
+            let source = contents.clone();
+            let server = tokio::spawn(async move {
+                let operations = advertised
+                    .then(|| rpc::READ_RANGE_OPERATION.to_owned())
+                    .into_iter()
+                    .collect();
+                reviewed_open(&mut peer, &host_scope, operations).await;
+                let opened = request(&mut peer).await;
+                assert!(matches!(opened.operation, Operation::OpenRead { .. }));
+                reply(
+                    &mut peer,
+                    opened.id,
+                    Reply::File {
+                        handle: 1,
+                        metadata: rpc::Metadata {
+                            kind: rpc::Kind::File,
+                            size: source.len().to_string(),
+                            modified_ms: None,
+                        },
+                    },
+                )
+                .await;
+                let mut offset = 0;
+                let mut requests = 0;
+                while offset < source.len() {
+                    let call = request(&mut peer).await;
+                    let (handle, requested, length, count) = match call.operation {
+                        Operation::ReadRange {
+                            handle,
+                            offset,
+                            length,
+                        } if advertised => (handle, offset, length, rpc::READ_RANGE_CHUNKS),
+                        Operation::Read {
+                            handle,
+                            offset,
+                            length,
+                        } if !advertised => (handle, offset, length, 1),
+                        _ => panic!("unexpected download operation"),
+                    };
+                    assert_eq!(handle, 1);
+                    assert_eq!(requested, offset.to_string());
+                    assert_eq!(length as usize, rpc::CHUNK_LIMIT);
+                    requests += 1;
+                    tokio::time::sleep(RTT).await;
+                    for _ in 0..count {
+                        let next = (offset + length as usize).min(source.len());
+                        let eof = next == source.len();
+                        range_fixture_chunk(&mut peer, call.id, offset, &source[offset..next], eof)
+                            .await;
+                        offset = next;
+                        if eof {
+                            break;
+                        }
+                    }
+                }
+                let close = request(&mut peer).await;
+                assert!(matches!(close.operation, Operation::Close { handle: 1 }));
+                reply(&mut peer, close.id, Reply::Closed).await;
+                requests
+            });
+            let (mut client, _) = Client::open_host_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let started = tokio::time::Instant::now();
+            let mut output = Vec::new();
+            assert_eq!(
+                client
+                    .download_readable_path_batched("/source", &mut output)
+                    .await
+                    .unwrap(),
+                contents.len() as u64
+            );
+            assert_eq!(&output, contents.as_ref());
+            assert_eq!(started.elapsed(), RTT * expected_requests as u32);
+            assert_eq!(server.await.unwrap(), expected_requests);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn read_range_stall_or_cancel_retires_the_dedicated_stream_without_replay() {
+        use std::{
+            pin::Pin,
+            task::{Context, Poll},
+        };
+
+        struct Sink {
+            seen: Vec<u8>,
+            cancel: Option<CancellationToken>,
+        }
+        impl AsyncWrite for Sink {
+            fn poll_write(
+                mut self: Pin<&mut Self>,
+                _: &mut Context<'_>,
+                bytes: &[u8],
+            ) -> Poll<io::Result<usize>> {
+                self.seen.extend_from_slice(bytes);
+                if let Some(cancel) = &self.cancel {
+                    cancel.cancel();
+                }
+                Poll::Ready(Ok(bytes.len()))
+            }
+            fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+            fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+        }
+
+        for cancel_during_range in [false, true] {
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let scope = reviewed_scope();
+            let host_scope = scope.clone();
+            let server = tokio::spawn(async move {
+                reviewed_open(
+                    &mut peer,
+                    &host_scope,
+                    vec![rpc::READ_RANGE_OPERATION.into()],
+                )
+                .await;
+                let opened = request(&mut peer).await;
+                assert!(matches!(opened.operation, Operation::OpenRead { .. }));
+                reply(
+                    &mut peer,
+                    opened.id,
+                    Reply::File {
+                        handle: 1,
+                        metadata: rpc::Metadata {
+                            kind: rpc::Kind::File,
+                            size: (rpc::CHUNK_LIMIT + 1).to_string(),
+                            modified_ms: None,
+                        },
+                    },
+                )
+                .await;
+                let range = request(&mut peer).await;
+                assert!(matches!(
+                    range.operation,
+                    Operation::ReadRange { handle: 1, .. }
+                ));
+                range_fixture_chunk(&mut peer, range.id, 0, &vec![0xa1; rpc::CHUNK_LIMIT], false)
+                    .await;
+                assert!(crate::wire::read_frame(&mut peer).await.is_err());
+            });
+            let cancel = CancellationToken::new();
+            let (mut client, _) = Client::open_host_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                cancel.clone(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let mut sink = Sink {
+                seen: Vec::new(),
+                cancel: cancel_during_range.then_some(cancel),
+            };
+            let started = tokio::time::Instant::now();
+            let result = client
+                .download_readable_path_batched("/source", &mut sink)
+                .await;
+            if cancel_during_range {
+                assert!(matches!(result, Err(Error::Cancelled)));
+            } else {
+                assert!(matches!(result, Err(Error::Deadline)));
+                assert_eq!(started.elapsed(), DEADLINE);
+            }
+            assert_eq!(sink.seen, vec![0xa1; rpc::CHUNK_LIMIT]);
+            assert!(!client.available());
+            server.await.unwrap();
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn read_range_pending_sink_write_cannot_resume_at_exact_deadline() {
+        use std::{
+            task::{Context, Poll, Waker},
+            time::Duration,
+        };
+        use tokio::time::{advance, Instant};
+
+        // Put the exact deadline between timer ticks. The range fence still
+        // needs to win when the sink wakes before the rounded timer.
+        advance(Duration::from_nanos(1)).await;
+        for cancel_at_deadline in [false, true] {
+            let cancel = CancellationToken::new();
+            let (mut sink, mut peer) = tokio::io::duplex(1);
+            sink.write_all(b"a").await.unwrap();
+            let deadline = Instant::now() + DEADLINE;
+            {
+                let write = range_step(&cancel, deadline, async {
+                    sink.write_all(b"b")
+                        .await
+                        .map_err(|error| Error::LocalIo(error.kind()))
+                });
+                tokio::pin!(write);
+                let mut context = Context::from_waker(Waker::noop());
+                assert!(write.as_mut().poll(&mut context).is_pending());
+                advance(DEADLINE).await;
+                assert_eq!(Instant::now(), deadline);
+                let mut first = [0];
+                peer.read_exact(&mut first).await.unwrap();
+                assert_eq!(&first, b"a");
+                if cancel_at_deadline {
+                    cancel.cancel();
+                }
+                let outcome = write.as_mut().poll(&mut context);
+                assert!(matches!(
+                    (cancel_at_deadline, outcome),
+                    (false, Poll::Ready(Err(Error::Deadline)))
+                        | (true, Poll::Ready(Err(Error::Cancelled)))
+                ));
+            }
+            drop(sink);
+            assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
         }
     }
 

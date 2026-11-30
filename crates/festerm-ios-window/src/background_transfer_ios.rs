@@ -1,9 +1,12 @@
 //! UIKit owns the finite assertion. BackgroundTasks owns the stronger iOS 26+
 //! assertion when it grants one. All retained UIKit state stays on the main queue.
 
-use super::{lease::Lease, BackgroundTransferCapability, BackgroundTransferStop, StopCallback};
+use super::{
+    lease::{Completion, Lease, Progress},
+    BackgroundTransferCapability, BackgroundTransferStop, StopCallback,
+};
 use block2::{DynBlock, RcBlock};
-use dispatch2::{DispatchQueue, DispatchQueueGlobalPriority, GlobalQueueIdentifier};
+use dispatch2::{DispatchQueue, DispatchQueueGlobalPriority, DispatchTime, GlobalQueueIdentifier};
 use objc2::{
     msg_send,
     rc::{autoreleasepool, Allocated, Retained},
@@ -34,6 +37,7 @@ unsafe extern "C" {}
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 const START_TIMEOUT: Duration = Duration::from_secs(2);
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 
 struct NativeTask {
     finite: Option<UIBackgroundTaskIdentifier>,
@@ -86,17 +90,21 @@ impl BackgroundTransferTask {
         if self.lease.queue_progress(completed, total) {
             let id = self.id;
             let lease = Arc::downgrade(&self.lease);
-            DispatchQueue::main().exec_async(move || {
-                if let Some(lease) = lease.upgrade() {
-                    report_progress(id, &lease);
-                }
-            });
+            let when = DispatchTime::try_from(PROGRESS_INTERVAL).expect("fixed progress interval");
+            DispatchQueue::main()
+                .after(when, move || {
+                    if let Some(progress) = lease.upgrade().and_then(|lease| lease.take_progress())
+                    {
+                        report_progress(id, progress);
+                    }
+                })
+                .expect("finite progress interval");
         }
     }
 
     pub(super) fn finish(&self, success: bool) {
         if self.lease.end(success).is_some() {
-            release_native(self.id, success);
+            release_native(self.id, success, self.lease.progress());
         }
     }
 }
@@ -135,7 +143,12 @@ fn start_native(
             let should_stop =
                 TASKS.with_borrow(|tasks| tasks.get(&id).is_none_or(|task| task.finite.is_some()));
             if should_stop {
-                system_stop(id, &weak, BackgroundTransferStop::SystemStopped);
+                system_stop(
+                    id,
+                    &weak,
+                    BackgroundTransferStop::SystemStopped,
+                    "finite-expired",
+                );
             }
         });
         let name = NSString::from_str("File transfer");
@@ -151,7 +164,12 @@ fn start_native(
 
         let weak = Arc::downgrade(lease);
         let locked = RcBlock::new(move |_: NonNull<NSNotification>| {
-            system_stop(id, &weak, BackgroundTransferStop::DeviceLocked);
+            system_stop(
+                id,
+                &weak,
+                BackgroundTransferStop::DeviceLocked,
+                "protected-data-locked",
+            );
         });
         let lock_observer = NSNotificationCenter::defaultCenter()
             .addObserverForName_object_queue_usingBlock(
@@ -196,10 +214,11 @@ fn request_continued(id: u64, lease: &Arc<Lease>) {
     let identifier = format!("{bundle_id}.file-transfer.{}", NSUUID::UUID().UUIDString());
     let identifier_string = NSString::from_str(&identifier);
     let weak = Arc::downgrade(lease);
+    let completion = lease.completion();
     let launch = RcBlock::new(move |task: NonNull<AnyObject>| {
         // SAFETY: BackgroundTasks supplies a live task on the registered main queue.
         let task = unsafe { Retained::retain(task.as_ptr()) }.expect("non-null background task");
-        continued_started(id, &weak, task);
+        continued_started(id, &weak, &completion, task);
     });
     // SAFETY: The documented scheduler selector takes the permitted identifier,
     // an OS dispatch queue, and a copied block. Each identifier is unique.
@@ -208,6 +227,7 @@ fn request_continued(id: u64, lease: &Arc<Lease>) {
             usingQueue: DispatchQueue::main(), launchHandler: &*launch]
     };
     if !registered.as_bool() {
+        eprintln!("festerm-ios-transfer event=registration-refused attempt={id}");
         return;
     }
     TASKS.with_borrow_mut(|tasks| {
@@ -219,10 +239,10 @@ fn request_continued(id: u64, lease: &Arc<Lease>) {
     DispatchQueue::global_queue(GlobalQueueIdentifier::Priority(
         DispatchQueueGlobalPriority::Default,
     ))
-    .exec_async(move || autoreleasepool(|_| submit_continued(identifier, &weak)));
+    .exec_async(move || autoreleasepool(|_| submit_continued(id, identifier, &weak)));
 }
 
-fn submit_continued(identifier: String, lease: &Weak<Lease>) {
+fn submit_continued(id: u64, identifier: String, lease: &Weak<Lease>) {
     if !lease.upgrade().is_some_and(|lease| lease.is_live()) {
         return;
     }
@@ -231,7 +251,7 @@ fn submit_continued(identifier: String, lease: &Weak<Lease>) {
     };
     let task_id = NSString::from_str(&identifier);
     let title = NSString::from_str("File transfer");
-    let subtitle = NSString::from_str("Transferring files");
+    let subtitle = NSString::from_str("Preparing transfer");
     // SAFETY: Availability of the iOS 26 request class and iOS 27 submit
     // selector are checked at runtime. All strings outlive these messages.
     unsafe {
@@ -246,15 +266,27 @@ fn submit_continued(identifier: String, lease: &Weak<Lease>) {
         if asynchronous.as_bool() {
             let weak = lease.clone();
             let completed = RcBlock::new(move |error: *mut NSError| {
-                if error.is_null() && !weak.upgrade().is_some_and(|lease| lease.is_live()) {
+                if let Some(error) = error.as_ref() {
+                    // The numeric status identifies scheduler refusals without
+                    // disclosing request identifiers, paths, or error detail.
+                    eprintln!(
+                        "festerm-ios-transfer event=submission-refused attempt={id} code={}",
+                        error.code()
+                    );
+                } else if !weak.upgrade().is_some_and(|lease| lease.is_live()) {
                     cancel_request(&identifier);
                 }
             });
             let (): () = msg_send![&*scheduler, submitTaskRequest: &*request, completionHandler: &*completed];
         } else {
+            let mut error: *mut NSError = std::ptr::null_mut();
+            let error_out: *mut *mut NSError = &mut error;
             let submitted: Bool = msg_send![&*scheduler, submitTaskRequest: &*request,
-                error: std::ptr::null_mut::<*mut NSError>()];
-            if submitted.as_bool() && !lease.upgrade().is_some_and(|lease| lease.is_live()) {
+                error: error_out];
+            if !submitted.as_bool() {
+                let code = error.as_ref().map_or(0, NSError::code);
+                eprintln!("festerm-ios-transfer event=submission-refused attempt={id} code={code}");
+            } else if !lease.upgrade().is_some_and(|lease| lease.is_live()) {
                 cancel_request(&identifier);
             }
         }
@@ -271,15 +303,26 @@ fn cancel_request(identifier: &str) {
     }
 }
 
-fn continued_started(id: u64, weak: &Weak<Lease>, task: Retained<AnyObject>) {
+fn continued_started(
+    id: u64,
+    weak: &Weak<Lease>,
+    completion: &Completion,
+    task: Retained<AnyObject>,
+) {
     let main = MainThreadMarker::new().expect("registered main launch queue");
     let Some(lease) = weak.upgrade().filter(|lease| lease.is_live()) else {
-        complete_continued(&task, false);
+        complete_continued(&task, completion.outcome().unwrap_or(false));
         return;
     };
     let weak = Arc::downgrade(&lease);
-    let expiration =
-        RcBlock::new(move || system_stop(id, &weak, BackgroundTransferStop::SystemStopped));
+    let expiration = RcBlock::new(move || {
+        system_stop(
+            id,
+            &weak,
+            BackgroundTransferStop::SystemStopped,
+            "continued-expired",
+        )
+    });
     // SAFETY: The scheduler supplies a BGContinuedProcessingTask for this request.
     unsafe {
         let (): () = msg_send![&*task, setExpirationHandler: &*expiration];
@@ -296,40 +339,60 @@ fn continued_started(id: u64, weak: &Weak<Lease>, task: Retained<AnyObject>) {
             if let Some(finite) = finite {
                 UIApplication::sharedApplication(main).endBackgroundTask(finite);
             }
-            report_progress(id, &lease);
+            eprintln!("festerm-ios-transfer event=continued-granted attempt={id}");
+            report_progress(id, lease.progress());
         }
-        None => complete_continued(&task, false),
+        None => complete_continued(&task, completion.outcome().unwrap_or(false)),
     }
 }
 
-fn report_progress(id: u64, lease: &Lease) {
-    let Some((completed, total)) = lease.take_progress() else {
-        return;
-    };
+fn report_progress(id: u64, progress: Progress) {
     let task = TASKS.with_borrow(|tasks| tasks.get(&id).and_then(|task| task.continued.clone()));
-    let Some(task) = task else { return };
+    if let Some(task) = task {
+        set_progress(&task, progress);
+    }
+}
+
+fn set_progress(task: &AnyObject, (completed, total): Progress) {
     let units = |value: u64| i64::try_from(value).unwrap_or(i64::MAX);
     let count = total.filter(|total| *total > 0 && *total >= completed);
     // SAFETY: A continued task conforms to NSProgressReporting. UIKit's
     // processing indicator treats negative total count as indeterminate.
     unsafe {
-        let progress: Retained<NSProgress> = msg_send![&*task, progress];
-        progress.setTotalUnitCount(count.map_or(-1, units));
-        progress.setCompletedUnitCount(units(completed));
+        let progress: Retained<NSProgress> = msg_send![task, progress];
+        let total_units = count.map_or(-1, units);
+        if progress.totalUnitCount() != total_units {
+            progress.setTotalUnitCount(total_units);
+        }
+        let completed_units = units(completed);
+        let previously_completed = progress.completedUnitCount();
+        if previously_completed != completed_units {
+            if previously_completed == 0 && completed_units > 0 {
+                let title = NSString::from_str("File transfer");
+                let subtitle = NSString::from_str("Transferring files");
+                let (): () = msg_send![task, updateTitle: &*title, subtitle: &*subtitle];
+            }
+            progress.setCompletedUnitCount(completed_units);
+        }
     }
 }
 
-fn system_stop(id: u64, lease: &Weak<Lease>, reason: BackgroundTransferStop) {
+fn system_stop(id: u64, lease: &Weak<Lease>, reason: BackgroundTransferStop, event: &'static str) {
     let Some(lease) = lease.upgrade() else { return };
     if let Some(stop) = lease.end(false) {
+        eprintln!("festerm-ios-transfer event={event} attempt={id}");
         stop(reason);
     }
-    release_native(id, lease.outcome().unwrap_or(false));
+    release_native(
+        id,
+        lease.completion().outcome().unwrap_or(false),
+        lease.progress(),
+    );
 }
 
-fn release_native(id: u64, success: bool) {
+fn release_native(id: u64, success: bool, progress: Progress) {
     if let Some(main) = MainThreadMarker::new() {
-        end_native(id, success, main);
+        end_native(id, success, progress, main);
     } else {
         // BackgroundTasks documents the launch queue, but does not promise
         // which thread invokes the expiration handler.
@@ -337,13 +400,14 @@ fn release_native(id: u64, success: bool) {
             end_native(
                 id,
                 success,
+                progress,
                 MainThreadMarker::new().expect("main dispatch queue"),
             );
         });
     }
 }
 
-fn end_native(id: u64, success: bool, main: MainThreadMarker) {
+fn end_native(id: u64, success: bool, progress: Progress, main: MainThreadMarker) {
     let Some(task) = TASKS.with_borrow_mut(|tasks| tasks.remove(&id)) else {
         return;
     };
@@ -355,6 +419,7 @@ fn end_native(id: u64, success: bool, main: MainThreadMarker) {
         }
     }
     if let Some(continued) = task.continued {
+        set_progress(&continued, progress);
         complete_continued(&continued, success);
     } else if let Some(identifier) = task.request {
         DispatchQueue::global_queue(GlobalQueueIdentifier::Priority(

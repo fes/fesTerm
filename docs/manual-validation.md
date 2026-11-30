@@ -2290,8 +2290,14 @@ confirmed manual restoration of both folders and active HOST Cancel with stage
 cleanup, but brief return still closed Files and a longer return timed out while
 the independent job streamed. The new focus/native-foreground ordering fix
 requires a fresh native run; preserve the first failures. Physical iOS continued
-processing remains open. Use Settings → Transfer queue,
-or Files → Transfers → Transfer queue, for shared Resume/Cancel controls.
+processing completion remains open. The owner reported background byte progress
+and the iOS continued-processing indicator on 0.17.32 (2611292247), followed by
+"Background time ended" and confusing recovery screens. This qualifies neither
+completion nor usable Resume. Background-only Files → Transfers now opens the
+durable queue directly, with newest jobs first and Resume/Cancel on each paused
+row; rejected Resume remains visible in that sheet. Mixed foreground/background
+queues retain the explicit Transfer queue action. Verify those routes after a
+failed Files reconnect as well as while browsing; preserve uncertain older jobs.
 The first owner-phone large-file attempt had Background transfers off: the
 64 MiB foreground download was refused while the small README downloaded.
 Its generic destination error exposed a separate background-adapter defect:

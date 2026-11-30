@@ -8222,7 +8222,13 @@
         "idle_view_cannot_outlive_foreground_epoch_exhaustion",
         "idle_view_command_queue_blocks_while_parked_and_fences_pending_commands",
         "idle_view_stale_phase_notification_is_not_a_ping",
-        "idle_view_waits_for_native_foreground_after_passive_focus_loss_frame"
+        "idle_view_waits_for_native_foreground_after_passive_focus_loss_frame",
+        "files_transfers_reaches_shared_resume_with_foreground_rows_and_a_retired_link",
+        "a_late_scheduler_launch_keeps_only_the_real_outcome_after_worker_drop",
+        "read_range_amortizes_latency_and_keeps_old_host_fallback",
+        "read_range_stall_or_cancel_retires_the_dedicated_stream_without_replay",
+        "read_range_revalidates_real_rooted_bytes_before_each_chunk",
+        "read_range_pending_sink_write_cannot_resume_at_exact_deadline"
       ],
       "manual_scenarios": [
         "MOB-14"

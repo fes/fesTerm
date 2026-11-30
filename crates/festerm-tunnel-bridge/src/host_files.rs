@@ -58,7 +58,7 @@ async fn current(
     opening_deadline: tokio::time::Instant,
 ) -> io::Result<HostPolicy> {
     let policy_cancel = cancel.clone();
-    filesystem::before_open_deadline(opening_deadline, cancel, async {
+    filesystem::before_wire_deadline(opening_deadline, cancel, async {
         tokio::task::spawn_blocking(move || {
             filesystem::retry_policy_read(opening_deadline, &policy_cancel, || read())
         })
@@ -135,7 +135,7 @@ async fn serve_inner(
         scope: captured.scope.clone(),
         filesystem: filesystem.as_ref().map(|root| root.capabilities()),
     };
-    filesystem::before_open_deadline(
+    filesystem::before_wire_deadline(
         opening_deadline,
         &cancel,
         write_frame(
@@ -150,7 +150,7 @@ async fn serve_inner(
         return Ok(());
     };
     let (kind, bytes) =
-        filesystem::before_open_deadline(opening_deadline, &cancel, read_client_frame(&mut stream))
+        filesystem::before_wire_deadline(opening_deadline, &cancel, read_client_frame(&mut stream))
             .await
             .ok_or_else(denied)??;
     if kind != rpc::OPEN {

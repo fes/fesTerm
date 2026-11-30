@@ -9,6 +9,7 @@ pub const REQUEST: u8 = 31;
 pub const RESPONSE: u8 = 32;
 pub const DATA: u8 = 33;
 pub const CHUNK_LIMIT: usize = 64 * 1024;
+pub const READ_RANGE_CHUNKS: usize = 8;
 pub const JSON_LIMIT: usize = 64 * 1024;
 pub const PAGE_LIMIT: u16 = 64;
 pub const HANDLE_LIMIT: usize = 8;
@@ -294,6 +295,7 @@ pub const OPERATION_LIMIT: usize = 16;
 pub const OPERATION_NAME_LIMIT: usize = 32;
 pub const READ_LINKS_OPERATION: &str = "read_links";
 pub const RECOVERY_BINDING_OPERATION: &str = "recovery_binding";
+pub const READ_RANGE_OPERATION: &str = "read_range";
 
 /// Equality constraint for a freshly authenticated prepared Files namespace.
 /// This value does not authorize an operation or identify a native path.
@@ -399,6 +401,11 @@ impl OperationCapabilities {
             .iter()
             .any(|name| name == RECOVERY_BINDING_OPERATION)
     }
+    pub fn allows_read_range(&self) -> bool {
+        self.operations
+            .iter()
+            .any(|name| name == READ_RANGE_OPERATION)
+    }
     pub fn validate(&self, base: &Capabilities) -> bool {
         self.version == HOST_REVIEWED_VERSION
             && self.write == base.write
@@ -439,6 +446,12 @@ impl OperationCapabilities {
                 .operations
                 .iter()
                 .filter(|name| name.as_str() == RECOVERY_BINDING_OPERATION)
+                .count()
+                <= 1
+            && self
+                .operations
+                .iter()
+                .filter(|name| name.as_str() == READ_RANGE_OPERATION)
                 .count()
                 <= 1
             && (!self.allows_read_links() || self.allows_locations())
@@ -609,6 +622,12 @@ pub enum Operation {
         path: String,
     },
     Read {
+        handle: u32,
+        offset: String,
+        length: u32,
+    },
+    /// Up to eight consecutive Read replies using this request ID.
+    ReadRange {
         handle: u32,
         offset: String,
         length: u32,
@@ -993,7 +1012,8 @@ mod tests {
             "display_root",
             "locations",
             "start_directory",
-            READ_LINKS_OPERATION
+            READ_LINKS_OPERATION,
+            READ_RANGE_OPERATION
         ]);
         let OldResult::ReadyV3 {
             capabilities: old_caps,
@@ -1004,7 +1024,8 @@ mod tests {
                 "display_root",
                 "locations",
                 "start_directory",
-                READ_LINKS_OPERATION
+                READ_LINKS_OPERATION,
+                READ_RANGE_OPERATION
             ]
         );
         assert!(!old_caps.operations.iter().any(|name| name == "delete"));

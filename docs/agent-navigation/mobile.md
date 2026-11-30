@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e882a6838c21e9085bb6dd7a87cbe2a8eee993756723ef7189cc49416b4fd2a7"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e9b1fde24b39fc09658263e64533f0b480f2a179ae0c5f11d8d821411a4aac48"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Mobile hosts own the shared Rust runtime shell, saved-host continuation policy, file-transfer gates, and Android JNI boundaries while staying offline by default.
+Owns the shared Rust mobile terminal shell, saved-host continuation policy, file-transfer and remote-write gates, and the Android JNI/native lifecycle boundary.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
@@ -13,11 +13,11 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 Use for: When the app boots and installs the lock, window, and keyboard bridges before first draw.
 
 - [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Starts native loop and installs lock/window/keyboard bridges before first draw
-- [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — Renders profile/session/settings tabs and native shell actions
+- [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — Renders shell tabs and native actions after the runtime bridge exists
 
 Evidence:
-- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Privacy invalidation retires stale admissions without a fresh frame
-- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Foreground retry refreshes the epoch after lock/home before reuse
+- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Shows stale admissions are rejected after privacy invalidation
+- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Proves foreground retries refresh the epoch after lock/home
 
 Caveats:
 - Lock/window/key bridges must exist before the first draw.
@@ -29,11 +29,11 @@ Caveats:
 Use for: When a user opens a remote or local file pane and decides whether to allow transfer or remote writes.
 
 - [`FilesSession`](../../app/festerm-mobile/src/files.rs) — Owns pane state, async listings, transfer decisions, and remote-write gating
-- [`show`](../../app/festerm-mobile/src/files_ui.rs) — Renders pane UI and transfer/conflict sheets with admission checks
+- [`show`](../../app/festerm-mobile/src/files_ui.rs) — Renders the pane UI and transfer/conflict sheets with admission checks
 
 Evidence:
-- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Shows stale file admissions are rejected after privacy invalidation
-- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Proves file admissions refresh after device lock/home before retry
+- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Stale file admissions are rejected after privacy invalidation
+- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — File admissions refresh after device lock/home before retry
 
 Caveats:
 - Listings stay stale until generation matches the current request.

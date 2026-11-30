@@ -147,44 +147,66 @@ impl BackgroundTransferTask {
 #[cfg(any(target_os = "ios", test))]
 mod lease {
     use super::StopCallback;
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
+
+    pub(super) type Progress = (u64, Option<u64>);
+
+    /// Scheduler registrations can outlive the worker lease. Keep only its
+    /// terminal result for a late launch callback.
+    #[derive(Clone, Default)]
+    pub(super) struct Completion(Arc<Mutex<Option<bool>>>);
+
+    impl Completion {
+        pub(super) fn outcome(&self) -> Option<bool> {
+            *self.0.lock().unwrap()
+        }
+    }
 
     #[derive(Default)]
     struct State {
         stop: Option<StopCallback>,
-        outcome: Option<bool>,
-        progress: (u64, Option<u64>),
+        progress: Progress,
         progress_pending: bool,
     }
 
     /// Taking the callback is the single transition out of a live lease.
-    pub(super) struct Lease(Mutex<State>);
+    pub(super) struct Lease {
+        state: Mutex<State>,
+        completion: Completion,
+    }
 
     impl Lease {
         pub(super) fn new(stop: StopCallback) -> Self {
-            Self(Mutex::new(State {
-                stop: Some(stop),
-                ..State::default()
-            }))
+            Self {
+                state: Mutex::new(State {
+                    stop: Some(stop),
+                    ..State::default()
+                }),
+                completion: Completion::default(),
+            }
         }
 
         pub(super) fn is_live(&self) -> bool {
-            self.0.lock().unwrap().stop.is_some()
+            self.state.lock().unwrap().stop.is_some()
         }
 
         pub(super) fn end(&self, success: bool) -> Option<StopCallback> {
-            let mut state = self.0.lock().unwrap();
+            let mut state = self.state.lock().unwrap();
             let callback = state.stop.take()?;
-            state.outcome = Some(success);
+            *self.completion.0.lock().unwrap() = Some(success);
             Some(callback)
         }
 
-        pub(super) fn outcome(&self) -> Option<bool> {
-            self.0.lock().unwrap().outcome
+        pub(super) fn completion(&self) -> Completion {
+            self.completion.clone()
+        }
+
+        pub(super) fn progress(&self) -> Progress {
+            self.state.lock().unwrap().progress
         }
 
         pub(super) fn queue_progress(&self, completed: u64, total: Option<u64>) -> bool {
-            let mut state = self.0.lock().unwrap();
+            let mut state = self.state.lock().unwrap();
             if state.stop.is_none() {
                 return false;
             }
@@ -192,8 +214,8 @@ mod lease {
             !std::mem::replace(&mut state.progress_pending, true)
         }
 
-        pub(super) fn take_progress(&self) -> Option<(u64, Option<u64>)> {
-            let mut state = self.0.lock().unwrap();
+        pub(super) fn take_progress(&self) -> Option<Progress> {
+            let mut state = self.state.lock().unwrap();
             state.progress_pending = false;
             state.stop.as_ref().map(|_| state.progress)
         }
@@ -219,10 +241,25 @@ mod lease {
                 barrier.wait();
                 let completed = lease.end(true).is_some();
                 assert_ne!(completed, expiration.join().unwrap().is_some());
-                assert_eq!(lease.outcome(), Some(completed));
+                assert_eq!(lease.completion().outcome(), Some(completed));
             });
             assert!(!lease.is_live());
             assert!(lease.end(false).is_none());
+        }
+
+        #[test]
+        fn a_late_scheduler_launch_keeps_only_the_real_outcome_after_worker_drop() {
+            for success in [false, true] {
+                let completion = {
+                    let lease = Lease::new(Arc::new(|_| {}));
+                    let completion = lease.completion();
+                    assert_eq!(completion.outcome(), None);
+                    assert!(lease.end(success).is_some());
+                    assert!(lease.end(!success).is_none());
+                    completion
+                };
+                assert_eq!(completion.outcome(), Some(success));
+            }
         }
 
         #[test]
@@ -235,6 +272,7 @@ mod lease {
             drop(lease.end(false));
             assert!(!lease.queue_progress(4, Some(7)));
             assert_eq!(lease.take_progress(), None);
+            assert_eq!(lease.progress(), (3, Some(7)));
         }
     }
 }

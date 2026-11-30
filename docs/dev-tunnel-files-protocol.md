@@ -357,6 +357,31 @@ empty page with `done:false` and skipped entries: continue until `done:true`.
 No entire directory/file is buffered; recursive transfers are client-driven
 enumeration plus mkdir and individual file transfers.
 
+## Optional bounded download ranges
+
+A reviewed HOST stream can advertise `read_range` in the existing operation
+list. Opening versions, the base chunk limit and the legacy `read` operation
+have the same encodings. An opted-in dedicated download client uses legacy
+`read` when the capability is absent.
+
+`read_range` takes the same connection-local read handle, canonical offset and
+nonzero length as `read`. Length is the limit for each individual chunk. One
+request yields up to eight consecutive `read` response and DATA pairs under its
+original request ID. The client validates each offset, length and EOF against
+the size captured by the open handle. EOF or an error ends the range. The
+client sends another request only after consuming the range and still closes
+the handle after EOF.
+
+The server admits one chunk at a time and rechecks current policy, the rooted
+open-file proof and the file stamp before disclosure. The client checks current
+authority before receiving and before giving each chunk to its sink. One
+30-second deadline covers the whole range on each peer. Each application read
+or write step processes one chunk and the underlying transport keeps its
+configured flow-control bounds. Cancellation, timeout or failure inside the
+range retires the dedicated stream. The client issues Close only at a complete
+wire boundary and selects the legacy path before opening the file. The
+local publisher still owns staging, cleanup and final publication.
+
 ## Uploads, replacement and cancellation
 
 Create is the default (`expected:null`): an existing destination refuses, both

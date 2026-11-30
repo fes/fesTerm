@@ -199,6 +199,7 @@ impl Filesystem {
                 let mut operations = vec![
                     "start_directory".into(),
                     rpc::RECOVERY_BINDING_OPERATION.into(),
+                    rpc::READ_RANGE_OPERATION.into(),
                 ];
                 if self.locations.is_some() {
                     operations.push("locations".into());
@@ -631,8 +632,8 @@ pub(crate) fn retry_policy_read<T>(
     }
 }
 
-/// A ready operation cannot win once the opening deadline has expired.
-pub(crate) async fn before_open_deadline<F: Future>(
+/// A ready operation cannot win once its wire deadline has expired.
+pub(crate) async fn before_wire_deadline<F: Future>(
     deadline: tokio::time::Instant,
     cancel: &CancellationToken,
     operation: F,
@@ -1219,6 +1220,7 @@ impl Session {
                     Some(bytes),
                 ));
             }
+            Operation::ReadRange { .. } => return Err(ErrorCode::Invalid.into()),
             Operation::Mkdir { path } => {
                 if !self.filesystem.write {
                     return Err(ErrorCode::Denied.into());
@@ -1531,7 +1533,7 @@ pub(crate) async fn serve_host_authorized(
         Err(_) => {
             let disclose = scoped_admission(admission, opening_deadline, cancel.clone());
             let native_charge = opening_charge.clone();
-            before_open_deadline(opening_deadline, &cancel, async {
+            before_wire_deadline(opening_deadline, &cancel, async {
                 tokio::task::spawn_blocking(move || {
                     // Retain the existing aggregate HOST charge until the real
                     // native admission completes, even if async work retires.
@@ -1549,7 +1551,7 @@ pub(crate) async fn serve_host_authorized(
                 error: Some(ErrorCode::Busy),
                 recovery_path: None,
             };
-            before_open_deadline(
+            before_wire_deadline(
                 opening_deadline,
                 &cancel,
                 write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&response)?),
@@ -1598,7 +1600,7 @@ async fn serve_authorized_mode(
     };
     let disclose = scoped_admission(admission.clone(), opening_deadline, cancel.clone());
     let charge = permit.clone();
-    before_open_deadline(opening_deadline, &cancel, async {
+    before_wire_deadline(opening_deadline, &cancel, async {
         tokio::task::spawn_blocking(move || {
             let _charge = charge;
             disclose(AdmissionStage::Disclosure)
@@ -1622,7 +1624,7 @@ async fn serve_authorized_mode(
         error: None,
         recovery_path: None,
     };
-    before_open_deadline(
+    before_wire_deadline(
         opening_deadline,
         &cancel,
         write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&ready)?),
@@ -1651,6 +1653,13 @@ async fn serve_authorized_mode(
             return Err(invalid());
         }
         previous = request.id;
+        if matches!(&request.operation, Operation::ReadRange { .. }) {
+            if !reviewed_operations {
+                return Err(invalid());
+            }
+            serve_read_range(&mut stream, &state, request, &cancel, &admission).await?;
+            continue;
+        }
         let data = if let Operation::Write { length, .. } = &request.operation {
             if *length == 0 || *length as usize > rpc::CHUNK_LIMIT {
                 return Err(invalid());
@@ -1668,62 +1677,152 @@ async fn serve_authorized_mode(
         } else {
             Vec::new()
         };
-        let session = state.clone();
-        let token = cancel.clone();
         let deadline = tokio::time::Instant::now() + DEADLINE;
-        let admission = scoped_admission(admission.clone(), deadline, token.clone());
-        let job = tokio::task::spawn_blocking(move || {
-            admission(AdmissionStage::Request)?;
-            let result = session
-                .lock()
-                .map_err(|_| Failure::from(ErrorCode::Io))
-                .and_then(|mut session| {
-                    // Queue/lock time cannot renew the admission budget.
-                    if token.is_cancelled() {
-                        return Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
-                    }
-                    if tokio::time::Instant::now() >= deadline {
-                        return Err(io::Error::from(io::ErrorKind::TimedOut).into());
-                    }
-                    session.execute_admitted(request.operation, data, &token, &admission, deadline)
-                });
-            // Admission of this concrete disclosure precedes releasing its
-            // result to async framing. No lease crosses filesystem/network I/O.
-            admission(AdmissionStage::Disclosure)?;
-            Ok::<_, io::Error>(result)
-        });
-        let result = tokio::time::timeout_at(deadline, job)
-            .await
-            .map_err(|_| invalid())?
-            .map_err(|_| invalid())??;
-        let (response, data) = match result {
-            Ok((result, data)) => (
-                rpc::Response {
-                    id: previous,
-                    result: Some(result),
-                    error: None,
-                    recovery_path: None,
+        let result = execute_request(
+            &state,
+            request.operation,
+            data,
+            &cancel,
+            &admission,
+            deadline,
+        )
+        .await?;
+        write_response(&mut stream, previous, result).await?;
+    }
+}
+
+async fn execute_request(
+    state: &Arc<Mutex<Session>>,
+    operation: Operation,
+    data: Vec<u8>,
+    cancel: &CancellationToken,
+    admission: &Admission,
+    deadline: tokio::time::Instant,
+) -> io::Result<Outcome<(Reply, Option<Vec<u8>>)>> {
+    let session = state.clone();
+    let token = cancel.clone();
+    let admission = scoped_admission(admission.clone(), deadline, token.clone());
+    let job = tokio::task::spawn_blocking(move || {
+        admission(AdmissionStage::Request)?;
+        let result = session
+            .lock()
+            .map_err(|_| Failure::from(ErrorCode::Io))
+            .and_then(|mut session| {
+                // Queue/lock time cannot renew the admission budget.
+                if token.is_cancelled() {
+                    return Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
+                }
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(io::Error::from(io::ErrorKind::TimedOut).into());
+                }
+                session.execute_admitted(operation, data, &token, &admission, deadline)
+            });
+        // Admission of this concrete disclosure precedes releasing its
+        // result to async framing. No lease crosses filesystem/network I/O.
+        admission(AdmissionStage::Disclosure)?;
+        Ok::<_, io::Error>(result)
+    });
+    tokio::time::timeout_at(deadline, job)
+        .await
+        .map_err(|_| invalid())?
+        .map_err(|_| invalid())?
+}
+
+async fn write_response(
+    stream: &mut (impl AsyncWrite + Unpin),
+    id: u32,
+    result: Outcome<(Reply, Option<Vec<u8>>)>,
+) -> io::Result<()> {
+    let (response, data) = match result {
+        Ok((result, data)) => (
+            rpc::Response {
+                id,
+                result: Some(result),
+                error: None,
+                recovery_path: None,
+            },
+            data,
+        ),
+        Err(error) => (
+            rpc::Response {
+                id,
+                result: None,
+                error: Some(error.code),
+                recovery_path: error.recovery,
+            },
+            None,
+        ),
+    };
+    write_frame(stream, rpc::RESPONSE, &serde_json::to_vec(&response)?).await?;
+    if let Some(data) = data {
+        let mut bytes = Vec::with_capacity(data.len() + 4);
+        bytes.extend_from_slice(&id.to_be_bytes());
+        bytes.extend(data);
+        write_frame(stream, rpc::DATA, &bytes).await?;
+    }
+    Ok(())
+}
+
+async fn serve_read_range(
+    stream: &mut (impl AsyncWrite + Unpin),
+    state: &Arc<Mutex<Session>>,
+    request: rpc::Request,
+    cancel: &CancellationToken,
+    admission: &Admission,
+) -> io::Result<()> {
+    let Operation::ReadRange {
+        handle,
+        offset,
+        length,
+    } = request.operation
+    else {
+        return Err(invalid());
+    };
+    let mut offset = rpc::decimal(&offset).ok_or_else(invalid)?;
+    if length == 0 || length as usize > rpc::CHUNK_LIMIT {
+        return Err(invalid());
+    }
+    let deadline = tokio::time::Instant::now() + DEADLINE;
+    for _ in 0..rpc::READ_RANGE_CHUNKS {
+        // Process and disclose one original-sized chunk at a time. Each one
+        // uses the existing native admission, rooted proof and stamp checks.
+        let result = before_wire_deadline(
+            deadline,
+            cancel,
+            execute_request(
+                state,
+                Operation::Read {
+                    handle,
+                    offset: offset.to_string(),
+                    length,
                 },
-                data,
+                Vec::new(),
+                cancel,
+                admission,
+                deadline,
             ),
-            Err(error) => (
-                rpc::Response {
-                    id: previous,
-                    result: None,
-                    error: Some(error.code),
-                    recovery_path: error.recovery,
+        )
+        .await
+        .ok_or_else(invalid)??;
+        let next = match &result {
+            Ok((
+                Reply::Read {
+                    length, eof: false, ..
                 },
-                None,
-            ),
+                Some(_),
+            )) => Some(offset.checked_add(u64::from(*length)).ok_or_else(invalid)?),
+            _ => None,
         };
-        write_frame(&mut stream, rpc::RESPONSE, &serde_json::to_vec(&response)?).await?;
-        if let Some(data) = data {
-            let mut bytes = Vec::with_capacity(data.len() + 4);
-            bytes.extend_from_slice(&previous.to_be_bytes());
-            bytes.extend(data);
-            write_frame(&mut stream, rpc::DATA, &bytes).await?;
+        before_wire_deadline(deadline, cancel, write_response(stream, request.id, result))
+            .await
+            .ok_or_else(invalid)??;
+        if let Some(next) = next {
+            offset = next;
+        } else {
+            break;
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1737,7 +1836,7 @@ mod tests {
 
         let (mut server, mut client) = tokio::io::duplex(8192);
         let deadline = Instant::now() + DEADLINE;
-        let result = before_open_deadline(deadline, &CancellationToken::new(), async {
+        let result = before_wire_deadline(deadline, &CancellationToken::new(), async {
             sleep_until(deadline).await;
             write_frame(&mut server, rpc::RESPONSE, b"late opening response").await
         })
@@ -1748,6 +1847,92 @@ mod tests {
         let mut received = Vec::new();
         client.read_to_end(&mut received).await.unwrap();
         assert!(received.is_empty());
+    }
+
+    #[tokio::test]
+    async fn read_range_revalidates_real_rooted_bytes_before_each_chunk() {
+        use crate::file_client::{Client, Error};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        for revoke_before_second_chunk in [false, true] {
+            let (path, session) = session(false);
+            let content = vec![0x6d; rpc::CHUNK_LIMIT * 2 + 1];
+            std::fs::write(path.join("source"), &content).unwrap();
+            let filesystem = session.filesystem.clone();
+            let scope = rpc::HostScope {
+                host: Default::default(),
+                installation: Default::default(),
+                epoch: "1".into(),
+            };
+            let expected = scope.clone();
+            let counts = Arc::new(AtomicUsize::new(0));
+            let checks = counts.clone();
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let worker = tokio::spawn(async move {
+                write_frame(
+                    &mut peer,
+                    rpc::HOST_DESCRIPTION,
+                    &serde_json::to_vec(&rpc::HostDescription {
+                        version: rpc::HOST_VERSION,
+                        scope: expected.clone(),
+                        filesystem: Some(filesystem.capabilities()),
+                    })
+                    .unwrap(),
+                )
+                .await
+                .unwrap();
+                let (kind, payload) = read_client_frame(&mut peer).await.unwrap();
+                let opened: rpc::HostOpen = serde_json::from_slice(&payload).unwrap();
+                assert_eq!(kind, rpc::OPEN);
+                assert_eq!(opened.version, rpc::HOST_REVIEWED_VERSION);
+                assert_eq!(opened.scope, expected);
+                serve_authorized_reviewed(
+                    peer,
+                    filesystem,
+                    Arc::new(move |stage| {
+                        if stage == AdmissionStage::Request
+                            && checks.fetch_add(1, Ordering::SeqCst) == 2
+                            && revoke_before_second_chunk
+                        {
+                            return Err(io::ErrorKind::PermissionDenied.into());
+                        }
+                        Ok(())
+                    }),
+                    CancellationToken::new(),
+                )
+                .await
+            });
+            let (mut client, _) = Client::open_host_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let mut output = Vec::new();
+            let result = client
+                .download_readable_path_batched("/source", &mut output)
+                .await;
+            if revoke_before_second_chunk {
+                assert!(matches!(
+                    result,
+                    Err(Error::Transport(io::ErrorKind::UnexpectedEof))
+                ));
+                assert_eq!(output, content[..rpc::CHUNK_LIMIT]);
+                assert!(!client.available());
+                assert_eq!(counts.load(Ordering::SeqCst), 3);
+            } else {
+                assert_eq!(result.unwrap(), content.len() as u64);
+                assert_eq!(output, content);
+                assert_eq!(counts.load(Ordering::SeqCst), 5);
+            }
+            drop(client);
+            worker.await.unwrap().unwrap_err();
+            std::fs::remove_file(path.join("source")).unwrap();
+            std::fs::remove_dir(path).unwrap();
+        }
     }
 
     fn session(write: bool) -> (std::path::PathBuf, Session) {

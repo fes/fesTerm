@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "563d1a5a888fabfcb9f567070996b0b04c437a8688de839b1c21804574ca07f4"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "93ee898a1322e6a096c4133b1392825b0a10a36552531d013996ffef9eae5cda"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -10,17 +10,17 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 
 ## Host consent
 
-Use for: Which local settings and identity are accepted before hosting can start?
+Use for: Which local settings and identity are accepted before a host can serve clients?
 
 - [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Approved desktop snapshot and explicit host permissions before enable
 - [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — Fresh ordinary policy and readiness gate without drifted identity grant
 
 Evidence:
 - [`host_desktop_consent_atomically_binds_settings_and_exact_snapshot`](../../crates/festerm-host-setup/src/lifecycle.rs) — Binds approved settings to the exact snapshot and rejects drift
-- [`readiness_diagnostic_is_bounded_per_static_reason_without_tick_noise`](../../crates/festerm-host-setup/src/ordinary.rs) — Deduplicates readiness refresh reasons per cause
+- [`readiness_diagnostic_is_bounded_per_static_reason_without_tick_noise`](../../crates/festerm-host-setup/src/ordinary.rs) — Coalesces repeated readiness refresh reasons per cause
 
 Caveats:
-- Changed settings require foreground review before runtime proceeds.
+- Changed settings require foreground confirmation before runtime proceeds.
 - Ordinary access requires a verified lease, not identity alone.
 - Admission waits for the real service lease, not drifted consent.
 
@@ -33,7 +33,7 @@ Use for: How are hosted sessions and exact host bindings discovered without stal
 
 Evidence:
 - [`changed_inventory_is_published_and_periodic_discovery_continues`](../../app/festerm/src/discovery.rs) — Publishes inventory changes and keeps polling alive
-- [`resolve_host`](../../crates/festerm-tunnel-client/src/service.rs) — Resolves the selected tunnel by explicit host label, not legacy bridge ports
+- [`resolve_host`](../../crates/festerm-tunnel-client/src/service.rs) — Resolves the selected tunnel by explicit host label instead of legacy bridge ports
 
 Caveats:
 - Configuration alone never authorizes a host or resource.
@@ -45,11 +45,11 @@ Caveats:
 Use for: Which file boundary prevents escape and preserves safe transfer failure notices?
 
 - [`Filesystem`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Rooted file service with validated allowed roots and path checks
-- [`FirstFailure`](../../crates/festerm-tunnel-bridge/src/files_endpoint/first_failure.rs) — Content-free uncertainty notice after transfer failures and cleanup ambiguity
+- [`FirstFailure`](../../crates/festerm-tunnel-bridge/src/files_endpoint/first_failure.rs) — Content-free uncertainty notice retained after transfer cleanup
 
 Evidence:
-- [`rooted_files_enumerate_stream_and_refuse_escape_and_read_only_writes`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Refuses escape paths and read-only writes
-- [`failed_transfer_cleanup_retains_a_content_free_uncertainty_notice`](../../crates/festerm-tunnel-bridge/src/files_endpoint/first_failure.rs) — Keeps transfer notices content-free and uncertain
+- [`rooted_files_enumerate_stream_and_refuse_escape_and_read_only_writes`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Rejects escape paths and read-only write attempts
+- [`failed_transfer_cleanup_retains_a_content_free_uncertainty_notice`](../../crates/festerm-tunnel-bridge/src/files_endpoint/first_failure.rs) — Keeps transfer notices content-free while preserving uncertainty
 
 Caveats:
 - Retained roots never follow reparse links outside the allowed union.

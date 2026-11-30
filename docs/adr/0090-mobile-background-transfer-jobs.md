@@ -213,6 +213,12 @@ Safe reconnect does not guarantee unattended completion after every interruption
 The optional HOST recovery binding needs a supporting helper for automatic
 mutation; ordinary older-peer connections do not gain new semantics.
 
+Background-only Files Transfers opens the durable job queue directly. It shows
+newest work first, paused Resume/Cancel controls, and any rejected Resume in
+the same sheet. Mixed foreground/background queues retain their separate
+background queue action; a browse reconnection is not a prerequisite for
+inspecting or explicitly resuming an independently owned job.
+
 ## Validation impact
 
 - **Invariants introduced or changed:** independent admitted transfer lifetime;

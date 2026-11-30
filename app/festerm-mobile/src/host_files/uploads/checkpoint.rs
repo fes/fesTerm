@@ -297,7 +297,7 @@ async fn receive_download<S: AsyncRead + AsyncWrite + Unpin>(
     // The rooted client bounds each network exchange and each sink write.
     // Native job lifetime and authority govern the complete transfer.
     let bytes = client
-        .download_readable_path(request.source, &mut sink)
+        .download_readable_path_batched(request.source, &mut sink)
         .await
         .map_err(Files)?;
     tokio::time::timeout(DEADLINE, sink.shutdown())

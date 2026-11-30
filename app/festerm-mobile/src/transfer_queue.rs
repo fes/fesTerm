@@ -280,14 +280,19 @@ impl super::MobileApp {
             if rows.is_empty() {
                 footnote(ui, "Background uploads and downloads appear here.");
             }
-            for row in rows {
+            for row in rows.into_iter().rev() {
                 card(ui, |ui| {
                     eframe::egui::Frame::new()
                         .inner_margin(eframe::egui::Margin::same(super::theme::space::MD as i8))
                         .show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = super::theme::space::SM;
                             ui.label(&row.name);
-                            ui.weak(&row.target);
+                            ui.add(
+                                eframe::egui::Label::new(
+                                    eframe::egui::RichText::new(&row.target).weak(),
+                                )
+                                .truncate(),
+                            );
                             ui.weak(match row.state {
                                 super::files::RowState::Queued => "Queued",
                                 super::files::RowState::Active => "Transferring",
@@ -351,6 +356,12 @@ impl super::MobileApp {
                 clear_error = owner.clear_finished().err();
             }
         });
+        if let Some(row) = resume {
+            clear_error = owner.resume_row(row, ctx).err();
+            if clear_error.is_some() {
+                super::widgets::reset_bottom_sheet_scroll(ctx, "background-transfers");
+            }
+        }
         ctx.data_mut(|data| {
             if let Some(error) = clear_error {
                 data.insert_temp(clear_error_id, error);
@@ -358,13 +369,9 @@ impl super::MobileApp {
                 data.remove::<String>(clear_error_id);
             }
         });
-        if let Some(row) = resume {
-            if let Err(error) = owner.resume_row(row, ctx) {
-                self.notice = Some(error);
-            }
-        }
         if close || outcome.dismissed {
             self.shell.background_transfers_open = false;
+            ctx.data_mut(|data| data.remove::<String>(clear_error_id));
         }
     }
 }

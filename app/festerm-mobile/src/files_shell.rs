@@ -743,6 +743,18 @@ impl MobileApp {
         if self.workspace != workspaces::Workspace::Files {
             return;
         }
+        #[cfg(all(feature = "live-ssh", unix))]
+        if self.files.as_ref().is_some_and(|session| {
+            session.transfers_sheet
+                && session.has_background_transfers()
+                && session.rows.iter().all(|row| row.id >= (1 << 63))
+        }) {
+            // Background rows already have their own durable actions. Open
+            // those directly instead of a second read-only copy of the queue.
+            self.files.as_mut().unwrap().transfers_sheet = false;
+            self.shell.background_transfers_open = true;
+            return;
+        }
         let Some(session) = self.files.as_mut() else {
             return;
         };
@@ -1040,7 +1052,8 @@ mod tests {
             }
             if reconnect_step == 1 {
                 let owner = harness.state().background_transfers.clone().unwrap();
-                harness.get_by_label("Cancel transfer").click();
+                assert!(harness.state().shell.background_transfers_open);
+                harness.get_all_by_label("Cancel").next().unwrap().click();
                 harness.run_steps(5);
                 assert!(owner.rows().iter().any(|row| {
                     row.name == "queued.txt" && row.state == crate::files::RowState::Cancelled
@@ -1050,8 +1063,10 @@ mod tests {
                 assert!(owner.rows().iter().all(|row| row.name != "queued.txt"));
             }
             harness.get_by_label("paused.txt");
-            harness.get_by_label("Transfer queue").click();
-            harness.run_steps(5);
+            if !harness.state().shell.background_transfers_open {
+                harness.get_by_label("Transfer queue").click();
+                harness.run_steps(5);
+            }
             assert!(harness.state().shell.background_transfers_open);
             assert!(!harness.state().files.as_ref().unwrap().transfers_sheet);
             harness.get_by_label("Resume");
@@ -1059,6 +1074,44 @@ mod tests {
             harness.get_by_label("Done").click();
             harness.run_steps(5);
         }
+        // A background-only queue must expose Resume on the first Transfers
+        // tap, including after a failed reconnect. A rejected local authority
+        // check must explain itself in that same sheet, never behind it.
+        {
+            let app = harness.state_mut();
+            let files = app.files.as_mut().unwrap();
+            files.transfers = None;
+            files.rows.retain(|row| row.id >= (1 << 63));
+        }
+        harness.get_by_label("Transfers").click();
+        harness.run_steps(5);
+        assert!(harness.state().shell.background_transfers_open);
+        assert!(!harness.state().files.as_ref().unwrap().transfers_sheet);
+        harness.get_by_label("Resume");
+        std::fs::rename(
+            directory.path().join("Documents"),
+            directory.path().join("old-Documents"),
+        )
+        .unwrap();
+        std::fs::create_dir(directory.path().join("Documents")).unwrap();
+        harness.get_by_label("Resume").click();
+        harness.run_steps(5);
+        harness
+            .get_by_label("The source or folder changed. Start a new transfer after reviewing it.");
+        assert!(harness.state().notice.is_none());
+        harness.get_by_label("Resume");
+        harness.get_by_label("Done").click();
+        harness.run_steps(5);
+        harness.get_by_label("Transfers").click();
+        harness.run_steps(5);
+        assert!(harness
+            .query_by_label(
+                "The source or folder changed. Start a new transfer after reviewing it."
+            )
+            .is_none());
+        harness.get_by_label("Resume");
+        harness.get_by_label("Done").click();
+        harness.run_steps(5);
         #[cfg(feature = "host-clients")]
         {
             use festerm_mobile_profiles::{AccountProvider, ProfileId, SecretRef, TunnelAccount};
