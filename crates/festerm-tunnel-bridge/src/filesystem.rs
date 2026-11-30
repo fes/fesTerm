@@ -1930,6 +1930,7 @@ mod tests {
             }
             drop(client);
             worker.await.unwrap().unwrap_err();
+            drop(session);
             std::fs::remove_file(path.join("source")).unwrap();
             std::fs::remove_dir(path).unwrap();
         }
