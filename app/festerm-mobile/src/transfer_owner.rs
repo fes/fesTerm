@@ -13,6 +13,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+mod cleanup;
+
 const MAX_BATCHES: usize = 4;
 const MAX_BATCH: usize = 32;
 type ProgressMap = Arc<Mutex<HashMap<ProfileId, (u64, Option<u64>)>>>;
@@ -59,7 +61,7 @@ mod tests {
         assert_eq!(native_progress(0, None, 0, 2), (0, Some(2_000_000)));
     }
 
-    struct Engine(AtomicUsize);
+    pub(super) struct Engine(AtomicUsize);
     impl JobEngine for Engine {
         fn run(&self, _: &TransferRecipe, _: &AttemptContext) -> Result<(), AttemptFailure> {
             self.0.fetch_add(1, Ordering::SeqCst);
@@ -67,7 +69,7 @@ mod tests {
         }
     }
 
-    fn fixture() -> (
+    pub(super) fn fixture() -> (
         tempfile::TempDir,
         Arc<TransferOwner>,
         TransferRecipe,
@@ -358,7 +360,7 @@ mod tests {
             .error
             .as_deref()
             .unwrap()
-            .contains("cleanup could not be confirmed"));
+            .contains("cleanup on the server"));
         assert!(owner.clear_finished().is_err());
         assert_eq!(owner.rows().len(), 1);
     }
@@ -582,6 +584,7 @@ impl AttemptContext {
 }
 
 struct State {
+    cleanup: cleanup::CleanupState,
     jobs: HashMap<ProfileId, CancelToken>,
     batches: usize,
     ids: HashMap<ProfileId, u64>,
@@ -698,6 +701,7 @@ impl TransferOwner {
             time,
             engine: Mutex::new(engine),
             state: Arc::new(Mutex::new(State {
+                cleanup: cleanup::CleanupState::default(),
                 jobs: HashMap::new(),
                 batches: 0,
                 ids: HashMap::new(),
@@ -1092,11 +1096,13 @@ impl TransferOwner {
                 }.into())),
             };
             let cleanup = if job.cleanup_uncertain {
-                Some("Partial-file cleanup could not be confirmed. This record must be retained.")
+                Some(if job.recipe.direction == super::transfer_jobs::TransferDirection::Download {
+                    cleanup::message(&state, &job.id)
+                } else { "Couldn't confirm cleanup on the server." })
             } else if !job.local_stages.is_empty()
                 && !matches!(job.phase, JobPhase::Running | JobPhase::StagePending | JobPhase::Streaming | JobPhase::PublicationArmed)
             {
-                Some("A recorded private partial file remains. This record must be retained until cleanup is confirmed.")
+                Some(cleanup::message(&state, &job.id))
             } else {
                 None
             };
@@ -1229,6 +1235,7 @@ impl TransferOwner {
     pub fn clear_finished(&self) -> Result<(), String> {
         let mut forgotten = Vec::new();
         let mut refused = false;
+        let mut storage_failed = false;
         {
             let mut jobs = self
                 .journal
@@ -1241,10 +1248,12 @@ impl TransferOwner {
                 .map(|job| job.id.clone())
                 .collect::<Vec<_>>();
             for id in ids {
-                if jobs.forget(&id).is_ok() {
-                    forgotten.push(id);
-                } else {
-                    refused = true;
+                match jobs.forget(&id) {
+                    Ok(()) => forgotten.push(id),
+                    Err(error) => {
+                        refused = true;
+                        storage_failed |= error == JobError::Storage;
+                    }
                 }
             }
         }
@@ -1259,7 +1268,28 @@ impl TransferOwner {
             }
         }
         if refused {
-            Err("Some finished transfers could not be cleared. Retained partial files or unconfirmed cleanup must stay recorded; storage failures also preserve their records.".into())
+            if storage_failed {
+                return Err("Couldn't update transfer history. Restart fesTerm to retry.".into());
+            }
+            if let Ok(mut state) = self.state.lock() {
+                state.cleanup.checked.clear();
+                if let Ok(jobs) = self.journal.lock() {
+                    state.cleanup.clear_ids = jobs
+                        .jobs()
+                        .iter()
+                        .filter(|job| {
+                            matches!(job.phase, JobPhase::Completed | JobPhase::Cancelled)
+                        })
+                        .map(|job| job.id.clone())
+                        .collect();
+                }
+            }
+            self.cleanup_finished();
+            if self.state.lock().is_ok_and(|state| state.cleanup.running) {
+                Err("Cleaning up temporary files…".into())
+            } else {
+                Err("Some temporary files still need cleanup.".into())
+            }
         } else {
             Ok(())
         }

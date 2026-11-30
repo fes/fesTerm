@@ -155,6 +155,26 @@ exclusive stage after source, parent, account and destination revalidation.
 Track an unacknowledged OPEN/BEGIN or incomplete cleanup separately; do not
 claim old staging disappeared or scavenge by filename/age.
 
+Finished local downloads are reconciled automatically while the app is freshly
+focused and unlocked once its journal owner is loaded, independently of a host
+connection or the current background opt-out.
+One bounded worker waits for previously admitted native file I/O to drain. It
+retires only exact recorded private partials under the captured native root and
+parent, with identity/owner/mode/link-count checks and a current lifecycle fence
+immediately before unlinking. A legacy cleanup flag clears only after a bounded
+held-directory scan proves no possible private partial remains. Unknown names
+are never scavenged. Selected known partials retire before shared-folder absence
+checks so cancelled jobs do not block one another. Settlement compares the exact
+terminal job snapshot; Upload and PublicationUncertain cannot use this path.
+New ordinary local writes may join after admission; failed proofs retry only on
+fresh foreground/local mutation or an explicit Clear finished action. A cleanup
+permit advances the mutation epoch only for an actual confirmed namespace
+removal, avoiding redraw retry loops. Busy deduplication also observes whether
+prior native I/O has drained; that advisory never grants a permit. Clear finished may complete asynchronously
+after durable cleanup. UI reports brief cleanup status rather than internal
+custody or storage details. Save exclusion and prior native-I/O ownership remain
+held through actual completion; no network or transfer replay is admitted.
+
 This increment restarts interrupted downloads from zero after exact conditional cleanup of recorded private stages. No byte-offset resumption is implemented. A future implementation may reuse only a recorded private, read/write stage with verified
 native identity, owner/mode/link count, parent and committed-prefix digest.
 Sync bytes before advancing the journal's offset. On a fresh authenticated

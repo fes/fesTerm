@@ -273,10 +273,13 @@ impl super::MobileApp {
         let outcome = super::widgets::bottom_sheet(ctx, "background-transfers", bounds, |ui| {
             use super::widgets::{button, card, footnote, sheet_title, ButtonKind};
             close |= sheet_title(ui, "Transfer queue", Some("Done"));
+            let rows = owner.rows();
+            if rows.is_empty() {
+                clear_error = None;
+            }
             if let Some(error) = clear_error.as_deref() {
                 footnote(ui, error);
             }
-            let rows = owner.rows();
             if rows.is_empty() {
                 footnote(ui, "Background uploads and downloads appear here.");
             }

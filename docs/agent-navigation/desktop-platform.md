@@ -1,16 +1,16 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c989998d20e43e671b7380c0cb9abad143d1aa5232b1342dffc43fda5b3d68c4"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e77657a07f75bcaca66025b109dcffb06fe43682738e69c6569c55d310da40d1"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop packaging, native smoke validation, and OS wake/privacy bridges for packaged desktop builds.
+Owns desktop packaging gates, live native smoke validation, and OS wake/privacy bridge behavior for packaged desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
 ## Packaging gate
 
-Use for: A packaged release decides whether it may check or install updates.
+Use for: Which packaged build can self-update, and what is the install gate?
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating gate
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Owns public-key gating, scheduling, and install-worker flow
@@ -25,7 +25,7 @@ Caveats:
 
 ## Native smoke
 
-Use for: CI verifies a live native window and PTY still work in the app event loop.
+Use for: Does the app pass a live native-window PTY smoke test in CI?
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Real-window smoke driver used only in scheduled CI
 - [`from_environment`](../../app/festerm/src/native_smoke.rs) — Reads exactly one smoke env and resolves the required child path
@@ -40,7 +40,7 @@ Caveats:
 
 ## macOS bridge
 
-Use for: Finder or AppKit events must surface as app commands and opened files.
+Use for: How do Finder opens and menu actions cross into the app?
 
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open-document AppleEvents until callbacks attach
 - [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — AppKit menu actions map to shared app commands
@@ -55,7 +55,7 @@ Caveats:
 
 ## Wake and privacy
 
-Use for: Resume or privacy events should wake the app or count as a loss.
+Use for: Which resume events wake the app or count as a loss?
 
 - [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind PrepareForSleep(false) resume signals only
 - [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for WM_POWERBROADCAST resume notifications only

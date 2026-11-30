@@ -8232,7 +8232,15 @@
         "read_range_pending_sink_write_cannot_resume_at_exact_deadline",
         "native_progress_has_a_real_fraction_when_a_listing_omitted_size",
         "foreground_acknowledges_only_after_scheduler_invocation_returns",
-        "expired_cancelled_or_unissued_requests_are_not_acknowledged"
+        "expired_cancelled_or_unissued_requests_are_not_acknowledged",
+        "automatic_cleanup_settles_legacy_missing_and_recorded_partials_without_network",
+        "two_cancelled_jobs_in_one_folder_clear_together",
+        "unrecorded_partial_is_preserved_and_clear_retries_after_it_is_gone",
+        "current_worker_ownership_defers_terminal_partial_cleanup",
+        "locked_foreground_does_not_remove_or_settle_a_partial",
+        "local_cleanup_settlement_requires_same_terminal_download_and_never_clears_unknown_publication",
+        "local_cleanup_foreground_epoch_never_revives_after_lock_or_app_switch",
+        "cleanup_waits_for_old_io_and_only_real_mutation_advances_epoch"
       ],
       "manual_scenarios": [
         "MOB-14"

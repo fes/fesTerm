@@ -119,6 +119,7 @@ impl Attempt {
 }
 
 struct Policy {
+    foreground_epoch: u64,
     foreground: bool,
     unlocked: bool,
     grace: Option<Duration>,
@@ -131,6 +132,7 @@ pub(crate) struct TransferTime(Mutex<Policy>);
 impl Default for TransferTime {
     fn default() -> Self {
         Self(Mutex::new(Policy {
+            foreground_epoch: 0,
             foreground: false,
             unlocked: false,
             grace: Some(Duration::ZERO),
@@ -144,6 +146,9 @@ impl TransferTime {
     /// `None` means AppLock has no inactivity deadline, not unlimited OS time.
     pub(crate) fn foreground(&self, grace: Option<Duration>) {
         let mut policy = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if !policy.foreground || !policy.unlocked {
+            policy.foreground_epoch = policy.foreground_epoch.saturating_add(1);
+        }
         policy.foreground = true;
         policy.unlocked = true;
         policy.grace = grace;
@@ -177,6 +182,7 @@ impl TransferTime {
             return;
         }
         policy.foreground = false;
+        policy.foreground_epoch = policy.foreground_epoch.saturating_add(1);
         let deadline = policy
             .grace
             .and_then(|grace| Instant::now().checked_add(grace));
@@ -200,6 +206,7 @@ impl TransferTime {
             let mut policy = self.0.lock().unwrap_or_else(|p| p.into_inner());
             policy.foreground = false;
             policy.unlocked = false;
+            policy.foreground_epoch = policy.foreground_epoch.saturating_add(1);
             policy
                 .attempts
                 .drain(..)
@@ -209,6 +216,13 @@ impl TransferTime {
         for attempt in attempts {
             attempt.stop(reason);
         }
+    }
+
+    /// Local housekeeping needs fresh foreground/unlock, not a background task.
+    pub(crate) fn local_cleanup_epoch(&self) -> Option<u64> {
+        let policy = self.0.lock().ok()?;
+        (policy.foreground && policy.unlocked && policy.foreground_epoch != u64::MAX)
+            .then_some(policy.foreground_epoch)
     }
 
     fn admit(&self, cancel: Arc<dyn Fn() + Send + Sync>) -> Result<Arc<Attempt>, &'static str> {
@@ -361,6 +375,26 @@ impl Drop for TimeLease {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_cleanup_foreground_epoch_never_revives_after_lock_or_app_switch() {
+        let time = TransferTime::default();
+        assert_eq!(time.local_cleanup_epoch(), None);
+        time.foreground(None);
+        let first = time.local_cleanup_epoch().unwrap();
+        time.foreground(None);
+        assert_eq!(time.local_cleanup_epoch(), Some(first));
+        time.inactive();
+        assert_eq!(time.local_cleanup_epoch(), None);
+        time.foreground(None);
+        assert_ne!(time.local_cleanup_epoch(), Some(first));
+        let second = time.local_cleanup_epoch().unwrap();
+        time.invalidate(Stop::DeviceLocked);
+        time.foreground(None);
+        assert_ne!(time.local_cleanup_epoch(), Some(second));
+        time.0.lock().unwrap().foreground_epoch = u64::MAX;
+        assert_eq!(time.local_cleanup_epoch(), None);
+    }
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn admitted(policy: &TransferTime) -> (Arc<Attempt>, Arc<AtomicUsize>) {

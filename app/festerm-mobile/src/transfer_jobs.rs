@@ -721,6 +721,23 @@ impl TransferJobs {
         Ok(eligible)
     }
 
+    /// Called only after exact local cleanup and absence proof. An unchanged
+    /// terminal snapshot prevents a late result settling another attempt.
+    pub fn settle_local_cleanup(&mut self, original: &TransferJob) -> Result<(), JobError> {
+        let mut next = self.snapshot.clone();
+        let job = next.job_mut(&original.id)?;
+        if job != original
+            || job.recipe.direction != TransferDirection::Download
+            || !matches!(job.phase, JobPhase::Completed | JobPhase::Cancelled)
+        {
+            return Err(JobError::Stale);
+        }
+        job.local_stages.clear();
+        job.cleanup_uncertain = false;
+        job.local_stage_settled = true;
+        self.commit(next)
+    }
+
     pub fn forget(&mut self, id: &ProfileId) -> Result<(), JobError> {
         let mut next = self.snapshot.clone();
         let job = next.job_mut(id)?;
@@ -842,6 +859,48 @@ mod tests {
             name: format!(".festerm-{}.part", ProfileId::generate()),
             identity: LocalIdentity { device: 1, inode },
         }
+    }
+
+    #[test]
+    fn local_cleanup_settlement_requires_same_terminal_download_and_never_clears_unknown_publication(
+    ) {
+        let (_temp, _path, mut jobs) = store();
+        let id = admit(&mut jobs);
+        let attempt = jobs.start(&id).unwrap();
+        jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+        let owned = stage(42);
+        jobs.update(&attempt, JobUpdate::LocalStage(owned.clone()))
+            .unwrap();
+        jobs.update(&attempt, JobUpdate::CleanupUncertain).unwrap();
+        jobs.cancel(&id).unwrap();
+        let old = jobs.jobs()[0].clone();
+        jobs.update(&attempt, JobUpdate::LocalStageRemoved(owned))
+            .unwrap();
+        assert_eq!(jobs.settle_local_cleanup(&old), Err(JobError::Stale));
+        let current = jobs.jobs()[0].clone();
+        jobs.settle_local_cleanup(&current).unwrap();
+        jobs.forget(&id).unwrap();
+
+        let uncertain = admit(&mut jobs);
+        arm(&mut jobs, &uncertain);
+        jobs.cancel(&uncertain).unwrap();
+        let original = jobs.jobs()[0].clone();
+        assert_eq!(original.phase, JobPhase::PublicationUncertain);
+        assert_eq!(jobs.settle_local_cleanup(&original), Err(JobError::Stale));
+        assert_eq!(jobs.jobs()[0], original);
+        assert_eq!(jobs.forget(&uncertain), Err(JobError::WrongPhase));
+
+        let upload = jobs.admit(vec![upload_recipe()]).unwrap().remove(0);
+        let attempt = jobs.start(&upload).unwrap();
+        jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+        jobs.cancel(&upload).unwrap();
+        let original = jobs
+            .jobs()
+            .iter()
+            .find(|job| job.id == upload)
+            .unwrap()
+            .clone();
+        assert_eq!(jobs.settle_local_cleanup(&original), Err(JobError::Stale));
     }
 
     #[test]

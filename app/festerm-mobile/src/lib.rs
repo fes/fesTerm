@@ -2474,6 +2474,12 @@ impl MobileApp {
             }
         }
         // Permission alerts never count as suspensions (see NativeLifecycle).
+        #[cfg(all(feature = "live-ssh", unix))]
+        if transfer_foreground {
+            if let Some(owner) = self.background_transfers.as_ref() {
+                owner.cleanup_finished();
+            }
+        }
         if (self.dictation_open() && !self.dictation_destination_valid())
             || lifecycle.suspensions != self.observed_suspensions
         {

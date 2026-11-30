@@ -2,7 +2,7 @@
   "record_version": 1,
   "date_utc": "2026-11-29",
   "tracker": "https://github.com/fes/fesTerm/issues/991",
-  "status": "Current Android866/HOST32 pair confirms readable proportional progress and automatic folder restoration during streaming; full download stalled after 98.6 MiB and later authorization denied. Linux credential service crashed and restarted locked at the failure interval. Item26 remains incomplete.",
+  "status": "Physical iPhone64MiB background completion passed; current Android866/HOST32 progress/background/active folder restoration passed but full download failed during Linux credential daemon crash. Corrected HOST33 native qualification and new automatic cleanup remain pending.",
   "item26_complete": false,
   "combined_release_qualified": false,
   "client": {
@@ -38,7 +38,7 @@
   "cleanup": "Owned emulator exited 0 with empty process group and absent console ports; both temporarily suspended VMs restored. Pre-existing ADB server PID51981 from 15 November preserved. Owned source/final files retained for the next native check; no notification or timeout settings changed.",
   "remaining": [
     "Fresh full download completion/hash and active Cancel on corrected Linux HOST; retained-channel and background components retain their attributed scope.",
-    "Physical iOS continued-processing completion, expiration explanation and cancellation remain unqualified on new build2611300119.",
+    "Physical iOS64MiB completion passed on build2611300119. New automatic cancelled-download cleanup and native cancellation proof remain pending.",
     "Official signed frontend/helper update and combined-release qualification remain pending."
   ],
   "private_artifact_receipts": [
@@ -324,5 +324,15 @@
         "sha256": "c5e99413b1406512a876e20947e69c9d60643c866964cde6efda09298adabe8d"
       }
     ]
+  },
+  "owner_phone_2611300119": {
+    "result": "PASS scoped physical iPhone background completion",
+    "bytes": 67108864,
+    "source": "8665724927bf1842cb14a9458a565976d1681f1e",
+    "build": "0.17.32 (2611300119)",
+    "background": "Owner explicitly confirmed finished while remaining in another app.",
+    "speed": "Owner reports noticeably faster but still slow; no measured rate or elapsed time.",
+    "cleanup": "Two older Cancelled download records still show cleanup uncertainty and cannot clear; new automatic local reconciliation awaits native owner check.",
+    "limits": "No hash, uniform mobile/server cross-product, system Cancel, or updated server throughput claimed."
   }
 }

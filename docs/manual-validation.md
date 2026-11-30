@@ -2294,8 +2294,8 @@ both folders and no reconnect UI, plus direct paused Resume controls. Profiles
 matched entry/R8 exactly; the journal comparison was not captured at its actual
 path. The normal signed Linux31→32 GUI update separately passed and preserved
 all original actors/settings. Fresh pair/throughput and active-return evidence
-remains required. Preserve the first failures. Physical iOS continued
-processing completion remains open. The owner reported background byte progress
+remains required. Preserve the first failures. Earlier physical iOS attempts lacked completed
+background execution. The owner reported background byte progress
 and the iOS continued-processing indicator on 0.17.32 (2611292247), followed by
 "Background time ended" and confusing recovery screens. This qualifies neither
 completion nor usable Resume. Background-only Files → Transfers now opens the
@@ -2310,8 +2310,8 @@ reports validated totals before bytes, uses real native fractions and distinct
 finite/continued expiration explanations, and acknowledges iOS request
 invocation before returning from the foreground action (without waiting for a grant). Verify a new transfer's
 filled bar and rounded binary values, immediate Home, completion or an accurately
-explained pause, then explicit Resume/Cancel. These corrections need a new phone
-run; prior partial progress and Resume visibility do not establish completion.
+explained pause, then explicit Resume/Cancel. The later build2611300119 owner result below establishes scoped completion;
+prior partial progress and Resume visibility alone do not.
 
 The next Android866/current signed HOST32 batch confirmed immediate Home,
 same-partial background growth, automatic restoration of both folders after a
@@ -2330,6 +2330,18 @@ checks remain per operation, with no cached secret or authority result. Native
 completion and active Cancel on the corrected host remain open. All earlier
 jobs/profiles and original actors were preserved, and the owned emulator closed
 with all VMs restored. See the attributed current-pair component record.
+
+On TestFlight 0.17.32 (2611300119), the owner confirmed the complete 64 MiB
+download finished while staying in another app. This is a physical iPhone
+background-completion pass; the owner reports improved but still slow speed,
+without a measured rate or elapsed time. It does not establish a hash, system
+Cancel, native cleanup of older jobs or new server throughput. The owner also
+reported two older cancelled download records that Clear finished could not
+remove because cleanup uncertainty remained latched. Automatic foreground local
+reconciliation now handles recorded, missing and no-stage legacy cases with
+original-folder identity/absence proof, no host connection, and brief status.
+Verify those old rows clear after updating while preserving completed downloads
+and unrelated files. This owner-phone cleanup check remains pending.
 
 The first owner-phone large-file attempt had Background transfers off: the
 64 MiB foreground download was refused while the small README downloaded.

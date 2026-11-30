@@ -20,10 +20,25 @@ struct Writers {
 pub struct DocumentWritePermit {
     writers: Arc<Writers>,
     exclusive: bool,
+    changed: bool,
     repaint: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl Writers {
+    fn acquire_cleanup(
+        self: &Arc<Self>,
+        repaint: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<DocumentWritePermit, DocumentFileError> {
+        self.admitted
+            .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| DocumentFileError::Busy)?;
+        Ok(DocumentWritePermit {
+            writers: self.clone(),
+            exclusive: false,
+            changed: false,
+            repaint,
+        })
+    }
     fn acquire(
         self: &Arc<Self>,
         exclusive: bool,
@@ -48,6 +63,7 @@ impl Writers {
         Ok(DocumentWritePermit {
             writers: self.clone(),
             exclusive,
+            changed: true,
             repaint,
         })
     }
@@ -58,6 +74,14 @@ pub fn try_local_file_mutation(
     repaint: Arc<dyn Fn() + Send + Sync>,
 ) -> Result<DocumentWritePermit, DocumentFileError> {
     WRITERS.acquire(false, repaint)
+}
+
+/// Starts local housekeeping only after previously admitted I/O has drained.
+/// New independent mutations may join; native Save remains excluded.
+pub fn try_local_file_cleanup(
+    repaint: Arc<dyn Fn() + Send + Sync>,
+) -> Result<DocumentWritePermit, DocumentFileError> {
+    WRITERS.acquire_cleanup(repaint)
 }
 
 #[cfg(any(target_os = "ios", target_os = "android", test))]
@@ -73,9 +97,16 @@ pub fn local_file_mutation_epoch() -> u64 {
     WRITERS.epoch.load(Ordering::Acquire)
 }
 
+/// Advisory only: cleanup must still atomically acquire its own permit.
+pub fn local_file_io_active() -> bool {
+    WRITERS.admitted.load(Ordering::Acquire) != 0
+}
+
 impl Drop for DocumentWritePermit {
     fn drop(&mut self) {
-        self.writers.epoch.fetch_add(1, Ordering::AcqRel);
+        if self.changed {
+            self.writers.epoch.fetch_add(1, Ordering::AcqRel);
+        }
         if self.exclusive {
             self.writers.admitted.store(0, Ordering::Release);
         } else {
@@ -85,9 +116,36 @@ impl Drop for DocumentWritePermit {
     }
 }
 
+impl DocumentWritePermit {
+    /// Housekeeping marks only an actual namespace mutation, so a failed
+    /// cleanup proof cannot retrigger itself indefinitely.
+    pub fn mark_changed(&mut self) {
+        self.changed = true;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cleanup_waits_for_old_io_and_only_real_mutation_advances_epoch() {
+        let writers = Arc::new(Writers::default());
+        let old = writers.acquire(false, Arc::new(|| {})).unwrap();
+        assert!(writers.acquire_cleanup(Arc::new(|| {})).is_err());
+        drop(old);
+        let first_epoch = writers.epoch.load(Ordering::Acquire);
+        let cleanup = writers.acquire_cleanup(Arc::new(|| {})).unwrap();
+        assert!(writers.acquire(true, Arc::new(|| {})).is_err());
+        drop(cleanup);
+        assert_eq!(writers.epoch.load(Ordering::Acquire), first_epoch);
+        let mut cleanup = writers.acquire_cleanup(Arc::new(|| {})).unwrap();
+        cleanup.mark_changed();
+        let new = writers.acquire(false, Arc::new(|| {})).unwrap();
+        drop(new);
+        drop(cleanup);
+        assert_eq!(writers.epoch.load(Ordering::Acquire), first_epoch + 2);
+    }
 
     #[test]
     fn native_save_excludes_mutations_until_completion() {
