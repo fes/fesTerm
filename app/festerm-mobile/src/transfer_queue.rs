@@ -268,17 +268,20 @@ impl super::MobileApp {
         };
         let mut close = false;
         let mut resume = None;
-        let clear_error_id = eframe::egui::Id::new("background-transfer-clear-error");
-        let mut clear_error = ctx.data(|data| data.get_temp::<String>(clear_error_id));
+        let action_error_id = eframe::egui::Id::new("background-transfer-action-error");
+        let mut action_error = ctx.data(|data| data.get_temp::<String>(action_error_id));
         let outcome = super::widgets::bottom_sheet(ctx, "background-transfers", bounds, |ui| {
             use super::widgets::{button, card, footnote, sheet_title, ButtonKind};
             close |= sheet_title(ui, "Transfer queue", Some("Done"));
             let rows = owner.rows();
             if rows.is_empty() {
-                clear_error = None;
+                action_error = None;
             }
-            if let Some(error) = clear_error.as_deref() {
+            if let Some(error) = action_error.as_deref() {
                 footnote(ui, error);
+            }
+            if let Some(status) = owner.clear_status().message() {
+                footnote(ui, status);
             }
             if rows.is_empty() {
                 footnote(ui, "Background uploads and downloads appear here.");
@@ -365,25 +368,26 @@ impl super::MobileApp {
                 });
             }
             if button(ui, ButtonKind::Secondary, "Clear finished", true).clicked() {
-                clear_error = owner.clear_finished().err();
+                action_error = None;
+                let _ = owner.clear_finished();
             }
         });
         if let Some(row) = resume {
-            clear_error = owner.resume_row(row, ctx).err();
-            if clear_error.is_some() {
+            action_error = owner.resume_row(row, ctx).err();
+            if action_error.is_some() {
                 super::widgets::reset_bottom_sheet_scroll(ctx, "background-transfers");
             }
         }
         ctx.data_mut(|data| {
-            if let Some(error) = clear_error {
-                data.insert_temp(clear_error_id, error);
+            if let Some(error) = action_error {
+                data.insert_temp(action_error_id, error);
             } else {
-                data.remove::<String>(clear_error_id);
+                data.remove::<String>(action_error_id);
             }
         });
         if close || outcome.dismissed {
             self.shell.background_transfers_open = false;
-            ctx.data_mut(|data| data.remove::<String>(clear_error_id));
+            ctx.data_mut(|data| data.remove::<String>(action_error_id));
         }
     }
 }

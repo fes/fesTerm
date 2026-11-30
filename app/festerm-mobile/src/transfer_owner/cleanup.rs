@@ -9,9 +9,25 @@ pub(super) struct CleanupState {
     checking: Vec<ProfileId>,
     pub(super) checked: HashMap<ProfileId, (u64, u64, bool, TransferJob)>,
     pub(super) clear_ids: Vec<ProfileId>,
+    pub(super) clear_blocked: bool,
+    pub(super) clear_storage_failed: bool,
 }
 
-fn needs_cleanup(job: &TransferJob) -> bool {
+impl CleanupState {
+    pub(super) fn clear_status(&self) -> ClearStatus {
+        if self.clear_storage_failed {
+            ClearStatus::StorageFailed
+        } else if self.running && !self.clear_ids.is_empty() {
+            ClearStatus::Pending
+        } else if self.clear_blocked || !self.clear_ids.is_empty() {
+            ClearStatus::Blocked
+        } else {
+            ClearStatus::Idle
+        }
+    }
+}
+
+pub(super) fn needs_cleanup(job: &TransferJob) -> bool {
     job.recipe.direction == TransferDirection::Download
         && matches!(job.phase, JobPhase::Completed | JobPhase::Cancelled)
         && (job.cleanup_uncertain || !job.local_stages.is_empty())
@@ -28,17 +44,27 @@ fn clear_requested(
             state.cleanup.clear_ids.push(id);
             continue;
         }
-        if journal.forget(&id).is_ok() {
-            state.ids.remove(&id);
-            if let Ok(mut progress) = progress.lock() {
-                progress.remove(&id);
+        match journal.forget(&id) {
+            Ok(()) => {
+                state.ids.remove(&id);
+                if let Ok(mut progress) = progress.lock() {
+                    progress.remove(&id);
+                }
             }
-        } else if journal
-            .jobs()
-            .iter()
-            .any(|job| job.id == id && needs_cleanup(job))
-        {
-            state.cleanup.clear_ids.push(id);
+            Err(JobError::Storage) => {
+                state.cleanup.clear_storage_failed = true;
+                state.cleanup.clear_ids.clear();
+                break;
+            }
+            Err(JobError::WrongPhase)
+                if journal
+                    .jobs()
+                    .iter()
+                    .any(|job| job.id == id && needs_cleanup(job)) =>
+            {
+                state.cleanup.clear_ids.push(id);
+            }
+            Err(_) => state.cleanup.clear_blocked = true,
         }
     }
 }
@@ -63,6 +89,7 @@ impl Worker {
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut attempted = 0;
         let mut busy = false;
+        let mut storage_failed = false;
         let mut checked_at = HashMap::new();
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             if !self.current() {
@@ -134,7 +161,8 @@ impl Worker {
                 }
                 if let Ok(mut journal) = self.journal.lock() {
                     if current() {
-                        let _ = journal.settle_local_cleanup(job);
+                        storage_failed |=
+                            journal.settle_local_cleanup(job) == Err(JobError::Storage);
                     }
                 }
             }
@@ -153,6 +181,10 @@ impl Worker {
             }
             state.cleanup.running = false;
             state.cleanup.checking.clear();
+            if storage_failed && !state.cleanup.clear_ids.is_empty() {
+                state.cleanup.clear_storage_failed = true;
+                state.cleanup.clear_ids.clear();
+            }
             if let Ok(mut journal) = self.journal.lock() {
                 if self.current() {
                     clear_requested(&mut state, &mut journal, &self.progress, || {
@@ -353,9 +385,93 @@ mod tests {
         });
         assert!(unknown.exists());
         assert!(owner.journal.lock().unwrap().jobs()[0].cleanup_uncertain);
+        assert_eq!(owner.clear_status(), ClearStatus::Blocked);
         fs::remove_file(&unknown).unwrap();
         let _ = owner.clear_finished();
         wait(&owner, || owner.journal.lock().unwrap().jobs().is_empty());
+        assert_eq!(owner.clear_status(), ClearStatus::Idle);
+    }
+
+    #[test]
+    fn clear_keeps_a_job_that_finishes_after_the_click_snapshot() {
+        let (_directory, owner, waiting_cleanup, _) = cancelled_download(false, false);
+        let (already_finished, late_id, late_attempt) = {
+            let binding = crate::transfer_local::capture(
+                &owner.local_root,
+                TransferDirection::Upload,
+                "source.txt",
+            )
+            .unwrap();
+            let mut jobs = owner.journal.lock().unwrap();
+            let mut recipe = jobs.jobs()[0].recipe.clone();
+            recipe.direction = TransferDirection::Upload;
+            recipe.source = "source.txt".into();
+            recipe.destination = "/upload".into();
+            recipe.local_root = binding.root;
+            recipe.local_parent = binding.parent;
+            recipe.local_source = binding.source;
+            recipe.source_size = binding.source.map(|source| source.size);
+            let mut ids = jobs
+                .admit(vec![recipe.clone(), recipe])
+                .unwrap()
+                .into_iter();
+            let already_finished = ids.next().unwrap();
+            jobs.cancel(&already_finished).unwrap();
+            let late_id = ids.next().unwrap();
+            let late_attempt = jobs.start(&late_id).unwrap();
+            jobs.update(&late_attempt, JobUpdate::Streaming).unwrap();
+            jobs.update(&late_attempt, JobUpdate::ArmPublication)
+                .unwrap();
+            (already_finished, late_id, late_attempt)
+        };
+        assert_eq!(owner.rows().len(), 3);
+
+        // Hold the progress map across the initial journal pass. Removing the
+        // already-finished row is our proof that the click's snapshot was read.
+        let progress = owner.progress.lock().unwrap();
+        let clearing_owner = owner.clone();
+        let clear = std::thread::spawn(move || clearing_owner.clear_finished());
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let mut jobs = owner.journal.lock().unwrap();
+            if !jobs.jobs().iter().any(|job| job.id == already_finished) {
+                jobs.update(&late_attempt, JobUpdate::Published).unwrap();
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "Clear never took its finished snapshot"
+            );
+            drop(jobs);
+            std::thread::yield_now();
+        }
+        drop(progress);
+        clear.join().unwrap().unwrap();
+        wait(&owner, || {
+            !owner
+                .journal
+                .lock()
+                .unwrap()
+                .jobs()
+                .iter()
+                .any(|job| job.id == waiting_cleanup)
+        });
+
+        let rows = owner.rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].state, crate::files::RowState::Done);
+        assert_eq!(owner.clear_status(), ClearStatus::Idle);
+        assert_eq!(
+            owner
+                .state
+                .lock()
+                .unwrap()
+                .ids
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec![late_id]
+        );
     }
 
     #[test]

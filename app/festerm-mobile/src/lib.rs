@@ -2446,20 +2446,24 @@ impl MobileApp {
         #[cfg(feature = "live-ssh")]
         if lifecycle.active && ui.input(|input| input.focused) {
             if let Some(lock) = self.lock.as_ref() {
+                let time = &self.sink.live.transfer_time;
+                let epoch = time.foreground_epoch();
                 if lock.recording_privacy_generation().is_ok() {
-                    #[cfg(unix)]
-                    {
-                        transfer_foreground = true;
-                    }
                     let settings = lock.view().settings;
-                    self.sink
-                        .live
-                        .transfer_time
-                        .foreground(if settings.enabled {
+                    let admitted = time.foreground_if_current(
+                        epoch,
+                        if settings.enabled {
                             settings.background_grace.duration()
                         } else {
                             None
-                        });
+                        },
+                    );
+                    #[cfg(unix)]
+                    {
+                        transfer_foreground = admitted;
+                    }
+                    #[cfg(not(unix))]
+                    let _ = admitted;
                 }
             }
         }

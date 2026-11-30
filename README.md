@@ -108,8 +108,10 @@ systems retain the existing singleton behavior.
 Mobile background file jobs are in implementation under
 [ADR 0090](docs/adr/0090-mobile-background-transfer-jobs.md): a default-on durable
 queue, bounded native time, fresh pinned reconnection and safe restart from zero.
-Source/package checks do not qualify Android service execution or physical iOS
-continued processing; those native checks remain pending under MOB-14.
+Attributed Android native components qualify background byte transfers,
+active cancellation and folder restoration; the owner also confirmed a physical
+iPhone 64 MiB download completed while another app remained open. Remaining
+cleanup/lifecycle gates and exact build attribution are recorded under MOB-14.
 
 An independent [read-only observation protocol](docs/remote-observation-protocol.md)
 adds explicitly approved roots, revision-checked offset reads, bounded native

@@ -142,12 +142,26 @@ impl Default for TransferTime {
 }
 
 impl TransferTime {
-    /// Called only after fresh foreground/unlock policy has been established.
+    /// Captured before checking the independent native AppLock state.
+    pub(crate) fn foreground_epoch(&self) -> u64 {
+        self.0
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .foreground_epoch
+    }
+
+    /// Admit a fresh unlocked frame only if its privacy snapshot is current.
     /// `None` means AppLock has no inactivity deadline, not unlimited OS time.
-    pub(crate) fn foreground(&self, grace: Option<Duration>) {
+    pub(crate) fn foreground_if_current(&self, epoch: u64, grace: Option<Duration>) -> bool {
         let mut policy = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if epoch != policy.foreground_epoch || epoch == u64::MAX {
+            return false;
+        }
         if !policy.foreground || !policy.unlocked {
             policy.foreground_epoch = policy.foreground_epoch.saturating_add(1);
+            if policy.foreground_epoch == u64::MAX {
+                return false;
+            }
         }
         policy.foreground = true;
         policy.unlocked = true;
@@ -174,15 +188,21 @@ impl TransferTime {
         for attempt in expired {
             attempt.stop(Stop::PrivacyExpired);
         }
+        true
+    }
+
+    #[cfg(test)]
+    pub(crate) fn foreground(&self, grace: Option<Duration>) {
+        assert!(self.foreground_if_current(self.foreground_epoch(), grace));
     }
 
     pub(crate) fn inactive(&self) {
         let mut policy = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        policy.foreground_epoch = policy.foreground_epoch.saturating_add(1);
         if !policy.foreground {
             return;
         }
         policy.foreground = false;
-        policy.foreground_epoch = policy.foreground_epoch.saturating_add(1);
         let deadline = policy
             .grace
             .and_then(|grace| Instant::now().checked_add(grace));
@@ -228,7 +248,7 @@ impl TransferTime {
     fn admit(&self, cancel: Arc<dyn Fn() + Send + Sync>) -> Result<Arc<Attempt>, &'static str> {
         let mut policy = self.0.lock().unwrap_or_else(|p| p.into_inner());
         policy.attempts.retain(|weak| weak.strong_count() != 0);
-        if !policy.foreground || !policy.unlocked {
+        if !policy.foreground || !policy.unlocked || policy.foreground_epoch == u64::MAX {
             return Err("Unlock fesTerm before starting a background transfer");
         }
         if policy.attempts.len() >= MAX_ATTEMPTS {
@@ -394,6 +414,49 @@ mod tests {
         assert_ne!(time.local_cleanup_epoch(), Some(second));
         time.0.lock().unwrap().foreground_epoch = u64::MAX;
         assert_eq!(time.local_cleanup_epoch(), None);
+    }
+
+    #[test]
+    fn stale_foreground_frame_cannot_admit_cleanup_or_transfers_after_native_cut() {
+        for was_foreground in [false, true] {
+            for device_locked in [false, true] {
+                let time = TransferTime::default();
+                if was_foreground {
+                    time.foreground(None);
+                }
+                // The frame has captured its epoch and read unlocked AppLock
+                // state. The native cut then wins before the frame admits.
+                let stale = time.foreground_epoch();
+                if device_locked {
+                    time.invalidate(Stop::DeviceLocked);
+                } else {
+                    time.inactive();
+                }
+                assert!(!time.foreground_if_current(stale, None));
+                assert_eq!(time.local_cleanup_epoch(), None);
+                assert!(time.admit(Arc::new(|| {})).is_err());
+
+                let fresh = time.foreground_epoch();
+                assert!(time.foreground_if_current(fresh, None));
+                assert!(time.local_cleanup_epoch().is_some());
+                assert!(time.admit(Arc::new(|| {})).is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn repeated_inactive_cuts_fence_new_frames_without_renewing_grace() {
+        let time = TransferTime::default();
+        time.foreground(Some(Duration::from_secs(30)));
+        let attempt = time.admit(Arc::new(|| {})).unwrap();
+        time.inactive();
+        let deadline = attempt.state.lock().unwrap().deadline;
+        assert!(deadline.is_some());
+
+        let stale = time.foreground_epoch();
+        time.inactive();
+        assert!(!time.foreground_if_current(stale, None));
+        assert_eq!(attempt.state.lock().unwrap().deadline, deadline);
     }
     use std::sync::atomic::{AtomicUsize, Ordering};
 

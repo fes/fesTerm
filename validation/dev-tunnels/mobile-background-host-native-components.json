@@ -2,7 +2,7 @@
   "record_version": 1,
   "date_utc": "2026-11-29",
   "tracker": "https://github.com/fes/fesTerm/issues/991",
-  "status": "Physical iPhone64MiB background completion passed; current Android866/HOST32 progress/background/active folder restoration passed but full download failed during Linux credential daemon crash. Corrected HOST33 native qualification and new automatic cleanup remain pending.",
+  "status": "Physical iPhone64MiB background completion and Android701/signed Linux HOST33 full256MiB hash, active-return, progress, cancellation and legacy cleanup components passed. Follow-up cleanup UI and stale foreground-admission review corrections require tests/CI; physical iOS remaining lifecycle/cleanup gates retain their stated scope.",
   "item26_complete": false,
   "combined_release_qualified": false,
   "client": {
@@ -37,9 +37,9 @@
   "diagnosis": "The live opening EOF cause was not proven. Source review found that initial HOST policy reads lacked the Busy-only retry already used by established requests. Do not infer occupied slots from EOF.",
   "cleanup": "Owned emulator exited 0 with empty process group and absent console ports; both temporarily suspended VMs restored. Pre-existing ADB server PID51981 from 15 November preserved. Owned source/final files retained for the next native check; no notification or timeout settings changed.",
   "remaining": [
-    "Fresh full download completion/hash and active Cancel on corrected Linux HOST; retained-channel and background components retain their attributed scope.",
-    "Physical iOS64MiB completion passed on build2611300119. New automatic cancelled-download cleanup and native cancellation proof remain pending.",
-    "Official signed frontend/helper update and combined-release qualification remain pending."
+    "Review-correction regressions, fresh CI and appropriately scoped native follow-through before merge/release.",
+    "Physical iOS cleanup of old Cancelled rows; current TestFlight0.17.33(2611300237) owner check pending. Physical system Cancel/custody and lock/process-loss recovery remain unqualified; older-iOS finite fallback remains source/test-only.",
+    "Full device network outage and uniform mobile/server background cross-products are not claimed."
   ],
   "private_artifact_receipts": [
     {
@@ -91,6 +91,21 @@
       "original_filename": "021-small.png",
       "bytes": 172216,
       "sha256": "0edf867a6b97fd999bf6695e0320a2714311ef4eb7c5fa7c50206d894e6bdafd"
+    },
+    {
+      "original_filename": "R11/R11-RESULT.json",
+      "bytes": 10132,
+      "sha256": "2ad0de5336b4264c2731effca00de90468c86cc7e97740d98c7970a66c243e49"
+    },
+    {
+      "original_filename": "R11/legacy-entry.json",
+      "bytes": 199,
+      "sha256": "fcbe6b65fc6f17c4d99b2b2b1543f331618549eb5841867f59f04b15d3b4e44e"
+    },
+    {
+      "original_filename": "R11/legacy-after-launch.json",
+      "bytes": 247,
+      "sha256": "98a55f63023fba6f0b5c40419dbf60064c2dc82e1d682a3484f45b0ae6b7c575"
     }
   ],
   "later_client_0_17_32": {
@@ -279,7 +294,7 @@
     "server_source": "2ee76e46b000c85c35adfbb8e5ea92b4ca5801d4",
     "server_version": "0.17.32",
     "immediate_home_seconds": 0.13875333382748067,
-    "home_progress": "PASS: same hidden partial inode grew983040\u21925177344 bytes with Launcher top and native dataSync foreground service.",
+    "home_progress": "PASS: same hidden partial inode grew983040→5177344 bytes with Launcher top and native dataSync foreground service.",
     "active_return": "PASS: automatic reconnect after9.503s Home restored both selected folders while the same job remained Streaming; no manual Reconnect.",
     "progress": "PASS: queue rendered14.6 MiB of256 MiB, then60.6 MiB of256 MiB with visibly increasing proportional fill.",
     "completion": "FAIL: peak103350272 bytes at158.591s; frozen through187.896s; durable Paused(review_needed), attempt2 by192.063s. No final file or completed hash.",
@@ -334,5 +349,42 @@
     "speed": "Owner reports noticeably faster but still slow; no measured rate or elapsed time.",
     "cleanup": "Two older Cancelled download records still show cleanup uncertainty and cannot clear; new automatic local reconciliation awaits native owner check.",
     "limits": "No hash, uniform mobile/server cross-product, system Cancel, or updated server throughput claimed."
+  },
+  "current_pair_701_host33": {
+    "date_utc": "2026-11-30",
+    "client_source": "701d3e50cee4d14ede34c5bf475c42842eeddbdc",
+    "client_apk_sha256": "cd3af178236c23c87ec617eda79affbacd5cda34b5eec713b4f73c8f818e0cc7",
+    "server_source": "863c808209eadb4c496ada614aa33cfee385d952",
+    "server_version": "0.17.33",
+    "server_executable_sha256": "f45dd449adaadf50f599abfe78211fe9146aa8fc6e4b58529fd0868858a09278",
+    "immediate_home_seconds": 0.1461883750744164,
+    "home_progress": "PASS: Launcher foreground and dataSync service; exact private inode57465 grew3,670,016 to15,073,280 bytes.",
+    "active_return": "PASS: HOT return after9.503s automatically restored both original folders while same attempt1 streamed, without manual Reconnect.",
+    "progress": [
+      "57.2 MiB of 256 MiB",
+      "124.2 MiB of 256 MiB"
+    ],
+    "download": {
+      "bytes": 268435456,
+      "sha256": "a6d72ac7690f53be6ae46ba88506bd97302a093f7108472bd9efc3cefda06484",
+      "mode": "0600",
+      "same_stage_inode": true,
+      "attempt": 1,
+      "completion_observed_seconds": [
+        137.1692156670615,
+        141.39444787497632
+      ],
+      "effective_mib_per_second": [
+        1.8105,
+        1.8663
+      ],
+      "limits": "One same-file lab run; Home growth then foreground return, not entire download on Home or a general throughput guarantee."
+    },
+    "cancel": "PASS separate new attempt: actual26,673,152-byte private stage removed, Cancelled durably within observed0.963s, destination empty, custody settled and foreground service stopped.",
+    "legacy_cleanup": "PASS: registered old partial was absent before launch; fresh foreground automatically cleared only recorded stage custody and settled flag on one existing Cancelled row. Other14 old rows and original profiles exact. No old Resume/Cancel/Clear action.",
+    "host_service": "Same HOST4017055/birth103577704/Listening125, zero restarts,24 descriptors. RSS91,816→91,952KiB. Account, settings, catalog,26 original actors,18 original fixtures and earlier case files preserved.",
+    "credential_service": "Same native provider3993867/birth103075144 and bus owner; Login unlocked, RSS10,660KiB and13 descriptors before/after. No crash in this run; earlier daemon crash cause remains unproved.",
+    "cleanup": "SDK exited0 with empty process group, emulator ports/ADB registration absent, pre-existing ADB and unrelated Copilot identities preserved; original VM states restored and lab lock released.",
+    "scope": "Attributed native component, not a uniform latest combined release. Does not execute later review corrections or phone cleanup."
   }
 }

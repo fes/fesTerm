@@ -255,6 +255,13 @@ expiration and continued-processing termination remain distinct paused reasons.
 The latter can also be the system Cancel action, which Apple does not distinguish.
 Neither reason authorizes automatic recovery or relaxes AppLock/root checks.
 
+Foreground admission compares the transfer policy epoch captured before the
+independent AppLock check. A native inactive/lock cut invalidates that snapshot
+before it can re-enable cleanup or transfer admission; repeated inactive cuts
+never extend an attempt's existing privacy deadline. Clear finished keeps the
+original terminal-row snapshot, reports current pending/blocked state and never
+silently includes a job that completes after the click.
+
 ## Validation impact
 
 - **Invariants introduced or changed:** independent admitted transfer lifetime;

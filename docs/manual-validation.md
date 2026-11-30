@@ -2327,9 +2327,27 @@ Service sessions per protected policy read; the correction retains one encrypted
 noninteractive session and avoids constructing an unused interactive backend in
 the HOST policy path. Exact current-item/native anchor and protected-policy
 checks remain per operation, with no cached secret or authority result. Native
-completion and active Cancel on the corrected host remain open. All earlier
+completion and active Cancel were still open for that failed cohort; the later
+Android701/HOST33 batch below supplies those corrected-host components. All earlier
 jobs/profiles and original actors were preserved, and the owned emulator closed
 with all VMs restored. See the attributed current-pair component record.
+
+The corrected Android701/signed Linux HOST33 batch passed the full 256 MiB
+hash on its first attempt, with Download→Home in 0.146s, exact private-stage
+growth while Launcher was foreground, and automatic restoration of both folders
+after a 9.503s app switch while the same job streamed. Rounded MiB labels and
+proportional fill were visible. Completion was observed at 137.169–141.394s,
+about 1.81–1.87 MiB/s for this one lab run; it was not entirely on Home and is
+not a general performance guarantee. Separate active Cancel removed an actual
+25.4 MiB partial within observed 0.963s, settled custody, left no final and
+stopped the service. Fresh foreground also automatically reconciled one older
+Cancelled row whose registered partial was already absent, preserving the other
+14 old rows and all profiles. HOST and credential-provider process identities
+remained unchanged, Login stayed unlocked and no restart occurred. Original
+actors/settings/fixtures were preserved, the emulator closed, all VM states
+restored and the lab lock released. These passes retain source701/HOST863
+attribution; the cleanup Clear-status/snapshot and stale foreground-admission
+review corrections are separate and require fresh regression checks.
 
 On TestFlight 0.17.32 (2611300119), the owner confirmed the complete 64 MiB
 download finished while staying in another app. This is a physical iPhone

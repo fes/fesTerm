@@ -18,6 +18,28 @@ mod cleanup;
 const MAX_BATCHES: usize = 4;
 const MAX_BATCH: usize = 32;
 type ProgressMap = Arc<Mutex<HashMap<ProfileId, (u64, Option<u64>)>>>;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ClearStatus {
+    Idle,
+    Pending,
+    Blocked,
+    StorageFailed,
+}
+
+impl ClearStatus {
+    pub(super) fn message(self) -> Option<&'static str> {
+        match self {
+            Self::Idle => None,
+            Self::Pending => Some("Cleaning up temporary files…"),
+            Self::Blocked => Some("Some temporary files still need cleanup."),
+            Self::StorageFailed => {
+                Some("Couldn't update transfer history. Restart fesTerm to retry.")
+            }
+        }
+    }
+}
+
 type WakeRelay = Arc<Mutex<eframe::egui::Context>>;
 
 fn repaint(wake: &WakeRelay) {
@@ -1059,12 +1081,14 @@ impl TransferOwner {
     }
 
     pub fn rows(&self) -> Vec<TransferRow> {
-        let jobs = match self.journal.lock() {
-            Ok(jobs) => jobs.jobs().to_vec(),
-            Err(_) => return Vec::new(),
-        };
+        // Snapshot the journal with the row-ID map held. An asynchronous
+        // Clear must not forget a row and then have a stale draw recreate it.
         let mut state = match self.state.lock() {
             Ok(state) => state,
+            Err(_) => return Vec::new(),
+        };
+        let jobs = match self.journal.lock() {
+            Ok(jobs) => jobs.jobs().to_vec(),
             Err(_) => return Vec::new(),
         };
         let progress = self.progress.lock().ok();
@@ -1232,66 +1256,72 @@ impl TransferOwner {
         Ok(())
     }
 
+    pub(super) fn clear_status(&self) -> ClearStatus {
+        self.state
+            .lock()
+            .map(|state| state.cleanup.clear_status())
+            .unwrap_or(ClearStatus::StorageFailed)
+    }
+
     pub fn clear_finished(&self) -> Result<(), String> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| "Transfer storage is unavailable")?;
+        let cleanup = &mut state.cleanup;
+        cleanup.clear_ids.clear();
+        cleanup.clear_blocked = false;
+        cleanup.clear_storage_failed = false;
         let mut forgotten = Vec::new();
-        let mut refused = false;
-        let mut storage_failed = false;
         {
-            let mut jobs = self
-                .journal
-                .lock()
-                .map_err(|_| "Transfer storage is unavailable")?;
-            let ids = jobs
+            let mut jobs = self.journal.lock().map_err(|_| {
+                cleanup.clear_storage_failed = true;
+                "Transfer storage is unavailable"
+            })?;
+            let finished = jobs
                 .jobs()
                 .iter()
                 .filter(|job| matches!(job.phase, JobPhase::Completed | JobPhase::Cancelled))
-                .map(|job| job.id.clone())
+                .map(|job| (job.id.clone(), cleanup::needs_cleanup(job)))
                 .collect::<Vec<_>>();
-            for id in ids {
+            for (id, can_defer_locally) in finished {
                 match jobs.forget(&id) {
                     Ok(()) => forgotten.push(id),
-                    Err(error) => {
-                        refused = true;
-                        storage_failed |= error == JobError::Storage;
+                    Err(JobError::WrongPhase) if can_defer_locally => cleanup.clear_ids.push(id),
+                    Err(JobError::Storage) => {
+                        cleanup.clear_storage_failed = true;
+                        cleanup.clear_ids.clear();
+                        break;
                     }
+                    Err(_) => cleanup.clear_blocked = true,
                 }
             }
         }
-        if let Ok(mut state) = self.state.lock() {
-            for id in &forgotten {
-                state.ids.remove(id);
-            }
+        let status = if cleanup.clear_storage_failed {
+            ClearStatus::StorageFailed
+        } else if cleanup.clear_blocked {
+            ClearStatus::Blocked
+        } else {
+            ClearStatus::Idle
+        };
+        let deferred = !cleanup.clear_ids.is_empty();
+        for id in &cleanup.clear_ids {
+            cleanup.checked.remove(id);
+        }
+        for id in &forgotten {
+            state.ids.remove(id);
         }
         if let Ok(mut progress) = self.progress.lock() {
             for id in forgotten {
                 progress.remove(&id);
             }
         }
-        if refused {
-            if storage_failed {
-                return Err("Couldn't update transfer history. Restart fesTerm to retry.".into());
-            }
-            if let Ok(mut state) = self.state.lock() {
-                state.cleanup.checked.clear();
-                if let Ok(jobs) = self.journal.lock() {
-                    state.cleanup.clear_ids = jobs
-                        .jobs()
-                        .iter()
-                        .filter(|job| {
-                            matches!(job.phase, JobPhase::Completed | JobPhase::Cancelled)
-                        })
-                        .map(|job| job.id.clone())
-                        .collect();
-                }
-            }
+        drop(state);
+        if deferred {
             self.cleanup_finished();
-            if self.state.lock().is_ok_and(|state| state.cleanup.running) {
-                Err("Cleaning up temporary files…".into())
-            } else {
-                Err("Some temporary files still need cleanup.".into())
-            }
-        } else {
-            Ok(())
         }
+        status
+            .message()
+            .map_or(Ok(()), |message| Err(message.into()))
     }
 }
