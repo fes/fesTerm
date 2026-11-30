@@ -8240,14 +8240,17 @@
         "locked_foreground_does_not_remove_or_settle_a_partial",
         "local_cleanup_settlement_requires_same_terminal_download_and_never_clears_unknown_publication",
         "local_cleanup_foreground_epoch_never_revives_after_lock_or_app_switch",
-        "cleanup_waits_for_old_io_and_only_real_mutation_advances_epoch"
+        "cleanup_waits_for_old_io_and_only_real_mutation_advances_epoch",
+        "stale_foreground_frame_cannot_admit_cleanup_or_transfers_after_native_cut",
+        "repeated_inactive_cuts_fence_new_frames_without_renewing_grace",
+        "clear_keeps_a_job_that_finishes_after_the_click_snapshot"
       ],
       "manual_scenarios": [
         "MOB-14"
       ],
       "status": "partial",
       "prerequisites": [
-        "Attributed Android SFTP and HOST byte-transfer components are recorded separately. The HOST return/reconnect failures require fresh qualification of the opening and brief idle-socket retention fixes. Physical iOS continued-processing/finite recovery, progress, Cancel and immediate app switch remain unqualified; Simulator/package checks cannot qualify OS-granted background time. Full device network outage and uniform background cross-products are not claimed. No item27 shell-continuity claim."
+        "Attributed Android SFTP lifecycle/notification components, Android701/HOST33 full-hash download/active-return/cancellation/legacy cleanup, and physical iPhone866/TestFlight0119 background64MiB completion are recorded separately. Review-correction source7c retains its regression/CI scope. Physical iOS legacy cleanup, system Cancel/custody and lock/process-loss recovery remain unqualified; older-iOS finite fallback remains source/target-check only. Full device network outage and uniform background cross-products are not claimed. No item27 shell-continuity claim."
       ]
     }
   ]

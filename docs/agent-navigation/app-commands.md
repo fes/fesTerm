@@ -1,16 +1,16 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "39841196f1f935255368355a83631d330367bc6eb44d5a0ac90d58746e94850d"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ed7fb6fc73cfe7c77da75ef50cc6e4f3c9552b9f4800547953aef5b53a6563b2"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns the app's canonical command flow, tab lifecycle, keyboard gating, and editor command parsing for safe user intent execution.
+Owns the application command intent flow, tab lifecycle, keyboard gating, and editor command parsing used to route user actions safely.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
 ## Command route
 
-Use for: When a widget or menu emits a user action, route it through the canonical app intent path.
+Use for: A widget or menu emits an app action and it must be routed through the canonical state mutation path.
 
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — Canonical app intent emitted from UI surfaces
 - [`dispatch`](../../app/festerm/src/tabs.rs) — Single state-mutation handoff from command to tab state
@@ -18,7 +18,7 @@ Use for: When a widget or menu emits a user action, route it through the canonic
 
 Evidence:
 - [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close routing preserves activation history
-- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — Singleton tabs are excluded from close fallback
+- [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — Singleton surfaces are excluded from close fallback
 
 Caveats:
 - Widgets do not own tab policy
@@ -27,13 +27,15 @@ Caveats:
 
 ## Close fallback
 
-Use for: When a tab closes and the next focus target must preserve history and singleton rules.
+Use for: A tab closes and the next focus target must preserve history and singleton rules.
 
 - [`close`](../../app/festerm/src/tabs.rs) — Removes a tab and resolves fallback activation
+- [`AppState`](../../app/festerm/src/tabs.rs) — Stores activation history and fallback selection rules
 
 Evidence:
 - [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — Neighbor fallback when history is empty
 - [`closing_the_leftmost_tab_without_a_history_falls_back_to_the_rightmost`](../../app/festerm/src/tabs.rs) — Wrap-around fallback preserves a non-empty window
+- [`a_revisited_tab_is_remembered_once_and_most_recently`](../../app/festerm/src/tabs.rs) — History is deduplicated and ordered by recency
 
 Caveats:
 - Only remembered content tabs enter activation history
@@ -42,7 +44,7 @@ Caveats:
 
 ## Input gating
 
-Use for: When a raw key event or modal overlay must be checked for terminal or input blocking.
+Use for: A raw key event or modal overlay must be checked for terminal or input blocking.
 
 - [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — Scope gate for terminal, markdown, document, and global actions
 - [`OverlayState`](../../app/festerm/src/overlay_state.rs) — Single holder for blocking confirmations and notices
@@ -58,7 +60,7 @@ Caveats:
 
 ## Editor commands
 
-Use for: When a user types a Vim-style command and it must map to existing safe app operations.
+Use for: A user types a Vim-style command and it must map to existing safe app operations.
 
 - [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command mapped to Save, Close, and Refresh actions
 - [`parse`](../../app/festerm/src/vi_command.rs) — Parses a single command line into a supported action or refusal
