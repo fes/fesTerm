@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "405a7b28853fe10fc8ac26f71825c49cfae48af486d0a8dcaeba3a80422a5863"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "a6c6bdd8b14348880cfd37374ba9235f834b9c26c9de6d7c4258187270b14ee6"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns desktop packaging gates, live native smoke validation, and OS wake/open-document bridges for packaged desktop builds.
+Owns desktop packaging gates, live native smoke validation, Finder/menu bridges, and platform wake logic for packaged desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,7 +12,7 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build can self-update and what install gate does it enforce?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating gate.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-update gate.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Owns public-key gating, scheduling, and install-worker flow.
 
 Evidence:
@@ -22,7 +22,7 @@ Evidence:
 Caveats:
 - Developer builds disable update checks by design.
 - Package-managed installs may check but cannot install.
-- Installability is keyed by build marker, not by runtime state.
+- Installability is keyed by build marker, not runtime state.
 
 ## Native smoke
 

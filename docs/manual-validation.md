@@ -2297,8 +2297,12 @@ durable 1,114,112-byte prefix, recovered in attempt two using the same private
 inode, completed with the expected SHA-256, and settled custody. The HOST pair
 uses the older server's prefix-read fallback; it does not qualify the new
 negotiated server digest. Earlier job fields and recipes were preserved.
-TestFlight 0.17.33(2611300609) is available for the remaining physical iPhone
-lock/Resume offset check. Detailed attribution is in the scoped HOST background
+On 30 November the owner confirmed TestFlight 0.17.33(2611300609) resumes from
+the saved byte count after lock/unlock and finishes. This is a user-reported
+physical iPhone observation; the exact offset and final hash were not independently
+captured. Item26 is accepted at this composed scope, with six green workflows
+on134d7fef and the identical merged46bd9497 tree. Official release qualification
+remains separate. Detailed attribution is in the scoped HOST background
 components record below.
 
 MOB-14 has [scoped Android SFTP components](../validation/dev-tunnels/mobile-background-transfer-native-components.json):
