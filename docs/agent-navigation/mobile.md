@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9a77e8d4cfe14c8569e304b7ef9a2875b866a9e5102019d3d60c2167b40abf8c"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9ad464e1c7f5663575eb2e51fc3c030e3ad57b7bf14cbbc0f6d4c7b72da85d2c"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns the shared mobile Rust runtime, saved-host continuation policy, and Android secure-input/JNI ownership gates across lock, privacy, and native host transitions.
+Owns the shared mobile Rust runtime, saved-host continuity, and Android secure-input/JNI ownership across lock, privacy, and native host transitions.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
@@ -12,11 +12,11 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 
 Use for: When the app boots or reattaches after lock/home, trace the native loop and shell bridge setup.
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the native loop and installs lock, window, and keyboard bridges before first draw.
-- [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — Renders tabs after native bridges exist so shell actions can run in the same frame.
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Boots the native loop and installs lock, window, and keyboard bridges before the first draw.
+- [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — Renders the tab shell after native bridges exist so shell actions can run in the same frame.
 
 Evidence:
-- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Privacy invalidation retires stale admissions without minting a fresh epoch.
+- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Privacy invalidation retires stale admissions without minting a new epoch.
 - [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Suspension retires session state without waiting for a new UI frame.
 
 Caveats:
@@ -28,7 +28,7 @@ Caveats:
 
 Use for: When a file or transfer pane opens, mutates, or re-enters after backgrounding, inspect admission and gating.
 
-- [`FilesSession`](../../app/festerm-mobile/src/files.rs) — Owns pane state, listing generation, and transfer/remote-write admission checks.
+- [`FilesSession`](../../app/festerm-mobile/src/files.rs) — Owns pane state, listing generation, and transfer or remote-write admission checks.
 - [`show`](../../app/festerm-mobile/src/files_ui.rs) — Renders transfer and conflict sheets and blocks mutation before explicit approval.
 
 Evidence:
@@ -61,7 +61,7 @@ Caveats:
 Use for: When debugging live SSH suspension or Android secure-input/JNI ownership, inspect native gates and ownership enforcement.
 
 - [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — Manages SSH terminal ownership, suspended state, and host session retirement across transitions.
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Lifecycle, keyboard mode, secure-window, and JNI input ownership gates live here.
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Lifecycle, keyboard mode, secure window, and input-ownership gates live here.
 
 Evidence:
 - [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Suspended live sessions retire without waiting for a new frame or shell callback.

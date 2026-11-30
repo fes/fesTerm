@@ -8243,14 +8243,34 @@
         "cleanup_waits_for_old_io_and_only_real_mutation_advances_epoch",
         "stale_foreground_frame_cannot_admit_cleanup_or_transfers_after_native_cut",
         "repeated_inactive_cuts_fence_new_frames_without_renewing_grace",
-        "clear_keeps_a_job_that_finishes_after_the_click_snapshot"
+        "clear_keeps_a_job_that_finishes_after_the_click_snapshot",
+        "durable_download_prefix_survives_lock_and_process_loss_without_new_stage",
+        "download_prefix_cannot_regress_change_source_or_own_another_stage",
+        "cancelled_and_armed_downloads_never_retain_a_resumable_prefix",
+        "version_one_journal_migrates_without_inventing_a_resumable_prefix",
+        "download_prefix_storage_failure_keeps_last_ack_and_preserves_possible_new_commit",
+        "recovery_labels_and_rows_keep_only_verified_download_progress",
+        "resume_keeps_exact_stage_appends_suffix_and_never_resets_on_prefix_mismatch",
+        "reopening_private_stage_checks_identity_digest_and_cut_before_truncating",
+        "adopts_synced_prefix_and_truncates_only_uncommitted_tail",
+        "abandoned_positional_write_retains_native_stage_admission_until_settled",
+        "checkpointed_download_adopts_same_stage_after_remote_prefix_verification",
+        "read_prefix_digest_verifies_before_suffix_and_only_falls_back_when_absent",
+        "read_prefix_digest_hashes_held_bytes_and_refuses_changed_source",
+        "read_prefix_digest_reply_requires_exact_digest_and_known_fields",
+        "started_uncheckpointed_work_requires_explicit_restart_after_transport_or_process_loss",
+        "verified_prefix_keeps_automatic_recovery_and_first_execution_stays_automatic",
+        "legacy_started_download_cannot_silently_recover_at_zero",
+        "queued_read_never_reaches_wire_after_authority_or_manager_cancellation",
+        "checkpointed_retirement_rechecks_the_parent_and_current_authority",
+        "checkpointed_retirement_refuses_a_stage_replaced_during_authorization"
       ],
       "manual_scenarios": [
         "MOB-14"
       ],
       "status": "partial",
       "prerequisites": [
-        "Attributed Android SFTP lifecycle/notification components, Android701/HOST33 full-hash download/active-return/cancellation/legacy cleanup, and physical iPhone866/TestFlight0119 background64MiB completion are recorded separately. Review-correction source7c retains its regression/CI scope. Physical iOS legacy cleanup, system Cancel/custody and lock/process-loss recovery remain unqualified; older-iOS finite fallback remains source/target-check only. Full device network outage and uniform background cross-products are not claimed. No item27 shell-continuity claim."
+        "Earlier attributed Android SFTP/HOST components and physical iPhone background completion, cleanup and restart-only cancellation/lock/process-loss recovery remain accepted at their sources. The owner now requires true byte-offset download Resume before item26 closes. New deterministic journal/stage/wire and real isolated OpenSSH offset components do not replace pending Android HOST/SFTP and physical iPhone offset validation or fresh CI. Generic SFTP rereads prefix bytes for verification; newer HOSTs negotiate a held-source digest. Jobs without verified offsets, including uploads and legacy jobs, explicitly restart. Full network outages, a uniform background cross-product and immutable original source-version guarantees are not claimed. Item27 remains separate."
       ]
     }
   ]

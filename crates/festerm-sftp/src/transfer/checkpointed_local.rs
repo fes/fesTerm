@@ -1,16 +1,18 @@
+use super::check_download_current as check_current;
 use super::publication::{Observed, Publication};
-use crate::{path, CancelToken, Result, SftpError, TransferPublicationObserver};
+use crate::{path, CancelToken, DownloadResume, Result, SftpError, TransferPublicationObserver};
 use festerm_unix_security as native;
+use sha2::{Digest, Sha256};
 use std::{
-    fs::File,
+    fs::{File, Metadata},
     io,
-    os::unix::fs::MetadataExt,
+    os::unix::fs::{FileExt, MetadataExt},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
-    time::{Duration, UNIX_EPOCH},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 pub(super) struct Stage {
@@ -21,6 +23,7 @@ pub(super) struct Stage {
     name: String,
     file: File,
     registration_started: AtomicBool,
+    preserve_unsettled: bool,
     leaf_gone: AtomicBool,
     // Keep native Save exclusion for all owned mutations, including cleanup
     // that outlives the async caller. Drop runs before releasing the permit.
@@ -49,6 +52,7 @@ impl Stage {
                         name,
                         file,
                         registration_started: AtomicBool::new(false),
+                        preserve_unsettled: false,
                         leaf_gone: AtomicBool::new(false),
                         _admission: Mutex::new(admission),
                     })
@@ -62,12 +66,179 @@ impl Stage {
         ))
     }
 
+    pub(super) fn open_recorded(
+        root_path: &Path,
+        relative: &str,
+        resume: &DownloadResume,
+        observer: &dyn TransferPublicationObserver,
+        admission: Option<Box<dyn Send>>,
+    ) -> Result<Self> {
+        if !valid_stage_name(&resume.name) || resume.offset == 0 || resume.offset > resume.total {
+            return Err(changed_stage());
+        }
+        observer.check_current()?;
+        let (root, parent) = open_destination(root_path, relative)?;
+        observer.check_local_destination(&root, &parent)?;
+        let file = native::open_private_file(&parent, Path::new(&resume.name), false)
+            .map_err(|error| local_error(&error))?;
+        let stage = Self {
+            root_path: root_path.to_owned(),
+            relative: relative.to_owned(),
+            root,
+            parent,
+            name: resume.name.clone(),
+            file,
+            registration_started: AtomicBool::new(true),
+            preserve_unsettled: true,
+            leaf_gone: AtomicBool::new(false),
+            _admission: Mutex::new(admission),
+        };
+        let _ = stage.verify_record(resume)?;
+        Ok(stage)
+    }
+
+    fn verify_record(&self, resume: &DownloadResume) -> Result<Metadata> {
+        let metadata = self.file.metadata().map_err(|error| local_error(&error))?;
+        if metadata.dev() != resume.device
+            || metadata.ino() != resume.inode
+            || metadata.len() < resume.offset
+            || metadata.len() > resume.total
+            || !self.matches_parent_and_stage()?
+        {
+            return Err(changed_stage());
+        }
+        Ok(metadata)
+    }
+
+    pub(super) async fn verify_prefix(
+        self: &Arc<Self>,
+        resume: &DownloadResume,
+        observer: &Arc<dyn TransferPublicationObserver>,
+        cancel: &CancelToken,
+    ) -> Result<(Metadata, Sha256)> {
+        let pending = Arc::clone(self);
+        let resume = resume.clone();
+        let observer = Arc::clone(observer);
+        let cancel = cancel.clone();
+        tokio::task::spawn_blocking(move || {
+            if cancel.is_cancelled() {
+                return Err(SftpError::Cancelled);
+            }
+            observer.check_current()?;
+            let before = pending.verify_record(&resume)?;
+            let mut hash = Sha256::new();
+            let mut buffer = vec![0; 64 * 1024];
+            let mut offset = 0;
+            while offset < resume.offset {
+                if cancel.is_cancelled() {
+                    return Err(SftpError::Cancelled);
+                }
+                observer.check_current()?;
+                let length = (resume.offset - offset).min(buffer.len() as u64) as usize;
+                let bytes = &mut buffer[..length];
+                pending
+                    .file
+                    .read_exact_at(bytes, offset)
+                    .map_err(|error| local_error(&error))?;
+                hash.update(bytes);
+                offset += length as u64;
+            }
+            observer.check_current()?;
+            let after = pending.verify_record(&resume)?;
+            if !same_contents_stamp(&before, &after)
+                || <[u8; 32]>::from(hash.clone().finalize()) != resume.prefix_sha256
+            {
+                return Err(changed_stage());
+            }
+            Ok((after, hash))
+        })
+        .await
+        .map_err(|_| SftpError::Io("download prefix verification task ended".into()))?
+    }
+
+    pub(super) async fn adopt(
+        self: &Arc<Self>,
+        resume: &DownloadResume,
+        verified: Metadata,
+        observer: &Arc<dyn TransferPublicationObserver>,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        observer.check_current()?;
+        observer.download_adopted(resume, &self.file).await?;
+        let pending = Arc::clone(self);
+        let resume = resume.clone();
+        let observer = Arc::clone(observer);
+        let cancel = cancel.clone();
+        let offset = resume.offset;
+        tokio::task::spawn_blocking(move || {
+            check_current(observer.as_ref(), &cancel)?;
+            let current = pending.verify_record(&resume)?;
+            if !same_contents_stamp(&verified, &current) {
+                return Err(changed_stage());
+            }
+            observer.check_local_destination(&pending.root, &pending.parent)?;
+            check_current(observer.as_ref(), &cancel)?;
+            if current.len() > offset {
+                pending
+                    .file
+                    .set_len(offset)
+                    .map_err(|error| local_error(&error))?;
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|_| SftpError::Io("download stage adoption task ended".into()))?
+    }
+
+    async fn write_chunk(
+        self: &Arc<Self>,
+        bytes: Vec<u8>,
+        offset: u64,
+        observer: &Arc<dyn TransferPublicationObserver>,
+        cancel: &CancelToken,
+    ) -> Result<Vec<u8>> {
+        // The native mutation permit belongs to the retained stage, even if
+        // the attempt has stopped waiting on this blocking operation.
+        let pending = Arc::clone(self);
+        let observer = Arc::clone(observer);
+        let cancel = cancel.clone();
+        tokio::task::spawn_blocking(move || {
+            check_current(observer.as_ref(), &cancel)?;
+            let metadata = pending
+                .file
+                .metadata()
+                .map_err(|error| local_error(&error))?;
+            if metadata.len() != offset || !pending.matches_parent_and_stage()? {
+                return Err(changed_stage());
+            }
+            check_current(observer.as_ref(), &cancel)?;
+            pending
+                .file
+                .write_all_at(&bytes, offset)
+                .map_err(|error| local_error(&error))?;
+            Ok(bytes)
+        })
+        .await
+        .map_err(|_| SftpError::Io("download stage write task ended".into()))?
+    }
+
+    pub(super) fn retain(&self, observer: &dyn TransferPublicationObserver) -> bool {
+        observer.retain_download_partial(&self.name, &self.file)
+    }
+
+    pub(super) fn preserving_unsettled(mut self) -> Self {
+        self.preserve_unsettled = true;
+        self
+    }
+
     pub(super) async fn record(
         self: &Arc<Self>,
-        observer: &dyn TransferPublicationObserver,
+        observer: Arc<dyn TransferPublicationObserver>,
     ) -> Result<()> {
         let pending = Arc::clone(self);
+        let current = Arc::clone(&observer);
         tokio::task::spawn_blocking(move || {
+            current.check_current()?;
             pending
                 .file
                 .sync_all()
@@ -82,12 +253,20 @@ impl Stage {
 
     pub(super) async fn retire(
         self: &Arc<Self>,
-        observer: &dyn TransferPublicationObserver,
+        observer: Arc<dyn TransferPublicationObserver>,
     ) -> Result<()> {
         let pending = Arc::clone(self);
-        tokio::task::spawn_blocking(move || pending.remove_owned_name())
-            .await
-            .map_err(|_| SftpError::Io("download stage cleanup task ended".into()))??;
+        let current = Arc::clone(&observer);
+        tokio::task::spawn_blocking(move || {
+            current.check_current()?;
+            if pending.preserve_unsettled && !pending.matches_parent_and_stage()? {
+                return Err(changed_stage());
+            }
+            current.check_current()?;
+            pending.remove_owned_name()
+        })
+        .await
+        .map_err(|_| SftpError::Io("download stage cleanup task ended".into()))??;
         if self.registration_started.load(Ordering::Acquire) {
             observer.local_stage_removed(&self.name, &self.file).await?;
         }
@@ -111,11 +290,18 @@ impl Stage {
     ) -> Result<()> {
         let file = file.into_std().await;
         let pending = Arc::clone(self);
+        let observer = Arc::clone(&publication.observer);
+        let sync_cancel = cancel.clone();
         tokio::task::spawn_blocking(move || {
-            let _stage = pending;
+            check_current(observer.as_ref(), &sync_cancel)?;
+            if pending.preserve_unsettled && !pending.matches_parent_and_stage()? {
+                return Err(changed_stage());
+            }
+            check_current(observer.as_ref(), &sync_cancel)?;
             if let Some(seconds) = modified.and_then(|time| u64::try_from(time).ok()) {
                 let _ = file.set_modified(UNIX_EPOCH + Duration::from_secs(seconds));
             }
+            check_current(observer.as_ref(), &sync_cancel)?;
             file.sync_all().map_err(|error| local_error(&error))
         })
         .await
@@ -212,11 +398,117 @@ impl Stage {
     }
 }
 
+pub(super) struct PrefixRecorder<'a> {
+    stage: &'a Arc<Stage>,
+    observer: &'a Arc<dyn TransferPublicationObserver>,
+    total: u64,
+    modified: Option<i64>,
+    hash: Sha256,
+    saved: u64,
+    last_sync: Instant,
+}
+
+impl<'a> PrefixRecorder<'a> {
+    pub(super) fn new(
+        stage: &'a Arc<Stage>,
+        observer: &'a Arc<dyn TransferPublicationObserver>,
+        source: (u64, Option<i64>),
+        offset: u64,
+        hash: Sha256,
+    ) -> Self {
+        Self {
+            stage,
+            observer,
+            total: source.0,
+            modified: source.1,
+            hash,
+            saved: offset,
+            last_sync: Instant::now(),
+        }
+    }
+
+    pub(super) fn observer(&self) -> Arc<dyn TransferPublicationObserver> {
+        Arc::clone(self.observer)
+    }
+
+    pub(super) async fn write(
+        &mut self,
+        bytes: Vec<u8>,
+        offset: u64,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        let bytes = self
+            .stage
+            .write_chunk(bytes, offset, self.observer, cancel)
+            .await?;
+        let offset = offset + bytes.len() as u64;
+        self.hash.update(&bytes);
+        if self.saved == 0
+            || offset == self.total
+            || offset - self.saved >= 1024 * 1024
+            || self.last_sync.elapsed() >= Duration::from_secs(2)
+        {
+            check_current(self.observer.as_ref(), cancel)?;
+            let pending = Arc::clone(self.stage);
+            let observer = Arc::clone(self.observer);
+            let sync_cancel = cancel.clone();
+            let resume = tokio::task::spawn_blocking(move || {
+                check_current(observer.as_ref(), &sync_cancel)?;
+                pending
+                    .file
+                    .sync_data()
+                    .map_err(|error| local_error(&error))?;
+                let metadata = pending
+                    .file
+                    .metadata()
+                    .map_err(|error| local_error(&error))?;
+                if metadata.len() != offset || !pending.matches_parent_and_stage()? {
+                    return Err(changed_stage());
+                }
+                Ok((metadata.dev(), metadata.ino()))
+            })
+            .await
+            .map_err(|_| SftpError::Io("download prefix sync task ended".into()))??;
+            check_current(self.observer.as_ref(), cancel)?;
+            self.observer
+                .download_prefix_synced(
+                    &DownloadResume {
+                        name: self.stage.name.clone(),
+                        device: resume.0,
+                        inode: resume.1,
+                        offset,
+                        total: self.total,
+                        modified: self.modified,
+                        prefix_sha256: self.hash.clone().finalize().into(),
+                    },
+                    &self.stage.file,
+                )
+                .await?;
+            self.saved = offset;
+            self.last_sync = Instant::now();
+        }
+        Ok(())
+    }
+}
+
+fn same_contents_stamp(before: &Metadata, after: &Metadata) -> bool {
+    before.len() == after.len()
+        && before.mtime() == after.mtime()
+        && before.mtime_nsec() == after.mtime_nsec()
+        && before.ctime() == after.ctime()
+        && before.ctime_nsec() == after.ctime_nsec()
+}
+
+fn changed_stage() -> SftpError {
+    SftpError::PermissionDenied("local download stage changed".into())
+}
+
 impl Drop for Stage {
     fn drop(&mut self) {
         // Once the observer may have journaled this file, leave custody
         // intact if async cleanup was interrupted before verifying removal.
-        if !self.registration_started.load(Ordering::Acquire)
+        if !self.preserve_unsettled
+            && !self.registration_started.load(Ordering::Acquire)
             && !self.leaf_gone.load(Ordering::Acquire)
         {
             let _ = self.remove_owned_name();
@@ -239,6 +531,23 @@ fn private_stage_name() -> Result<String> {
         &hex[16..20],
         &hex[20..]
     ))
+}
+
+fn valid_stage_name(name: &str) -> bool {
+    let Some(id) = name
+        .strip_prefix(".festerm-")
+        .and_then(|name| name.strip_suffix(".part"))
+    else {
+        return false;
+    };
+    id.len() == 36
+        && id.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        })
 }
 
 fn local_error(error: &io::Error) -> SftpError {
@@ -271,7 +580,13 @@ mod tests {
     use super::*;
     use crate::{Direction, Entry, TransferPublicationCheckpoint, TransferPublicationOutcome};
     use std::{future::Future, os::unix::fs::DirBuilderExt, pin::Pin, sync::Mutex};
-    use tokio::io::AsyncWriteExt;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::sync::oneshot;
+
+    struct BlockedCheck {
+        started: oneshot::Sender<()>,
+        proceed: std::sync::mpsc::Receiver<()>,
+    }
 
     struct Scratch(PathBuf);
 
@@ -301,6 +616,8 @@ mod tests {
         root: File,
         parent: File,
         refuse_stage: AtomicBool,
+        authority_revoked: AtomicBool,
+        blocked_check: Mutex<Option<BlockedCheck>>,
         acknowledge: F,
     }
 
@@ -313,6 +630,8 @@ mod tests {
                 root,
                 parent,
                 refuse_stage: AtomicBool::new(false),
+                authority_revoked: AtomicBool::new(false),
+                blocked_check: Mutex::new(None),
                 acknowledge,
             })
         }
@@ -323,6 +642,17 @@ mod tests {
         F: Fn(&TransferPublicationCheckpoint) -> Result<()> + Send + Sync + 'static,
     {
         fn check_current(&self) -> Result<()> {
+            if self.authority_revoked.load(Ordering::Acquire) {
+                return Err(SftpError::Cancelled);
+            }
+            let blocked = self.blocked_check.lock().unwrap().take();
+            if let Some(blocked) = blocked {
+                let _ = blocked.started.send(());
+                blocked
+                    .proceed
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+            }
             Ok(())
         }
         fn check_local_source(&self, _: &File) -> Result<()> {
@@ -408,6 +738,191 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn adopts_synced_prefix_and_truncates_only_uncommitted_tail() {
+        let scratch = Scratch::new();
+        let journal: Arc<dyn TransferPublicationObserver> =
+            Journal::new(&scratch.0, "", |_: &TransferPublicationCheckpoint| Ok(()));
+        let stage = Arc::new(Stage::create(&scratch.0, "", journal.as_ref(), None).unwrap());
+        stage.record(journal.clone()).await.unwrap();
+        let mut writer = stage.writer().unwrap();
+        writer.write_all(b"0129aB?tail").await.unwrap();
+        writer.flush().await.unwrap();
+        writer.sync_data().await.unwrap();
+        let stamp = stage.file.metadata().unwrap();
+        let resume = DownloadResume {
+            name: stage.name.clone(),
+            device: stamp.dev(),
+            inode: stamp.ino(),
+            offset: 7,
+            total: 13,
+            modified: None,
+            prefix_sha256: Sha256::digest(b"0129aB?").into(),
+        };
+        drop(writer);
+        drop(stage);
+
+        let over_total = DownloadResume {
+            total: 9,
+            ..resume.clone()
+        };
+        assert!(matches!(
+            Stage::open_recorded(&scratch.0, "", &over_total, journal.as_ref(), None),
+            Err(SftpError::PermissionDenied(_))
+        ));
+        assert_eq!(
+            std::fs::read(scratch.0.join(&resume.name)).unwrap(),
+            b"0129aB?tail"
+        );
+
+        let stage = Arc::new(
+            Stage::open_recorded(&scratch.0, "", &resume, journal.as_ref(), None).unwrap(),
+        );
+        let cancel = CancelToken::new();
+        let mut wrong_prefix = resume.clone();
+        wrong_prefix.prefix_sha256[0] ^= 1;
+        assert!(stage
+            .verify_prefix(&wrong_prefix, &journal, &cancel)
+            .await
+            .is_err());
+        assert_eq!(stage.file.metadata().unwrap().len(), stamp.len());
+
+        let other_name = scratch.0.join("unexpected-hardlink");
+        std::fs::hard_link(scratch.0.join(&resume.name), &other_name).unwrap();
+        assert!(Stage::open_recorded(&scratch.0, "", &resume, journal.as_ref(), None).is_err());
+        assert!(stage
+            .verify_prefix(&resume, &journal, &cancel)
+            .await
+            .is_err());
+        std::fs::remove_file(other_name).unwrap();
+
+        let (verified, mut hash) = stage
+            .verify_prefix(&resume, &journal, &cancel)
+            .await
+            .unwrap();
+        stage
+            .adopt(&resume, verified, &journal, &cancel)
+            .await
+            .unwrap();
+        assert_eq!(stage.file.metadata().unwrap().len(), resume.offset);
+        let written = stage
+            .write_chunk(b"+Xy_9z".to_vec(), resume.offset, &journal, &cancel)
+            .await
+            .unwrap();
+        hash.update(written);
+        assert_eq!(
+            std::fs::read(scratch.0.join(&resume.name)).unwrap(),
+            b"0129aB?+Xy_9z"
+        );
+        assert_eq!(hash.finalize(), Sha256::digest(b"0129aB?+Xy_9z"));
+
+        let moved = scratch.0.join("moved-stage");
+        let previous = scratch.0.join(&resume.name);
+        std::fs::rename(&previous, &moved).unwrap();
+        std::os::unix::fs::symlink(&moved, &previous).unwrap();
+        assert!(Stage::open_recorded(&scratch.0, "", &resume, journal.as_ref(), None).is_err());
+        assert_eq!(std::fs::read(moved).unwrap(), b"0129aB?+Xy_9z");
+    }
+
+    #[tokio::test]
+    async fn queued_read_never_reaches_wire_after_authority_or_manager_cancellation() {
+        use super::super::spawn_download_read;
+        use russh_sftp::client::RawSftpSession;
+
+        let scratch = Scratch::new();
+        let journal = Journal::new(&scratch.0, "", |_: &TransferPublicationCheckpoint| Ok(()));
+        let (transport, mut server) = tokio::io::duplex(128);
+        let raw = Arc::new(RawSftpSession::new(transport));
+
+        // The single-threaded runtime has not polled the spawned READ when the
+        // test cuts authority or cancels the manager before joining it.
+        for revoke in [true, false] {
+            let cancel = CancelToken::new();
+            let queued = spawn_download_read(
+                raw.clone(),
+                "held".into(),
+                7,
+                4,
+                Some((journal.clone(), cancel.clone())),
+            );
+            if revoke {
+                journal.authority_revoked.store(true, Ordering::Release);
+            } else {
+                cancel.cancel();
+            }
+            assert!(matches!(queued.await.unwrap(), Err(SftpError::Cancelled)));
+            journal.authority_revoked.store(false, Ordering::Release);
+        }
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), server.read_u8())
+                .await
+                .is_err()
+        );
+
+        let foreground = spawn_download_read(raw, "held".into(), 7, 4, None);
+        tokio::time::timeout(Duration::from_secs(1), async {
+            assert!(server.read_u32().await.unwrap() > 0);
+            assert_eq!(server.read_u8().await.unwrap(), 5); // SSH_FXP_READ
+        })
+        .await
+        .unwrap();
+        foreground.abort();
+    }
+
+    #[tokio::test]
+    async fn abandoned_positional_write_retains_native_stage_admission_until_settled() {
+        struct NotifyRelease(Option<oneshot::Sender<()>>);
+        impl Drop for NotifyRelease {
+            fn drop(&mut self) {
+                let _ = self.0.take().unwrap().send(());
+            }
+        }
+
+        let scratch = Scratch::new();
+        let journal = Journal::new(&scratch.0, "", |_: &TransferPublicationCheckpoint| Ok(()));
+        let (released, mut release_ack) = oneshot::channel();
+        let stage = Arc::new(
+            Stage::create(
+                &scratch.0,
+                "",
+                journal.as_ref(),
+                Some(Box::new(NotifyRelease(Some(released)))),
+            )
+            .unwrap()
+            .preserving_unsettled(),
+        );
+        let path = scratch.0.join(&stage.name);
+        let (started, start_ack) = oneshot::channel();
+        let (resume, proceed) = std::sync::mpsc::channel();
+        *journal.blocked_check.lock().unwrap() = Some(BlockedCheck { started, proceed });
+        let observer: Arc<dyn TransferPublicationObserver> = journal;
+        let cancel = CancelToken::new();
+        let cut = cancel.clone();
+        let waiter = tokio::spawn(async move {
+            stage
+                .write_chunk(vec![1, 2, 3], 0, &observer, &cancel)
+                .await
+        });
+
+        tokio::time::timeout(Duration::from_secs(5), start_ack)
+            .await
+            .unwrap()
+            .unwrap();
+        cut.cancel();
+        waiter.abort();
+        assert!(waiter.await.unwrap_err().is_cancelled());
+        assert!(matches!(
+            release_ack.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ));
+        resume.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), release_ack)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(std::fs::metadata(path).unwrap().len(), 0);
+    }
+
     async fn staged_download(
         scratch: &Scratch,
         observer: Arc<dyn TransferPublicationObserver>,
@@ -420,7 +935,7 @@ mod tests {
         .begin_stage(&CancelToken::new())
         .await?;
         let stage = Arc::new(Stage::create(&scratch.0, "", observer.as_ref(), None)?);
-        stage.record(observer.as_ref()).await?;
+        stage.record(observer.clone()).await?;
         let mut file = stage.writer()?;
         file.write_all(b"from server").await.unwrap();
         file.flush().await.unwrap();
@@ -438,7 +953,7 @@ mod tests {
             )
             .await;
         if result.is_err() {
-            let _ = stage.retire(observer.as_ref()).await;
+            let _ = stage.retire(observer.clone()).await;
         }
         result
     }
@@ -477,7 +992,7 @@ mod tests {
         let scratch = Scratch::new();
         let journal = Journal::new(&scratch.0, "", |_: &TransferPublicationCheckpoint| Ok(()));
         let stage = Arc::new(Stage::create(&scratch.0, "", journal.as_ref(), None).unwrap());
-        stage.record(journal.as_ref()).await.unwrap();
+        stage.record(journal.clone()).await.unwrap();
         let name = stage.name.clone();
         let identity = stage.file.metadata().unwrap();
         drop(stage);
@@ -512,11 +1027,11 @@ mod tests {
             )
             .unwrap(),
         );
-        stage.record(journal.as_ref()).await.unwrap();
+        stage.record(journal.clone()).await.unwrap();
         let cleanup = Arc::clone(&stage);
         drop(stage);
         assert!(held.load(Ordering::Acquire));
-        cleanup.retire(journal.as_ref()).await.unwrap();
+        cleanup.retire(journal.clone()).await.unwrap();
         assert!(held.load(Ordering::Acquire));
         assert!(journal.stage.lock().unwrap().is_none());
         assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 0);

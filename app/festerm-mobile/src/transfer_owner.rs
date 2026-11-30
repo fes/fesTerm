@@ -2,7 +2,8 @@
 
 use super::files::{RowState, TransferRow};
 use super::transfer_jobs::{
-    JobError, JobPhase, JobUpdate, PauseReason, TransferAttempt, TransferJobs, TransferRecipe,
+    DownloadCheckpoint, JobError, JobPhase, JobUpdate, LocalStage, PauseReason, TransferAttempt,
+    TransferJobs, TransferRecipe,
 };
 use super::transfer_time::{StartFailure, Stop, TimeLease, TransferTime};
 use festerm_mobile_profiles::ProfileId;
@@ -342,6 +343,63 @@ mod tests {
     }
 
     #[test]
+    fn recovery_labels_and_rows_keep_only_verified_download_progress() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_directory, owner, upload, _) = fixture();
+        let mut download = upload.clone();
+        download.direction = TransferDirection::Download;
+        download.source = "/download.bin".into();
+        download.destination.clear();
+        download.final_name = "download.bin".into();
+        download.local_source = None;
+        let mut jobs = owner.journal.lock().unwrap();
+        let ids = jobs.admit(vec![upload, download]).unwrap();
+        jobs.pause_queued(&ids[..1], PauseReason::SystemStopped)
+            .unwrap();
+        let attempt = jobs.start(&ids[1]).unwrap();
+        jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+        let name = format!(".festerm-{}.part", ProfileId::generate());
+        let path = owner.local_root.join(&name);
+        std::fs::write(&path, b"ab").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let stage = LocalStage {
+            name,
+            identity: super::super::transfer_jobs::LocalIdentity::capture(
+                &std::fs::File::open(path).unwrap(),
+            )
+            .unwrap(),
+        };
+        jobs.update(&attempt, JobUpdate::LocalStage(stage.clone()))
+            .unwrap();
+        jobs.update(&attempt, JobUpdate::Streaming).unwrap();
+        use sha2::Digest;
+        jobs.update(
+            &attempt,
+            JobUpdate::DownloadPrefix(DownloadCheckpoint {
+                stage,
+                offset: 2,
+                total: 6,
+                modified: None,
+                prefix_sha256: sha2::Sha256::digest(b"ab").into(),
+            }),
+        )
+        .unwrap();
+        jobs.update(&attempt, JobUpdate::Pause(PauseReason::DeviceLocked))
+            .unwrap();
+        drop(jobs);
+        owner
+            .progress
+            .lock()
+            .unwrap()
+            .insert(ids[1].clone(), (0, Some(6)));
+        let rows = owner.rows();
+        assert_eq!(owner.recovery_action_label(rows[0].id), "Restart transfer");
+        assert_eq!(owner.recovery_action_label(rows[1].id), "Resume");
+        assert_eq!((rows[1].done, rows[1].total), (2, Some(6)));
+        assert!(!rows[1].error.as_deref().unwrap_or("").contains("cleanup"));
+    }
+
+    #[test]
     fn clearing_finished_jobs_releases_ui_identifiers_and_progress() {
         let (_directory, owner, recipe, _) = fixture();
         for _ in 0..70 {
@@ -520,7 +578,12 @@ impl AttemptContext {
             .map(|job| job.phase)
     }
     pub fn cleanup_local_stages(&self, recipe: &TransferRecipe) -> Result<(), AttemptFailure> {
-        let stages = self.local_stages();
+        let retained = self.download_resume().map(|checkpoint| checkpoint.stage);
+        let stages = self
+            .local_stages()
+            .into_iter()
+            .filter(|stage| retained.as_ref() != Some(stage))
+            .collect::<Vec<_>>();
         if stages.is_empty() {
             return Ok(());
         }
@@ -538,6 +601,69 @@ impl AttemptContext {
                 .map_err(|_| AttemptFailure::Authority)?;
         }
         Ok(())
+    }
+
+    pub fn download_resume(&self) -> Option<DownloadCheckpoint> {
+        let jobs = self.journal.lock().ok()?;
+        jobs.jobs()
+            .iter()
+            .find(|job| job.id == self.attempt.id && jobs.current(&self.attempt))?
+            .download_resume
+            .clone()
+    }
+
+    /// The engine calls this only after reopening and verifying both prefixes.
+    pub fn adopt_download_stage(
+        &self,
+        checkpoint: &DownloadCheckpoint,
+    ) -> Result<(), AttemptFailure> {
+        self.download_checkpoint_update(JobUpdate::DownloadAdopted(checkpoint.clone()))?;
+        self.progress(checkpoint.offset, Some(checkpoint.total));
+        Ok(())
+    }
+
+    /// Bytes and their containing private stage must be synced before this call.
+    pub fn record_download_prefix(
+        &self,
+        checkpoint: DownloadCheckpoint,
+    ) -> Result<(), AttemptFailure> {
+        self.download_checkpoint_update(JobUpdate::DownloadPrefix(checkpoint))
+    }
+
+    fn download_checkpoint_update(&self, update: JobUpdate) -> Result<(), AttemptFailure> {
+        let mut jobs = self.journal.lock().map_err(|_| AttemptFailure::Review)?;
+        self.time.check().map_err(AttemptFailure::Stopped)?;
+        if self.cancel.is_cancelled() || self.batch_cancel.is_cancelled() {
+            return Err(AttemptFailure::Authority);
+        }
+        let result = jobs.update(&self.attempt, update);
+        drop(jobs);
+        if result.is_err() {
+            self.cancel.cancel();
+        }
+        self.repaint();
+        result.map_err(|_| AttemptFailure::Review)
+    }
+
+    /// Retention does no I/O and grants no current access. Lock/OS interruption
+    /// may leave the already-durable checkpoint for a fresh authorized attempt.
+    pub fn retain_download_partial(&self, stage: &LocalStage) -> bool {
+        self.journal.lock().is_ok_and(|jobs| {
+            jobs.jobs().iter().any(|job| {
+                job.belongs_to_attempt(&self.attempt)
+                    && !matches!(
+                        job.phase,
+                        JobPhase::Cancelled
+                            | JobPhase::Completed
+                            | JobPhase::PublicationArmed
+                            | JobPhase::PublicationUncertain
+                    )
+                    && job
+                        .download_resume
+                        .as_ref()
+                        .is_some_and(|checkpoint| checkpoint.stage == *stage)
+            })
+        })
     }
     pub fn local_stages(&self) -> Vec<super::transfer_jobs::LocalStage> {
         self.journal
@@ -586,7 +712,7 @@ impl AttemptContext {
         result
     }
 
-    pub fn progress(&self, done: u64, total: Option<u64>) {
+    pub fn progress(&self, mut done: u64, total: Option<u64>) {
         let Ok(jobs) = self.journal.lock() else {
             return;
         };
@@ -594,6 +720,17 @@ impl AttemptContext {
             return;
         }
         let mut total = total;
+        if let Some(saved) = jobs.jobs().iter().find_map(|job| {
+            (job.id == self.attempt.id
+                && matches!(job.phase, JobPhase::Running | JobPhase::StagePending))
+            .then_some(job.download_resume.as_ref())
+            .flatten()
+        }) {
+            // Revalidation does not discard already-synced bytes. The engine
+            // must adopt their proof before writing a suffix or publishing.
+            done = saved.offset;
+            total = Some(saved.total);
+        }
         if let Ok(mut progress) = self.progress.lock() {
             total = total.or_else(|| progress.get(&self.attempt.id).and_then(|(_, total)| *total));
             progress.insert(self.attempt.id.clone(), (done, total));
@@ -1099,7 +1236,14 @@ impl TransferOwner {
                 state.ids.insert(job.id.clone(), id);
                 id
             }};
-            let (done, total) = progress.as_ref().and_then(|p| p.get(&job.id)).copied().unwrap_or((0, job.recipe.source_size));
+            let retained = job.download_resume.as_ref().map(|checkpoint| {
+                (checkpoint.offset, Some(checkpoint.total))
+            });
+            let observed = progress.as_ref().and_then(|p| p.get(&job.id)).copied();
+            let (done, total) = if matches!(job.phase,
+                JobPhase::Queued | JobPhase::Running | JobPhase::StagePending | JobPhase::Paused(_)) {
+                retained.or(observed)
+            } else { observed.or(retained) }.unwrap_or((0, job.recipe.source_size));
             let (row_state, mut error) = match job.phase {
                 JobPhase::Queued => (RowState::Queued, None),
                 JobPhase::Running | JobPhase::StagePending | JobPhase::Streaming | JobPhase::PublicationArmed => (RowState::Active, None),
@@ -1108,13 +1252,13 @@ impl TransferOwner {
                 JobPhase::PublicationUncertain => (RowState::Failed, Some("The destination may already contain this file. Review it before starting another transfer.".into())),
                 JobPhase::Paused(reason) => (RowState::Failed, Some(match reason {
                     PauseReason::Interrupted => "Transfer interrupted",
-                    PauseReason::WorkerInterrupted => "Transfer interrupted. Resume when ready.",
-                    PauseReason::SystemStopped => "Background time ended. Resume when ready.",
-                    PauseReason::FiniteTimeExpired => "Limited background time ended. Resume when ready.",
-                    PauseReason::ContinuedProcessingExpired => "Background processing ended. Resume when ready.",
+                    PauseReason::WorkerInterrupted => "Transfer interrupted",
+                    PauseReason::SystemStopped => "Background time ended",
+                    PauseReason::FiniteTimeExpired => "Limited background time ended",
+                    PauseReason::ContinuedProcessingExpired => "Background processing ended",
                     PauseReason::DeviceLocked => "Transfer paused while the device was locked",
-                    PauseReason::AuthorityChanged => "Review the original account and destination before resuming",
-                    PauseReason::ReviewNeeded => "Review the source and destination before resuming",
+                    PauseReason::AuthorityChanged => "Review the original account and destination",
+                    PauseReason::ReviewNeeded => "Review the source and destination",
                     PauseReason::RetryLimit => "Could not reconnect after several attempts",
                     PauseReason::RuntimeUnavailable => "Background transfer time is unavailable",
                 }.into())),
@@ -1124,6 +1268,7 @@ impl TransferOwner {
                     cleanup::message(&state, &job.id)
                 } else { "Couldn't confirm cleanup on the server." })
             } else if !job.local_stages.is_empty()
+                && job.download_resume.is_none()
                 && !matches!(job.phase, JobPhase::Running | JobPhase::StagePending | JobPhase::Streaming | JobPhase::PublicationArmed)
             {
                 Some(cleanup::message(&state, &job.id))
@@ -1183,6 +1328,26 @@ impl TransferOwner {
         }
     }
 
+    pub fn recovery_action_label(&self, row: u64) -> &'static str {
+        let Some(id) = self.state.lock().ok().and_then(|state| {
+            state
+                .ids
+                .iter()
+                .find_map(|(id, value)| (*value == row).then(|| id.clone()))
+        }) else {
+            return "Restart transfer";
+        };
+        if self.journal.lock().is_ok_and(|jobs| {
+            jobs.jobs()
+                .iter()
+                .any(|job| job.id == id && job.download_resume.is_some())
+        }) {
+            "Resume"
+        } else {
+            "Restart transfer"
+        }
+    }
+
     pub fn resume_row(&self, row: u64, wake: &eframe::egui::Context) -> Result<(), String> {
         let state = self.state.lock().map_err(|_| "Transfers are unavailable")?;
         let id = state
@@ -1191,7 +1356,7 @@ impl TransferOwner {
             .find_map(|(id, value)| (*value == row).then(|| id.clone()))
             .ok_or("This transfer is unavailable")?;
         if state.jobs.contains_key(&id) || state.batches >= MAX_BATCHES {
-            return Err("Wait for the current transfer to pause, then try Resume".into());
+            return Err("Wait for the current transfer to pause, then try again".into());
         }
         let recipe = {
             let mut jobs = self

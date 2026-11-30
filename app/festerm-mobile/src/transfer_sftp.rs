@@ -3,8 +3,8 @@
 use super::{transfer_jobs::*, transfer_owner::*};
 use festerm_mobile_profiles::{ProfileKind, ProfileStore, SshAuth};
 use festerm_sftp::{
-    CancelToken, TransferPublicationCheckpoint as Checkpoint, TransferPublicationObserver,
-    TransferPublicationOutcome as Outcome,
+    CancelToken, DownloadResume, TransferPublicationCheckpoint as Checkpoint,
+    TransferPublicationObserver, TransferPublicationOutcome as Outcome,
 };
 use std::{
     path::PathBuf,
@@ -21,9 +21,72 @@ struct Observer {
     context: AttemptContext,
     recipe: TransferRecipe,
     store: Arc<Mutex<ProfileStore>>,
+    download_stage: Mutex<Option<LocalStage>>,
 }
 
 impl TransferPublicationObserver for Observer {
+    fn download_checkpoints_enabled(&self) -> bool {
+        self.recipe.direction == TransferDirection::Download
+    }
+
+    fn download_resume(&self) -> festerm_sftp::Result<Option<DownloadResume>> {
+        self.check_current()?;
+        let Some(checkpoint) = self.context.download_resume() else {
+            return Ok(None);
+        };
+        *self
+            .download_stage
+            .lock()
+            .map_err(|_| festerm_sftp::SftpError::Cancelled)? = Some(checkpoint.stage.clone());
+        Ok(Some(DownloadResume {
+            name: checkpoint.stage.name,
+            device: checkpoint.stage.identity.device,
+            inode: checkpoint.stage.identity.inode,
+            offset: checkpoint.offset,
+            total: checkpoint.total,
+            modified: checkpoint.modified,
+            prefix_sha256: checkpoint.prefix_sha256,
+        }))
+    }
+
+    fn download_adopted<'a>(
+        &'a self,
+        resume: &'a DownloadResume,
+        file: &'a std::fs::File,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = festerm_sftp::Result<()>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            self.check_current()?;
+            self.context
+                .adopt_download_stage(&download_record(resume, file)?)
+                .map_err(download_checkpoint_error)
+        })
+    }
+
+    fn download_prefix_synced<'a>(
+        &'a self,
+        resume: &'a DownloadResume,
+        file: &'a std::fs::File,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = festerm_sftp::Result<()>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            self.check_current()?;
+            self.context
+                .record_download_prefix(download_record(resume, file)?)
+                .map_err(download_checkpoint_error)
+        })
+    }
+
+    fn retain_download_partial(&self, name: &str, _: &std::fs::File) -> bool {
+        let stage = self
+            .download_stage
+            .lock()
+            .ok()
+            .and_then(|stage| stage.clone());
+        stage
+            .is_some_and(|stage| stage.name == name && self.context.retain_download_partial(&stage))
+    }
+
     fn stage_begin(
         &self,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = festerm_sftp::Result<()>> + Send + '_>>
@@ -59,16 +122,21 @@ impl TransferPublicationObserver for Observer {
             self.check_current()?;
             let identity =
                 LocalIdentity::capture(file).map_err(|_| festerm_sftp::SftpError::Cancelled)?;
+            let stage = LocalStage {
+                name: name.into(),
+                identity,
+            };
             self.context
-                .checkpoint(JobUpdate::LocalStage(LocalStage {
-                    name: name.into(),
-                    identity,
-                }))
+                .checkpoint(JobUpdate::LocalStage(stage.clone()))
                 .map_err(|_| {
                     festerm_sftp::SftpError::Io(
                         "Could not retain the partial file checkpoint".into(),
                     )
                 })?;
+            *self
+                .download_stage
+                .lock()
+                .map_err(|_| festerm_sftp::SftpError::Cancelled)? = Some(stage);
             self.context
                 .checkpoint(JobUpdate::Streaming)
                 .map_err(|_| festerm_sftp::SftpError::Cancelled)
@@ -174,6 +242,37 @@ impl TransferPublicationObserver for Observer {
     }
 }
 
+fn download_record(
+    resume: &DownloadResume,
+    file: &std::fs::File,
+) -> festerm_sftp::Result<DownloadCheckpoint> {
+    let identity = LocalIdentity::capture(file).map_err(|_| festerm_sftp::SftpError::Cancelled)?;
+    if identity.device != resume.device || identity.inode != resume.inode {
+        return Err(festerm_sftp::SftpError::PermissionDenied(
+            "local download stage changed".into(),
+        ));
+    }
+    Ok(DownloadCheckpoint {
+        stage: LocalStage {
+            name: resume.name.clone(),
+            identity,
+        },
+        offset: resume.offset,
+        total: resume.total,
+        modified: resume.modified,
+        prefix_sha256: resume.prefix_sha256,
+    })
+}
+
+fn download_checkpoint_error(error: AttemptFailure) -> festerm_sftp::SftpError {
+    match error {
+        AttemptFailure::Review | AttemptFailure::Uncertain => {
+            festerm_sftp::SftpError::Io("Could not retain the partial file checkpoint".into())
+        }
+        _ => festerm_sftp::SftpError::Cancelled,
+    }
+}
+
 #[cfg(any(target_os = "ios", target_os = "android"))]
 struct WriteAdmission(AttemptContext);
 
@@ -188,7 +287,17 @@ impl std::fmt::Debug for WriteAdmission {
 impl festerm_sftp::LocalWriteAdmission for WriteAdmission {
     fn acquire(&self) -> festerm_sftp::Result<Box<dyn Send>> {
         let wake = self.0.clone();
-        festerm_ios_window::try_local_file_mutation(Arc::new(move || wake.repaint()))
+        let repaint = Arc::new(move || wake.repaint());
+        let permit = if self.0.download_resume().is_some() {
+            // Adoption must start after any old stage I/O has really drained.
+            festerm_ios_window::try_local_file_cleanup(repaint).map(|mut permit| {
+                permit.mark_changed();
+                permit
+            })
+        } else {
+            festerm_ios_window::try_local_file_mutation(repaint)
+        };
+        permit
             .map(|permit| Box::new(permit) as Box<dyn Send>)
             .map_err(|_| festerm_sftp::SftpError::Io("Local files are in use".into()))
     }
@@ -297,7 +406,7 @@ impl JobEngine for SftpJobs {
                 TransferDirection::Upload => festerm_sftp::TransferRequest::upload(&recipe.source, &recipe.destination),
             };
             request.name = Some(recipe.final_name.clone());
-            let id = manager.enqueue_checkpointed(request, Arc::new(Observer { context: context.clone(), recipe: recipe.clone(), store: self.store.clone() }))
+            let id = manager.enqueue_checkpointed(request, Arc::new(Observer { context: context.clone(), recipe: recipe.clone(), store: self.store.clone(), download_stage: Mutex::new(None) }))
                 .map_err(|error| classify(&error, recipe.direction))?;
             let result = loop {
                 drop(manager.poll_events());

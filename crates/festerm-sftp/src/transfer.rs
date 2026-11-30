@@ -6,8 +6,8 @@
 //!   (`.festerm-<random>.part`, created exclusively, never through an
 //!   existing path or link) and committed by rename only after every byte
 //!   arrived and the size matched. A failed, cancelled or disconnected
-//!   transfer never leaves a corrupt final file; local temporaries are
-//!   removed, remote ones removed best-effort and reported in
+//!   transfer never leaves a corrupt final file; unretained local temporaries
+//!   are removed, remote ones removed best-effort and reported in
 //!   [`TransferInfo::leftover_remote_temp`] if the server cannot be reached.
 //! * Conflicts are detected before any data moves. `Replace` is an atomic
 //!   rename over the target; `KeepBoth` commits without clobbering and retries
@@ -17,8 +17,8 @@
 //! * Checkpointed jobs keep one admitted destination name and await a durable
 //!   intent before no-clobber publication. Uncertain results require review.
 //!
-//! Not resumable: an interrupted transfer restarts from byte zero (the
-//! temporary is discarded rather than trusted).
+//! Download checkpoint observers can preserve a verified private prefix across
+//! attempts. Ordinary transfers and uploads start at byte zero.
 
 use crate::{
     cancel::CancelToken,
@@ -52,11 +52,30 @@ use tokio::{
 #[cfg(unix)]
 mod checkpointed_local;
 mod publication;
-use publication::{Observed, Publication};
 pub use publication::{
-    TransferPublicationCheckpoint, TransferPublicationObserver, TransferPublicationOutcome,
-    TransferPublicationTarget,
+    DownloadResume, TransferPublicationCheckpoint, TransferPublicationObserver,
+    TransferPublicationOutcome, TransferPublicationTarget,
 };
+use publication::{Observed, Publication};
+
+struct DownloadSink<'a> {
+    output: DownloadOutput<'a>,
+    total: Option<u64>,
+    offset: u64,
+}
+
+enum DownloadOutput<'a> {
+    Buffered(&'a mut tokio::fs::File),
+    #[cfg(unix)]
+    Resumable(checkpointed_local::PrefixRecorder<'a>),
+}
+
+#[cfg(unix)]
+struct DownloadCandidate<'a> {
+    path: &'a str,
+    entry: &'a Entry,
+    local_name: &'a str,
+}
 
 pub type TransferId = u64;
 
@@ -732,6 +751,21 @@ impl Shared {
                     return Err(SftpError::Cancelled);
                 }
                 let observer = publication.observer.as_ref();
+                if observer.download_checkpoints_enabled() {
+                    return self
+                        .download_resumable(
+                            id,
+                            DownloadCandidate {
+                                path: &remote_path,
+                                entry: &source,
+                                local_name: &name,
+                            },
+                            &publication,
+                            cancel,
+                            admission,
+                        )
+                        .await;
+                }
                 publication.begin_stage(cancel).await?;
                 let stage = Arc::new(checkpointed_local::Stage::create(
                     self.local.root(),
@@ -740,7 +774,7 @@ impl Shared {
                     admission,
                 )?);
                 let result = async {
-                    stage.record(observer).await?;
+                    stage.record(Arc::clone(&publication.observer)).await?;
                     observer.check_current()?;
                     let file = self
                         .download_into(
@@ -760,7 +794,7 @@ impl Shared {
                 // Published already settles the current stage in the journal.
                 // For other outcomes, retire it only after verified cleanup.
                 if result.is_err() {
-                    let _ = stage.retire(observer).await;
+                    let _ = stage.retire(Arc::clone(&publication.observer)).await;
                 }
                 return result.map(|_| Outcome::Done);
             }
@@ -808,6 +842,144 @@ impl Shared {
         }
     }
 
+    #[cfg(unix)]
+    async fn download_resumable(
+        &self,
+        id: TransferId,
+        candidate: DownloadCandidate<'_>,
+        publication: &Publication<'_>,
+        cancel: &CancelToken,
+        admission: Option<Box<dyn Send>>,
+    ) -> Result<Outcome> {
+        use checkpointed_local::{PrefixRecorder, Stage};
+        use sha2::{Digest, Sha256};
+
+        let observer = &publication.observer;
+        let resume = observer.download_resume()?;
+        let raw = self.remote.session.raw_session();
+        let handle = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(SftpError::Cancelled),
+            opened = raw.open(candidate.path, OpenFlags::READ, FileAttributes::empty()) => {
+                opened.map_err(|error| SftpError::from_remote(&error, candidate.path))?.handle
+            }
+        };
+        let result = async {
+            let facts = held_download_facts(&raw, &handle, observer.as_ref(), cancel).await?;
+            let (total, modified) = facts;
+            if candidate.entry.size.is_some_and(|size| size != total)
+                || candidate
+                    .entry
+                    .modified
+                    .is_some_and(|time| Some(time) != modified)
+                || resume.as_ref().is_some_and(|saved| {
+                    (saved.total, saved.modified) != facts || saved.offset > total
+                })
+            {
+                return Err(changed_download_source());
+            }
+            if total > self.config.max_file_size {
+                return Err(SftpError::LimitExceeded(
+                    "file exceeds the size limit".into(),
+                ));
+            }
+            observer.check_current()?;
+            let stage = Arc::new(if let Some(saved) = &resume {
+                Stage::open_recorded(
+                    self.local.root(),
+                    publication.destination_dir,
+                    saved,
+                    observer.as_ref(),
+                    admission,
+                )?
+            } else {
+                publication.begin_stage(cancel).await?;
+                Stage::create(
+                    self.local.root(),
+                    publication.destination_dir,
+                    observer.as_ref(),
+                    admission,
+                )?
+                .preserving_unsettled()
+            });
+            let mut owns_stage = resume.is_none();
+            let result = async {
+                let (offset, hash) = if let Some(saved) = &resume {
+                    verify_remote_prefix(
+                        &raw,
+                        &handle,
+                        saved,
+                        self.config.chunk_size,
+                        observer.as_ref(),
+                        cancel,
+                    )
+                    .await?;
+                    if held_download_facts(&raw, &handle, observer.as_ref(), cancel).await? != facts
+                    {
+                        return Err(changed_download_source());
+                    }
+                    let (verified, hash) = stage.verify_prefix(saved, observer, cancel).await?;
+                    stage.adopt(saved, verified, observer, cancel).await?;
+                    owns_stage = true;
+                    (saved.offset, hash)
+                } else {
+                    stage.record(Arc::clone(observer)).await?;
+                    (0, Sha256::new())
+                };
+                observer.check_current()?;
+                self.update_info(id, |info| info.progress.bytes_total = Some(total));
+                if offset != 0 {
+                    self.report(
+                        id,
+                        Progress {
+                            bytes_done: offset,
+                            bytes_total: Some(total),
+                            ..Progress::default()
+                        },
+                    );
+                }
+                let mut sink = DownloadSink {
+                    output: DownloadOutput::Resumable(PrefixRecorder::new(
+                        &stage, observer, facts, offset, hash,
+                    )),
+                    total: Some(total),
+                    offset,
+                };
+                self.read_loop(id, &raw, &handle, &mut sink, cancel).await?;
+                if held_download_facts(&raw, &handle, observer.as_ref(), cancel).await? != facts {
+                    return Err(changed_download_source());
+                }
+                stage
+                    .publish(
+                        stage.writer()?,
+                        modified,
+                        candidate.local_name,
+                        publication,
+                        cancel,
+                    )
+                    .await
+            }
+            .await;
+            if let Err(error) = &result {
+                let recoverable =
+                    matches!(error, SftpError::Cancelled) || error.is_connection_lost();
+                if owns_stage
+                    && !matches!(error, SftpError::PublicationUncertain)
+                    && !(recoverable && stage.retain(observer.as_ref()))
+                    && observer.check_current().is_ok()
+                {
+                    let _ = stage.retire(Arc::clone(observer)).await;
+                }
+            }
+            result.map(|()| Outcome::Done)
+        }
+        .await;
+        tokio::spawn(async move {
+            let _ = raw.close(handle).await;
+        });
+        result
+    }
+
     async fn download_into(
         &self,
         id: TransferId,
@@ -850,8 +1022,12 @@ impl Shared {
             } else {
                 total
             };
-            self.read_loop(id, &raw, &handle, total, &mut file, cancel)
-                .await
+            let mut sink = DownloadSink {
+                output: DownloadOutput::Buffered(&mut file),
+                total,
+                offset: 0,
+            };
+            self.read_loop(id, &raw, &handle, &mut sink, cancel).await
         }
         .await;
         // Best effort; the handle dies with the session anyway.
@@ -868,15 +1044,15 @@ impl Shared {
         id: TransferId,
         raw: &Arc<RawSftpSession>,
         handle: &str,
-        total: Option<u64>,
-        file: &mut tokio::fs::File,
+        sink: &mut DownloadSink<'_>,
         cancel: &CancelToken,
     ) -> Result<()> {
+        let total = sink.total;
         let mut meter = Meter::new(self.config.progress_interval);
         let mut chunk = self.config.chunk_size as u64;
-        let mut written: u64 = 0;
-        let mut next_request: u64 = 0;
-        let mut in_flight: VecDeque<JoinHandle<(u64, SftpResult<Data>)>> = VecDeque::new();
+        let mut written = sink.offset;
+        let mut next_request = written;
+        let mut in_flight = VecDeque::new();
         let result = loop {
             if cancel.is_cancelled() {
                 break Err(SftpError::Cancelled);
@@ -887,11 +1063,18 @@ impl Shared {
                     Some(total) => chunk.min(total - next_request),
                     None => chunk,
                 };
-                let (raw, handle) = (Arc::clone(raw), handle.to_owned());
-                let offset = next_request;
-                in_flight.push_back(tokio::spawn(async move {
-                    (length, raw.read(handle, offset, length as u32).await)
-                }));
+                let guard = match &sink.output {
+                    DownloadOutput::Buffered(_) => None,
+                    #[cfg(unix)]
+                    DownloadOutput::Resumable(prefix) => Some((prefix.observer(), cancel.clone())),
+                };
+                in_flight.push_back(spawn_download_read(
+                    Arc::clone(raw),
+                    handle.to_owned(),
+                    next_request,
+                    length,
+                    guard,
+                ));
                 next_request += length;
             }
             let Some(mut front) = in_flight.pop_front() else {
@@ -904,7 +1087,8 @@ impl Shared {
                     break Err(SftpError::Cancelled);
                 }
                 joined = &mut front => match joined {
-                    Ok(reply) => reply,
+                    Ok(Ok(reply)) => reply,
+                    Ok(Err(error)) => break Err(error),
                     Err(_) => break Err(SftpError::Disconnected("read task failed".into())),
                 },
             };
@@ -920,8 +1104,18 @@ impl Shared {
                             "file exceeds the size limit".into(),
                         ));
                     }
-                    if let Err(error) = file.write_all(&data.data).await {
-                        break Err(SftpError::from_io(&error, "write local file"));
+                    let write = match &mut sink.output {
+                        DownloadOutput::Buffered(file) => file
+                            .write_all(&data.data)
+                            .await
+                            .map_err(|error| SftpError::from_io(&error, "write local file")),
+                        #[cfg(unix)]
+                        DownloadOutput::Resumable(prefix) => {
+                            prefix.write(data.data, written - received, cancel).await
+                        }
+                    };
+                    if let Err(error) = write {
+                        break Err(error);
                     }
                     if let Some(progress) = meter.tick(written, total, false) {
                         self.report(id, progress);
@@ -951,9 +1145,14 @@ impl Shared {
                 "remote file changed or ended early during download".into(),
             ));
         }
-        file.flush()
-            .await
-            .map_err(|e| SftpError::from_io(&e, "flush local file"))?;
+        match &mut sink.output {
+            DownloadOutput::Buffered(file) => file
+                .flush()
+                .await
+                .map_err(|error| SftpError::from_io(&error, "flush local file"))?,
+            #[cfg(unix)]
+            DownloadOutput::Resumable(_) => {}
+        }
         if let Some(progress) = meter.tick(written, total.or(Some(written)), true) {
             self.report(id, progress);
         }
@@ -1358,6 +1557,106 @@ impl Shared {
 #[cfg(not(unix))]
 fn checkpointed_local_unsupported() -> SftpError {
     SftpError::Unsupported("durable no-clobber download publication is unavailable".into())
+}
+
+#[cfg(unix)]
+fn changed_download_source() -> SftpError {
+    SftpError::PermissionDenied("remote download source changed".into())
+}
+
+#[cfg(unix)]
+async fn held_download_facts(
+    raw: &RawSftpSession,
+    handle: &str,
+    observer: &dyn TransferPublicationObserver,
+    cancel: &CancelToken,
+) -> Result<(u64, Option<i64>)> {
+    check_download_current(observer, cancel)?;
+    let attrs = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err(SftpError::Cancelled),
+        result = raw.fstat(handle) => result.map_err(|error| {
+            SftpError::from_remote(&error, "check held download source")
+        })?.attrs,
+    };
+    if !attrs.file_type().is_file() {
+        return Err(changed_download_source());
+    }
+    Ok((
+        attrs.size.ok_or_else(changed_download_source)?,
+        attrs.mtime.map(i64::from),
+    ))
+}
+
+#[cfg(unix)]
+async fn verify_remote_prefix(
+    raw: &RawSftpSession,
+    handle: &str,
+    resume: &DownloadResume,
+    chunk_size: usize,
+    observer: &dyn TransferPublicationObserver,
+    cancel: &CancelToken,
+) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    let mut offset = 0;
+    let mut chunk = chunk_size as u64;
+    while offset < resume.offset {
+        check_download_current(observer, cancel)?;
+        let length = chunk.min(resume.offset - offset);
+        let reply = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(SftpError::Cancelled),
+            reply = raw.read(handle, offset, length as u32) => reply,
+        };
+        match reply {
+            Ok(data) if !data.data.is_empty() && data.data.len() as u64 <= length => {
+                hash.update(&data.data);
+                offset += data.data.len() as u64;
+            }
+            Err(RawError::Limited(_)) if chunk > 4096 => chunk = (chunk / 2).max(4096),
+            Err(error) => {
+                return Err(SftpError::from_remote(
+                    &error,
+                    "verify download source prefix",
+                ))
+            }
+            Ok(_) => return Err(changed_download_source()),
+        }
+    }
+    if <[u8; 32]>::from(hash.finalize()) != resume.prefix_sha256 {
+        return Err(changed_download_source());
+    }
+    Ok(())
+}
+
+fn check_download_current(
+    observer: &dyn TransferPublicationObserver,
+    cancel: &CancelToken,
+) -> Result<()> {
+    if cancel.is_cancelled() {
+        return Err(SftpError::Cancelled);
+    }
+    observer.check_current()?;
+    if cancel.is_cancelled() {
+        return Err(SftpError::Cancelled);
+    }
+    Ok(())
+}
+
+fn spawn_download_read(
+    raw: Arc<RawSftpSession>,
+    handle: String,
+    offset: u64,
+    length: u64,
+    guard: Option<(Arc<dyn TransferPublicationObserver>, CancelToken)>,
+) -> JoinHandle<Result<(u64, SftpResult<Data>)>> {
+    tokio::spawn(async move {
+        if let Some((observer, cancel)) = &guard {
+            check_download_current(observer.as_ref(), cancel)?;
+        }
+        Ok((length, raw.read(handle, offset, length as u32).await))
+    })
 }
 
 fn abort_all<T>(handles: &mut VecDeque<JoinHandle<T>>) {

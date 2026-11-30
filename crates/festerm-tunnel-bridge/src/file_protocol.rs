@@ -296,6 +296,7 @@ pub const OPERATION_NAME_LIMIT: usize = 32;
 pub const READ_LINKS_OPERATION: &str = "read_links";
 pub const RECOVERY_BINDING_OPERATION: &str = "recovery_binding";
 pub const READ_RANGE_OPERATION: &str = "read_range";
+pub const READ_PREFIX_DIGEST_OPERATION: &str = "read_prefix_digest";
 
 /// Equality constraint for a freshly authenticated prepared Files namespace.
 /// This value does not authorize an operation or identify a native path.
@@ -406,6 +407,11 @@ impl OperationCapabilities {
             .iter()
             .any(|name| name == READ_RANGE_OPERATION)
     }
+    pub fn allows_read_prefix_digest(&self) -> bool {
+        self.operations
+            .iter()
+            .any(|name| name == READ_PREFIX_DIGEST_OPERATION)
+    }
     pub fn validate(&self, base: &Capabilities) -> bool {
         self.version == HOST_REVIEWED_VERSION
             && self.write == base.write
@@ -452,6 +458,12 @@ impl OperationCapabilities {
                 .operations
                 .iter()
                 .filter(|name| name.as_str() == READ_RANGE_OPERATION)
+                .count()
+                <= 1
+            && self
+                .operations
+                .iter()
+                .filter(|name| name.as_str() == READ_PREFIX_DIGEST_OPERATION)
                 .count()
                 <= 1
             && (!self.allows_read_links() || self.allows_locations())
@@ -632,6 +644,10 @@ pub enum Operation {
         offset: String,
         length: u32,
     },
+    ReadPrefixDigest {
+        handle: u32,
+        offset: String,
+    },
     BeginUpload {
         path: String,
         size: String,
@@ -744,6 +760,11 @@ pub enum Result {
         offset: String,
         length: u32,
         eof: bool,
+    },
+    ReadPrefixDigest {
+        offset: String,
+        digest: [u8; 32],
+        metadata: Metadata,
     },
     Upload {
         handle: u32,
@@ -1013,7 +1034,8 @@ mod tests {
             "locations",
             "start_directory",
             READ_LINKS_OPERATION,
-            READ_RANGE_OPERATION
+            READ_RANGE_OPERATION,
+            READ_PREFIX_DIGEST_OPERATION
         ]);
         let OldResult::ReadyV3 {
             capabilities: old_caps,
@@ -1025,7 +1047,8 @@ mod tests {
                 "locations",
                 "start_directory",
                 READ_LINKS_OPERATION,
-                READ_RANGE_OPERATION
+                READ_RANGE_OPERATION,
+                READ_PREFIX_DIGEST_OPERATION
             ]
         );
         assert!(!old_caps.operations.iter().any(|name| name == "delete"));
@@ -1033,6 +1056,24 @@ mod tests {
         let mut unsolicited = serde_json::to_value(greeting).unwrap();
         unsolicited["display_root"] = "/Users/example".into();
         assert!(serde_json::from_value::<OldResult>(unsolicited).is_err());
+    }
+
+    #[test]
+    fn read_prefix_digest_reply_requires_exact_digest_and_known_fields() {
+        let mut reply = serde_json::json!({
+            "type": "read_prefix_digest",
+            "offset": "513",
+            "digest": vec![0; 32],
+            "metadata": { "kind": "file", "size": "1024", "modified_ms": "10" }
+        });
+        assert!(serde_json::from_value::<Result>(reply.clone()).is_ok());
+        for len in [0, 31, 33] {
+            reply["digest"] = serde_json::json!(vec![0; len]);
+            assert!(serde_json::from_value::<Result>(reply.clone()).is_err());
+        }
+        reply["digest"] = serde_json::json!(vec![0; 32]);
+        reply["data"] = serde_json::json!([]);
+        assert!(serde_json::from_value::<Result>(reply).is_err());
     }
 
     #[test]

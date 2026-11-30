@@ -2,7 +2,7 @@
   "record_version": 1,
   "date_utc": "2026-11-29",
   "tracker": "https://github.com/fes/fesTerm/issues/991",
-  "status": "Physical iPhone64MiB background completion and Android701/signed Linux HOST33 full256MiB hash, active-return, progress, cancellation and legacy cleanup components passed. Follow-up cleanup UI and stale foreground-admission review corrections require tests/CI; physical iOS remaining lifecycle/cleanup gates retain their stated scope.",
+  "status": "Earlier attributed background transfer, cancellation, cleanup and reconnect components remain accepted. Owner-required true byte-offset download Resume has automated and isolated OpenSSH coverage; matching Android HOST/SFTP and physical iPhone offset checks plus fresh CI remain pending.",
   "item26_complete": false,
   "combined_release_qualified": false,
   "client": {
@@ -37,9 +37,9 @@
   "diagnosis": "The live opening EOF cause was not proven. Source review found that initial HOST policy reads lacked the Busy-only retry already used by established requests. Do not infer occupied slots from EOF.",
   "cleanup": "Owned emulator exited 0 with empty process group and absent console ports; both temporarily suspended VMs restored. Pre-existing ADB server PID51981 from 15 November preserved. Owned source/final files retained for the next native check; no notification or timeout settings changed.",
   "remaining": [
-    "Review-correction regressions, fresh CI and appropriately scoped native follow-through before merge/release.",
-    "Physical iOS cleanup of old Cancelled rows; current TestFlight0.17.33(2611300237) owner check pending. Physical system Cancel/custody and lock/process-loss recovery remain unqualified; older-iOS finite fallback remains source/test-only.",
-    "Full device network outage and uniform mobile/server background cross-products are not claimed."
+    "True byte-offset download recovery on matching Android HOST/SFTP and physical iPhone builds; previously accepted recovery restarted from zero.",
+    "Fresh applicable CI and matching package/native follow-through before merge/release.",
+    "Full device network outages, uniform mobile/server background cross-products and immutable original source-version guarantees are not claimed."
   ],
   "private_artifact_receipts": [
     {
@@ -294,7 +294,7 @@
     "server_source": "2ee76e46b000c85c35adfbb8e5ea92b4ca5801d4",
     "server_version": "0.17.32",
     "immediate_home_seconds": 0.13875333382748067,
-    "home_progress": "PASS: same hidden partial inode grew983040→5177344 bytes with Launcher top and native dataSync foreground service.",
+    "home_progress": "PASS: same hidden partial inode grew983040\u21925177344 bytes with Launcher top and native dataSync foreground service.",
     "active_return": "PASS: automatic reconnect after9.503s Home restored both selected folders while the same job remained Streaming; no manual Reconnect.",
     "progress": "PASS: queue rendered14.6 MiB of256 MiB, then60.6 MiB of256 MiB with visibly increasing proportional fill.",
     "completion": "FAIL: peak103350272 bytes at158.591s; frozen through187.896s; durable Paused(review_needed), attempt2 by192.063s. No final file or completed hash.",
@@ -382,9 +382,54 @@
     },
     "cancel": "PASS separate new attempt: actual26,673,152-byte private stage removed, Cancelled durably within observed0.963s, destination empty, custody settled and foreground service stopped.",
     "legacy_cleanup": "PASS: registered old partial was absent before launch; fresh foreground automatically cleared only recorded stage custody and settled flag on one existing Cancelled row. Other14 old rows and original profiles exact. No old Resume/Cancel/Clear action.",
-    "host_service": "Same HOST4017055/birth103577704/Listening125, zero restarts,24 descriptors. RSS91,816→91,952KiB. Account, settings, catalog,26 original actors,18 original fixtures and earlier case files preserved.",
+    "host_service": "Same HOST4017055/birth103577704/Listening125, zero restarts,24 descriptors. RSS91,816\u219291,952KiB. Account, settings, catalog,26 original actors,18 original fixtures and earlier case files preserved.",
     "credential_service": "Same native provider3993867/birth103075144 and bus owner; Login unlocked, RSS10,660KiB and13 descriptors before/after. No crash in this run; earlier daemon crash cause remains unproved.",
     "cleanup": "SDK exited0 with empty process group, emulator ports/ADB registration absent, pre-existing ADB and unrelated Copilot identities preserved; original VM states restored and lab lock released.",
     "scope": "Attributed native component, not a uniform latest combined release. Does not execute later review corrections or phone cleanup."
+  },
+  "owner_phone_2611300315": {
+    "source": "7c9aaef8aa6aafc421eba0f1b1f06e37d2ddbb4a",
+    "version": "0.17.33",
+    "build": "2611300315",
+    "result": "Owner confirmed system Cancel, lock/unlock recovery, process-loss/manual reopen and old cancelled-row cleanup preserving completed file. Recovery restarted at zero; this does not qualify true byte-offset Resume."
+  },
+  "verified_download_offset_components": {
+    "source_parent": "a9f96655caf6dc6a5b1392f0a3cf59860ac0d16c",
+    "changed_rust_manifest_content_sha256": "dd385df486814a436da5941a8851582b2eb559f804768c035ace672eb2354235",
+    "status": "Automated and real OpenSSH components passed; native mobile offset recovery pending.",
+    "tests": {
+      "mobile_host": {
+        "passed": 538,
+        "ignored": 9,
+        "log_sha256": "0190d5a224026b3ac3871f1b875562b9d7bfc91b6504e793b0355b71f8ad297f"
+      },
+      "mobile_live": {
+        "passed": 330,
+        "ignored": 6,
+        "log_sha256": "d45b8857bece9f552822d574f5bd38ebed2d283d92696129ded822f97b334dfa"
+      },
+      "sftp_unit": {
+        "passed": 21,
+        "ignored": 0,
+        "log_sha256": "ac041070c22ff45ee1c581f1c1141c6727913d8c3052727ea4ef5859f66bc6b6"
+      },
+      "bridge": {
+        "passed": 389,
+        "ignored": 23,
+        "log_sha256": "691e43deee1517710ba80af8791d2bc11a989de11fb6b9d782edc494b33b556c"
+      }
+    },
+    "strict_checks": [
+      "mobile host-clients all-target Clippy",
+      "SFTP all-target Clippy",
+      "aarch64-apple-ios host-clients check"
+    ],
+    "openssh": {
+      "test": "checkpointed_download_adopts_same_stage_after_remote_prefix_verification",
+      "passed": 1,
+      "log_sha256": "addfa39fa6010706d72751c5469ca7edfb53012453c3dbf27837c6f3c7741d0b",
+      "result": "Positive saved cursor, remote prefix mismatch refused despite unchanged size/mtime, restored source resumed same private inode and exact final bytes. Isolated loopback listener closed and original private fixture directory restored."
+    },
+    "scope": "SFTP prefix verification rereads the prefix over the network but never rewrites it locally; supporting HOSTs negotiate held-source digest. Missing verified checkpoints, uploads and previously attempted V1 jobs require explicit Restart transfer. No upload offset-resume claim."
   }
 }

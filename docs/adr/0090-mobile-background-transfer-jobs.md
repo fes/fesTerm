@@ -175,14 +175,47 @@ after durable cleanup. UI reports brief cleanup status rather than internal
 custody or storage details. Save exclusion and prior native-I/O ownership remain
 held through actual completion; no network or transfer replay is admitted.
 
-This increment restarts interrupted downloads from zero after exact conditional cleanup of recorded private stages. No byte-offset resumption is implemented. A future implementation may reuse only a recorded private, read/write stage with verified
-native identity, owner/mode/link count, parent and committed-prefix digest.
-Sync bytes before advancing the journal's offset. On a fresh authenticated
-source handle, verify the complete committed prefix before appending, and keep
-that handle through the remaining coherent read. Changed source facts/prefix or
-destination identity require attention. Where the transport cannot supply the
-necessary proof, restart safely from zero rather than claim byte resumption.
-This does not promise an immutable original remote version from size/mtime.
+Interrupted downloads retain one durable byte-offset checkpoint: the exact
+private stage identity, source size and available modification stamp, synced
+prefix length, and SHA-256 of those bytes. The first positive chunk is synced
+and checkpointed; later checkpoints coalesce at 1 MiB or two seconds and at
+completion. Data sync precedes journal advancement. A failed journal write may
+already have renamed its snapshot, so the stage survives an uncertain checkpoint
+acknowledgement. Version-1 journals migrate without inventing an offset; new
+version-2 journals are refused by older builds rather than silently reset.
+
+On recovery, reacquire the native mutation admission only after older admitted
+file I/O drains. Reopen the exact private read/write stage with no-follow,
+native root/parent/file identity, owner, mode and single-link checks. Verify its
+committed prefix and the freshly authenticated source's corresponding prefix,
+using the same source handle for the suffix. Only then adopt the stage for the
+new attempt, truncate excess uncommitted bytes, and append at the saved offset.
+Lock preserves the last already-durable checkpoint without admitting new I/O;
+explicit Cancel retires it. Armed or uncertain publication never grants Resume.
+Native writes retain their stage/admission until actual completion, even if an
+async waiter is abandoned. No earlier writer can race a new attempt's truncation.
+
+Supporting HOSTs negotiate read-only prefix hashing on the held source, returning
+only its digest under the existing request/disclosure, policy, root, stamp,
+cancellation and deadline guards. Older HOSTs and generic SFTP verify the prefix
+with bounded reads; generic SFTP therefore rereads verification bytes over the
+network but does not rewrite the local prefix. A positive HOST resume also
+requires the original prepared-filesystem recovery binding. A fresh older-HOST
+download remains supported without claiming an offset checkpoint.
+
+Changed source facts/prefix, changed stage/parent/root or missing proofs pause
+for review rather than silently discarding bytes and starting at zero. Size,
+mtime and prefix verification do not promise an immutable original remote suffix
+against undetectable changes; the new handle stays held through the coherent
+remaining read. Jobs without a verified offset, including existing legacy jobs
+and uploads, explicitly offer Restart transfer. Upload recovery keeps its
+create-only new-stage and publication-uncertainty contract; it does not claim
+byte-offset resume on ordinary SFTP or the existing HOST upload protocol.
+Once staging may have started without a durable verified prefix, transport
+retry and cold recovery require explicit Restart transfer too. A durable
+restart-required marker survives process loss; migrating older journals derives
+it conservatively from recorded staging or interruption. Fresh queued work and
+verified-prefix recovery keep the ordinary bounded automatic retry path.
 Background publication uses no-clobber and the existing native Save exclusion
 through actual completion. Replacing an existing destination requires a new
 reviewed foreground operation.

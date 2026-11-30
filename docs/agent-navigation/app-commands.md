@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ed7fb6fc73cfe7c77da75ef50cc6e4f3c9552b9f4800547953aef5b53a6563b2"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "050cb06e7e8241e03dbb9c7a41523dbf57f9e8d7d8608589ea3ecc19b01fb7fb"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns the application command intent flow, tab lifecycle, keyboard gating, and editor command parsing used to route user actions safely.
+Owns the application command intent flow, tab lifecycle, keyboard gates, and editor command parsing used to route user actions safely.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -21,15 +21,16 @@ Evidence:
 - [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — Singleton surfaces are excluded from close fallback
 
 Caveats:
-- Widgets do not own tab policy
-- dispatch is the single mutation path
-- Singleton surfaces are not valid close targets
+- Widgets do not own tab policy.
+- dispatch is the single mutation path.
+- Singleton surfaces are not valid close targets.
 
 ## Close fallback
 
 Use for: A tab closes and the next focus target must preserve history and singleton rules.
 
 - [`close`](../../app/festerm/src/tabs.rs) — Removes a tab and resolves fallback activation
+- [`remember_departing_tab`](../../app/festerm/src/tabs.rs) — Records the last content tab left, deduplicated and ordered by recency
 - [`AppState`](../../app/festerm/src/tabs.rs) — Stores activation history and fallback selection rules
 
 Evidence:
@@ -38,9 +39,9 @@ Evidence:
 - [`a_revisited_tab_is_remembered_once_and_most_recently`](../../app/festerm/src/tabs.rs) — History is deduplicated and ordered by recency
 
 Caveats:
-- Only remembered content tabs enter activation history
-- A closed tab is removed before fallback selection
-- Root window reopens launcher instead of emptying
+- Only remembered content tabs enter activation history.
+- A closed tab is removed before fallback selection.
+- Root window reopens launcher instead of emptying.
 
 ## Input gating
 
@@ -54,9 +55,9 @@ Evidence:
 - [`blocks_terminal_input_ignores_password_store_and_transient_notice`](../../app/festerm/src/overlay_state.rs) — Passive notices do not block terminal input
 
 Caveats:
-- Exact modifier and key matching is enforced
-- Unbound actions fall through and never invent terminal bytes
-- Password-store lookups and transient notices are not blocking
+- Exact modifier and key matching is enforced.
+- Unbound actions fall through and never invent terminal bytes.
+- Password-store lookups and transient notices are not blocking.
 
 ## Editor commands
 
@@ -70,6 +71,6 @@ Evidence:
 - [`the_wider_ex_environment_is_refused_by_name`](../../app/festerm/src/vi_command.rs) — Unsupported Vim config commands are rejected
 
 Caveats:
-- Unsupported commands are refused with no side effects
-- Substitution parsing reuses the shared find-bar engine
-- Completion offers only commands that actually parse
+- Unsupported commands are refused with no side effects.
+- Substitution parsing reuses the shared find-bar engine.
+- Completion offers only commands that actually parse.

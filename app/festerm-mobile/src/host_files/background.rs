@@ -2,7 +2,10 @@
 use super::{local_download_queue, local_root, local_upload, rooted, uploads};
 use crate::{
     host_files_profiles::FilesHostIdentity,
-    transfer_jobs::{JobUpdate, TransferDirection, TransferRecipe, TransferTarget},
+    transfer_jobs::{
+        DownloadCheckpoint, JobUpdate, LocalStage, TransferDirection, TransferRecipe,
+        TransferTarget,
+    },
     transfer_owner::{AttemptContext, AttemptFailure, JobEngine},
 };
 use festerm_host_protocol::ContractError;
@@ -114,7 +117,10 @@ impl HostJobs {
         else {
             return Err(AttemptFailure::Authority);
         };
-        if recipe.direction == TransferDirection::Upload && recovery_binding.is_none() {
+        let context = &authority.context;
+        let resume = context.download_resume();
+        let binding_required = recipe.direction == TransferDirection::Upload || resume.is_some();
+        if binding_required && recovery_binding.is_none() {
             return Err(AttemptFailure::Review);
         }
         let expected = FilesHostIdentity::try_from(destination)
@@ -163,13 +169,12 @@ impl HostJobs {
             .await
             .map_err(|error| classify_files(error, &authority))?;
         verify_binding(
-            recipe.direction,
+            binding_required,
             recovery_binding.as_ref(),
             observed.as_ref(),
         )?;
         let root = local_root::Root::open(&self.documents).map_err(|_| AttemptFailure::Review)?;
         let current = Arc::new(move || guard.check().map_err(|_| SftpError::Cancelled));
-        let context = &authority.context;
         let mut observer = Observer {
             authority: &authority,
         };
@@ -220,8 +225,16 @@ impl HostJobs {
                 #[cfg(any(target_os = "ios", target_os = "android"))]
                 let _permit = {
                     let wake = context.clone();
-                    festerm_ios_window::try_local_file_mutation(Arc::new(move || wake.repaint()))
-                        .map_err(|_| AttemptFailure::Review)?
+                    let repaint = Arc::new(move || wake.repaint());
+                    if resume.is_some() {
+                        let mut permit = festerm_ios_window::try_local_file_cleanup(repaint)
+                            .map_err(|_| AttemptFailure::Review)?;
+                        permit.mark_changed();
+                        permit
+                    } else {
+                        festerm_ios_window::try_local_file_mutation(repaint)
+                            .map_err(|_| AttemptFailure::Review)?
+                    }
                 };
                 let source = rooted(&recipe.source).map_err(|_| AttemptFailure::Review)?;
                 let destination = path::join_local(&recipe.destination, &recipe.final_name)
@@ -247,6 +260,7 @@ impl HostJobs {
                         destination: &destination,
                         expected_local: (recipe.local_root, recipe.local_parent),
                         expected_size: recipe.source_size,
+                        resume: resume.as_ref(),
                         current: &*current,
                     },
                     &mut observer,
@@ -261,11 +275,11 @@ impl HostJobs {
 }
 
 fn verify_binding(
-    direction: TransferDirection,
+    required: bool,
     expected: Option<&RecoveryBinding>,
     observed: Option<&RecoveryBinding>,
 ) -> Result<(), AttemptFailure> {
-    if (direction == TransferDirection::Upload && expected.is_none())
+    if (required && expected.is_none())
         || expected.is_some_and(|expected| Some(expected) != observed)
     {
         return Err(AttemptFailure::Review);
@@ -307,7 +321,10 @@ impl uploads::DownloadCheckpoint for Observer<'_> {
     ) -> uploads::DownloadCheckpointFuture<'_> {
         use uploads::DownloadCheckpointEvent::*;
         Box::pin(async move {
-            if matches!(event, BeforeStage | StageCreated(_) | BeforePublish) {
+            if matches!(
+                event,
+                BeforeStage | StageCreated(_) | StageAdopted(_) | BeforePublish
+            ) {
                 self.authority
                     .check()
                     .map_err(|_| uploads::DownloadCheckpointError)?;
@@ -326,6 +343,13 @@ impl uploads::DownloadCheckpoint for Observer<'_> {
             let update = match event {
                 BeforeStage => JobUpdate::BeginStage,
                 StageCreated(_) => unreachable!("handled above"),
+                StageAdopted(saved) => {
+                    return self
+                        .authority
+                        .context
+                        .adopt_download_stage(&saved)
+                        .map_err(|_| uploads::DownloadCheckpointError);
+                }
                 StageRemoved(stage) => JobUpdate::LocalStageRemoved(stage),
                 BeforePublish => JobUpdate::ArmPublication,
                 Published { .. } => JobUpdate::Published,
@@ -337,6 +361,27 @@ impl uploads::DownloadCheckpoint for Observer<'_> {
                 .checkpoint(update)
                 .map_err(|_| uploads::DownloadCheckpointError)
         })
+    }
+
+    fn tracks_prefix(&self) -> bool {
+        self.authority.recipe.supports_download_resume()
+    }
+
+    fn record_prefix(
+        &mut self,
+        prefix: DownloadCheckpoint,
+    ) -> Result<(), uploads::DownloadCheckpointError> {
+        self.authority
+            .check()
+            .map_err(|_| uploads::DownloadCheckpointError)?;
+        self.authority
+            .context
+            .record_download_prefix(prefix)
+            .map_err(|_| uploads::DownloadCheckpointError)
+    }
+
+    fn retain_partial(&self, stage: &LocalStage) -> bool {
+        self.authority.context.retain_download_partial(stage)
     }
 }
 
@@ -433,28 +478,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn background_attempt_requires_matching_prepared_binding_before_upload() {
-        use TransferDirection::{Download, Upload};
+    fn background_upload_and_positive_offset_download_require_prepared_binding() {
         let before =
             RecoveryBinding::try_from("0123456789ab4def8123456789abcdef".to_owned()).unwrap();
         let changed =
             RecoveryBinding::try_from("1123456789ab4def8123456789abcdef".to_owned()).unwrap();
-        assert!(verify_binding(Upload, Some(&before), Some(&before)).is_ok());
+        assert!(verify_binding(true, Some(&before), Some(&before)).is_ok());
         assert!(matches!(
-            verify_binding(Upload, None, Some(&before)),
+            verify_binding(true, None, None),
             Err(AttemptFailure::Review)
         ));
         assert!(matches!(
-            verify_binding(Upload, Some(&before), None),
+            verify_binding(true, None, Some(&before)),
             Err(AttemptFailure::Review)
         ));
         assert!(matches!(
-            verify_binding(Upload, Some(&before), Some(&changed)),
+            verify_binding(true, Some(&before), None),
             Err(AttemptFailure::Review)
         ));
-        assert!(verify_binding(Download, None, None).is_ok());
         assert!(matches!(
-            verify_binding(Download, Some(&before), Some(&changed)),
+            verify_binding(true, Some(&before), Some(&changed)),
+            Err(AttemptFailure::Review)
+        ));
+        // A fresh download may use an older host with no recovery binding.
+        assert!(verify_binding(false, None, None).is_ok());
+        assert!(verify_binding(false, None, Some(&before)).is_ok());
+        assert!(matches!(
+            verify_binding(false, Some(&before), Some(&changed)),
             Err(AttemptFailure::Review)
         ));
     }

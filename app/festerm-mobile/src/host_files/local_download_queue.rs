@@ -33,7 +33,8 @@ fn refused() -> SftpSessionError {
 #[cfg(unix)]
 mod platform {
     use super::*;
-    use std::{fs::File, os::unix::fs::MetadataExt};
+    use crate::transfer_jobs::{DownloadCheckpoint, LocalIdentity, LocalStage};
+    use std::{fs::File, io, os::unix::fs::MetadataExt};
     #[derive(Clone, Copy, PartialEq, Eq)]
     struct Stamp {
         device: u64,
@@ -146,14 +147,19 @@ mod platform {
             destination: &Path,
             review: Option<Arc<Review>>,
             byte_limit: u64,
-        ) -> Result<Box<dyn LocalDownloadFile>, SftpSessionError> {
+            checkpoint_offset: Option<u64>,
+        ) -> Result<Output, SftpSessionError> {
             let name = destination
                 .file_name()
                 .and_then(|s| s.to_str())
                 .ok_or_else(refused)?
                 .to_owned();
-            let file = stage.writer().map_err(|_| refused())?;
-            Ok(Box::new(Output {
+            let file = if checkpoint_offset.is_none() {
+                Some(stage.writer().map_err(|_| refused())?)
+            } else {
+                None
+            };
+            Ok(Output {
                 stage,
                 file,
                 name,
@@ -162,9 +168,9 @@ mod platform {
                 current: self.current.clone(),
                 cancel: self.cancel.clone(),
                 review,
-                written: 0,
+                written: checkpoint_offset.unwrap_or_default(),
                 byte_limit,
-            }))
+            })
         }
 
         #[cfg(unix)]
@@ -172,12 +178,8 @@ mod platform {
             &self,
             destination: &Path,
             size: u64,
-            expected: (
-                crate::transfer_jobs::LocalIdentity,
-                crate::transfer_jobs::LocalIdentity,
-            ),
-        ) -> Result<(Box<dyn LocalDownloadFile>, crate::transfer_jobs::LocalStage), SftpSessionError>
-        {
+            expected: (LocalIdentity, LocalIdentity),
+        ) -> Result<(Output, LocalStage), SftpSessionError> {
             self.check()?;
             if size > festerm_sftp::TransferConfig::default().max_file_size {
                 return Err(refused());
@@ -189,8 +191,38 @@ mod platform {
             )
             .map_err(|_| refused())?;
             let record = stage.recovery_record().map_err(|_| refused())?;
-            let output = self.output(stage, destination, None, size)?;
+            let output = self.output(stage, destination, None, size, Some(0))?;
             Ok((output, record))
+        }
+
+        pub(in crate::host_files) fn reopen_checkpointed(
+            &self,
+            destination: &Path,
+            expected: (LocalIdentity, LocalIdentity),
+            saved: &DownloadCheckpoint,
+        ) -> Result<local_download::ReopenedStage, SftpSessionError> {
+            self.check()?;
+            local_download::Stage::reopen_private(
+                &self.root,
+                self.stage_directory(destination)?,
+                expected,
+                saved,
+                || self.check().map_err(|_| SftpError::Cancelled),
+            )
+            .map_err(|_| refused())
+        }
+
+        pub(in crate::host_files) fn resume_checkpointed(
+            &self,
+            stage: local_download::ReopenedStage,
+            destination: &Path,
+            saved: &DownloadCheckpoint,
+        ) -> Result<(Output, sha2::Sha256), SftpSessionError> {
+            let (stage, hash) = stage
+                .prepare(|| self.check().map_err(|_| SftpError::Cancelled))
+                .map_err(|_| refused())?;
+            let output = self.output(stage, destination, None, saved.total, Some(saved.offset))?;
+            Ok((output, hash))
         }
 
         pub(in crate::host_files) fn validate_checkpointed_source(
@@ -300,12 +332,18 @@ mod platform {
                 None
             };
             let stage = local_download::Stage::create(&self.root, parent).map_err(|_| refused())?;
-            self.output(stage, destination, review, MAX_DOWNLOAD)
+            Ok(Box::new(self.output(
+                stage,
+                destination,
+                review,
+                MAX_DOWNLOAD,
+                None,
+            )?))
         }
     }
-    struct Output {
+    pub(in crate::host_files) struct Output {
         stage: local_download::Stage,
-        file: tokio::fs::File,
+        file: Option<tokio::fs::File>,
         name: String,
         destination: PathBuf,
         root: Arc<local_root::Root>,
@@ -316,6 +354,25 @@ mod platform {
         byte_limit: u64,
     }
     impl Output {
+        pub(in crate::host_files) fn sync_prefix(&mut self, expected_len: u64) -> io::Result<()> {
+            self.check().map_err(|_| io::ErrorKind::PermissionDenied)?;
+            self.stage
+                .sync_prefix(expected_len)
+                .map_err(|_| io::ErrorKind::Other.into())
+        }
+
+        pub(in crate::host_files) fn retire_checkpointed(&self) -> Result<(), SftpSessionError> {
+            self.check()?;
+            self.stage
+                .retire_checkpointed(|| {
+                    if self.cancel.is_cancelled() {
+                        return Err(SftpError::Cancelled);
+                    }
+                    (self.current)()
+                })
+                .map_err(|_| refused())
+        }
+
         fn check(&self) -> Result<(), SftpSessionError> {
             if self.cancel.is_cancelled() {
                 return Err(refused());
@@ -351,18 +408,30 @@ mod platform {
             if bytes.len() as u64 > self.byte_limit.saturating_sub(self.written) {
                 return Poll::Ready(Err(std::io::ErrorKind::FileTooLarge.into()));
             }
-            let n = std::task::ready!(Pin::new(&mut self.file).poll_write(cx, bytes))?;
+            let n = if let Some(file) = &mut self.file {
+                std::task::ready!(Pin::new(file).poll_write(cx, bytes))?
+            } else {
+                // The checkpointed transfer owns its background worker and
+                // its mutation permit through this synchronous file write.
+                self.stage.write_at(bytes, self.written)?
+            };
             self.written += n as u64;
             Poll::Ready(Ok(n))
         }
         fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-            Pin::new(&mut self.file).poll_flush(cx)
+            match &mut self.file {
+                Some(file) => Pin::new(file).poll_flush(cx),
+                None => Poll::Ready(Ok(())),
+            }
         }
         fn poll_shutdown(
             mut self: Pin<&mut Self>,
             cx: &mut Context<'_>,
         ) -> Poll<std::io::Result<()>> {
-            Pin::new(&mut self.file).poll_shutdown(cx)
+            match &mut self.file {
+                Some(file) => Pin::new(file).poll_shutdown(cx),
+                None => Poll::Ready(Ok(())),
+            }
         }
     }
     impl LocalDownloadFile for Output {
@@ -407,6 +476,8 @@ mod platform {
 }
 #[cfg(unix)]
 pub(super) use platform::Destinations;
+#[cfg(unix)]
+pub(super) use platform::Output;
 
 #[cfg(not(unix))]
 pub(super) struct Destinations;

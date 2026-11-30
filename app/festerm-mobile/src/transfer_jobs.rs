@@ -167,6 +167,17 @@ fn safe_path(value: &str, local: bool, file: bool) -> bool {
 }
 
 impl TransferRecipe {
+    pub fn supports_download_resume(&self) -> bool {
+        self.direction == TransferDirection::Download
+            && match &self.target {
+                TransferTarget::Sftp { .. } => true,
+                #[cfg(feature = "host-clients")]
+                TransferTarget::Host {
+                    recovery_binding, ..
+                } => recovery_binding.is_some(),
+            }
+    }
+
     fn can_recover_automatically(&self) -> bool {
         if self.direction == TransferDirection::Download {
             return true;
@@ -291,6 +302,37 @@ pub(super) struct RecordedLocalStage {
     attempt: u64,
 }
 
+/// The last synced prefix of one exact private download stage. This is inert
+/// recovery metadata: both local and fresh remote bytes must be verified before
+/// a new attempt can adopt it. It is never a publication or replacement grant.
+#[derive(Clone, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DownloadCheckpoint {
+    pub stage: LocalStage,
+    pub offset: u64,
+    pub total: u64,
+    pub modified: Option<i64>,
+    pub prefix_sha256: [u8; 32],
+}
+
+impl fmt::Debug for DownloadCheckpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DownloadCheckpoint")
+            .field("offset", &self.offset)
+            .field("total", &self.total)
+            .finish_non_exhaustive()
+    }
+}
+
+impl DownloadCheckpoint {
+    fn valid(&self) -> bool {
+        self.stage.valid()
+            && self.offset > 0
+            && self.offset <= self.total
+            && self.total <= 8 * 1024 * 1024 * 1024
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum PauseReason {
@@ -346,12 +388,20 @@ pub(super) struct TransferJob {
     pub phase: JobPhase,
     pub cleanup_uncertain: bool,
     pub local_stages: Vec<RecordedLocalStage>,
+    #[serde(default)]
+    pub download_resume: Option<DownloadCheckpoint>,
+    #[serde(default)]
+    restart_required: bool,
     local_stage_settled: bool,
     attempt: u64,
     retries: u8,
 }
 
 impl TransferJob {
+    pub fn belongs_to_attempt(&self, attempt: &TransferAttempt) -> bool {
+        self.id == attempt.id && self.attempt == attempt.generation
+    }
+
     fn current_stage(&self) -> bool {
         self.local_stages
             .last()
@@ -372,6 +422,26 @@ impl TransferJob {
                 || self.current_stage()
                 || self.local_stage_settled)
             && self.local_stages.len() <= MAX_LOCAL_STAGES
+            && self.download_resume.as_ref().is_none_or(|checkpoint| {
+                self.recipe.supports_download_resume()
+                    && !self.restart_required
+                    && checkpoint.valid()
+                    && self
+                        .recipe
+                        .source_size
+                        .is_none_or(|size| size == checkpoint.total)
+                    && !matches!(
+                        self.phase,
+                        JobPhase::Completed
+                            | JobPhase::Cancelled
+                            | JobPhase::PublicationArmed
+                            | JobPhase::PublicationUncertain
+                    )
+                    && self
+                        .local_stages
+                        .last()
+                        .is_some_and(|record| record.stage == checkpoint.stage)
+            })
             && self.local_stages.iter().enumerate().all(|(index, item)| {
                 self.recipe.direction == TransferDirection::Download
                     && item.attempt != 0
@@ -386,11 +456,25 @@ impl TransferJob {
     }
 
     fn stop(&mut self, phase: JobPhase) {
+        let retained_prefix = self.download_resume.is_some();
+        if !retained_prefix
+            && matches!(
+                self.phase,
+                JobPhase::StagePending | JobPhase::Streaming | JobPhase::PublicationArmed
+            )
+        {
+            self.restart_required = true;
+        }
+        if matches!(phase, JobPhase::Cancelled | JobPhase::PublicationUncertain)
+            || self.phase == JobPhase::PublicationArmed
+        {
+            self.download_resume = None;
+        }
         self.cleanup_uncertain |= matches!(
             self.phase,
             JobPhase::StagePending | JobPhase::Streaming | JobPhase::PublicationArmed
         ) && (self.recipe.direction == TransferDirection::Upload
-            || (!self.local_stage_settled && !self.current_stage()));
+            || (!self.local_stage_settled && !self.current_stage() && !retained_prefix));
         self.phase = if self.phase == JobPhase::PublicationArmed {
             JobPhase::PublicationUncertain
         } else {
@@ -413,6 +497,8 @@ pub(super) enum JobUpdate {
     Streaming,
     LocalStage(LocalStage),
     LocalStageRemoved(LocalStage),
+    DownloadPrefix(DownloadCheckpoint),
+    DownloadAdopted(DownloadCheckpoint),
     ArmPublication,
     Published,
     PublicationRefused,
@@ -497,6 +583,8 @@ impl TransferJobs {
                 phase: JobPhase::Queued,
                 cleanup_uncertain: false,
                 local_stages: Vec::new(),
+                download_resume: None,
+                restart_required: false,
                 local_stage_settled: false,
                 attempt: 0,
                 retries: 0,
@@ -548,6 +636,13 @@ impl TransferJobs {
                 return Err(JobError::Stale);
             }
             job.local_stages.remove(index);
+            if job
+                .download_resume
+                .as_ref()
+                .is_some_and(|checkpoint| checkpoint.stage == *stage)
+            {
+                job.download_resume = None;
+            }
             job.local_stage_settled |= current;
             return self.commit(next);
         }
@@ -555,17 +650,53 @@ impl TransferJobs {
             return Err(JobError::Stale);
         }
         match update {
+            JobUpdate::DownloadAdopted(checkpoint)
+                if matches!(job.phase, JobPhase::Running | JobPhase::StagePending)
+                    && job.download_resume.as_ref() == Some(&checkpoint)
+                    && checkpoint.valid() =>
+            {
+                let retained = job
+                    .local_stages
+                    .iter_mut()
+                    .find(|record| record.stage == checkpoint.stage)
+                    .ok_or(JobError::WrongPhase)?;
+                retained.attempt = attempt.generation;
+                job.local_stage_settled = false;
+                job.phase = JobPhase::Streaming;
+            }
+            JobUpdate::DownloadPrefix(checkpoint)
+                if job.recipe.supports_download_resume()
+                    && job.phase == JobPhase::Streaming
+                    && checkpoint.valid()
+                    && job.current_stage()
+                    && job
+                        .local_stages
+                        .last()
+                        .is_some_and(|record| record.stage == checkpoint.stage)
+                    && job.download_resume.as_ref().is_none_or(|previous| {
+                        checkpoint.stage == previous.stage
+                            && checkpoint.total == previous.total
+                            && checkpoint.modified == previous.modified
+                            && (checkpoint.offset > previous.offset || checkpoint == *previous)
+                    }) =>
+            {
+                job.restart_required = false;
+                job.download_resume = Some(checkpoint);
+            }
             JobUpdate::BeginStage if job.phase == JobPhase::Running => {
+                job.restart_required = job.download_resume.is_none();
                 job.phase = JobPhase::StagePending
             }
             #[cfg(any(feature = "host-clients", test))]
             JobUpdate::StageRefused if job.phase == JobPhase::StagePending => {
                 job.phase = JobPhase::Running;
+                job.restart_required = false;
                 job.local_stage_settled = true;
             }
             JobUpdate::Streaming
                 if matches!(job.phase, JobPhase::Running | JobPhase::StagePending) =>
             {
+                job.restart_required |= job.download_resume.is_none();
                 job.phase = JobPhase::Streaming
             }
             JobUpdate::LocalStage(stage)
@@ -573,6 +704,7 @@ impl TransferJobs {
                     && matches!(job.phase, JobPhase::StagePending | JobPhase::Streaming)
                     && job.local_stages.len() < MAX_LOCAL_STAGES
                     && !job.current_stage()
+                    && job.download_resume.is_none()
                     && stage.valid()
                     && !job.local_stages.iter().any(|old| {
                         old.stage.name == stage.name || old.stage.identity == stage.identity
@@ -589,9 +721,12 @@ impl TransferJobs {
                     && (job.recipe.direction == TransferDirection::Upload
                         || job.current_stage()) =>
             {
+                job.download_resume = None;
+                job.restart_required = true;
                 job.phase = JobPhase::PublicationArmed
             }
             JobUpdate::Published if job.phase == JobPhase::PublicationArmed => {
+                job.download_resume = None;
                 job.phase = JobPhase::Completed;
                 job.local_stages
                     .retain(|stage| stage.attempt != attempt.generation);
@@ -601,7 +736,9 @@ impl TransferJobs {
             }
             JobUpdate::Pause(reason) => job.stop(JobPhase::Paused(reason)),
             JobUpdate::Retry => {
-                let phase = if job.retries >= MAX_ATTEMPTS {
+                let phase = if job.restart_required {
+                    JobPhase::Paused(PauseReason::ReviewNeeded)
+                } else if job.retries >= MAX_ATTEMPTS {
                     JobPhase::Paused(PauseReason::RetryLimit)
                 } else {
                     JobPhase::Queued
@@ -692,6 +829,7 @@ impl TransferJobs {
         }
         job.phase = JobPhase::Queued;
         job.retries = 0;
+        job.restart_required = false;
         self.commit(next)
     }
 
@@ -705,7 +843,7 @@ impl TransferJobs {
         let mut eligible = Vec::new();
         for job in &mut next.jobs {
             if job.phase == JobPhase::Paused(PauseReason::Interrupted) {
-                job.phase = if !job.recipe.can_recover_automatically() {
+                job.phase = if job.restart_required || !job.recipe.can_recover_automatically() {
                     JobPhase::Paused(PauseReason::ReviewNeeded)
                 } else if job.retries >= MAX_ATTEMPTS {
                     JobPhase::Paused(PauseReason::RetryLimit)
@@ -733,6 +871,7 @@ impl TransferJobs {
             return Err(JobError::Stale);
         }
         job.local_stages.clear();
+        job.download_resume = None;
         job.cleanup_uncertain = false;
         job.local_stage_settled = true;
         self.commit(next)
@@ -859,6 +998,300 @@ mod tests {
             name: format!(".festerm-{}.part", ProfileId::generate()),
             identity: LocalIdentity { device: 1, inode },
         }
+    }
+
+    fn checkpointed_download(
+        jobs: &mut TransferJobs,
+    ) -> (ProfileId, TransferAttempt, DownloadCheckpoint) {
+        let id = admit(jobs);
+        let attempt = jobs.start(&id).unwrap();
+        let checkpoint = DownloadCheckpoint {
+            stage: stage(73),
+            offset: 3,
+            total: 7,
+            modified: Some(19),
+            prefix_sha256: [7; 32],
+        };
+        jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+        jobs.update(&attempt, JobUpdate::LocalStage(checkpoint.stage.clone()))
+            .unwrap();
+        jobs.update(&attempt, JobUpdate::Streaming).unwrap();
+        jobs.update(&attempt, JobUpdate::DownloadPrefix(checkpoint.clone()))
+            .unwrap();
+        (id, attempt, checkpoint)
+    }
+
+    #[cfg(feature = "host-clients")]
+    fn host_recipe(upload: bool, bound: bool) -> TransferRecipe {
+        use festerm_host_protocol::{HostId, PrincipalId};
+        use festerm_mobile_profiles::{AccountProvider, SecretRef};
+        let mut recipe = if upload {
+            upload_recipe()
+        } else {
+            fixture_recipe()
+        };
+        let account = TunnelAccount {
+            id: ProfileId::generate().as_str().into(),
+            provider: AccountProvider::Github,
+            account_id: 7,
+            login: "fixture".into(),
+            credential: SecretRef::from_reference(
+                &festerm_secret_store::SecretReference::generate(),
+            ),
+        };
+        let scope = HostScope {
+            host: HostId::new(),
+            installation: HostId::new(),
+            epoch: "1".into(),
+        };
+        let destination = DevTunnelFilesProfile {
+            account: account.id.clone(),
+            locator: "controlled.fixture".into(),
+            host_id: scope.host.to_string(),
+            host_key_fingerprint: format!("SHA256:{}", "A".repeat(43)),
+            installation: scope.installation.to_string(),
+            principal: PrincipalId::new().to_string(),
+        };
+        recipe.target = TransferTarget::Host {
+            account,
+            destination,
+            scope,
+            recovery_binding: bound.then(|| {
+                RecoveryBinding::try_from(ProfileId::generate().as_str().replace('-', "")).unwrap()
+            }),
+        };
+        recipe
+    }
+
+    #[test]
+    fn started_uncheckpointed_work_requires_explicit_restart_after_transport_or_process_loss() {
+        let mut recipes = vec![fixture_recipe(), upload_recipe()];
+        #[cfg(feature = "host-clients")]
+        recipes.extend([host_recipe(false, false), host_recipe(true, true)]);
+        for recipe in recipes {
+            let (_temp, path, mut jobs) = store();
+            let id = jobs.admit(vec![recipe]).unwrap().remove(0);
+            let attempt = jobs.start(&id).unwrap();
+            jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+            jobs.update(&attempt, JobUpdate::Retry).unwrap();
+            assert_eq!(
+                jobs.jobs()[0].phase,
+                JobPhase::Paused(PauseReason::ReviewNeeded)
+            );
+            jobs.resume(&id).unwrap();
+            let attempt = jobs.start(&id).unwrap();
+            jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+            drop(jobs);
+            let mut jobs = TransferJobs::open(&path).unwrap();
+            assert!(jobs.recover_interrupted().unwrap().is_empty());
+            assert_eq!(
+                jobs.jobs()[0].phase,
+                JobPhase::Paused(PauseReason::ReviewNeeded)
+            );
+            jobs.resume(&id).unwrap();
+            assert_eq!(jobs.jobs()[0].phase, JobPhase::Queued);
+        }
+    }
+
+    #[test]
+    fn verified_prefix_keeps_automatic_recovery_and_first_execution_stays_automatic() {
+        let (_temp, path, mut jobs) = store();
+        let clean = admit(&mut jobs);
+        let (id, attempt, checkpoint) = checkpointed_download(&mut jobs);
+        jobs.update(&attempt, JobUpdate::Retry).unwrap();
+        assert_eq!(jobs.jobs()[1].phase, JobPhase::Queued);
+        assert_eq!(jobs.jobs()[1].download_resume.as_ref(), Some(&checkpoint));
+        drop(jobs);
+        let mut jobs = TransferJobs::open(&path).unwrap();
+        assert_eq!(jobs.recover_interrupted().unwrap(), vec![clean, id]);
+    }
+
+    #[test]
+    fn legacy_started_download_cannot_silently_recover_at_zero() {
+        let (_temp, path, mut jobs) = store();
+        let id = admit(&mut jobs);
+        let attempt = jobs.start(&id).unwrap();
+        jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+        drop(jobs);
+        let file = path.join("transfer-jobs/jobs.json");
+        let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        old["version"] = 1.into();
+        let row = old["jobs"][0].as_object_mut().unwrap();
+        row.remove("download_resume");
+        row.remove("restart_required");
+        // A V1 attempt could clean its stage and requeue after streaming, so
+        // neither an empty stage list nor Queued/Running proves fresh work.
+        old["jobs"][0]["local_stage_settled"] = true.into();
+        for phase in [
+            serde_json::json!({ "phase": "paused", "reason": "interrupted" }),
+            serde_json::json!({ "phase": "queued" }),
+            serde_json::json!({ "phase": "running" }),
+        ] {
+            old["jobs"][0]["phase"] = phase;
+            fs::write(&file, serde_json::to_vec(&old).unwrap()).unwrap();
+            let mut jobs = TransferJobs::open(&path).unwrap();
+            assert!(jobs.recover_interrupted().unwrap().is_empty());
+            assert_eq!(
+                jobs.jobs()[0].phase,
+                JobPhase::Paused(PauseReason::ReviewNeeded)
+            );
+        }
+    }
+
+    #[test]
+    fn durable_download_prefix_survives_lock_and_process_loss_without_new_stage() {
+        let (_temp, path, mut jobs) = store();
+        let (id, first, checkpoint) = checkpointed_download(&mut jobs);
+        jobs.update(&first, JobUpdate::Pause(PauseReason::DeviceLocked))
+            .unwrap();
+        drop(jobs);
+        let mut jobs = TransferJobs::open(&path).unwrap();
+        assert_eq!(jobs.jobs()[0].download_resume.as_ref(), Some(&checkpoint));
+        assert_eq!(
+            jobs.jobs()[0].phase,
+            JobPhase::Paused(PauseReason::DeviceLocked)
+        );
+        jobs.resume(&id).unwrap();
+        let second = jobs.start(&id).unwrap();
+        assert_eq!(
+            jobs.update(&first, JobUpdate::DownloadPrefix(checkpoint.clone())),
+            Err(JobError::Stale)
+        );
+        jobs.update(&second, JobUpdate::BeginStage).unwrap();
+        assert_eq!(
+            jobs.update(&second, JobUpdate::LocalStage(stage(74))),
+            Err(JobError::WrongPhase)
+        );
+        let mut forged = checkpoint.clone();
+        forged.prefix_sha256[0] ^= 1;
+        assert_eq!(
+            jobs.update(&second, JobUpdate::DownloadAdopted(forged)),
+            Err(JobError::WrongPhase)
+        );
+        jobs.update(&second, JobUpdate::DownloadAdopted(checkpoint.clone()))
+            .unwrap();
+        assert_eq!(jobs.jobs()[0].local_stages.len(), 1);
+        assert_eq!(jobs.jobs()[0].local_stages[0].attempt, second.generation);
+        assert_eq!(jobs.jobs()[0].local_stages[0].stage, checkpoint.stage);
+        drop(jobs);
+        let mut jobs = TransferJobs::open(&path).unwrap();
+        assert_eq!(
+            jobs.jobs()[0].phase,
+            JobPhase::Paused(PauseReason::Interrupted)
+        );
+        assert_eq!(jobs.jobs()[0].download_resume, Some(checkpoint));
+        assert_eq!(jobs.recover_interrupted().unwrap(), vec![id]);
+    }
+
+    #[test]
+    fn download_prefix_cannot_regress_change_source_or_own_another_stage() {
+        let (_temp, _path, mut jobs) = store();
+        let (_id, attempt, checkpoint) = checkpointed_download(&mut jobs);
+        for kind in 0..5 {
+            let mut changed = checkpoint.clone();
+            match kind {
+                0 => changed.offset -= 1,
+                1 => changed.total += 1,
+                2 => changed.modified = Some(20),
+                3 => changed.prefix_sha256[0] ^= 1,
+                _ => changed.stage.identity.inode += 1,
+            }
+            assert_eq!(
+                jobs.update(&attempt, JobUpdate::DownloadPrefix(changed)),
+                Err(JobError::WrongPhase)
+            );
+            assert_eq!(jobs.jobs()[0].download_resume.as_ref(), Some(&checkpoint));
+        }
+        jobs.update(&attempt, JobUpdate::DownloadPrefix(checkpoint.clone()))
+            .unwrap();
+        let mut advanced = checkpoint;
+        advanced.offset = 7;
+        advanced.prefix_sha256 = [9; 32];
+        jobs.update(&attempt, JobUpdate::DownloadPrefix(advanced.clone()))
+            .unwrap();
+        assert_eq!(jobs.jobs()[0].download_resume, Some(advanced));
+    }
+
+    #[test]
+    fn cancelled_and_armed_downloads_never_retain_a_resumable_prefix() {
+        let (_temp, path, mut jobs) = store();
+        let (cancelled, _attempt, _checkpoint) = checkpointed_download(&mut jobs);
+        jobs.cancel(&cancelled).unwrap();
+        assert!(jobs.jobs()[0].download_resume.is_none());
+        assert_eq!(jobs.resume(&cancelled), Err(JobError::WrongPhase));
+        let (armed, attempt, checkpoint) = checkpointed_download(&mut jobs);
+        jobs.update(&attempt, JobUpdate::ArmPublication).unwrap();
+        assert!(jobs.jobs()[1].download_resume.is_none());
+        assert_eq!(
+            jobs.update(&attempt, JobUpdate::DownloadPrefix(checkpoint)),
+            Err(JobError::WrongPhase)
+        );
+        jobs.cancel(&armed).unwrap();
+        drop(jobs);
+        let mut jobs = TransferJobs::open(&path).unwrap();
+        assert_eq!(jobs.jobs()[1].phase, JobPhase::PublicationUncertain);
+        assert!(jobs.jobs()[1].download_resume.is_none());
+        assert_eq!(jobs.resume(&armed), Err(JobError::WrongPhase));
+    }
+
+    #[test]
+    fn version_one_journal_migrates_without_inventing_a_resumable_prefix() {
+        let (_temp, path, mut jobs) = store();
+        let id = admit(&mut jobs);
+        drop(jobs);
+        let file = path.join("transfer-jobs/jobs.json");
+        let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        old["version"] = 1.into();
+        old["jobs"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("download_resume");
+        fs::write(&file, serde_json::to_vec(&old).unwrap()).unwrap();
+        let jobs = TransferJobs::open(&path).unwrap();
+        assert_eq!(jobs.jobs()[0].id, id);
+        assert!(jobs.jobs()[0].download_resume.is_none());
+        let migrated: serde_json::Value =
+            serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!(migrated["version"], 2);
+        drop(jobs);
+        let mut injected = migrated;
+        injected["version"] = 1.into();
+        injected["jobs"][0]["download_resume"] = serde_json::json!({
+            "stage": { "name": format!(".festerm-{}.part", ProfileId::generate()),
+                "identity": { "device": 1, "inode": 73 } },
+            "offset": 3, "total": 7, "modified": 19, "prefix_sha256": vec![7u8; 32]
+        });
+        fs::write(&file, serde_json::to_vec(&injected).unwrap()).unwrap();
+        assert!(matches!(TransferJobs::open(&path), Err(JobError::Storage)));
+    }
+
+    #[test]
+    fn download_prefix_storage_failure_keeps_last_ack_and_preserves_possible_new_commit() {
+        let (_temp, path, mut jobs) = store();
+        let (_id, attempt, checkpoint) = checkpointed_download(&mut jobs);
+        let mut advanced = checkpoint.clone();
+        advanced.offset = 5;
+        advanced.prefix_sha256 = [8; 32];
+        jobs.journal.fail_directory_sync = true;
+        assert_eq!(
+            jobs.update(&attempt, JobUpdate::DownloadPrefix(advanced.clone())),
+            Err(JobError::Storage)
+        );
+        assert!(!jobs.current(&attempt));
+        assert_eq!(jobs.jobs()[0].download_resume.as_ref(), Some(&checkpoint));
+        assert_eq!(
+            jobs.update(&attempt, JobUpdate::DownloadPrefix(advanced.clone())),
+            Err(JobError::Storage)
+        );
+        drop(jobs);
+        // The injected error occurred after rename. A fresh reader must retain
+        // the possible later checkpoint rather than erase its private stage.
+        let jobs = TransferJobs::open(&path).unwrap();
+        assert_eq!(jobs.jobs()[0].download_resume, Some(advanced));
+        assert_eq!(
+            jobs.jobs()[0].phase,
+            JobPhase::Paused(PauseReason::Interrupted)
+        );
     }
 
     #[test]
@@ -1092,7 +1525,7 @@ mod tests {
         let id = admit(&mut jobs);
         let stages: Vec<_> = (2..=5).map(stage).collect();
         let mut retired = None;
-        for stage in &stages {
+        for (index, stage) in stages.iter().enumerate() {
             let attempt = jobs.start(&id).unwrap();
             jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
             jobs.update(&attempt, JobUpdate::Streaming).unwrap();
@@ -1103,6 +1536,15 @@ mod tests {
             jobs.update(&attempt, JobUpdate::LocalStage(stage.clone()))
                 .unwrap();
             jobs.update(&attempt, JobUpdate::Retry).unwrap();
+            assert_eq!(
+                jobs.jobs()[0].phase,
+                JobPhase::Paused(PauseReason::ReviewNeeded)
+            );
+            if index + 1 < stages.len() {
+                // No uncheckpointed prefix may be silently discarded. Each
+                // new empty stage here represents an explicit Restart action.
+                jobs.resume(&id).unwrap();
+            }
             retired = Some(attempt);
         }
         drop(jobs);

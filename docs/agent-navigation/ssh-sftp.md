@@ -1,18 +1,18 @@
-<!-- agent-navigation: {"domain": "ssh-sftp", "generator": "2", "model": "mai-code-1.1-flash", "sources": "47cd68327294e9664f5bd72794f7515f7852a3b3a0ee27732a9172bdef850a54"} -->
+<!-- agent-navigation: {"domain": "ssh-sftp", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ba0f02cb590c0b16950d90ce6806b418b6634c3f64965faf9676859c81f228fe"} -->
 # SSH transport, trust, and SFTP
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns SSH host trust enforcement, GUI SFTP session establishment, and queued transfer execution over verified transports.
+This domain owns SSH host trust enforcement, GUI SFTP session establishment, and queued remote file transfers over verified transports.
 
 Canonical docs: [docs/sftp-ui-design.md](../../docs/sftp-ui-design.md)
 
-## ssh trust gate
+## host trust gate
 
 Use for: Before a shell or SFTP session can proceed, verify the canonical host and decide whether to trust a displayed key.
 
-- [`HostIdentity`](../../crates/festerm-ssh/src/lib.rs) — Canonical host:port identity for trust lookups and persisted keys
+- [`HostIdentity`](../../crates/festerm-ssh/src/lib.rs) — Canonical SSH host identity used for trust lookups and persisted keys
 - [`SshSession`](../../crates/festerm-ssh/src/lib.rs) — Owns worker lifetime, auth flow, and host-key gate
 
 Evidence:
@@ -40,7 +40,7 @@ Caveats:
 - Dropping the completion cancels the connect attempt and tears down the thread.
 - GUI SFTP rejects interactive auth and requires explicit credentials.
 
-## sftp transfer queue
+## transfer queue
 
 Use for: When a GUI transfer batch needs deterministic queueing, collision handling, and publication certainty.
 

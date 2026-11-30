@@ -6,6 +6,7 @@ use crate::{
     protocol::{Target, DESCRIPTION, DISCOVER},
     wire::{write_frame, DEADLINE},
 };
+use sha2::{Digest, Sha256};
 use std::{collections::HashMap, fmt, future::Future, io, pin::Pin, sync::Arc};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
@@ -221,6 +222,7 @@ enum State {
     Read {
         path: String,
         size: u64,
+        modified_ms: Option<String>,
         strict: bool,
     },
     Upload {
@@ -955,11 +957,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
             return self.protocol();
         };
         self.next_id = id;
+        let strict_deadline = matches!(&operation, Operation::ReadPrefixDigest { .. });
         let bytes = json(&rpc::Request { id, operation })?;
         // Ownership moves into this future before I/O. Dropping the future,
         // cancellation, timeout or malformed input closes the stream immediately.
         let mut stream = self.stream.take().ok_or(Error::Closed)?;
-        let received = bounded(&self.cancel, async {
+        let work = async {
             write_frame(&mut stream, rpc::REQUEST, &bytes)
                 .await
                 .map_err(transport)?;
@@ -972,8 +975,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
                     .map_err(transport)?;
             }
             response_with_data(&mut stream, id, self.capabilities.chunk_limit).await
-        })
-        .await?;
+        };
+        let received = if strict_deadline {
+            range_step(&self.cancel, tokio::time::Instant::now() + DEADLINE, work).await?
+        } else {
+            bounded(&self.cancel, work).await?
+        };
         self.stream = Some(stream);
         self.ready()?; // account/current-scope fence before disclosing the reply
         match received {
@@ -1317,6 +1324,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
                     State::Read {
                         path: value.into(),
                         size: metadata(&info)?,
+                        modified_ms: info.modified_ms.clone(),
                         strict: !readable,
                     },
                 )?;
@@ -1348,6 +1356,77 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         } else {
             self.protocol()
         }
+    }
+
+    /// Verifies the first `offset` bytes of this connection-local read handle.
+    /// Older peers use bounded ordinary reads on the same handle. An advertised
+    /// digest operation that fails is never retried as ordinary reads.
+    pub async fn verify_read_prefix(
+        &mut self,
+        handle: &Handle,
+        offset: u64,
+        expected_digest: [u8; 32],
+    ) -> Result<()> {
+        let State::Read {
+            size, modified_ms, ..
+        } = self.state(handle)?
+        else {
+            return Err(Error::Invalid);
+        };
+        if offset > *size {
+            return Err(Error::Invalid);
+        }
+        let digest = if self
+            .operations
+            .as_ref()
+            .is_some_and(rpc::OperationCapabilities::allows_read_prefix_digest)
+        {
+            let (size, modified_ms) = (*size, modified_ms.clone());
+            match self
+                .exchange(
+                    Operation::ReadPrefixDigest {
+                        handle: handle.id,
+                        offset: offset.to_string(),
+                    },
+                    None,
+                )
+                .await?
+            {
+                (
+                    Reply::ReadPrefixDigest {
+                        offset: echoed,
+                        digest,
+                        metadata: info,
+                    },
+                    None,
+                ) if rpc::decimal(&echoed) == Some(offset)
+                    && matches!(info.kind, rpc::Kind::File)
+                    && metadata(&info).ok() == Some(size)
+                    && info.modified_ms == modified_ms =>
+                {
+                    digest
+                }
+                _ => return self.protocol(),
+            }
+        } else {
+            let mut hasher = Sha256::new();
+            let mut position = 0;
+            while position < offset {
+                let length = (offset - position).min(self.capabilities.chunk_limit as u64) as u32;
+                let chunk = self.read(handle, position, length).await?;
+                hasher.update(&chunk.bytes);
+                position += chunk.bytes.len() as u64;
+            }
+            hasher.finalize().into()
+        };
+        self.ready()?;
+        if digest != expected_digest {
+            return Err(Error::Remote {
+                code: rpc::ErrorCode::Conflict,
+                recovery_path: None,
+            });
+        }
+        Ok(())
     }
 
     async fn read_range_to(
@@ -1579,6 +1658,30 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         self.download_path(value, sink, readable, ranged).await
     }
 
+    /// Streams the suffix of an already-open file into a sink positioned at
+    /// `offset`, then closes the handle and flushes the sink. The caller owns
+    /// prefix verification, local staging, and publication. Returns full size.
+    pub async fn download_readable_handle_from(
+        &mut self,
+        handle: Handle,
+        offset: u64,
+        sink: &mut (impl AsyncWrite + Unpin),
+    ) -> Result<u64> {
+        let size = match self.state(&handle)? {
+            State::Read { size, .. } if offset <= *size => *size,
+            _ => return Err(Error::Invalid),
+        };
+        let ranged = self
+            .operations
+            .as_ref()
+            .is_some_and(rpc::OperationCapabilities::allows_read_range);
+        let transfer = Transfer {
+            client: self,
+            complete: false,
+        };
+        Self::download_opened(transfer, handle, offset, size, sink, ranged).await
+    }
+
     async fn download_path(
         &mut self,
         value: &str,
@@ -1592,7 +1695,17 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         };
         let (handle, info) = transfer.client.open_read_path(value, readable).await?;
         let size = metadata(&info)?;
-        let mut offset = 0;
+        Self::download_opened(transfer, handle, 0, size, sink, ranged).await
+    }
+
+    async fn download_opened(
+        transfer: Transfer<'_, S>,
+        handle: Handle,
+        mut offset: u64,
+        size: u64,
+        sink: &mut (impl AsyncWrite + Unpin),
+        ranged: bool,
+    ) -> Result<u64> {
         loop {
             if ranged {
                 offset = transfer
@@ -4173,6 +4286,172 @@ mod tests {
         write_frame(stream, rpc::DATA, &data).await.unwrap();
     }
 
+    #[tokio::test]
+    async fn read_prefix_digest_verifies_before_suffix_and_only_falls_back_when_absent() {
+        const SOURCE: &[u8] = b"prefix|suffix";
+        const OFFSET: usize = 7;
+        #[derive(Clone, Copy)]
+        enum Peer {
+            Advertised,
+            Older,
+            Refused,
+            Mismatched,
+        }
+
+        for mode in [
+            Peer::Advertised,
+            Peer::Older,
+            Peer::Refused,
+            Peer::Mismatched,
+        ] {
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let scope = reviewed_scope();
+            let host_scope = scope.clone();
+            let server = tokio::spawn(async move {
+                let operations = if matches!(mode, Peer::Older) {
+                    vec![]
+                } else {
+                    vec![
+                        rpc::READ_PREFIX_DIGEST_OPERATION.into(),
+                        rpc::READ_RANGE_OPERATION.into(),
+                    ]
+                };
+                reviewed_open(&mut peer, &host_scope, operations).await;
+                let opened = request(&mut peer).await;
+                assert!(matches!(opened.operation, Operation::OpenRead { .. }));
+                let info = rpc::Metadata {
+                    kind: rpc::Kind::File,
+                    size: SOURCE.len().to_string(),
+                    modified_ms: Some("29".into()),
+                };
+                reply(
+                    &mut peer,
+                    opened.id,
+                    Reply::File {
+                        handle: 1,
+                        metadata: info.clone(),
+                    },
+                )
+                .await;
+                let prefix = request(&mut peer).await;
+                if matches!(mode, Peer::Older) {
+                    assert!(matches!(
+                        prefix.operation,
+                        Operation::Read { handle: 1, ref offset, length }
+                            if offset == "0" && length as usize == OFFSET
+                    ));
+                    range_fixture_chunk(&mut peer, prefix.id, 0, &SOURCE[..OFFSET], false).await;
+                } else {
+                    assert!(matches!(
+                        prefix.operation,
+                        Operation::ReadPrefixDigest { handle: 1, ref offset }
+                            if rpc::decimal(offset) == Some(OFFSET as u64)
+                    ));
+                    if matches!(mode, Peer::Refused) {
+                        write_frame(
+                            &mut peer,
+                            rpc::RESPONSE,
+                            &json(&rpc::Response {
+                                id: prefix.id,
+                                result: None,
+                                error: Some(rpc::ErrorCode::Denied),
+                                recovery_path: None,
+                            })
+                            .unwrap(),
+                        )
+                        .await
+                        .unwrap();
+                    } else {
+                        let digest = if matches!(mode, Peer::Mismatched) {
+                            Sha256::digest(b"changed prefix")
+                        } else {
+                            Sha256::digest(&SOURCE[..OFFSET])
+                        };
+                        reply(
+                            &mut peer,
+                            prefix.id,
+                            Reply::ReadPrefixDigest {
+                                offset: OFFSET.to_string(),
+                                digest: digest.into(),
+                                metadata: info,
+                            },
+                        )
+                        .await;
+                    }
+                }
+                if matches!(mode, Peer::Refused | Peer::Mismatched) {
+                    let mut byte = [0];
+                    assert_eq!(peer.read(&mut byte).await.unwrap(), 0);
+                    return;
+                }
+                let suffix = request(&mut peer).await;
+                match (&suffix.operation, mode) {
+                    (
+                        Operation::Read {
+                            handle: 1, offset, ..
+                        },
+                        Peer::Older,
+                    )
+                    | (
+                        Operation::ReadRange {
+                            handle: 1, offset, ..
+                        },
+                        Peer::Advertised,
+                    ) => {
+                        assert_eq!(rpc::decimal(offset), Some(OFFSET as u64));
+                    }
+                    _ => panic!("unexpected first suffix request: {:?}", suffix.operation),
+                }
+                range_fixture_chunk(&mut peer, suffix.id, OFFSET, &SOURCE[OFFSET..], true).await;
+                let close = request(&mut peer).await;
+                assert!(matches!(close.operation, Operation::Close { handle: 1 }));
+                reply(&mut peer, close.id, Reply::Closed).await;
+            });
+            let (mut client, _) = Client::open_host_reviewed(
+                stream,
+                &scope.host,
+                &scope.installation,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let (handle, _) = client.open_readable_file("/source").await.unwrap();
+            let mut suffix = Vec::new();
+            let result = client
+                .verify_read_prefix(
+                    &handle,
+                    OFFSET as u64,
+                    Sha256::digest(&SOURCE[..OFFSET]).into(),
+                )
+                .await;
+            match mode {
+                Peer::Advertised | Peer::Older => {
+                    result.unwrap();
+                    assert_eq!(
+                        client
+                            .download_readable_handle_from(handle, OFFSET as u64, &mut suffix)
+                            .await
+                            .unwrap(),
+                        SOURCE.len() as u64
+                    );
+                    assert_eq!(suffix, SOURCE[OFFSET..]);
+                }
+                Peer::Refused | Peer::Mismatched => {
+                    let expected = if matches!(mode, Peer::Refused) {
+                        rpc::ErrorCode::Denied
+                    } else {
+                        rpc::ErrorCode::Conflict
+                    };
+                    assert!(matches!(result, Err(Error::Remote { code, .. }) if code == expected));
+                    assert!(suffix.is_empty());
+                }
+            }
+            drop(client);
+            server.await.unwrap();
+        }
+    }
+
     #[tokio::test(start_paused = true)]
     async fn read_range_amortizes_latency_and_keeps_old_host_fallback() {
         const RTT: std::time::Duration = std::time::Duration::from_millis(60);
@@ -5062,6 +5341,7 @@ mod tests {
     {
         for operations in [
             vec!["delete".into(), "delete".into()],
+            vec![rpc::READ_PREFIX_DIGEST_OPERATION.into(); 2],
             vec![
                 "locations".into(),
                 "start_directory".into(),

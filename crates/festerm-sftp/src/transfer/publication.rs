@@ -2,6 +2,21 @@ use super::Direction;
 use crate::{CancelToken, Entry, Result, SftpError};
 use std::{fs::File, future::Future, pin::Pin, sync::Arc};
 
+type CheckpointFuture<'a> = Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
+
+/// The durable prefix of one private download stage.
+#[derive(Clone, Eq, PartialEq)]
+pub struct DownloadResume {
+    pub name: String,
+    pub device: u64,
+    pub inode: u64,
+    pub offset: u64,
+    pub total: u64,
+    /// SFTP modification time in Unix seconds, when provided by the server.
+    pub modified: Option<i64>,
+    pub prefix_sha256: [u8; 32],
+}
+
 /// The exact candidate being published by a checkpointed transfer.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TransferPublicationTarget {
@@ -31,6 +46,37 @@ pub enum TransferPublicationCheckpoint {
 /// must return success only after durable storage acknowledges the transition.
 /// Missing acknowledgement of an intent or result requires reconciliation.
 pub trait TransferPublicationObserver: Send + Sync {
+    fn download_checkpoints_enabled(&self) -> bool {
+        false
+    }
+
+    fn download_resume(&self) -> Result<Option<DownloadResume>> {
+        Ok(None)
+    }
+
+    /// Transfers custody of a verified stage to the current attempt.
+    fn download_adopted<'a>(
+        &'a self,
+        _resume: &'a DownloadResume,
+        _stage: &'a File,
+    ) -> CheckpointFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    /// Acknowledges the synced prefix before any later offset may be adopted.
+    fn download_prefix_synced<'a>(
+        &'a self,
+        _resume: &'a DownloadResume,
+        _stage: &'a File,
+    ) -> CheckpointFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    /// Retain an exact stage for a recoverable stop if its checkpoint is durable.
+    fn retain_download_partial(&self, _name: &str, _stage: &File) -> bool {
+        false
+    }
+
     /// Checks current authority without awaiting, including cancellation which
     /// can arrive while the durable intent is being acknowledged.
     fn check_current(&self) -> Result<()>;

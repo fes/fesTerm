@@ -309,7 +309,11 @@ impl super::MobileApp {
                             if let Some(error) = row.error.as_ref() {
                                 footnote(ui, error);
                             }
-                            if row.state == super::files::RowState::Active {
+                            let (can_resume, can_cancel) = owner.row_actions(row.id);
+                            let recovery_label = owner.recovery_action_label(row.id);
+                            if row.state == super::files::RowState::Active
+                                || (can_resume && recovery_label == "Resume")
+                            {
                                 let bar = match row.total {
                                     Some(total) => eframe::egui::ProgressBar::new(if total == 0 {
                                         0.0
@@ -330,7 +334,6 @@ impl super::MobileApp {
                                 };
                                 ui.add(bar);
                             }
-                            let (can_resume, can_cancel) = owner.row_actions(row.id);
                             let buttons = usize::from(can_resume) + usize::from(can_cancel);
                             let gap = super::theme::space::SM;
                             let width = ((ui.available_width()
@@ -343,7 +346,7 @@ impl super::MobileApp {
                                     && super::widgets::button_sized(
                                         ui,
                                         ButtonKind::Secondary,
-                                        "Resume",
+                                        recovery_label,
                                         self.shell.background_transfers_enabled,
                                         eframe::egui::vec2(width, 44.0),
                                     )

@@ -6,6 +6,7 @@ use crate::{
 };
 use cap_fs_ext::DirExt;
 use cap_std::fs::Dir;
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs::File,
@@ -200,6 +201,7 @@ impl Filesystem {
                     "start_directory".into(),
                     rpc::RECOVERY_BINDING_OPERATION.into(),
                     rpc::READ_RANGE_OPERATION.into(),
+                    rpc::READ_PREFIX_DIGEST_OPERATION.into(),
                 ];
                 if self.locations.is_some() {
                     operations.push("locations".into());
@@ -863,6 +865,91 @@ impl Session {
         result
     }
 
+    fn read_prefix_digest(
+        &mut self,
+        id: u32,
+        offset: u64,
+        budget: &mut locations::ReadBudget,
+        cancel: &CancellationToken,
+        deadline: tokio::time::Instant,
+    ) -> Outcome<Reply> {
+        if !self.reviewed_operations {
+            return Err(ErrorCode::Denied.into());
+        }
+        let Some(Handle::Read {
+            stamp: captured, ..
+        }) = self.handles.get(&id)
+        else {
+            return Err(ErrorCode::Invalid.into());
+        };
+        if offset > captured.length {
+            return Err(ErrorCode::Invalid.into());
+        }
+        let Some(mut handle) = self.handles.remove(&id) else {
+            return Err(ErrorCode::Invalid.into());
+        };
+        let result = (|| {
+            let Handle::Read {
+                file,
+                path,
+                stamp: expected,
+                readable_proof,
+                ..
+            } = &mut handle
+            else {
+                return Err(ErrorCode::Invalid.into());
+            };
+            let validate = |file: &File, budget: &mut locations::ReadBudget| -> Outcome<()> {
+                budget.check()?;
+                if let Some(proof) = readable_proof.as_ref() {
+                    proof.validate(&self.filesystem, file, budget)?;
+                } else if self.filesystem.has_locations() {
+                    locations::check_file(&self.filesystem, path, file)?;
+                } else if !same(&self.filesystem.read_file(path)?.0, file)? {
+                    return Err(ErrorCode::Conflict.into());
+                }
+                if stamp(file)? != *expected {
+                    return Err(ErrorCode::Conflict.into());
+                }
+                Ok(())
+            };
+            validate(file, budget)?;
+            file.seek(SeekFrom::Start(0))?;
+            let mut hasher = Sha256::new();
+            let mut buffer = vec![0; rpc::CHUNK_LIMIT];
+            let mut remaining = offset;
+            while remaining != 0 {
+                if cancel.is_cancelled() {
+                    return Err(ErrorCode::Denied.into());
+                }
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(io::Error::from(io::ErrorKind::TimedOut).into());
+                }
+                let count = remaining.min(buffer.len() as u64) as usize;
+                file.read_exact(&mut buffer[..count])?;
+                hasher.update(&buffer[..count]);
+                remaining -= count as u64;
+            }
+            budget.check()?;
+            let info = metadata(file)?;
+            validate(file, budget)?;
+            Ok(Reply::ReadPrefixDigest {
+                offset: offset.to_string(),
+                digest: hasher.finalize().into(),
+                metadata: info,
+            })
+        })();
+        self.handles.insert(
+            id,
+            if result.is_ok() {
+                handle
+            } else {
+                Handle::Retired
+            },
+        );
+        result
+    }
+
     #[cfg(test)]
     fn execute(
         &mut self,
@@ -1221,6 +1308,13 @@ impl Session {
                 ));
             }
             Operation::ReadRange { .. } => return Err(ErrorCode::Invalid.into()),
+            Operation::ReadPrefixDigest { handle, offset } => self.read_prefix_digest(
+                handle,
+                rpc::decimal(&offset).ok_or(ErrorCode::Invalid)?,
+                &mut budget,
+                cancel,
+                deadline,
+            )?,
             Operation::Mkdir { path } => {
                 if !self.filesystem.write {
                     return Err(ErrorCode::Denied.into());
@@ -1678,16 +1772,29 @@ async fn serve_authorized_mode(
             Vec::new()
         };
         let deadline = tokio::time::Instant::now() + DEADLINE;
-        let result = execute_request(
+        let prefix = matches!(&request.operation, Operation::ReadPrefixDigest { .. });
+        let execute = execute_request(
             &state,
             request.operation,
             data,
             &cancel,
             &admission,
             deadline,
-        )
-        .await?;
-        write_response(&mut stream, previous, result).await?;
+        );
+        if prefix {
+            let result = before_wire_deadline(deadline, &cancel, execute)
+                .await
+                .ok_or_else(invalid)??;
+            before_wire_deadline(
+                deadline,
+                &cancel,
+                write_response(&mut stream, previous, result),
+            )
+            .await
+            .ok_or_else(invalid)??;
+        } else {
+            write_response(&mut stream, previous, execute.await?).await?;
+        }
     }
 }
 
@@ -1975,6 +2082,82 @@ mod tests {
             .execute(operation, Vec::new(), &CancellationToken::new())
             .unwrap_or_else(|error| panic!("{:?}", error.code))
             .0
+    }
+
+    #[test]
+    fn read_prefix_digest_hashes_held_bytes_and_refuses_changed_source() {
+        let (root, mut session) = session(false);
+        let path = root.join("source");
+        let bytes = (0..rpc::CHUNK_LIMIT * 2 + 13)
+            .map(|position| (position % 251) as u8)
+            .collect::<Vec<_>>();
+        std::fs::write(&path, &bytes).unwrap();
+        let opened = run(
+            &mut session,
+            Operation::OpenRead {
+                path: "/source".into(),
+            },
+        );
+        let id = handle(opened);
+        let offset = rpc::CHUNK_LIMIT + 127;
+        let digest = |offset: usize| Operation::ReadPrefixDigest {
+            handle: id,
+            offset: offset.to_string(),
+        };
+        let cancel = CancellationToken::new();
+        assert_eq!(
+            session
+                .execute(digest(offset), vec![], &cancel)
+                .unwrap_err()
+                .code,
+            ErrorCode::Denied
+        );
+        session.reviewed_operations = true;
+        assert_eq!(
+            session
+                .execute(digest(bytes.len() + 1), vec![], &cancel)
+                .unwrap_err()
+                .code,
+            ErrorCode::Invalid
+        );
+        let (result, payload) = session.execute(digest(offset), vec![], &cancel).unwrap();
+        assert!(payload.is_none());
+        let Reply::ReadPrefixDigest {
+            offset: echoed,
+            digest: actual,
+            metadata: info,
+        } = result
+        else {
+            panic!("expected prefix digest");
+        };
+        assert_eq!(echoed, offset.to_string());
+        assert_eq!(info.size, bytes.len().to_string());
+        let expected: [u8; 32] = Sha256::digest(&bytes[..offset]).into();
+        assert_eq!(actual, expected);
+
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(offset as u64)
+            .unwrap();
+        assert_eq!(
+            session
+                .execute(digest(offset), vec![], &cancel)
+                .unwrap_err()
+                .code,
+            ErrorCode::Conflict
+        );
+        assert_eq!(
+            session
+                .execute(digest(offset), vec![], &cancel)
+                .unwrap_err()
+                .code,
+            ErrorCode::Invalid
+        );
+        drop(session);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(root).unwrap();
     }
 
     fn locations_session(policy: rpc::Policy) -> Session {

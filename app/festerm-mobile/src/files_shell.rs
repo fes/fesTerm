@@ -865,7 +865,10 @@ mod tests {
 
     #[test]
     fn files_transfers_reaches_shared_resume_with_foreground_rows_and_a_retired_link() {
-        use crate::transfer_jobs::{PauseReason, TransferDirection, TransferJobs, TransferTarget};
+        use crate::transfer_jobs::{
+            DownloadCheckpoint, JobUpdate, LocalIdentity, LocalStage, PauseReason,
+            TransferDirection, TransferJobs, TransferTarget,
+        };
         use crate::transfer_owner::{AttemptContext, AttemptFailure, JobEngine, TransferOwner};
         use egui_kittest::{kittest::Queryable, Harness};
 
@@ -919,7 +922,37 @@ mod tests {
             ..paused.clone()
         };
         let ids = jobs.admit(vec![paused, queued]).unwrap();
-        jobs.pause_queued(&ids[..1], PauseReason::SystemStopped)
+        let attempt = jobs.start(&ids[0]).unwrap();
+        jobs.update(&attempt, JobUpdate::BeginStage).unwrap();
+        let name = format!(
+            ".festerm-{}.part",
+            festerm_mobile_profiles::ProfileId::generate()
+        );
+        let partial = documents.join(&name);
+        std::fs::write(&partial, b"ab").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let file = std::fs::File::open(&partial).unwrap();
+        let stage = LocalStage {
+            name,
+            identity: LocalIdentity::capture(&file).unwrap(),
+        };
+        jobs.update(&attempt, JobUpdate::LocalStage(stage.clone()))
+            .unwrap();
+        jobs.update(&attempt, JobUpdate::Streaming).unwrap();
+        use sha2::Digest;
+        jobs.update(
+            &attempt,
+            JobUpdate::DownloadPrefix(DownloadCheckpoint {
+                stage,
+                offset: 2,
+                total: 4,
+                modified: None,
+                prefix_sha256: sha2::Sha256::digest(b"ab").into(),
+            }),
+        )
+        .unwrap();
+        jobs.update(&attempt, JobUpdate::Pause(PauseReason::SystemStopped))
             .unwrap();
         let owner = Arc::new(TransferOwner::new(
             jobs,
@@ -1070,6 +1103,7 @@ mod tests {
             assert!(harness.state().shell.background_transfers_open);
             assert!(!harness.state().files.as_ref().unwrap().transfers_sheet);
             harness.get_by_label("Resume");
+            harness.get_by_label("2 B of 4 B");
             assert!(harness.query_by_label("foreground.txt").is_none());
             harness.get_by_label("Done").click();
             harness.run_steps(5);

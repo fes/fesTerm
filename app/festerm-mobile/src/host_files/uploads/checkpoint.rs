@@ -1,6 +1,10 @@
 //! One detached Files upload attempt with its own observer and retained source.
-use super::super::{local_download_queue::Destinations, local_upload::Sources, DEADLINE};
-use crate::transfer_jobs::{LocalSource, LocalStage};
+use super::super::{
+    local_download_queue::{Destinations, Output},
+    local_upload::Sources,
+    DEADLINE,
+};
+use crate::transfer_jobs::{DownloadCheckpoint as SavedDownload, LocalSource, LocalStage};
 use festerm_sftp::SftpError;
 use festerm_ssh::{
     LocalDownloadFile, LocalUploadSources, SftpEntryType, SftpPath, SftpPathMetadata,
@@ -13,6 +17,7 @@ use festerm_tunnel_bridge::{
     },
     file_protocol as rpc,
 };
+use sha2::{Digest, Sha256};
 use std::{
     future::Future,
     io,
@@ -21,7 +26,13 @@ use std::{
     task::{Context, Poll},
     time::{Duration, UNIX_EPOCH},
 };
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::{
+    io::{AsyncRead, AsyncWrite, AsyncWriteExt},
+    time::Instant,
+};
+
+const PREFIX_BYTES: u64 = 1024 * 1024;
+const PREFIX_INTERVAL: Duration = Duration::from_secs(2);
 
 type Progress<'a> = &'a mut (dyn FnMut(u64) -> io::Result<()> + Send);
 type DownloadProgress<'a> = &'a mut (dyn FnMut(u64, u64) -> io::Result<()> + Send);
@@ -140,6 +151,7 @@ impl UploadCheckpoint for SourceCheckpoint<'_> {
 pub(in crate::host_files) struct CheckpointedDownload<'a> {
     pub source: &'a str,
     pub expected_size: Option<u64>,
+    pub resume: Option<&'a SavedDownload>,
     pub destination: &'a Path,
     pub expected_local: (
         crate::transfer_jobs::LocalIdentity,
@@ -152,6 +164,7 @@ pub(in crate::host_files) struct CheckpointedDownload<'a> {
 pub(in crate::host_files) enum DownloadCheckpointEvent {
     BeforeStage,
     StageCreated(LocalStage),
+    StageAdopted(SavedDownload),
     StageRemoved(LocalStage),
     BeforePublish,
     Published { size: u64 },
@@ -168,6 +181,15 @@ pub(in crate::host_files) type DownloadCheckpointFuture<'a> =
 /// `BeforeStage` and `BeforePublish` make allocation and publication intent durable.
 pub(in crate::host_files) trait DownloadCheckpoint: Send {
     fn record(&mut self, event: DownloadCheckpointEvent) -> DownloadCheckpointFuture<'_>;
+
+    fn tracks_prefix(&self) -> bool {
+        true
+    }
+
+    /// Called after the exact stage and completed writes are synced.
+    fn record_prefix(&mut self, prefix: SavedDownload) -> Result<(), DownloadCheckpointError>;
+
+    fn retain_partial(&self, stage: &LocalStage) -> bool;
 }
 
 #[derive(Debug)]
@@ -183,9 +205,9 @@ pub(in crate::host_files) enum CheckpointedDownloadError {
     },
 }
 
-/// Downloads from byte zero into a new stage admitted by the retained local
-/// publisher. The destination has create-only semantics, including after a
-/// collision or a previously interrupted attempt.
+/// Downloads into a new stage, or resumes the exact verified local and remote
+/// prefixes on one freshly opened read handle. Publication is always
+/// create-only.
 pub(in crate::host_files) async fn download_checkpointed<S: AsyncRead + AsyncWrite + Unpin>(
     client: &mut Client<S>,
     destinations: &Destinations,
@@ -193,22 +215,32 @@ pub(in crate::host_files) async fn download_checkpointed<S: AsyncRead + AsyncWri
     checkpoint: &mut dyn DownloadCheckpoint,
     mut progress: Option<DownloadProgress<'_>>,
 ) -> Result<u64, CheckpointedDownloadError> {
-    use CheckpointedDownloadError::{Authority, Cleanup, Destination, Files, PublicationUncertain};
+    use CheckpointedDownloadError::{
+        Authority, Cleanup, Destination, Files, PublicationUncertain, SourceChanged,
+    };
     use DownloadCheckpointEvent::{
-        BeforePublish, BeforeStage, Published, Refused, StageCreated, StageRemoved, Uncertain,
+        BeforePublish, BeforeStage, Published, Refused, StageAdopted, StageCreated, StageRemoved,
+        Uncertain,
     };
     (request.current)().map_err(|_| Authority)?;
+    let tracks_prefix = checkpoint.tracks_prefix();
+    if request.resume.is_some() && !tracks_prefix {
+        return Err(SourceChanged);
+    }
     let source = client
         .stat_readable_path(request.source)
         .await
         .map_err(Files)?
         .metadata;
-    let size = rpc::decimal(&source.size).ok_or(Files(file_client::Error::Protocol))?;
+    let (size, modified) = source_facts(&source)?;
     if request
         .expected_size
         .is_some_and(|expected| expected != size)
+        || request
+            .resume
+            .is_some_and(|saved| saved.total != size || saved.modified != modified)
     {
-        return Err(CheckpointedDownloadError::SourceChanged);
+        return Err(SourceChanged);
     }
     let source = SftpPathMetadata {
         path: SftpPath::remote(request.source),
@@ -229,19 +261,79 @@ pub(in crate::host_files) async fn download_checkpointed<S: AsyncRead + AsyncWri
         .validate_checkpointed_source(&source)
         .map_err(Destination)?;
     // Publish the vetted source size before allocation or the first data byte.
-    if let Some(progress) = progress.as_mut() {
-        progress(0, size).map_err(|error| Files(file_client::Error::LocalIo(error.kind())))?;
+    let offset = request.resume.map_or(0, |saved| saved.offset);
+    // Only an adopted prefix may be shown as completed again.
+    if request.resume.is_none() {
+        if let Some(progress) = progress.as_mut() {
+            progress(0, size).map_err(|error| Files(file_client::Error::LocalIo(error.kind())))?;
+        }
     }
-    record_download(checkpoint, BeforeStage).await?;
-    let (mut output, stage) = destinations
-        .create_checkpointed(request.destination, size, request.expected_local)
-        .map_err(Destination)?;
-    let mut stage_recorded = false;
+    let (handle, opened) = client
+        .open_readable_file(request.source)
+        .await
+        .map_err(Files)?;
+    let prepared = async {
+        if !matches!(opened.kind, rpc::Kind::File) || source_facts(&opened)? != (size, modified) {
+            return Err(SourceChanged);
+        }
+        (request.current)().map_err(|_| Authority)?;
+        if let Some(saved) = request.resume {
+            client
+                .verify_read_prefix(&handle, saved.offset, saved.prefix_sha256)
+                .await
+                .map_err(Files)?;
+            let stage = destinations
+                .reopen_checkpointed(request.destination, request.expected_local, saved)
+                .map_err(Destination)?;
+            record_download(checkpoint, StageAdopted(saved.clone())).await?;
+            let (output, hash) = destinations
+                .resume_checkpointed(stage, request.destination, saved)
+                .map_err(Destination)?;
+            Ok((output, saved.stage.clone(), hash))
+        } else {
+            record_download(checkpoint, BeforeStage).await?;
+            (request.current)().map_err(|_| Authority)?;
+            let (output, stage) = destinations
+                .create_checkpointed(request.destination, size, request.expected_local)
+                .map_err(Destination)?;
+            record_download(checkpoint, StageCreated(stage.clone())).await?;
+            Ok((output, stage, Sha256::new()))
+        }
+    }
+    .await;
+    let (mut output, stage, hash) = match prepared {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            if (request.current)().is_ok() && client.check_current().is_ok() {
+                let _ = client.close(&handle).await;
+            }
+            return Err(error);
+        }
+    };
+    let mut arming = false;
     let mut armed = false;
+    let mut prefix_persistence_failed = false;
     let mut result = async {
-        record_download(checkpoint, StageCreated(stage.clone())).await?;
-        stage_recorded = true;
-        let bytes = receive_download(client, &request, output.as_mut(), progress, size).await?;
+        (request.current)().map_err(|_| Authority)?;
+        let mut sink = DownloadWriter {
+            output: &mut output,
+            progress,
+            prefix: SavedDownload {
+                stage: stage.clone(),
+                offset,
+                total: size,
+                modified,
+                prefix_sha256: [0; 32],
+            },
+            written: offset,
+            tracks_prefix,
+            last_checkpoint: Instant::now(),
+            hash,
+            checkpoint: &mut *checkpoint,
+            persistence_failed: &mut prefix_persistence_failed,
+        };
+        let bytes = receive_download(client, handle, &request, &mut sink).await?;
+        arming = true;
         record_download(checkpoint, BeforePublish).await?;
         armed = true;
         // The stage syncs its bytes and durable parent, then uses the existing
@@ -252,12 +344,20 @@ pub(in crate::host_files) async fn download_checkpointed<S: AsyncRead + AsyncWri
         Ok(bytes)
     }
     .await;
-    let cleanup = output.cleanup();
     let refused = matches!(
         &result,
         Err(Destination(SftpSessionError::DestinationExists { .. }))
     );
-    if stage_recorded && result.is_err() && (!armed || refused) && cleanup.is_ok() {
+    let retire = result.is_err()
+        && (refused
+            || (!arming && !prefix_persistence_failed && !checkpoint.retain_partial(&stage)))
+        && (request.current)().is_ok();
+    let cleanup = if retire {
+        output.retire_checkpointed()
+    } else {
+        Ok(())
+    };
+    if retire && cleanup.is_ok() {
         if let Err(error) = record_download(checkpoint, StageRemoved(stage)).await {
             result = Err(error);
         }
@@ -284,32 +384,40 @@ pub(in crate::host_files) async fn download_checkpointed<S: AsyncRead + AsyncWri
     }
 }
 
+fn source_facts(source: &rpc::Metadata) -> Result<(u64, Option<i64>), CheckpointedDownloadError> {
+    let bad_metadata = || CheckpointedDownloadError::Files(file_client::Error::Protocol);
+    let size = rpc::decimal(&source.size).ok_or_else(bad_metadata)?;
+    let modified = source
+        .modified_ms
+        .as_deref()
+        .map(|value| {
+            rpc::decimal(value)
+                .and_then(|value| i64::try_from(value).ok())
+                .ok_or_else(bad_metadata)
+        })
+        .transpose()?;
+    Ok((size, modified))
+}
+
 async fn receive_download<S: AsyncRead + AsyncWrite + Unpin>(
     client: &mut Client<S>,
+    handle: Handle,
     request: &CheckpointedDownload<'_>,
-    output: &mut dyn LocalDownloadFile,
-    progress: Option<DownloadProgress<'_>>,
-    size: u64,
+    sink: &mut DownloadWriter<'_, '_, '_>,
 ) -> Result<u64, CheckpointedDownloadError> {
     use CheckpointedDownloadError::{Authority, Files};
     (request.current)().map_err(|_| Authority)?;
-    let mut sink = DownloadWriter {
-        output,
-        progress,
-        size,
-        written: 0,
-    };
     // The rooted client bounds each network exchange and each sink write.
     // Native job lifetime and authority govern the complete transfer.
     let bytes = client
-        .download_readable_path_batched(request.source, &mut sink)
+        .download_readable_handle_from(handle, sink.written, sink)
         .await
         .map_err(Files)?;
     tokio::time::timeout(DEADLINE, sink.shutdown())
         .await
         .map_err(|_| Files(file_client::Error::Deadline))?
         .map_err(|error| Files(file_client::Error::LocalIo(error.kind())))?;
-    if bytes != size {
+    if bytes != sink.prefix.total || sink.written != bytes {
         return Err(CheckpointedDownloadError::SourceChanged);
     }
     client.check_current().map_err(Files)?;
@@ -328,40 +436,75 @@ async fn record_download(
         .map_err(Checkpoint)
 }
 
-struct DownloadWriter<'a, 'b> {
-    output: &'a mut dyn LocalDownloadFile,
+struct DownloadWriter<'a, 'b, 'c> {
+    output: &'a mut Output,
     progress: Option<DownloadProgress<'b>>,
-    size: u64,
+    prefix: SavedDownload,
     written: u64,
+    tracks_prefix: bool,
+    last_checkpoint: Instant,
+    hash: Sha256,
+    checkpoint: &'c mut dyn DownloadCheckpoint,
+    persistence_failed: &'a mut bool,
 }
-impl DownloadWriter<'_, '_> {
+impl DownloadWriter<'_, '_, '_> {
     fn report(&mut self) -> io::Result<()> {
         if let Some(progress) = &mut self.progress {
-            progress(self.written, self.size)?;
+            progress(self.written, self.prefix.total)?;
         }
         Ok(())
     }
+
+    fn checkpoint(&mut self, finish: bool) -> io::Result<()> {
+        if !self.tracks_prefix || self.written == self.prefix.offset {
+            return Ok(());
+        }
+        let due = finish
+            || self.prefix.offset == 0
+            || self.written - self.prefix.offset >= PREFIX_BYTES
+            || self.last_checkpoint.elapsed() >= PREFIX_INTERVAL;
+        if !due {
+            return Ok(());
+        }
+        self.output.sync_prefix(self.written)?;
+        self.prefix.offset = self.written;
+        self.prefix.prefix_sha256 = self.hash.clone().finalize().into();
+        if self.checkpoint.record_prefix(self.prefix.clone()).is_err() {
+            *self.persistence_failed = true;
+            return Err(io::ErrorKind::Other.into());
+        }
+        self.last_checkpoint = Instant::now();
+        Ok(())
+    }
 }
-impl AsyncWrite for DownloadWriter<'_, '_> {
+impl AsyncWrite for DownloadWriter<'_, '_, '_> {
     fn poll_write(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
         self.report()?;
-        if bytes.len() as u64 > self.size.saturating_sub(self.written) {
+        if bytes.len() as u64 > self.prefix.total.saturating_sub(self.written) {
             return Poll::Ready(Err(io::ErrorKind::FileTooLarge.into()));
         }
         let count = std::task::ready!(Pin::new(&mut *self.output).poll_write(cx, bytes))?;
+        if self.tracks_prefix {
+            self.hash.update(&bytes[..count]);
+        }
         self.written += count as u64;
+        // Do not release a due write to the network loop before its prefix is
+        // synced and recorded. No second chunk is needed for the first prefix.
+        self.checkpoint(false)?;
         Poll::Ready(Ok(count))
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         self.report()?;
+        self.checkpoint(true)?;
         Pin::new(&mut *self.output).poll_flush(cx)
     }
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         self.report()?;
+        self.checkpoint(true)?;
         Pin::new(&mut *self.output).poll_shutdown(cx)
     }
 }
@@ -540,16 +683,29 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn detached_download_checkpoints_no_clobber_and_crosses_foreground_limits() {
-        use std::os::unix::fs::PermissionsExt;
-        use DownloadCheckpointEvent::{
-            BeforePublish, BeforeStage, Published, Refused, StageCreated, StageRemoved,
+        use std::{
+            os::unix::fs::PermissionsExt,
+            sync::atomic::{AtomicBool, Ordering},
         };
+        use DownloadCheckpointEvent::{
+            BeforePublish, BeforeStage, Published, Refused, StageCreated, StageRemoved, Uncertain,
+        };
+
+        #[derive(Clone, Copy, PartialEq)]
+        enum Cut {
+            Registration,
+            Publication,
+        }
 
         struct DownloadJournal<'a> {
             destination: &'a Path,
             events: Vec<DownloadCheckpointEvent>,
+            prefixes: Vec<SavedDownload>,
+            tracks_prefix: bool,
             collide: bool,
             fail_settlement: bool,
+            cut: Option<Cut>,
+            current: &'a AtomicBool,
         }
         impl DownloadCheckpoint for DownloadJournal<'_> {
             fn record(&mut self, event: DownloadCheckpointEvent) -> DownloadCheckpointFuture<'_> {
@@ -568,6 +724,11 @@ mod tests {
                                 .unwrap();
                         assert_eq!(metadata.len(), 0);
                         assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+                        if self.cut == Some(Cut::Registration) {
+                            self.current.store(false, Ordering::Release);
+                            self.events.push(event);
+                            return Err(DownloadCheckpointError);
+                        }
                     }
                     if let StageRemoved(stage) = &event {
                         assert!(!self.destination.with_file_name(&stage.name).exists());
@@ -576,6 +737,9 @@ mod tests {
                         assert!(!self.destination.exists());
                         if self.collide {
                             std::fs::write(self.destination, b"other").unwrap();
+                        }
+                        if self.cut == Some(Cut::Publication) {
+                            self.current.store(false, Ordering::Release);
                         }
                     }
                     if self.fail_settlement && matches!(event, Published { .. }) {
@@ -586,20 +750,72 @@ mod tests {
                     Ok(())
                 })
             }
+
+            fn tracks_prefix(&self) -> bool {
+                self.tracks_prefix
+            }
+
+            fn record_prefix(
+                &mut self,
+                prefix: SavedDownload,
+            ) -> Result<(), DownloadCheckpointError> {
+                assert_eq!(
+                    std::fs::metadata(self.destination.with_file_name(&prefix.stage.name))
+                        .unwrap()
+                        .len(),
+                    prefix.offset
+                );
+                self.prefixes.push(prefix);
+                Ok(())
+            }
+
+            fn retain_partial(&self, _: &LocalStage) -> bool {
+                !self.prefixes.is_empty()
+            }
         }
 
-        for (collide, fail_settlement, slow, source_changed) in [
-            (false, false, false, false),
-            (true, false, false, false),
-            (false, true, false, false),
-            (false, false, true, false),
-            (false, false, false, true),
+        for (collide, fail_settlement, slow, source_changed, disconnect, tracks_prefix, cut) in [
+            (false, false, false, false, false, true, None),
+            (true, false, false, false, false, true, None),
+            (false, true, false, false, false, true, None),
+            (false, false, true, false, false, true, None),
+            (false, false, false, true, false, true, None),
+            (false, false, true, false, true, true, None),
+            (false, false, false, false, false, false, None),
+            (
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                Some(Cut::Registration),
+            ),
+            (
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                Some(Cut::Publication),
+            ),
         ] {
             let size = if slow { 16 * 1024 * 1024 + 3 } else { 3 };
             let temp = tempfile::tempdir().unwrap();
             let root = Root::open(temp.path()).unwrap();
             let output = root.root().join("download");
-            let current = Arc::new(|| Ok(()));
+            let authorized = Arc::new(AtomicBool::new(true));
+            let current = Arc::new({
+                let authorized = authorized.clone();
+                move || {
+                    if authorized.load(Ordering::Acquire) {
+                        Ok(())
+                    } else {
+                        Err(SftpError::Cancelled)
+                    }
+                }
+            });
             let destinations =
                 Destinations::new(root.clone(), current.clone(), CancellationToken::new());
             let (stream, mut peer) = tokio::io::duplex(8192);
@@ -656,6 +872,10 @@ mod tests {
                     },
                 )
                 .await;
+                if cut == Some(Cut::Registration) {
+                    assert!(wire::read_frame(&mut peer).await.is_err());
+                    return;
+                }
                 let mut offset = 0;
                 while offset < size {
                     let chunk = request(&mut peer).await;
@@ -686,6 +906,9 @@ mod tests {
                     wire::write_frame(&mut peer, rpc::DATA, &data)
                         .await
                         .unwrap();
+                    if disconnect {
+                        return;
+                    }
                     offset += length;
                 }
                 let close = request(&mut peer).await;
@@ -709,8 +932,12 @@ mod tests {
             let mut journal = DownloadJournal {
                 destination: &output,
                 events: Vec::new(),
+                prefixes: Vec::new(),
+                tracks_prefix,
                 collide,
                 fail_settlement,
+                cut,
+                current: &authorized,
             };
             let started = tokio::time::Instant::now();
             let mut reported = Vec::new();
@@ -720,6 +947,7 @@ mod tests {
                 CheckpointedDownload {
                     source: "/download",
                     expected_size: source_changed.then_some(size + 1),
+                    resume: None,
                     destination: &output,
                     expected_local: {
                         let identity = crate::transfer_jobs::LocalIdentity::capture(
@@ -737,6 +965,45 @@ mod tests {
                 }),
             )
             .await;
+            if let Some(cut) = cut {
+                let (stage, expected_contents) = match cut {
+                    Cut::Registration => {
+                        assert!(matches!(
+                            result,
+                            Err(CheckpointedDownloadError::Checkpoint(_))
+                        ));
+                        let [BeforeStage, StageCreated(stage)] = journal.events.as_slice() else {
+                            panic!("registration cut must leave stage custody unsettled");
+                        };
+                        (stage, b"".as_slice())
+                    }
+                    Cut::Publication => {
+                        assert!(matches!(
+                            result,
+                            Err(CheckpointedDownloadError::PublicationUncertain)
+                        ));
+                        let [BeforeStage, StageCreated(stage), BeforePublish, Uncertain] =
+                            journal.events.as_slice()
+                        else {
+                            panic!("publication cut must leave uncertainty and stage custody");
+                        };
+                        (stage, b"new".as_slice())
+                    }
+                };
+                let partial = output.with_file_name(&stage.name);
+                assert_eq!(std::fs::read(&partial).unwrap(), expected_contents);
+                assert_eq!(
+                    crate::transfer_jobs::LocalIdentity::capture(
+                        &std::fs::File::open(partial).unwrap()
+                    )
+                    .unwrap(),
+                    stage.identity
+                );
+                assert!(!output.exists());
+                drop(client);
+                server.await.unwrap();
+                continue;
+            }
             if source_changed {
                 assert!(reported.is_empty());
                 assert!(matches!(
@@ -749,8 +1016,41 @@ mod tests {
                 server.await.unwrap();
                 continue;
             }
+            if disconnect {
+                assert!(matches!(result, Err(CheckpointedDownloadError::Files(_))));
+                assert!(!output.exists());
+                let [prefix] = journal.prefixes.as_slice() else {
+                    panic!("the first chunk should be durable even without a second chunk");
+                };
+                assert_eq!(prefix.offset, rpc::CHUNK_LIMIT as u64);
+                let partial = output.with_file_name(&prefix.stage.name);
+                let partial_file = std::fs::File::open(&partial).unwrap();
+                assert_eq!(
+                    crate::transfer_jobs::LocalIdentity::capture(&partial_file).unwrap(),
+                    prefix.stage.identity
+                );
+                assert_eq!(
+                    std::fs::read(partial).unwrap(),
+                    vec![b'x'; rpc::CHUNK_LIMIT]
+                );
+                assert!(matches!(
+                    journal.events.as_slice(),
+                    [BeforeStage, StageCreated(stage)] if stage == &prefix.stage
+                ));
+                server.await.unwrap();
+                continue;
+            }
             assert_eq!(reported.first(), Some(&(0, size)));
             assert_eq!(reported.last(), Some(&(size, size)));
+            if tracks_prefix {
+                assert_eq!(journal.prefixes.last().unwrap().offset, size);
+                assert!(journal
+                    .prefixes
+                    .windows(2)
+                    .all(|w| w[0].offset < w[1].offset));
+            } else {
+                assert!(journal.prefixes.is_empty());
+            }
             let contents = std::fs::read(&output).unwrap();
             if collide {
                 assert!(matches!(
@@ -791,5 +1091,230 @@ mod tests {
             assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
             server.await.unwrap();
         }
+    }
+
+    #[tokio::test]
+    async fn resume_keeps_exact_stage_appends_suffix_and_never_resets_on_prefix_mismatch() {
+        #[derive(Default)]
+        struct Journal {
+            events: Vec<DownloadCheckpointEvent>,
+            prefixes: Vec<SavedDownload>,
+        }
+        impl DownloadCheckpoint for Journal {
+            fn record(&mut self, event: DownloadCheckpointEvent) -> DownloadCheckpointFuture<'_> {
+                self.events.push(event);
+                Box::pin(std::future::ready(Ok(())))
+            }
+            fn record_prefix(
+                &mut self,
+                prefix: SavedDownload,
+            ) -> Result<(), DownloadCheckpointError> {
+                self.prefixes.push(prefix);
+                Ok(())
+            }
+            fn retain_partial(&self, _: &LocalStage) -> bool {
+                true
+            }
+        }
+
+        let payload = b"g3f8ttV2m";
+        let prefix_len = 4;
+        for remote_matches in [true, false] {
+            let temp = tempfile::tempdir().unwrap();
+            let root = Root::open(temp.path()).unwrap();
+            let output = root.root().join("download");
+            let current = Arc::new(|| Ok(()));
+            let destinations =
+                Destinations::new(root.clone(), current.clone(), CancellationToken::new());
+            let root_file = root.directory().unwrap();
+            let identity = crate::transfer_jobs::LocalIdentity::capture(&root_file).unwrap();
+            let name = format!(
+                ".festerm-{}.part",
+                festerm_mobile_profiles::ProfileId::generate()
+            );
+            let path = root.root().join(&name);
+            let mut file =
+                festerm_unix_security::open_private_file(&root_file, Path::new(&name), true)
+                    .unwrap();
+            std::io::Write::write_all(&mut file, b"g3f8xx").unwrap();
+            file.sync_all().unwrap();
+            let stage = LocalStage {
+                name,
+                identity: crate::transfer_jobs::LocalIdentity::capture(&file).unwrap(),
+            };
+            let saved = SavedDownload {
+                stage: stage.clone(),
+                offset: prefix_len,
+                total: payload.len() as u64,
+                modified: Some(51),
+                prefix_sha256: Sha256::digest(&payload[..prefix_len as usize]).into(),
+            };
+
+            let (stream, mut peer) = tokio::io::duplex(8192);
+            let server = tokio::spawn(async move {
+                assert_eq!(wire::read_frame(&mut peer).await.unwrap().0, rpc::OPEN);
+                reply(
+                    &mut peer,
+                    0,
+                    rpc::Result::Ready {
+                        capabilities: rpc::Capabilities {
+                            version: rpc::VERSION,
+                            write: false,
+                            chunk_limit: rpc::CHUNK_LIMIT,
+                            page_limit: rpc::PAGE_LIMIT,
+                            handle_limit: rpc::HANDLE_LIMIT,
+                        },
+                    },
+                )
+                .await;
+                let metadata = rpc::Metadata {
+                    kind: rpc::Kind::File,
+                    size: payload.len().to_string(),
+                    modified_ms: Some("51".into()),
+                };
+                let stat = request(&mut peer).await;
+                assert!(matches!(stat.operation, rpc::Operation::Stat { .. }));
+                reply(
+                    &mut peer,
+                    stat.id,
+                    rpc::Result::Stat {
+                        metadata: metadata.clone(),
+                    },
+                )
+                .await;
+                let open = request(&mut peer).await;
+                assert!(matches!(open.operation, rpc::Operation::OpenRead { .. }));
+                reply(
+                    &mut peer,
+                    open.id,
+                    rpc::Result::File {
+                        handle: 7,
+                        metadata,
+                    },
+                )
+                .await;
+
+                let verify = request(&mut peer).await;
+                assert!(matches!(
+                    verify.operation,
+                    rpc::Operation::Read { handle: 7, ref offset, length }
+                        if offset == "0" && length == prefix_len as u32
+                ));
+                send_chunk(
+                    &mut peer,
+                    verify.id,
+                    0,
+                    if remote_matches {
+                        &payload[..prefix_len as usize]
+                    } else {
+                        b"lost"
+                    },
+                    false,
+                )
+                .await;
+                if remote_matches {
+                    let suffix = request(&mut peer).await;
+                    assert!(
+                        matches!(suffix.operation, rpc::Operation::Read { handle: 7, ref offset, .. } if offset == "4")
+                    );
+                    send_chunk(
+                        &mut peer,
+                        suffix.id,
+                        prefix_len,
+                        &payload[prefix_len as usize..],
+                        true,
+                    )
+                    .await;
+                }
+                let close = request(&mut peer).await;
+                assert!(matches!(
+                    close.operation,
+                    rpc::Operation::Close { handle: 7 }
+                ));
+                reply(&mut peer, close.id, rpc::Result::Closed).await;
+            });
+            let mut client = Client::open(
+                stream,
+                Target {
+                    name: "held-resume".into(),
+                    pid: std::process::id(),
+                    generation: "1".into(),
+                },
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+            let mut journal = Journal::default();
+            let mut progress = Vec::new();
+            let result = download_checkpointed(
+                &mut client,
+                &destinations,
+                CheckpointedDownload {
+                    source: "/download",
+                    expected_size: Some(payload.len() as u64),
+                    resume: Some(&saved),
+                    destination: &output,
+                    expected_local: (identity, identity),
+                    current: &*current,
+                },
+                &mut journal,
+                Some(&mut |done, total| {
+                    progress.push((done, total));
+                    Ok(())
+                }),
+            )
+            .await;
+            if remote_matches {
+                assert_eq!(result.unwrap(), payload.len() as u64);
+                assert_eq!(std::fs::read(&output).unwrap(), payload);
+                assert_eq!(
+                    crate::transfer_jobs::LocalIdentity::capture(
+                        &std::fs::File::open(&output).unwrap()
+                    )
+                    .unwrap(),
+                    stage.identity
+                );
+                assert!(!path.exists());
+                assert_eq!(progress.first(), Some(&(prefix_len, payload.len() as u64)));
+                assert!(
+                    matches!(journal.events.as_slice(), [DownloadCheckpointEvent::StageAdopted(adopted), DownloadCheckpointEvent::BeforePublish, DownloadCheckpointEvent::Published { size }] if adopted == &saved && *size == payload.len() as u64)
+                );
+                let end = journal.prefixes.last().unwrap();
+                assert_eq!(end.offset, payload.len() as u64);
+                assert_eq!(end.prefix_sha256, <[u8; 32]>::from(Sha256::digest(payload)));
+            } else {
+                assert!(matches!(
+                    result,
+                    Err(CheckpointedDownloadError::Files(
+                        file_client::Error::Remote {
+                            code: rpc::ErrorCode::Conflict,
+                            ..
+                        }
+                    ))
+                ));
+                assert!(journal.events.is_empty());
+                assert!(journal.prefixes.is_empty());
+                assert!(progress.is_empty());
+                assert!(!output.exists());
+                assert_eq!(std::fs::read(&path).unwrap(), b"g3f8xx");
+            }
+            server.await.unwrap();
+        }
+    }
+
+    async fn send_chunk(peer: &mut DuplexStream, id: u32, offset: u64, data: &[u8], eof: bool) {
+        reply(
+            peer,
+            id,
+            rpc::Result::Read {
+                offset: offset.to_string(),
+                length: data.len() as u32,
+                eof,
+            },
+        )
+        .await;
+        let mut bytes = id.to_be_bytes().to_vec();
+        bytes.extend_from_slice(data);
+        wire::write_frame(peer, rpc::DATA, &bytes).await.unwrap();
     }
 }

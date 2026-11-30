@@ -4,7 +4,7 @@ use super::{JobError, ProfileId, TransferJob, MAX_JOBS};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-const VERSION: u16 = 1;
+const VERSION: u16 = 2;
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -87,8 +87,31 @@ mod platform {
                     if bytes.len() as u64 > MAX_BYTES || file_stamp(&file)? != stamp {
                         return Err(io::ErrorKind::InvalidData.into());
                     }
-                    let snapshot: Snapshot =
+                    let mut snapshot: Snapshot =
                         serde_json::from_slice(&bytes).map_err(|_| io::ErrorKind::InvalidData)?;
+                    if snapshot.version == 1 {
+                        // V1 could not own a resumable prefix. Never interpret
+                        // injected checkpoint metadata as an old-format grant.
+                        if snapshot
+                            .jobs
+                            .iter()
+                            .any(|job| job.download_resume.is_some())
+                        {
+                            return Err(io::ErrorKind::InvalidData.into());
+                        }
+                        for job in &mut snapshot.jobs {
+                            // V1 did not retain whether an earlier attempt had
+                            // streamed before cleaning its stage and requeueing.
+                            // Only never-attempted work is known to be fresh.
+                            job.restart_required = job.attempt != 0
+                                && !matches!(
+                                    job.phase,
+                                    crate::transfer_jobs::JobPhase::Completed
+                                        | crate::transfer_jobs::JobPhase::Cancelled
+                                );
+                        }
+                        snapshot.version = VERSION;
+                    }
                     if !snapshot.valid() {
                         return Err(io::ErrorKind::InvalidData.into());
                     }

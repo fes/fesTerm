@@ -382,6 +382,29 @@ range retires the dedicated stream. The client issues Close only at a complete
 wire boundary and selects the legacy path before opening the file. The
 local publisher still owns staging, cleanup and final publication.
 
+## Optional held download prefix digest
+
+A reviewed HOST can advertise `read_prefix_digest` in its existing operation
+list. The request takes a connection-local read handle and a canonical offset
+no greater than the open file size. The reply echoes the offset and includes
+the open file metadata and exactly 32 SHA-256 digest bytes as a JSON array.
+It hashes the bytes from zero up to the offset and sends no DATA frame.
+
+The operation uses the existing protected request and disclosure checks,
+validates the rooted open file and its change stamp before and after hashing,
+and checks cancellation and the operation's 30-second deadline between
+fixed-size reads. It uses one bounded native buffer and retains the stream's
+charge while native work drains. Older clients ignore the optional name. When
+the name is absent, a client can verify a prefix with ordinary bounded
+`read` requests on the same open handle. It must honor a refusal from a
+HOST that advertises the operation.
+
+The digest verifies prefix contents on the current held handle. It is neither
+a stable file identity across connections nor evidence of unchanged suffix
+bytes during an interruption. After verification, the caller can read from
+the offset on that same handle and apply the ordinary per-read checks. Local
+staging and publication remain the caller's responsibility.
+
 ## Uploads, replacement and cancellation
 
 Create is the default (`expected:null`): an existing destination refuses, both

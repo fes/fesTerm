@@ -11,15 +11,16 @@
 
 use festerm_session::TerminalSize;
 use festerm_sftp::{
-    CancelToken, ClientConfig, ConflictPolicy, Direction, Entry, EntryKind, ListOptions, LocalFs,
-    LocalWriteAdmission, PaneFs, SftpClient, SftpError, SortKey, SortOrder, TransferConfig,
-    TransferEvent, TransferInfo, TransferManager, TransferPublicationCheckpoint,
+    CancelToken, ClientConfig, ConflictPolicy, Direction, DownloadResume, Entry, EntryKind,
+    ListOptions, LocalFs, LocalWriteAdmission, PaneFs, SftpClient, SftpError, SortKey, SortOrder,
+    TransferConfig, TransferEvent, TransferInfo, TransferManager, TransferPublicationCheckpoint,
     TransferPublicationObserver, TransferPublicationOutcome, TransferRequest, TransferState,
 };
 use festerm_ssh::{
     connect_gui_sftp_session, GuiSftpSessionConnectOutcome, HostIdentity, HostTrustDecision,
     SshAuthentication, SshConnectionProfile, SshPrivateKey,
 };
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     future::Future,
@@ -827,6 +828,180 @@ fn checkpointed_upload_reports_undurable_result_and_ignores_remembered_replace()
     assert!(partials(&scratch.server).is_empty());
     assert_eq!(journal.checkpoints.lock().unwrap().len(), 2);
     assert_eq!(journal.stage_intents.load(Ordering::SeqCst), 1);
+}
+
+type DownloadCheckpointFuture<'a> =
+    Pin<Box<dyn Future<Output = festerm_sftp::Result<()>> + Send + 'a>>;
+
+#[derive(Default)]
+struct DownloadJournal {
+    resume: Mutex<Option<DownloadResume>>,
+    stop_first: AtomicBool,
+    adopted: AtomicU64,
+    created: AtomicUsize,
+    published: AtomicBool,
+}
+
+impl TransferPublicationObserver for DownloadJournal {
+    fn download_checkpoints_enabled(&self) -> bool {
+        true
+    }
+    fn download_resume(&self) -> festerm_sftp::Result<Option<DownloadResume>> {
+        Ok(self.resume.lock().unwrap().clone())
+    }
+    fn download_adopted<'a>(
+        &'a self,
+        resume: &'a DownloadResume,
+        file: &'a fs::File,
+    ) -> DownloadCheckpointFuture<'a> {
+        Box::pin(async move {
+            let metadata = file.metadata().unwrap();
+            assert_eq!(metadata.ino(), resume.inode);
+            assert!(
+                metadata.len() > resume.offset,
+                "adoption proof precedes truncation"
+            );
+            self.adopted.store(resume.offset, Ordering::SeqCst);
+            Ok(())
+        })
+    }
+    fn download_prefix_synced<'a>(
+        &'a self,
+        resume: &'a DownloadResume,
+        file: &'a fs::File,
+    ) -> DownloadCheckpointFuture<'a> {
+        Box::pin(async move {
+            assert_eq!(file.metadata().unwrap().len(), resume.offset);
+            let mut record = self.resume.lock().unwrap();
+            assert!(record
+                .as_ref()
+                .is_none_or(|previous| previous.offset < resume.offset));
+            *record = Some(resume.clone());
+            if self.stop_first.swap(false, Ordering::SeqCst) {
+                Err(SftpError::Cancelled)
+            } else {
+                Ok(())
+            }
+        })
+    }
+    fn retain_download_partial(&self, name: &str, file: &fs::File) -> bool {
+        self.resume.lock().unwrap().as_ref().is_some_and(|record| {
+            record.name == name && record.inode == file.metadata().unwrap().ino()
+        })
+    }
+    fn check_current(&self) -> festerm_sftp::Result<()> {
+        Ok(())
+    }
+    fn check_local_source(&self, _: &fs::File) -> festerm_sftp::Result<()> {
+        unreachable!()
+    }
+    fn check_local_destination(
+        &self,
+        root: &fs::File,
+        parent: &fs::File,
+    ) -> festerm_sftp::Result<()> {
+        assert_eq!(
+            root.metadata().unwrap().ino(),
+            parent.metadata().unwrap().ino()
+        );
+        Ok(())
+    }
+    fn check_remote_source(&self, _: &Entry) -> festerm_sftp::Result<()> {
+        Ok(())
+    }
+    fn stage_begin(&self) -> DownloadCheckpointFuture<'_> {
+        Box::pin(async { Ok(()) })
+    }
+    fn local_stage_created<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a fs::File,
+    ) -> DownloadCheckpointFuture<'a> {
+        self.created.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(()) })
+    }
+    fn local_stage_removed<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a fs::File,
+    ) -> DownloadCheckpointFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+    fn checkpoint(&self, event: TransferPublicationCheckpoint) -> DownloadCheckpointFuture<'_> {
+        if matches!(
+            event,
+            TransferPublicationCheckpoint::Result {
+                outcome: TransferPublicationOutcome::Published,
+                ..
+            }
+        ) {
+            self.published.store(true, Ordering::SeqCst);
+        }
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[test]
+#[ignore = "needs scripts/run-sftp-integration.sh"]
+fn checkpointed_download_adopts_same_stage_after_remote_prefix_verification() {
+    let scratch = Scratch::new("checkpointed-download");
+    let remote = scratch.server.join("source.bin");
+    write_pattern_file(&remote, 384 * 1024 + 9, 478);
+    let source = fs::read(&remote).unwrap();
+    let modified = fs::metadata(&remote).unwrap().modified().unwrap();
+    let request = TransferRequest::download(scratch.remote("source.bin"), "");
+    let journal = Arc::new(DownloadJournal::default());
+    journal.stop_first.store(true, Ordering::SeqCst);
+    let run = || {
+        let manager = manager(&connect(), &scratch);
+        let id = manager
+            .enqueue_checkpointed(request.clone(), journal.clone())
+            .unwrap();
+        wait_finished(&manager, id).state
+    };
+
+    assert_eq!(run(), TransferState::Cancelled);
+    let checkpoint = journal.resume.lock().unwrap().clone().unwrap();
+    assert!(checkpoint.offset > 0 && checkpoint.offset < source.len() as u64);
+    let digest: [u8; 32] = Sha256::digest(&source[..checkpoint.offset as usize]).into();
+    assert_eq!(checkpoint.prefix_sha256, digest);
+    let stage = scratch.sandbox.join(&checkpoint.name);
+    let final_path = scratch.sandbox.join("source.bin");
+    assert!(!final_path.exists());
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&stage)
+        .unwrap()
+        .write_all(b"uncommitted crash tail")
+        .unwrap();
+
+    let mut changed = source.clone();
+    changed[0] ^= 1;
+    fs::write(&remote, changed).unwrap();
+    fs::File::open(&remote)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    assert!(matches!(
+        run(),
+        TransferState::Failed(SftpError::PermissionDenied(_))
+    ));
+    assert_eq!(journal.adopted.load(Ordering::SeqCst), 0);
+    assert!(!final_path.exists());
+    assert!(fs::metadata(&stage).unwrap().len() > checkpoint.offset);
+
+    fs::write(&remote, &source).unwrap();
+    fs::File::open(&remote)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    assert_eq!(run(), TransferState::Completed);
+    assert_eq!(journal.created.load(Ordering::SeqCst), 1);
+    assert_eq!(journal.adopted.load(Ordering::SeqCst), checkpoint.offset);
+    assert_eq!(fs::metadata(&final_path).unwrap().ino(), checkpoint.inode);
+    assert_eq!(fs::read(final_path).unwrap(), source);
+    assert!(!stage.exists());
+    assert!(journal.published.load(Ordering::SeqCst));
 }
 
 #[test]

@@ -1010,3 +1010,18 @@ fixture compares the same bytes with and without the optional operation.
 Additional fixtures cover per-chunk protected admission, cancellation and
 deadline retirement. Physical network throughput and native runtime remain
 separate qualification.
+
+## Prefix verification for detached HOST download recovery
+
+The additive [`read_prefix_digest` operation](../dev-tunnel-files-protocol.md#optional-held-download-prefix-digest)
+verifies a local durable prefix without transmitting those bytes again. It
+hashes the prefix of the current held read handle with bounded memory and
+revalidates its rooted identity and change stamp before disclosure. The client
+selects ordinary same-handle reads for prefix verification when an older
+HOST does not advertise the operation. The first suffix request uses the
+verified offset on that same handle. A mismatch prevents suffix writes.
+
+This establishes equality of the accepted prefix with the current remote
+file. It does not assert an immutable remote version across connections or
+grant permission to publish a local stage. Validation impact covers
+GUI:DTFILES-03 and GUI:MOB-14.
