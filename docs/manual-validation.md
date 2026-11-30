@@ -2284,6 +2284,16 @@ native iOS lock/Resume and Android HOST/SFTP interruption/reopen separately;
 earlier restart-only passes do not qualify the new offset path. Uploads and
 legacy jobs without a safe byte checkpoint must visibly say Restart transfer.
 
+Android source `61169b58` passed separate SFTP and signed Linux HOST33
+process-loss checks with a nonrepeating 256 MiB fixture. Each stopped after a
+durable 1,114,112-byte prefix, recovered in attempt two using the same private
+inode, completed with the expected SHA-256, and settled custody. The HOST pair
+uses the older server's prefix-read fallback; it does not qualify the new
+negotiated server digest. Earlier job fields and recipes were preserved.
+TestFlight 0.17.33(2611300609) is available for the remaining physical iPhone
+lock/Resume offset check. Detailed attribution is in the scoped HOST background
+components record below.
+
 MOB-14 has [scoped Android SFTP components](../validation/dev-tunnels/mobile-background-transfer-native-components.json):
 background upload/download with matching hashes, warm Activity recreation,
 manual foreground recovery after process termination, verified Cancel/lock

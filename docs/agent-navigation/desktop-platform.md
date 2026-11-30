@@ -1,16 +1,16 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "dec376e9e2846ece66f08597d11a6d02f00ecdefba64166dbc6c047e305bd1bd"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8c7a78260d0c47f6120b2be2dfe627295aa3cd9e8fc59bdb4b9fca404aca9dbe"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns desktop packaging gates, live native smoke validation, and OS wake/privacy bridge behavior for packaged desktop builds.
+Owns desktop packaging gates, live native smoke validation, and OS wake/open-document bridges for packaged desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
 ## Packaging gate
 
-Use for: Which packaged build can self-update, and what install gate does it enforce?
+Use for: Which packaged build can self-update and what install gate does it enforce?
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating gate.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Owns public-key gating, scheduling, and the install-worker flow.
@@ -25,7 +25,7 @@ Caveats:
 
 ## Native smoke
 
-Use for: Does the app pass a live native-window PTY smoke test in CI?
+Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Real-window smoke driver used only in scheduled CI.
 - [`from_environment`](../../app/festerm/src/native_smoke.rs) — Reads one smoke env and resolves the required child path.

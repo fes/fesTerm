@@ -1065,9 +1065,13 @@ mod tests {
 
     #[test]
     fn started_uncheckpointed_work_requires_explicit_restart_after_transport_or_process_loss() {
-        let mut recipes = vec![fixture_recipe(), upload_recipe()];
+        let recipes = vec![fixture_recipe(), upload_recipe()];
         #[cfg(feature = "host-clients")]
-        recipes.extend([host_recipe(false, false), host_recipe(true, true)]);
+        let recipes = {
+            let mut recipes = recipes;
+            recipes.extend([host_recipe(false, false), host_recipe(true, true)]);
+            recipes
+        };
         for recipe in recipes {
             let (_temp, path, mut jobs) = store();
             let id = jobs.admit(vec![recipe]).unwrap().remove(0);

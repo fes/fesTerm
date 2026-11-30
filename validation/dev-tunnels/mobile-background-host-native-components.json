@@ -2,7 +2,7 @@
   "record_version": 1,
   "date_utc": "2026-11-29",
   "tracker": "https://github.com/fes/fesTerm/issues/991",
-  "status": "Earlier attributed background transfer, cancellation, cleanup and reconnect components remain accepted. Owner-required true byte-offset download Resume has automated and isolated OpenSSH coverage; matching Android HOST/SFTP and physical iPhone offset checks plus fresh CI remain pending.",
+  "status": "True byte-offset download Resume passed deterministic, isolated OpenSSH and native Android SFTP/HOST cold recovery. Matching physical iPhone lock/resume confirmation and fresh corrected CI remain pending; earlier background components retain attribution.",
   "item26_complete": false,
   "combined_release_qualified": false,
   "client": {
@@ -37,7 +37,7 @@
   "diagnosis": "The live opening EOF cause was not proven. Source review found that initial HOST policy reads lacked the Busy-only retry already used by established requests. Do not infer occupied slots from EOF.",
   "cleanup": "Owned emulator exited 0 with empty process group and absent console ports; both temporarily suspended VMs restored. Pre-existing ADB server PID51981 from 15 November preserved. Owned source/final files retained for the next native check; no notification or timeout settings changed.",
   "remaining": [
-    "True byte-offset download recovery on matching Android HOST/SFTP and physical iPhone builds; previously accepted recovery restarted from zero.",
+    "Matching physical iPhone lock/resume byte-offset check on 0.17.33(2611300609); prior physical recovery restarted at zero. Android SFTP/HOST positive-offset process-loss recovery now passed at61169b58.",
     "Fresh applicable CI and matching package/native follow-through before merge/release.",
     "Full device network outages, uniform mobile/server background cross-products and immutable original source-version guarantees are not claimed."
   ],
@@ -396,7 +396,7 @@
   "verified_download_offset_components": {
     "source_parent": "a9f96655caf6dc6a5b1392f0a3cf59860ac0d16c",
     "changed_rust_manifest_content_sha256": "dd385df486814a436da5941a8851582b2eb559f804768c035ace672eb2354235",
-    "status": "Automated and real OpenSSH components passed; native mobile offset recovery pending.",
+    "status": "Automated, isolated OpenSSH and Android SFTP/HOST cold-recovery offset components passed; matching physical iPhone lock/resume confirmation and fresh corrected CI pending.",
     "tests": {
       "mobile_host": {
         "passed": 538,
@@ -430,6 +430,80 @@
       "log_sha256": "addfa39fa6010706d72751c5469ca7edfb53012453c3dbf27837c6f3c7741d0b",
       "result": "Positive saved cursor, remote prefix mismatch refused despite unchanged size/mtime, restored source resumed same private inode and exact final bytes. Isolated loopback listener closed and original private fixture directory restored."
     },
-    "scope": "SFTP prefix verification rereads the prefix over the network but never rewrites it locally; supporting HOSTs negotiate held-source digest. Missing verified checkpoints, uploads and previously attempted V1 jobs require explicit Restart transfer. No upload offset-resume claim."
+    "scope": "SFTP prefix verification rereads the prefix over the network but never rewrites it locally; supporting HOSTs negotiate held-source digest. Missing verified checkpoints, uploads and previously attempted V1 jobs require explicit Restart transfer. No upload offset-resume claim.",
+    "implementation_source": "61169b58c2aff7e7f6be3ba5cbec5052104c2907",
+    "android_native": {
+      "source": "61169b58c2aff7e7f6be3ba5cbec5052104c2907",
+      "apk_sha256": "43ed7253b74638bbb57d9738f86517beee738f95a3edb40a1deea005712ab513",
+      "signer_sha256": "7f84ada8dfc60ce7895967e0ae9076f370e7f554a0ebb6299838a6f947f87b9c",
+      "fixture_bytes": 268435456,
+      "fixture_sha256": "b583e8ea25f88de27e16c1592ca71f7fec0c3228582052547b000ccbbaed42d1",
+      "fixture_nonrepeating": true,
+      "sftp": {
+        "result": "PASS native Android SFTP positive offset cold recovery",
+        "source": "61169b58c2aff7e7f6be3ba5cbec5052104c2907",
+        "job_id": "0b5dc4df-6b6f-4674-a7d7-1f9e9993142d",
+        "offset_at_stop": 1114112,
+        "same_stage_inode": 57790,
+        "final_bytes": 268435456,
+        "sha256": "b583e8ea25f88de27e16c1592ca71f7fec0c3228582052547b000ccbbaed42d1",
+        "attempt": 2,
+        "custody_settled": true,
+        "wire_claim": "SFTP prefix reread for proof; remaining local writes append, no reduced network traffic claim."
+      },
+      "host": {
+        "result": "PASS native Android HOST positive offset cold recovery",
+        "source": "61169b58c2aff7e7f6be3ba5cbec5052104c2907",
+        "server_source": "863c808209eadb4c496ada614aa33cfee385d952",
+        "job_id": "527fa8dd-95cc-4f60-8d39-255d4c8d2170",
+        "offset_at_stop": 1114112,
+        "same_stage_inode": 57769,
+        "final_bytes": 268435456,
+        "sha256": "b583e8ea25f88de27e16c1592ca71f7fec0c3228582052547b000ccbbaed42d1",
+        "attempt": 2,
+        "custody_settled": true,
+        "observed_streaming_same_stage": true,
+        "wire_claim": "Existing signed HOST33 uses READ prefix verification fallback; new digest capability not qualified by this native pair."
+      },
+      "metadata": "All earlier journal fields and immutable recipes preserved; V2 adds fields. Profile settings preserved with expected saved-SFTP last-used timestamp change only. Both exact completed owned output fixtures removed after verification; an older completed R11 test fixture was hash-verified and archived outside the emulator to allow APK installation. No partial or record was removed to make install succeed.",
+      "closure": "Owned emulator exited0 with empty group, console ports and serial absent, original VM states restored, original ADB process/birth preserved, SFTP listener closed, original fixture directory retained, and lab lock released. Linux HOST and unlocked secret service retained identities; no HOST restarts.",
+      "private_receipts": [
+        {
+          "filename": "sftp-cut-proof.json",
+          "sha256": "08d2166c62f5ee0177d5e1f2413564d7e1cd213d645ba9605244b814f254435f"
+        },
+        {
+          "filename": "sftp-result.json",
+          "sha256": "227b399b42e35d645f7a459b3f2d3e7daa5d0c496cb507f3a002e758a12fb4bf"
+        },
+        {
+          "filename": "host-cut-proof.json",
+          "sha256": "fa92a4af9814532813fa7123c4fa1b25d4e9e2302868bd30c698c043531c25e7"
+        },
+        {
+          "filename": "host-result.json",
+          "sha256": "e49c315ffcebb331f837f3ca9eb8184eac43cd357d439d7d9ab00c9f02cc2166"
+        },
+        {
+          "filename": "metadata-preservation.json",
+          "sha256": "67b8ebf09703c6af717e238e7c9239b06569b0b756061e292ccff3e6e09f6952"
+        },
+        {
+          "filename": "closure.json",
+          "sha256": "db9c20c2971437c958295a474606fa4b541ac7ef7450606c2f9749a325028894"
+        },
+        {
+          "filename": "owned-completed-fixture-cleanup.json",
+          "sha256": "b9c1835441506239c3b11df8a8db48143fcde7dc57ec0c57ba9c9e4296722cef"
+        }
+      ]
+    },
+    "ios_beta": {
+      "source": "61169b58c2aff7e7f6be3ba5cbec5052104c2907",
+      "version": "0.17.33",
+      "build": "2611300609",
+      "apple_processing": "VALID",
+      "physical_offset_result": "pending owner response"
+    }
   }
 }
