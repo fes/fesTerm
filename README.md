@@ -105,15 +105,23 @@ qualification remains open; production HOME access is unchanged. On macOS, the
 new allowlist requires the qualified 27.2.1 native containment boundary; older
 systems retain the existing singleton behavior.
 
-Mobile background file jobs are in implementation under
+Mobile background file jobs are accepted at the component scope recorded in
 [ADR 0090](docs/adr/0090-mobile-background-transfer-jobs.md): a default-on durable
 queue, bounded native time and fresh pinned reconnection. Interrupted downloads
 retain a verified private prefix and resume at its durable byte offset; jobs
-without such a checkpoint offer an explicit restart.
-Attributed Android native components qualify background byte transfers,
-active cancellation and folder restoration; the owner also confirmed a physical
-iPhone 64 MiB download completed while another app remained open. Remaining
-cleanup/lifecycle gates and exact build attribution are recorded under MOB-14.
+without such a checkpoint offer an explicit restart. Attributed Android SFTP/HOST
+components qualify background transfers, cancellation, folder restoration and
+same-stage process-loss recovery. The owner confirmed physical iPhone background
+completion on TestFlight 0.17.32 (2611300119), cleanup and lifecycle recovery on
+0.17.33 (2611300315), and lock/unlock byte-offset Resume and completion on
+0.17.33 (2611300609). Build attribution and remaining wider checks stay in MOB-14;
+this does not claim every background client/server combination or older-iOS
+OS-granted execution. Official release qualification remains separate.
+
+The completed [background shell continuity investigation](docs/mobile-background-shell-continuity.md)
+recommends keeping transfer runtime scoped to real transfers and retaining
+foreground reattachment to the exact durable Dev Tunnels shell. It enables no
+new background-shell runtime and makes no indefinite connection promise.
 
 An independent [read-only observation protocol](docs/remote-observation-protocol.md)
 adds explicitly approved roots, revision-checked offset reads, bounded native

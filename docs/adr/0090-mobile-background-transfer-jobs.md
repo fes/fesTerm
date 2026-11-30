@@ -1,6 +1,6 @@
 # ADR 0090: Mobile background transfer jobs and recovery
 
-- **Status:** Proposed
+- **Status:** Accepted (item26 component scope, 2026-11-30)
 - **Date:** 2026-11-29
 - **Supersedes:** None; extends ADRs 0055, 0060 and 0067
 
@@ -315,3 +315,9 @@ silently includes a job that completes after the click.
   OS-granted iOS background time. Preserve failures and scope attribution.
 - **Coverage superseded:** None. Earlier foreground/native component passes
   retain their attribution and do not qualify the new background owner.
+
+## Follow-on investigation
+
+[Item27](../mobile-background-shell-continuity.md) evaluates bounded shell
+continuity separately. Transfer runtime does not authorize background shell
+requests or a shared keepalive grant. Its recommendation adds no runtime behavior.

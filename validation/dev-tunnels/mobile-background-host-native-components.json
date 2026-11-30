@@ -2,8 +2,8 @@
   "record_version": 1,
   "date_utc": "2026-11-29",
   "tracker": "https://github.com/fes/fesTerm/issues/991",
-  "status": "True byte-offset download Resume passed deterministic, isolated OpenSSH and native Android SFTP/HOST cold recovery. Matching physical iPhone lock/resume confirmation and fresh corrected CI remain pending; earlier background components retain attribution.",
-  "item26_complete": false,
+  "status": "Item26 accepted after source134d7fef six-workflow green CI, native Android SFTP/HOST offset recovery, and owner-confirmed physical iPhone byte-offset lock/Resume completion on build2611300609. Merge46bd9497 retains the exact tested tree; official release qualification remains separate.",
+  "item26_complete": true,
   "combined_release_qualified": false,
   "client": {
     "source": "cfbf38f88ef5f1b9410efc7ca6531d54966b6173",
@@ -37,8 +37,7 @@
   "diagnosis": "The live opening EOF cause was not proven. Source review found that initial HOST policy reads lacked the Busy-only retry already used by established requests. Do not infer occupied slots from EOF.",
   "cleanup": "Owned emulator exited 0 with empty process group and absent console ports; both temporarily suspended VMs restored. Pre-existing ADB server PID51981 from 15 November preserved. Owned source/final files retained for the next native check; no notification or timeout settings changed.",
   "remaining": [
-    "Matching physical iPhone lock/resume byte-offset check on 0.17.33(2611300609); prior physical recovery restarted at zero. Android SFTP/HOST positive-offset process-loss recovery now passed at61169b58.",
-    "Fresh applicable CI and matching package/native follow-through before merge/release.",
+    "Official0.17.33 signed release and normal installed Mac frontend/HOST update are tracked separately from accepted mobile source/components.",
     "Full device network outages, uniform mobile/server background cross-products and immutable original source-version guarantees are not claimed."
   ],
   "private_artifact_receipts": [
@@ -396,7 +395,7 @@
   "verified_download_offset_components": {
     "source_parent": "a9f96655caf6dc6a5b1392f0a3cf59860ac0d16c",
     "changed_rust_manifest_content_sha256": "dd385df486814a436da5941a8851582b2eb559f804768c035ace672eb2354235",
-    "status": "Automated, isolated OpenSSH and Android SFTP/HOST cold-recovery offset components passed; matching physical iPhone lock/resume confirmation and fresh corrected CI pending.",
+    "status": "Accepted scoped automated, isolated OpenSSH, Android SFTP/HOST process-loss and physical iPhone lock/Resume offset components. Source and device attribution remain separate.",
     "tests": {
       "mobile_host": {
         "passed": 538,
@@ -503,7 +502,18 @@
       "version": "0.17.33",
       "build": "2611300609",
       "apple_processing": "VALID",
-      "physical_offset_result": "pending owner response"
+      "physical_offset_result": "PASS owner report: Continues from saved bytes and finishes after lock/unlock and Resume, on30November2026. Exact cursor and final hash were not independently captured."
+    },
+    "final_reviewed_head": "134d7feffc19f6e5cfca2b769e0137387dc239fe",
+    "merged_main": "46bd9497af91e3cbe4be88547d117a70d86944f7",
+    "final_ci": {
+      "CI": 46366634431,
+      "packages": 46366634256,
+      "Android": 46366634243,
+      "iOS": 46366634496,
+      "PSRP": 46366634202,
+      "navigation": 46367108641,
+      "conclusion": "all applicable success; draft-only navigation intentionally skipped"
     }
   }
 }
