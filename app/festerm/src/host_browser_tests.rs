@@ -2000,7 +2000,7 @@ fn full_page_host_selection_stays_inline_and_seven_sessions_scroll_in_short_wind
         .with_size(egui::vec2(752.0, 516.0))
         .build_ui_state(|ui, app: &mut FesTermApp| app.ui_content(ui), app);
     harness
-        .get_by_label_contains("Dev Tunnel · Experimental")
+        .get_by_label("Dev Tunnel — Connect to a remote host")
         .click();
     harness.run_steps(3);
     let directory_heading = harness.get_by_label("Find & Connect").rect();

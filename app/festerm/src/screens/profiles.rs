@@ -668,7 +668,7 @@ fn profile_table_item(profile: &Profile, configuration: &Configuration) -> Profi
                 .account()
                 .and_then(|key| configuration.account(key))
                 .map(|account| format!("GitHub · {}", account.login()))
-                .unwrap_or_else(|| "Experimental".to_owned()),
+                .unwrap_or_else(|| "Dev Tunnel".to_owned()),
         ),
         Profile::Local(local) => (
             ProfileTableKind::Local,
@@ -1848,7 +1848,7 @@ pub(crate) fn show_profiles(
             let mut back_to_list = false;
             show_bounded_content_scroll(ui, (tab_id, "edit_dev_tunnel_profile"), |ui| {
                 dev_tunnel_card(ui, if draft.original_id.is_some() { "Edit Dev Tunnel Profile" } else { "New Dev Tunnel Profile" }, Some(&mut back_to_list), |ui| {
-                ssh_section_heading(ui, "Profile · Experimental");
+                ssh_section_heading(ui, "Profile");
                 ui.horizontal_wrapped(|ui| {
                     #[cfg(feature = "experimental-dev-tunnels")]
                     if draft.original_id.is_none() && action_button(ui, ActionButtonRole::Secondary, "Paste setup JSON").clicked() {
@@ -2039,7 +2039,7 @@ pub(crate) fn show_profiles(
                                 )),
                             ),
                             ("SSH", ProfilesScreenMode::EditSsh(Box::default())),
-                            ("Dev Tunnel · Experimental", {
+                            ("Dev Tunnel", {
                                 #[cfg(feature = "experimental-dev-tunnels")]
                                 { ProfilesScreenMode::HostRecipes(Box::new(host_recipes::HostRecipesState::new_editor())) }
                                 #[cfg(not(feature = "experimental-dev-tunnels"))]

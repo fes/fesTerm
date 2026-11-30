@@ -1,59 +1,76 @@
-<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "b1b0a052d2a4e5e16fa49deee74b946fc08e24a8d6aa4d13fa152a3b53953d19"} -->
+<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "0b099bfd48eb97e466d6e2923f6d47d04e73aafa2e5928d3c46a728ec5f03d7f"} -->
 # Desktop application shell and screens
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-The desktop app shell owns settings, remote-access consent, and native host coordination across the GUI, worker, and session-sharing flows.
+Owns the egui shell, singleton screens, and command-driven routing that wires window state, tabs, sessions, and remote-access workflows together.
 
 Canonical docs: [docs/gui-design.md](../../docs/gui-design.md), [docs/ui-state-narrative.md](../../docs/ui-state-narrative.md)
 
+## App loop
+
+Use for: When a window starts, rebuilds, or dispatches screen actions during a frame.
+
+- [`FesTermApp`](../../app/festerm/src/app.rs) — Composition root for window state and shell UI.
+- [`logic`](../../app/festerm/src/app.rs) — Runs frame logic before rebuilding the app surface.
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — Single command bus screens emit instead of mutating tab state directly.
+
+Evidence:
+- [`docs/gui-design.md`](../../docs/gui-design.md) — Documents the singleton-surface and command-driven shell flow.
+- [`docs/ui-state-narrative.md`](../../docs/ui-state-narrative.md) — Describes how app state and frame logic are sequenced.
+
+Caveats:
+- Screen actions do not mutate live tab state directly.
+- Window and session concerns stay split between the composition root and per-tab state.
+
 ## Settings routing
 
-Use for: When Settings opens the remote access page or a screen action is dispatched.
+Use for: When Settings opens a drill-in page or a remote-access review is dispatched.
 
-- [`app/festerm/src/screens/settings.rs`](../../app/festerm/src/screens/settings.rs) — Routes the RemoteAccess page through the app command pipeline.
-- [`show`](../../app/festerm/src/desktop_remote_access/view.rs) — Renders the toggle, account chooser, diagnostics, and sign-in controls.
-- [`Action`](../../app/festerm/src/desktop_remote_access.rs) — App commands from access review, sign-in, and editing flows.
+- [`SettingsPage`](../../app/festerm/src/screens/settings.rs) — Single-window Settings navigation state and drill-in page model.
+- [`show_settings`](../../app/festerm/src/screens/settings.rs) — Renders the Settings surface and emits AppCommand values.
+- [`show_session_sharing`](../../app/festerm/src/desktop_remote_access/view.rs) — Renders the share review and recovery controls without mutating the live target.
 
 Evidence:
 - [`desktop_remote_access_master_checkbox_keeps_account_controls_conditional_and_reviewed`](../../app/festerm/src/desktop_remote_access/tests.rs) — Toggle and account controls stay synchronized with the current draft.
 - [`desktop_remote_access_review_is_invalidated_by_any_draft_edit`](../../app/festerm/src/desktop_remote_access/tests.rs) — Any draft edit invalidates a pending review before dispatch.
 
 Caveats:
-- Screen actions emit AppCommand values instead of mutating state directly.
-- The view is a recorded snapshot, not a promise of current endpoint readiness.
-- Access toggles are gated by scope, review state, and operating phase.
+- Remote access is gated by scope, review state, and operating phase, not just the checkbox.
+- The view is a snapshot; it does not prove live remote endpoint readiness.
 
 ## Native host flow
 
-Use for: When the worker refreshes status, enables or disables the host, or updates the signed bundle.
+Use for: When the worker refreshes status, enables or disables the host, or reviews a share recovery.
 
-- [`Controller`](../../app/festerm/src/desktop_remote_access.rs) — Owns backend execution, pending operations, and snapshoted state.
-- [`Operation`](../../app/festerm/src/desktop_remote_access.rs) — Reviewed actions that trigger refresh, enable, update, or disable flows.
-- [`acquire`](../../app/festerm/src/desktop_remote_access/native.rs) — Authenticates the current bundle and verifies host state before effects.
+- [`Controller`](../../app/festerm/src/desktop_remote_access.rs) — Owns backend execution, pending operations, and observed host snapshot state.
+- [`Operation`](../../app/festerm/src/desktop_remote_access.rs) — Reviewed actions that trigger refresh, enable, disable, and share flows.
+- [`show_session_sharing`](../../app/festerm/src/desktop_remote_access/view.rs) — Scoped session-sharing UX for exact-generation review and recovery.
 
 Evidence:
 - [`desktop_remote_access_native_refresh_never_promotes_legacy_or_enrolls_a_device`](../../app/festerm/src/desktop_remote_access/native_tests.rs) — Refresh cannot invent a live endpoint or enroll a device.
-- [`desktop_remote_access_final_scope_waits_for_real_contention_and_full_snapshot`](../../app/festerm/src/desktop_remote_access/native_tests.rs) — Final enable scope waits for true contention and a full protected snapshot.
+- [`desktop_remote_access_final_scope_waits_for_real_contention_and_full_snapshot`](../../app/festerm/src/desktop_remote_access/native_tests.rs) — Final enable scope waits for the true contention and full protected snapshot.
+- [`desktop_remote_access_sharing_native_original_parse_and_origin_refuse_without_namespace`](../../app/festerm/src/desktop_remote_access/native_tests.rs) — Recovery parsing rejects malformed or unqualified original metadata.
 
 Caveats:
-- Native completion and final-scope checks are exact and must match the expected epoch.
-- Failure logs classify only bounded exact codes; no interpolated URLs or credentials.
-- Observed state and host readiness are intentionally separate in this flow.
+- Native completion and final-scope checks are exact and expect the matching epoch.
+- Observed host state and endpoint readiness are intentionally distinct in this flow.
+- Share review must match the selected target, original provenance, and current epoch.
 
-## Session sharing
+## Launcher and profiles
 
-Use for: When a session is shared, resumed, or recovered across tabs and profiles.
+Use for: When the shell opens the launcher, tabs into the Profiles editor, or turns a form into a command.
 
-- [`show_session_sharing`](../../app/festerm/src/desktop_remote_access/view.rs) — Renders share review, recovery, and status controls without mutating the live target.
-- [`ShareTarget`](../../app/festerm/src/desktop_remote_access.rs) — Target session identity and source metadata used in a share review.
+- [`show_launcher`](../../app/festerm/src/screens.rs) — Builds the startup launcher and session entry points.
+- [`show_profiles`](../../app/festerm/src/screens/profiles.rs) — Renders profile list and editor modes, then emits commands.
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — Launchers and profile forms fan out into typed session start commands.
 
 Evidence:
-- [`desktop_remote_access_sharing_reviewed_recovery_uses_selected_target_and_typed_original`](../../app/festerm/src/desktop_remote_access/tests.rs) — Reviewed recovery keeps the selected target and original typed value.
-- [`desktop_remote_access_sharing_native_original_parse_and_origin_refuse_without_namespace`](../../app/festerm/src/desktop_remote_access/native_tests.rs) — Recovery parsing refuses malformed or unqualified original metadata.
+- [`docs/gui-design.md`](../../docs/gui-design.md) — Explains the singleton launcher, profiles, and command-oriented interaction model.
+- [`docs/ui-state-narrative.md`](../../docs/ui-state-narrative.md) — Tracks how user intent becomes screen state and then dispatched commands.
 
 Caveats:
-- Share review is invalidated by stale epoch, target, or current-share changes.
-- Operation metadata is distinct from the live session lifecycle and host status.
-- Recovery requires a valid authority match and original provenance, not just any share target.
+- The launcher is a screen view, not a session object; it emits commands instead of owning live session state.
+- Profile editor state is kept in temp UI data and resumed from the tab-local state key.
+- Session launch parameters are intentionally split between tiny UI drafts and terminal-creation commands.

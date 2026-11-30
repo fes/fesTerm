@@ -10,7 +10,7 @@ use festerm_config::host_recipes::{
 const REVIEW_NOTICE: &str =
     "Execution review required. Host/account identity and trust have not been verified here. Imported metadata never grants authority.";
 const OFFLINE_NOTICE: &str =
-    "Experimental · rendering and metadata editing stay offline. Review and connect is a separate foreground action; saving or importing never authorizes execution.";
+    "Rendering and metadata editing stay offline. Review and connect is a separate foreground action; saving or importing never authorizes execution.";
 
 #[cfg(test)]
 impl crate::tabs::AppState {

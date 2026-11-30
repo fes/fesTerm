@@ -238,7 +238,7 @@ fn main() -> eframe::Result<()> {
     #[cfg(feature = "experimental-dev-tunnels")]
     let tunnel_launch = match tunnel_activation::parse_env() {
         Ok(launch) => launch,
-        Err(_) => return show_document_activation_error("Experimental tunnel setup refused. Supply trusted destination metadata and a dedicated connect token through private input.".into()),
+        Err(_) => return show_document_activation_error("Dev Tunnel setup refused. Supply trusted destination metadata and a dedicated connect token through private input.".into()),
     };
     #[cfg(feature = "experimental-dev-tunnels")]
     let tunnel_requested = tunnel_launch.is_some();
