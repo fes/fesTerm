@@ -38,6 +38,27 @@ mod tests {
     use crate::transfer_jobs::{TransferDirection, TransferTarget};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    #[test]
+    fn native_progress_has_a_real_fraction_when_a_listing_omitted_size() {
+        assert_eq!(
+            native_progress(32, Some(64), 0, 1),
+            (500_000, Some(1_000_000))
+        );
+        assert_eq!(
+            native_progress(0, Some(0), 1, 2),
+            (1_000_000, Some(2_000_000))
+        );
+        assert_eq!(
+            native_progress(u64::MAX, Some(u64::MAX), 0, 1),
+            (1_000_000, Some(1_000_000))
+        );
+        assert_eq!(
+            native_progress(32, Some(64), 1, 2),
+            (1_500_000, Some(2_000_000))
+        );
+        assert_eq!(native_progress(0, None, 0, 2), (0, Some(2_000_000)));
+    }
+
     struct Engine(AtomicUsize);
     impl JobEngine for Engine {
         fn run(&self, _: &TransferRecipe, _: &AttemptContext) -> Result<(), AttemptFailure> {
@@ -417,6 +438,28 @@ mod tests {
     }
 }
 
+// A batch can know its file count before remote Stat has supplied byte totals.
+// File-weighted units keep native progress determinate without inventing bytes.
+const FILE_PROGRESS_UNITS: u64 = 1_000_000;
+fn native_progress(
+    done: u64,
+    current_total: Option<u64>,
+    file_index: u64,
+    file_count: u64,
+) -> (u64, Option<u64>) {
+    let total = file_count.max(1).saturating_mul(FILE_PROGRESS_UNITS);
+    let fraction = current_total.filter(|size| *size > 0).map_or(0, |size| {
+        ((u128::from(done.min(size)) * u128::from(FILE_PROGRESS_UNITS)) / u128::from(size)) as u64
+    });
+    (
+        file_index
+            .saturating_mul(FILE_PROGRESS_UNITS)
+            .saturating_add(fraction)
+            .min(total),
+        Some(total),
+    )
+}
+
 /// Implementations connect afresh to the captured target. They must verify
 /// account, host, root, source and destination before each side effect. Success
 /// means their publication checkpoint durably recorded the observed result.
@@ -434,8 +477,8 @@ pub(super) struct AttemptContext {
     local_root: PathBuf,
     wake: WakeRelay,
     progress: ProgressMap,
-    progress_base: u64,
-    progress_total: Option<u64>,
+    progress_index: u64,
+    progress_count: u64,
 }
 
 impl AttemptContext {
@@ -526,11 +569,14 @@ impl AttemptContext {
         if !jobs.current(&self.attempt) || self.time.check().is_err() {
             return;
         }
+        let mut total = total;
         if let Ok(mut progress) = self.progress.lock() {
+            total = total.or_else(|| progress.get(&self.attempt.id).and_then(|(_, total)| *total));
             progress.insert(self.attempt.id.clone(), (done, total));
         }
-        self.time
-            .progress(self.progress_base.saturating_add(done), self.progress_total);
+        let (completed, total) =
+            native_progress(done, total, self.progress_index, self.progress_count);
+        self.time.progress(completed, total);
         self.repaint();
     }
 }
@@ -781,14 +827,12 @@ impl TransferOwner {
                         None => time.start_recovery(cancellation),
                     };
                     let mut successful = true;
-                    let total = batch.iter().try_fold(0_u64, |total, (_, recipe, _)| {
-                        total.checked_add(recipe.source_size?)
-                    });
-                    let mut completed = 0_u64;
+                    let mut completed_files = 0_u64;
                     match native {
                         Ok(native) => {
                             let native = Arc::new(native);
                             *active_time = Some(native.clone());
+                            native.progress(0, Some(batch.len() as u64 * FILE_PROGRESS_UNITS));
                             for (id, recipe, cancel) in &batch {
                                 loop {
                                     if cancel.is_cancelled()
@@ -815,6 +859,8 @@ impl TransferOwner {
                                                 Some(
                                                     super::transfer_time::Stop::AuthorityChanged,
                                                 ) => PauseReason::AuthorityChanged,
+                                                Some(Stop::FiniteTimeExpired) => PauseReason::FiniteTimeExpired,
+                                                Some(Stop::ContinuedProcessingExpired) => PauseReason::ContinuedProcessingExpired,
                                                 _ => PauseReason::SystemStopped,
                                             };
                                                 let ids = batch
@@ -847,8 +893,8 @@ impl TransferOwner {
                                         local_root: local_root.clone(),
                                         wake: wake.clone(),
                                         progress: progress.clone(),
-                                        progress_base: completed,
-                                        progress_total: total,
+                                        progress_index: completed_files,
+                                        progress_count: batch.len() as u64,
                                     };
                                     let result = if context.attempt.retry_delay.is_zero() {
                                         context
@@ -903,6 +949,8 @@ impl TransferOwner {
                                                 super::transfer_time::Stop::AuthorityChanged => {
                                                     PauseReason::AuthorityChanged
                                                 }
+                                                Stop::FiniteTimeExpired => PauseReason::FiniteTimeExpired,
+                                                Stop::ContinuedProcessingExpired => PauseReason::ContinuedProcessingExpired,
                                                 _ => PauseReason::SystemStopped,
                                             }))
                                             }
@@ -925,15 +973,8 @@ impl TransferOwner {
                                     match phase {
                                         Some(JobPhase::Queued) => continue,
                                         Some(JobPhase::Completed) => {
-                                            let done = progress
-                                                .lock()
-                                                .ok()
-                                                .and_then(|progress| {
-                                                    progress.get(id).map(|(done, _)| *done)
-                                                })
-                                                .or(recipe.source_size)
-                                                .unwrap_or(0);
-                                            completed = completed.saturating_add(done);
+                                            completed_files += 1;
+                                            native.progress(completed_files * FILE_PROGRESS_UNITS, Some(batch.len() as u64 * FILE_PROGRESS_UNITS));
                                         }
                                         Some(
                                             JobPhase::Running
@@ -971,6 +1012,8 @@ impl TransferOwner {
                                         let _ = jobs.cancel_many(&ids);
                                         return;
                                     }
+                                    StartFailure::Stopped(Stop::FiniteTimeExpired) => PauseReason::FiniteTimeExpired,
+                                    StartFailure::Stopped(Stop::ContinuedProcessingExpired) => PauseReason::ContinuedProcessingExpired,
                                     StartFailure::Stopped(_) => PauseReason::SystemStopped,
                                 };
                                 let _ = jobs.pause_queued(&ids, reason);
@@ -1039,6 +1082,8 @@ impl TransferOwner {
                     PauseReason::Interrupted => "Transfer interrupted",
                     PauseReason::WorkerInterrupted => "Transfer interrupted. Resume when ready.",
                     PauseReason::SystemStopped => "Background time ended. Resume when ready.",
+                    PauseReason::FiniteTimeExpired => "Limited background time ended. Resume when ready.",
+                    PauseReason::ContinuedProcessingExpired => "Background processing ended. Resume when ready.",
                     PauseReason::DeviceLocked => "Transfer paused while the device was locked",
                     PauseReason::AuthorityChanged => "Review the original account and destination before resuming",
                     PauseReason::ReviewNeeded => "Review the source and destination before resuming",

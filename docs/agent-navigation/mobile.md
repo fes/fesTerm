@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e9b1fde24b39fc09658263e64533f0b480f2a179ae0c5f11d8d821411a4aac48"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "1d2bbd04b02ab5a12f9014eb66713f0632b2c09f93e89fe8dcc18ed8776ecddc"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,28 +12,28 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 
 Use for: When the app boots and installs the lock, window, and keyboard bridges before first draw.
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Starts native loop and installs lock/window/keyboard bridges before first draw
-- [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — Renders shell tabs and native actions after the runtime bridge exists
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the native loop and installs lock/window/keyboard bridges before first draw
+- [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — Renders tabs and native actions after the runtime bridge exists
 
 Evidence:
-- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Shows stale admissions are rejected after privacy invalidation
-- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Proves foreground retries refresh the epoch after lock/home
+- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Stale UI admissions never mint a fresh epoch after privacy invalidation
+- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Foreground retry after lock/home refreshes epoch before resuming
 
 Caveats:
-- Lock/window/key bridges must exist before the first draw.
+- Lock/window/keyboard bridges must exist before the first draw.
 - Privacy invalidation can retire the active epoch without repaint.
-- Native shell and hardware keys are installed before app UI paints.
+- Hardware keys and native shell are installed before app UI paints.
 
 ## Files pipeline
 
 Use for: When a user opens a remote or local file pane and decides whether to allow transfer or remote writes.
 
-- [`FilesSession`](../../app/festerm-mobile/src/files.rs) — Owns pane state, async listings, transfer decisions, and remote-write gating
-- [`show`](../../app/festerm-mobile/src/files_ui.rs) — Renders the pane UI and transfer/conflict sheets with admission checks
+- [`FilesSession`](../../app/festerm-mobile/src/files.rs) — Owns pane state, async listings, transfer decisions, and remote-write gates
+- [`show`](../../app/festerm-mobile/src/files_ui.rs) — Renders transfer and conflict sheets with admission checks before mutation
 
 Evidence:
 - [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Stale file admissions are rejected after privacy invalidation
-- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — File admissions refresh after device lock/home before retry
+- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — File admissions refresh after lock/home before retry
 
 Caveats:
 - Listings stay stale until generation matches the current request.
@@ -45,7 +45,7 @@ Caveats:
 Use for: When a saved host profile resumes, attaches, or follows create/attach/review flow.
 
 - [`connect_saved_host_profile`](../../app/festerm-mobile/src/host_clients.rs) — Loads a saved profile and continues offline host flow without minting authority
-- [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — Resolves attach/resume/create policy from saved intent and current authority
+- [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — Resolves attach/resume/create policy from saved intent and current host authority
 
 Evidence:
 - [`mobile_host_resume_only_accepts_new_authorized_generation_of_same_logical_never_creates`](../../app/festerm-mobile/src/host_clients_tests.rs) — Resume-only accepts only the same logical target with a fresh authorized generation
@@ -60,12 +60,12 @@ Caveats:
 
 Use for: When debugging live SSH suspension or Android keyboard and JNI ownership gates.
 
-- [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — Opt-in transient SSH/tunnel bridge while the app remains the terminal writer
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Bridges lifecycle, keyboard, privacy, and native callbacks into the JNI boundary
+- [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — Transient SSH bridge while the app remains the terminal writer
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Lifecycle, keyboard, privacy, JNI callbacks, and secure-mode ownership gates
 
 Evidence:
-- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Suspension retirement can happen without a fresh UI frame
-- [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — Keyboard and IME flags stay on the native side across secure modes
+- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Native suspension retires session state without waiting for a new UI frame
+- [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — Keyboard and IME flags stay native across secure-mode transitions
 
 Caveats:
 - Live session state must not leak across hidden or background transitions.

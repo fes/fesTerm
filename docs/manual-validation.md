@@ -2289,7 +2289,12 @@ folder/queue corrections require a fresh native check. A later client32 batch
 confirmed manual restoration of both folders and active HOST Cancel with stage
 cleanup, but brief return still closed Files and a longer return timed out while
 the independent job streamed. The new focus/native-foreground ordering fix
-requires a fresh native run; preserve the first failures. Physical iOS continued
+has a scoped client2ee/older HOST31 native pass for a two-second return with
+both folders and no reconnect UI, plus direct paused Resume controls. Profiles
+matched entry/R8 exactly; the journal comparison was not captured at its actual
+path. The normal signed Linux31→32 GUI update separately passed and preserved
+all original actors/settings. Fresh pair/throughput and active-return evidence
+remains required. Preserve the first failures. Physical iOS continued
 processing completion remains open. The owner reported background byte progress
 and the iOS continued-processing indicator on 0.17.32 (2611292247), followed by
 "Background time ended" and confusing recovery screens. This qualifies neither
@@ -2298,6 +2303,16 @@ durable queue directly, with newest jobs first and Resume/Cancel on each paused
 row; rejected Resume remains visible in that sheet. Mixed foreground/background
 queues retain the explicit Transfer queue action. Verify those routes after a
 failed Files reconnect as well as while browsing; preserve uncertain older jobs.
+On build 2611300011, the owner confirmed Resume starts bytes and remains visible,
+but the transfer again paused for background time. Its 64 MiB row remained
+indeterminate, exposing the omitted vetted-size progress flow. The client now
+reports validated totals before bytes, uses real native fractions and distinct
+finite/continued expiration explanations, and acknowledges iOS request
+invocation before returning from the foreground action (without waiting for a grant). Verify a new transfer's
+filled bar and rounded binary values, immediate Home, completion or an accurately
+explained pause, then explicit Resume/Cancel. These corrections need a new phone
+run; prior partial progress and Resume visibility do not establish completion.
+
 The first owner-phone large-file attempt had Background transfers off: the
 64 MiB foreground download was refused while the small README downloaded.
 Its generic destination error exposed a separate background-adapter defect:

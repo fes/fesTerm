@@ -219,6 +219,22 @@ the same sheet. Mixed foreground/background queues retain their separate
 background queue action; a browse reconnection is not a prerequisite for
 inspecting or explicitly resuming an independently owned job.
 
+Remote Stat supplies the vetted download size before stage allocation and the
+first byte. Progress retains that observed total even when the original listing
+omitted it; this advisory observation never changes the saved transfer recipe
+or its authority. The queue shows binary sizes and a proportional byte fill.
+Native batch progress uses consistent file-weighted units, primed before I/O;
+only durable Completed rows earn whole-file credit. This avoids an indeterminate
+zero fraction when metadata initially omitted sizes.
+
+The iOS foreground transfer action acknowledges the off-main scheduler
+invocation within a 100 ms budget, without waiting for the OS grant. The same
+worker retains the request through construction and submission; expired or
+cancelled requests cannot begin a late submission. Finite assertion
+expiration and continued-processing termination remain distinct paused reasons.
+The latter can also be the system Cancel action, which Apple does not distinguish.
+Neither reason authorizes automatic recovery or relaxes AppLock/root checks.
+
 ## Validation impact
 
 - **Invariants introduced or changed:** independent admitted transfer lifetime;

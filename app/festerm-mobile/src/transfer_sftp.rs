@@ -46,6 +46,7 @@ impl TransferPublicationObserver for Observer {
                 "The selected source changed. Review it again.".into(),
             ));
         }
+        self.context.progress(0, source.size);
         Ok(())
     }
     fn local_stage_created<'a>(

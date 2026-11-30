@@ -14,6 +14,10 @@ pub enum BackgroundTransferCapability {
 pub enum BackgroundTransferStop {
     /// The OS ended the assertion. Some platforms use this for system UI Cancel too.
     SystemStopped,
+    /// UIKit ended the app's finite background assertion.
+    FiniteTimeExpired,
+    /// iOS ended continued processing. Its callback can also mean system UI Cancel.
+    ContinuedProcessingExpired,
     UserCancelled,
     DeviceLocked,
 }
@@ -141,6 +145,120 @@ impl BackgroundTransferTask {
         self.native.finish(success);
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         let _ = success;
+    }
+}
+
+#[cfg(any(target_os = "ios", test))]
+mod construction {
+    use std::{sync::mpsc::SyncSender, time::Instant};
+
+    /// Acknowledge only after the worker invokes the scheduler. The request
+    /// remains on that worker. Acknowledgment is separate from OS acceptance.
+    pub(super) fn issue_and_acknowledge<T>(
+        deadline: Instant,
+        ready: SyncSender<()>,
+        is_live: impl Fn() -> bool,
+        construct: impl FnOnce() -> Option<T>,
+        issue: impl FnOnce(T, &dyn Fn() -> bool) -> bool,
+    ) {
+        let current = || Instant::now() < deadline && is_live();
+        if !current() {
+            return;
+        }
+        let Some(request) = construct() else { return };
+        if current() && issue(request, &current) && current() {
+            let _ = ready.send(());
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::{cell::Cell, sync::mpsc, time::Duration};
+
+        const TEST_BUDGET: Duration = Duration::from_secs(5);
+
+        #[test]
+        fn foreground_acknowledges_only_after_scheduler_invocation_returns() {
+            let (ready, receive) = mpsc::sync_channel(1);
+            let (entered, issuing) = mpsc::sync_channel(1);
+            let (returned, return_gate) = mpsc::sync_channel(1);
+            std::thread::scope(|scope| {
+                scope.spawn(move || {
+                    issue_and_acknowledge(
+                        Instant::now() + TEST_BUDGET,
+                        ready,
+                        || true,
+                        || Some(7),
+                        |request, current| {
+                            assert_eq!(request, 7);
+                            assert!(current());
+                            entered.send(()).unwrap();
+                            return_gate.recv_timeout(TEST_BUDGET).unwrap();
+                            true
+                        },
+                    );
+                });
+                issuing.recv_timeout(TEST_BUDGET).unwrap();
+                assert_eq!(receive.try_recv(), Err(mpsc::TryRecvError::Empty));
+                returned.send(()).unwrap();
+                receive.recv_timeout(TEST_BUDGET).unwrap();
+            });
+        }
+
+        #[test]
+        fn expired_cancelled_or_unissued_requests_are_not_acknowledged() {
+            let (ready, receive) = mpsc::sync_channel(1);
+            issue_and_acknowledge(
+                Instant::now(),
+                ready,
+                || true,
+                || -> Option<()> { panic!("expired request constructed") },
+                |_, _| panic!("expired request submitted"),
+            );
+            assert_eq!(receive.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+
+            for cancel_in_constructor in [false, true] {
+                let (ready, receive) = mpsc::sync_channel(1);
+                let live = Cell::new(true);
+                issue_and_acknowledge(
+                    Instant::now() + TEST_BUDGET,
+                    ready,
+                    || live.get(),
+                    || {
+                        if cancel_in_constructor {
+                            live.set(false);
+                            Some(())
+                        } else {
+                            None
+                        }
+                    },
+                    |_, _| panic!("failed or cancelled construction submitted"),
+                );
+                assert_eq!(receive.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+            }
+
+            for issued_before_cancellation in [false, true] {
+                let (ready, receive) = mpsc::sync_channel(1);
+                let entered = Cell::new(false);
+                let live = Cell::new(true);
+                issue_and_acknowledge(
+                    Instant::now() + TEST_BUDGET,
+                    ready,
+                    || live.get(),
+                    || Some(()),
+                    |_, _| {
+                        entered.set(true);
+                        if issued_before_cancellation {
+                            live.set(false);
+                        }
+                        issued_before_cancellation
+                    },
+                );
+                assert!(entered.get());
+                assert_eq!(receive.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+            }
+        }
     }
 }
 

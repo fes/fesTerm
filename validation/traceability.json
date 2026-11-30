@@ -6845,6 +6845,7 @@
         "lease_admission_expired_budget_preserves_busy",
         "native_authenticated_runtime_creation_retains_issuer_and_exact_end_authority",
         "native_authenticated_runtime_end_confirms_original_exact_gone_generation",
+        "native_authenticated_runtime_end_refuses_busy_before_stopping_generation",
         "native_runtime_end_outcome_diagnostics_are_content_free_and_variant_exact",
         "native_attachment_failure_diagnostics_include_temporary_takeover",
         "failed_native_attach_unwind_preserves_temporary_ownership_and_exact_pending_ticket",
@@ -8228,7 +8229,10 @@
         "read_range_amortizes_latency_and_keeps_old_host_fallback",
         "read_range_stall_or_cancel_retires_the_dedicated_stream_without_replay",
         "read_range_revalidates_real_rooted_bytes_before_each_chunk",
-        "read_range_pending_sink_write_cannot_resume_at_exact_deadline"
+        "read_range_pending_sink_write_cannot_resume_at_exact_deadline",
+        "native_progress_has_a_real_fraction_when_a_listing_omitted_size",
+        "foreground_acknowledges_only_after_scheduler_invocation_returns",
+        "expired_cancelled_or_unissued_requests_are_not_acknowledged"
       ],
       "manual_scenarios": [
         "MOB-14"

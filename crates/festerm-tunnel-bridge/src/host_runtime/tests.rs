@@ -2293,6 +2293,47 @@ async fn authenticated_runtime_terminal_role_uses_separate_bounded_framing() {
 }
 
 #[cfg(unix)]
+async fn client_end_after_fixture_contention(
+    fixture: &mut NativeRuntimeFixture,
+    end: &Arc<crate::host_client::EndIntent>,
+    mut on_busy: impl FnMut(),
+) -> crate::host_client::Outcome {
+    use crate::host_client::{Failure, Outcome};
+    use festerm_host_protocol::Refusal;
+
+    // A fresh native daemon can temporarily hold its generation lease.
+    // Only a typed Busy with this exact owned lease still unstopped permits
+    // a fixture retry. Busy can also follow a stop; that remains a failure.
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let outcome = client_end_worker(fixture, end.clone()).await;
+            if !matches!(
+                outcome,
+                Outcome::Failed(Failure::Control(Error::Refused(Refusal::Busy)))
+            ) {
+                return outcome;
+            }
+            assert!(!end.is_resolved());
+            assert_eq!(
+                fixture.lease(end.target())["stopped"].as_bool(),
+                Some(false),
+                "Busy requires an unstopped exact lease before retry"
+            );
+            on_busy();
+            let server = fixture.servers.pop().unwrap();
+            server.abort();
+            let _ = server.await;
+            let ssh = fixture.connections.pop().unwrap();
+            ssh.abort();
+            let _ = ssh.await;
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("exact native End remained busy within the fixture deadline")
+}
+
+#[cfg(unix)]
 #[tokio::test]
 #[ignore = "requires explicitly built owned native helper and fixture child"]
 async fn native_authenticated_runtime_end_confirms_original_exact_gone_generation() {
@@ -2309,10 +2350,13 @@ async fn native_authenticated_runtime_end_confirms_original_exact_gone_generatio
     let context = fixture.client_context();
     let end = Arc::new(crate::host_client::EndIntent::new(&context, target.clone()));
     let original = end.operation().clone();
-    let first_end = client_end_worker(&mut fixture, end.clone()).await;
+    let first_end = client_end_after_fixture_contention(&mut fixture, &end, || {}).await;
     assert!(
-        matches!(first_end, crate::host_client::Outcome::Ended { target: ended } if ended == target),
-        "one confirmed End must observe this exact generation gone"
+        matches!(&first_end, crate::host_client::Outcome::Ended { target: ended } if ended == &target),
+        "one confirmed End must observe this exact generation gone: outcome={} issued={} resolved={}",
+        native_end_outcome_diagnostic(&first_end, &target),
+        end.is_issued(),
+        end.is_resolved(),
     );
     assert_eq!(end.operation(), &original);
     assert!(end.is_resolved());
@@ -2321,6 +2365,71 @@ async fn native_authenticated_runtime_end_confirms_original_exact_gone_generatio
             .unwrap()
             .is_empty()
     );
+    drop(control);
+    fixture.shutdown().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "requires explicitly built owned native helper and fixture child"]
+async fn native_authenticated_runtime_end_refuses_busy_before_stopping_generation() {
+    use crate::host_client::Outcome;
+    use festerm_sessiond::private_storage;
+
+    let mut fixture = NativeRuntimeFixture::new();
+    let mut control = fixture.control().await;
+    let issued = control.issue_operation().unwrap();
+    let creation = fixture.native.creation();
+    let Response::Ensured { session, .. } =
+        issued_request(&mut control, &issued, Request::Create { creation }).await
+    else {
+        panic!("native creation must bind an exact generation");
+    };
+    let target = session.target;
+    let context = fixture.client_context();
+    let end = Arc::new(crate::host_client::EndIntent::new(&context, target.clone()));
+    let original = end.operation().clone();
+
+    let directory = private_storage::private_directory(&fixture.native.root, false).unwrap();
+    let lock = private_storage::open_private_file(
+        &directory,
+        std::path::Path::new(&format!("host-daemon-{}.lock", target.generation.get())),
+        false,
+    )
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            match fs2::FileExt::try_lock_exclusive(&lock) {
+                Ok(()) => break,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+                Err(error) => panic!("exact generation lease failed: {error}"),
+            }
+        }
+    })
+    .await
+    .expect("could not arrange exact generation lease contention");
+    let mut held_lease = Some(lock);
+    let mut refused = 0;
+    let confirmed = client_end_after_fixture_contention(&mut fixture, &end, || {
+        assert!(end.is_issued() && !end.is_resolved());
+        assert_eq!(end.operation(), &original);
+        refused += 1;
+        drop(held_lease.take());
+    })
+    .await;
+    assert!(
+        refused > 0,
+        "held generation lease must refuse End before its effect"
+    );
+    assert!(
+        matches!(&confirmed, Outcome::Ended { target: ended } if ended == &target),
+        "same original End must confirm its exact gone generation: outcome={}",
+        native_end_outcome_diagnostic(&confirmed, &target),
+    );
+    assert_eq!(end.operation(), &original);
+    assert!(end.is_resolved());
     drop(control);
     fixture.shutdown().await;
 }

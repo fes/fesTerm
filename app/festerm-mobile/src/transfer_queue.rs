@@ -304,14 +304,23 @@ impl super::MobileApp {
                                 footnote(ui, error);
                             }
                             if row.state == super::files::RowState::Active {
-                                let bar = match row.total.filter(|total| *total > 0) {
-                                    Some(total) => eframe::egui::ProgressBar::new(
-                                        (row.done as f32 / total as f32).clamp(0.0, 1.0),
-                                    )
-                                    .show_percentage(),
-                                    None => eframe::egui::ProgressBar::new(0.0)
-                                        .animate(true)
-                                        .text(format!("{} bytes transferred", row.done)),
+                                let bar = match row.total {
+                                    Some(total) => eframe::egui::ProgressBar::new(if total == 0 {
+                                        0.0
+                                    } else {
+                                        (row.done as f32 / total as f32).clamp(0.0, 1.0)
+                                    })
+                                    .text(format!(
+                                        "{} of {}",
+                                        super::files::format_size(row.done),
+                                        super::files::format_size(total)
+                                    )),
+                                    None => eframe::egui::ProgressBar::new(0.0).animate(true).text(
+                                        format!(
+                                            "{} transferred",
+                                            super::files::format_size(row.done)
+                                        ),
+                                    ),
                                 };
                                 ui.add(bar);
                             }

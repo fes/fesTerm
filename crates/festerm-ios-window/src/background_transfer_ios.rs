@@ -2,6 +2,7 @@
 //! assertion when it grants one. All retained UIKit state stays on the main queue.
 
 use super::{
+    construction,
     lease::{Completion, Lease, Progress},
     BackgroundTransferCapability, BackgroundTransferStop, StopCallback,
 };
@@ -29,7 +30,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         mpsc, Arc, Weak,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[link(name = "BackgroundTasks", kind = "framework")]
@@ -37,6 +38,7 @@ unsafe extern "C" {}
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 const START_TIMEOUT: Duration = Duration::from_secs(2);
+const FOREGROUND_REQUEST_BUDGET: Duration = Duration::from_millis(100);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 
 struct NativeTask {
@@ -146,7 +148,7 @@ fn start_native(
                 system_stop(
                     id,
                     &weak,
-                    BackgroundTransferStop::SystemStopped,
+                    BackgroundTransferStop::FiniteTimeExpired,
                     "finite-expired",
                 );
             }
@@ -236,35 +238,68 @@ fn request_continued(id: u64, lease: &Arc<Lease>) {
         }
     });
     let weak = Arc::downgrade(lease);
+    let deadline = Instant::now() + FOREGROUND_REQUEST_BUDGET;
+    let (ready, issued) = mpsc::sync_channel(1);
+    // Keep the foreground action open briefly for the off-main invocation.
+    // Neither the OS completion callback nor the grant gates this action.
     DispatchQueue::global_queue(GlobalQueueIdentifier::Priority(
         DispatchQueueGlobalPriority::Default,
     ))
-    .exec_async(move || autoreleasepool(|_| submit_continued(id, identifier, &weak)));
+    .exec_async(move || {
+        autoreleasepool(|_| {
+            construction::issue_and_acknowledge(
+                deadline,
+                ready,
+                || weak.upgrade().is_some_and(|lease| lease.is_live()),
+                || construct_continued(&identifier),
+                |request, current| submit_continued(id, &identifier, &weak, request, current),
+            );
+        });
+    });
+    if issued
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .is_err()
+    {
+        eprintln!("festerm-ios-transfer event=foreground-request-unacknowledged attempt={id}");
+    }
 }
 
-fn submit_continued(id: u64, identifier: String, lease: &Weak<Lease>) {
-    if !lease.upgrade().is_some_and(|lease| lease.is_live()) {
-        return;
-    }
-    let (Some(class), Some(scheduler)) = (request_class(), scheduler()) else {
-        return;
-    };
-    let task_id = NSString::from_str(&identifier);
+fn construct_continued(identifier: &str) -> Option<Retained<AnyObject>> {
+    let class = request_class()?;
+    let task_id = NSString::from_str(identifier);
     let title = NSString::from_str("File transfer");
     let subtitle = NSString::from_str("Preparing transfer");
-    // SAFETY: Availability of the iOS 26 request class and iOS 27 submit
-    // selector are checked at runtime. All strings outlive these messages.
+    // SAFETY: The iOS 26 request class is checked at runtime. The worker owns
+    // the request throughout construction and submission.
     unsafe {
         let request: Allocated<AnyObject> = msg_send![class, alloc];
         let request: Option<Retained<AnyObject>> = msg_send![request,
             initWithIdentifier: &*task_id, title: &*title, subtitle: &*subtitle];
-        let Some(request) = request else { return };
+        let request = request?;
         // BGContinuedProcessingTaskRequestSubmissionStrategyFail = 0.
         let (): () = msg_send![&*request, setStrategy: 0isize];
+        Some(request)
+    }
+}
+
+fn submit_continued(
+    id: u64,
+    identifier: &str,
+    lease: &Weak<Lease>,
+    request: Retained<AnyObject>,
+    current: &dyn Fn() -> bool,
+) -> bool {
+    let Some(scheduler) = scheduler() else {
+        return false;
+    };
+    // SAFETY: The iOS 27 selector is checked before using it. Submission and
+    // request ownership remain on the construction worker, off the main queue.
+    unsafe {
         let asynchronous: Bool = msg_send![&*scheduler, respondsToSelector:
             sel!(submitTaskRequest:completionHandler:)];
         if asynchronous.as_bool() {
             let weak = lease.clone();
+            let identifier = identifier.to_owned();
             let completed = RcBlock::new(move |error: *mut NSError| {
                 if let Some(error) = error.as_ref() {
                     // The numeric status identifies scheduler refusals without
@@ -277,20 +312,27 @@ fn submit_continued(id: u64, identifier: String, lease: &Weak<Lease>) {
                     cancel_request(&identifier);
                 }
             });
+            if !current() {
+                return false;
+            }
             let (): () = msg_send![&*scheduler, submitTaskRequest: &*request, completionHandler: &*completed];
         } else {
             let mut error: *mut NSError = std::ptr::null_mut();
             let error_out: *mut *mut NSError = &mut error;
+            if !current() {
+                return false;
+            }
             let submitted: Bool = msg_send![&*scheduler, submitTaskRequest: &*request,
                 error: error_out];
             if !submitted.as_bool() {
                 let code = error.as_ref().map_or(0, NSError::code);
                 eprintln!("festerm-ios-transfer event=submission-refused attempt={id} code={code}");
             } else if !lease.upgrade().is_some_and(|lease| lease.is_live()) {
-                cancel_request(&identifier);
+                cancel_request(identifier);
             }
         }
     }
+    true
 }
 
 fn cancel_request(identifier: &str) {
@@ -319,7 +361,7 @@ fn continued_started(
         system_stop(
             id,
             &weak,
-            BackgroundTransferStop::SystemStopped,
+            BackgroundTransferStop::ContinuedProcessingExpired,
             "continued-expired",
         )
     });

@@ -24,6 +24,7 @@ use std::{
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 
 type Progress<'a> = &'a mut (dyn FnMut(u64) -> io::Result<()> + Send);
+type DownloadProgress<'a> = &'a mut (dyn FnMut(u64, u64) -> io::Result<()> + Send);
 
 pub(in crate::host_files) struct CheckpointedUpload<'a> {
     pub relative: &'a str,
@@ -190,7 +191,7 @@ pub(in crate::host_files) async fn download_checkpointed<S: AsyncRead + AsyncWri
     destinations: &Destinations,
     request: CheckpointedDownload<'_>,
     checkpoint: &mut dyn DownloadCheckpoint,
-    progress: Option<Progress<'_>>,
+    mut progress: Option<DownloadProgress<'_>>,
 ) -> Result<u64, CheckpointedDownloadError> {
     use CheckpointedDownloadError::{Authority, Cleanup, Destination, Files, PublicationUncertain};
     use DownloadCheckpointEvent::{
@@ -227,6 +228,10 @@ pub(in crate::host_files) async fn download_checkpointed<S: AsyncRead + AsyncWri
     destinations
         .validate_checkpointed_source(&source)
         .map_err(Destination)?;
+    // Publish the vetted source size before allocation or the first data byte.
+    if let Some(progress) = progress.as_mut() {
+        progress(0, size).map_err(|error| Files(file_client::Error::LocalIo(error.kind())))?;
+    }
     record_download(checkpoint, BeforeStage).await?;
     let (mut output, stage) = destinations
         .create_checkpointed(request.destination, size, request.expected_local)
@@ -283,7 +288,7 @@ async fn receive_download<S: AsyncRead + AsyncWrite + Unpin>(
     client: &mut Client<S>,
     request: &CheckpointedDownload<'_>,
     output: &mut dyn LocalDownloadFile,
-    progress: Option<Progress<'_>>,
+    progress: Option<DownloadProgress<'_>>,
     size: u64,
 ) -> Result<u64, CheckpointedDownloadError> {
     use CheckpointedDownloadError::{Authority, Files};
@@ -325,14 +330,14 @@ async fn record_download(
 
 struct DownloadWriter<'a, 'b> {
     output: &'a mut dyn LocalDownloadFile,
-    progress: Option<Progress<'b>>,
+    progress: Option<DownloadProgress<'b>>,
     size: u64,
     written: u64,
 }
 impl DownloadWriter<'_, '_> {
     fn report(&mut self) -> io::Result<()> {
         if let Some(progress) = &mut self.progress {
-            progress(self.written)?;
+            progress(self.written, self.size)?;
         }
         Ok(())
     }
@@ -708,12 +713,13 @@ mod tests {
                 fail_settlement,
             };
             let started = tokio::time::Instant::now();
+            let mut reported = Vec::new();
             let result = download_checkpointed(
                 &mut client,
                 &destinations,
                 CheckpointedDownload {
                     source: "/download",
-                    expected_size: Some(if source_changed { size + 1 } else { size }),
+                    expected_size: source_changed.then_some(size + 1),
                     destination: &output,
                     expected_local: {
                         let identity = crate::transfer_jobs::LocalIdentity::capture(
@@ -725,10 +731,14 @@ mod tests {
                     current: &*current,
                 },
                 &mut journal,
-                None,
+                Some(&mut |done, total| {
+                    reported.push((done, total));
+                    Ok(())
+                }),
             )
             .await;
             if source_changed {
+                assert!(reported.is_empty());
                 assert!(matches!(
                     result,
                     Err(CheckpointedDownloadError::SourceChanged)
@@ -739,6 +749,8 @@ mod tests {
                 server.await.unwrap();
                 continue;
             }
+            assert_eq!(reported.first(), Some(&(0, size)));
+            assert_eq!(reported.last(), Some(&(size, size)));
             let contents = std::fs::read(&output).unwrap();
             if collide {
                 assert!(matches!(

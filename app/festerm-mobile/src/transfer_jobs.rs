@@ -297,6 +297,8 @@ pub(super) enum PauseReason {
     Interrupted,
     WorkerInterrupted,
     SystemStopped,
+    FiniteTimeExpired,
+    ContinuedProcessingExpired,
     DeviceLocked,
     AuthorityChanged,
     ReviewNeeded,

@@ -1482,21 +1482,22 @@ impl Connector for NoConnector {
 }
 
 pub(crate) fn format_size(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
-    if bytes < 1000 {
+    const UNITS: [&str; 6] = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+    if bytes < 1024 {
         return format!("{bytes} B");
     }
-    let mut value = bytes as f64 / 1000.0;
+    let mut value = bytes as f64 / 1024.0;
     let mut unit = 0;
-    while value >= 1000.0 && unit + 1 < UNITS.len() {
-        value /= 1000.0;
+    while value >= 1024.0 && unit + 1 < UNITS.len() {
+        value /= 1024.0;
         unit += 1;
     }
-    if value >= 100.0 {
-        format!("{value:.0} {}", UNITS[unit])
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
-    }
+    let rounded = format!("{value:.1}");
+    format!(
+        "{} {}",
+        rounded.strip_suffix(".0").unwrap_or(&rounded),
+        UNITS[unit]
+    )
 }
 
 /// `2026-10-31` from Unix seconds (UTC), without a calendar dependency.
@@ -1525,8 +1526,10 @@ mod tests {
     #[test]
     fn files_format_sizes_and_dates_for_rows() {
         assert_eq!(format_size(512), "512 B");
-        assert_eq!(format_size(38_400_000), "38.4 MB");
-        assert_eq!(format_size(1_200_000_000), "1.2 GB");
+        assert_eq!(format_size(54 * 1024), "54 KiB");
+        assert_eq!(format_size(120 * 1024 * 1024 + 734_003), "120.7 MiB");
+        assert_eq!(format_size(38_400_000), "36.6 MiB");
+        assert_eq!(format_size(1_200_000_000), "1.1 GiB");
         assert_eq!(format_date(0), "1970-01-01");
         assert_eq!(format_date(1_782_864_000), "2026-07-01");
         assert!(is_markdown("README.MD") && !is_markdown("notes.txt"));

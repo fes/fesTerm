@@ -1,35 +1,35 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "378681a459cb0b69d031b1f900465c0465c19fd7b91d33409b910ce5be256f5e"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "f07f534039a2e46820b4d0a7802d23d626ed6b7908fd3bab07f75205e3a586bf"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native app bridges, update gating, and sleep/resume wake hooks for packaged desktop builds.
+This domain owns desktop-native app bridges, packaged update gates, and system wake/privacy hooks for packaged desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
 ## Packaging gate
 
-Use for: When packaged releases decide whether they may check or install updates.
+Use for: A packaged release decides whether it may check or install updates.
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker chooses developer, managed, or self-updating gate
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Owns verification key, scheduling, and install-worker flow
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject missing verification keys
-- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only app, appimage, and nsis installs can self-update
+- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only app, appimage, and nsis installs self-update
 
 Caveats:
 - Developer builds disable update checks by design.
 - Package-managed installs may check but cannot install.
-- The public key gates the backend, not app identity.
+- The public key gates update verification, not app identity.
 
 ## Native smoke
 
-Use for: When CI proves a live native window and PTY still work in the app event loop.
+Use for: CI proves a live native window and PTY still work in the app event loop.
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Explicit live PTY and window contract used only in CI smoke
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Validates the exact env contract and required child path
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Validates the exact smoke env contract and required child path
 
 Evidence:
 - [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Only one smoke kind and result path may be active
@@ -42,7 +42,7 @@ Caveats:
 
 ## macOS bridge
 
-Use for: When Finder or AppKit events must surface as app commands and opened files.
+Use for: Finder or AppKit events must surface as app commands and opened files.
 
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open-document AppleEvents until app callbacks attach
 - [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — AppKit menu actions map to shared app commands
@@ -58,9 +58,9 @@ Caveats:
 
 ## Wake and privacy
 
-Use for: When resume or privacy signals should wake the app or count as loss.
+Use for: Resume or privacy signals should wake the app or count as loss.
 
-- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind PrepareForSleep(false) resume edge only
+- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind PrepareForSleep(false) resume signals only
 - [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for WM_POWERBROADCAST resume notifications only
 
 Evidence:
@@ -70,4 +70,4 @@ Evidence:
 Caveats:
 - Resume counts as wake; suspend is intentionally ignored.
 - Linux depends on logind and a compatible desktop session.
-- Unknown platform state counts as privacy loss or a no-op depending on platform.
+- Platform-specific loss and resume semantics stay local to each crate.

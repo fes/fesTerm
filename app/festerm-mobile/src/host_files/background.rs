@@ -177,7 +177,12 @@ impl HostJobs {
             authority
                 .check()
                 .map_err(|_| io::Error::from(io::ErrorKind::Interrupted))?;
-            context.progress(bytes, recipe.source_size);
+            context.progress(
+                bytes,
+                recipe
+                    .source_size
+                    .or(recipe.local_source.map(|source| source.size)),
+            );
             Ok(())
         };
         match recipe.direction {
@@ -227,6 +232,13 @@ impl HostJobs {
                     current.clone(),
                     lifetime.clone(),
                 );
+                let mut download_progress = |bytes, total| {
+                    authority
+                        .check()
+                        .map_err(|_| io::Error::from(io::ErrorKind::Interrupted))?;
+                    context.progress(bytes, Some(total));
+                    Ok(())
+                };
                 uploads::download_checkpointed(
                     client,
                     &targets,
@@ -238,7 +250,7 @@ impl HostJobs {
                         current: &*current,
                     },
                     &mut observer,
-                    Some(&mut progress),
+                    Some(&mut download_progress),
                 )
                 .await
                 .map_err(|error| classify_download(error, &authority))?;

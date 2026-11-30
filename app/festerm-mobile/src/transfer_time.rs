@@ -30,6 +30,8 @@ pub(crate) enum Stop {
     AuthorityChanged,
     UserCancelled,
     SystemStopped,
+    FiniteTimeExpired,
+    ContinuedProcessingExpired,
     Completed,
 }
 
@@ -260,6 +262,10 @@ impl TransferTime {
             if let Some(attempt) = weak.upgrade() {
                 attempt.stop(match reason {
                     BackgroundTransferStop::SystemStopped => Stop::SystemStopped,
+                    BackgroundTransferStop::FiniteTimeExpired => Stop::FiniteTimeExpired,
+                    BackgroundTransferStop::ContinuedProcessingExpired => {
+                        Stop::ContinuedProcessingExpired
+                    }
                     BackgroundTransferStop::UserCancelled => Stop::UserCancelled,
                     BackgroundTransferStop::DeviceLocked => Stop::DeviceLocked,
                 });
@@ -422,14 +428,26 @@ mod tests {
             policy.request_runtime::<()>(Arc::new(|| {}), |_| Err("OS refused startup")),
             Err(StartFailure::Unavailable)
         ));
-        let (attempt, pending) = policy.request_runtime(Arc::new(|| {}), Ok).unwrap();
-        assert_eq!(
-            checked_start(&attempt, || {
-                pending(BackgroundTransferStop::UserCancelled);
-                Ok(())
-            }),
-            Err(StartFailure::Stopped(Stop::UserCancelled))
-        );
+        for (native, expected) in [
+            (BackgroundTransferStop::UserCancelled, Stop::UserCancelled),
+            (
+                BackgroundTransferStop::FiniteTimeExpired,
+                Stop::FiniteTimeExpired,
+            ),
+            (
+                BackgroundTransferStop::ContinuedProcessingExpired,
+                Stop::ContinuedProcessingExpired,
+            ),
+        ] {
+            let (attempt, pending) = policy.request_runtime(Arc::new(|| {}), Ok).unwrap();
+            assert_eq!(
+                checked_start(&attempt, || {
+                    pending(native);
+                    Ok(())
+                }),
+                Err(StartFailure::Stopped(expected))
+            );
+        }
         let (attempt, ()) = policy.request_runtime(Arc::new(|| {}), |_| Ok(())).unwrap();
         policy.invalidate(Stop::DeviceLocked);
         assert_eq!(

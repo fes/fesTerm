@@ -180,5 +180,95 @@
         "sha256": "4084ef1cc1b94a747c4f73ba694b418e2ac0fcf00cbcca0ca29bc9d7dfa49b1e"
       }
     ]
+  },
+  "foreground_return_component": {
+    "date_utc": "2026-11-30",
+    "client_source": "2ee76e46b000c85c35adfbb8e5ea92b4ca5801d4",
+    "apk_sha256": "d1a055ccab2f8022cbd85c52a772f29450cc2269d0ba06ded1894b03c8388076",
+    "server_version": "0.17.31",
+    "server_source": "ec3060e0feab5d873d77ae5fb1e3c8231775d922",
+    "result": "PASS scoped: 2.002 seconds on Android Home then HOT return; both remote and local folders visible about 0.45 seconds later, no reconnect UI.",
+    "socket_observation": "The unique socket inode associated with opening Files survived Home/return. Android refused endpoint inspection; this is correlated app-owned FD evidence, not decoded wire proof.",
+    "queue": "PASS Ready Files Transfers opens the durable queue directly; a paused row shows Resume/Cancel. Existing jobs were not acted on.",
+    "profiles": "Exact raw comparison to entry and R8: one account and five HOST recipes unchanged.",
+    "journal": "Not qualified: probe used a nonexistent journal path; no byte-level comparison of the actual journal was made.",
+    "not_exercised": [
+      "Failed-link variant did not arise and was not forced.",
+      "No new transfer or server32/read-range throughput case in this batch."
+    ],
+    "cleanup": "SDK exit0, empty owned process group and absent ports/emulator ADB entry; original ADB and unrelated Copilot processes preserved; all three VMs restored, lab lock released.",
+    "private_artifact_receipts": [
+      {
+        "original_filename": "native-work-result.json",
+        "bytes": 1977,
+        "sha256": "eb17a8d261d14ceb02675d9cb67d81617f12442c25e6eb77fedaf2462f99ae23"
+      },
+      {
+        "original_filename": "015-settled-return.private.png",
+        "bytes": 169318,
+        "sha256": "c2e6bed9d93713058caa5cfcbb9b43b4d29cfcff773fa55c2ef016891a10678a"
+      },
+      {
+        "original_filename": "016-direct-queue.private.png",
+        "bytes": 288050,
+        "sha256": "a538d9327cff1c9623ec2c50ce449745a516514b509e6a2ac259327b728a73ea"
+      },
+      {
+        "original_filename": "emulator-exit.json",
+        "bytes": 106,
+        "sha256": "e36e4e82764bb9b73bb389ffbcee59adc570041f08a27221172710b877063420"
+      },
+      {
+        "original_filename": "vm-restoration.json",
+        "bytes": 177,
+        "sha256": "4084ef1cc1b94a747c4f73ba694b418e2ac0fcf00cbcca0ca29bc9d7dfa49b1e"
+      }
+    ]
+  },
+  "server_0_17_32_update": {
+    "date_utc": "2026-11-30",
+    "source": "2ee76e46b000c85c35adfbb8e5ea92b4ca5801d4",
+    "signed_run": 46327013429,
+    "bundle_sha256": "fffdae33054a36f897f769a490c94d9de006839e5b7475d3441d2c6ca22026db",
+    "executable_sha256": "cebc8eaa3b36169f9b78f0dde92e41a82855e4c96b9f496aea9527ce2534e150",
+    "result": "PASS normal GUI Disable31, signed local-file stopped Update32, separate Enable32. Listening with zero restarts after frontend close.",
+    "preservation": "Account/installation bindings, policy/settings, original config, catalog, 26 original shell actors, 18 original fixtures and two owned R7 files match before/after.",
+    "native_epoch": 122,
+    "runtime_epoch": 123,
+    "qualification": "HOST update readiness component; does not qualify the new client/server read-range transfer.",
+    "private_artifact_receipts": [
+      {
+        "original_filename": "HOST32-RESULT.json",
+        "bytes": 2858,
+        "sha256": "3faa1a305146c75594a898d09c85df5618d7eff4f02cefb0b0f5deafe8a61de5"
+      },
+      {
+        "original_filename": "19-disabled31.stdout",
+        "bytes": 1648,
+        "sha256": "789cad6c6acee3de901172102c450a4c2ec6fb2ae987fe5ecc9db1632fcc6ce1"
+      },
+      {
+        "original_filename": "47-installed32-disabled.stdout",
+        "bytes": 1648,
+        "sha256": "d16815d33f9fcce47bb22c70d0ef451857d81a1807439d0201318e989d370cd7"
+      },
+      {
+        "original_filename": "58-host32-listening.stdout",
+        "bytes": 1835,
+        "sha256": "9d4d0691bec91c2e19424a8a786f0330fbf7a0177a9a4fc9e2a5197462ddcc94"
+      },
+      {
+        "original_filename": "after-close.stdout",
+        "bytes": 1835,
+        "sha256": "9d4d0691bec91c2e19424a8a786f0330fbf7a0177a9a4fc9e2a5197462ddcc94"
+      }
+    ]
+  },
+  "owner_phone_2611300011": {
+    "client_source": "2ee76e46b000c85c35adfbb8e5ea92b4ca5801d4",
+    "version": "0.17.32",
+    "build": "2611300011",
+    "result": "User reports Resume starts bytes, then again pauses with Background time ended; Resume controls are visible. Known 64 MiB transfer renders indeterminate raw bytes.",
+    "disposition": "Completion unqualified. New vetted-size/native-fraction, binary-label and foreground scheduler-invocation corrections require fresh native evidence."
   }
 }
