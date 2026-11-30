@@ -3256,7 +3256,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → New Profile → Dev Tunnel · Experimental; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
+**Enter:** Profiles → New Profile → Dev Tunnel; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
 **Exit:** Cancel or Back discards the staged draft without connecting or mutating an existing session. Collapse Advanced without changing metadata. Correct invalid fields or explicitly retry a failed Save; pending Save never claims success or connects automatically.<br>
 **Production:** `screens::profiles::show_profiles`, `screens::profiles::ProfilesScreenMode::EditDevTunnel`, `screens::profiles::DevTunnelProfileDraft::build`
 
@@ -3266,7 +3266,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → New Profile → Dev Tunnel · Experimental; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
+**Enter:** Profiles → New Profile → Dev Tunnel; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
 **Exit:** Cancel or Back discards the staged draft without connecting or mutating an existing session. Collapse Advanced without changing metadata. Correct invalid fields or explicitly retry a failed Save; pending Save never claims success or connects automatically.<br>
 **Production:** `screens::profiles::show_profiles`, `screens::profiles::ProfilesScreenMode::EditDevTunnel`, `screens::profiles::DevTunnelProfileDraft::build`
 
@@ -3276,7 +3276,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → New Profile → Dev Tunnel · Experimental; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
+**Enter:** Profiles → New Profile → Dev Tunnel; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
 **Exit:** Cancel or Back discards the staged draft without connecting or mutating an existing session. Collapse Advanced without changing metadata. Correct invalid fields or explicitly retry a failed Save; pending Save never claims success or connects automatically.<br>
 **Production:** `screens::profiles::show_profiles`, `screens::profiles::ProfilesScreenMode::EditDevTunnel`, `screens::profiles::DevTunnelProfileDraft::build`
 
@@ -3286,7 +3286,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → New Profile → Dev Tunnel · Experimental; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
+**Enter:** Profiles → New Profile → Dev Tunnel; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
 **Exit:** Cancel or Back discards the staged draft without connecting or mutating an existing session. Collapse Advanced without changing metadata. Correct invalid fields or explicitly retry a failed Save; pending Save never claims success or connects automatically.<br>
 **Production:** `screens::profiles::show_profiles`, `screens::profiles::ProfilesScreenMode::EditDevTunnel`, `screens::profiles::DevTunnelProfileDraft::build`
 
@@ -3296,7 +3296,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → New Profile → Dev Tunnel · Experimental; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
+**Enter:** Profiles → New Profile → Dev Tunnel; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
 **Exit:** Cancel or Back discards the staged draft without connecting or mutating an existing session. Collapse Advanced without changing metadata. Correct invalid fields or explicitly retry a failed Save; pending Save never claims success or connects automatically.<br>
 **Production:** `screens::profiles::show_profiles`, `screens::profiles::ProfilesScreenMode::EditDevTunnel`, `screens::profiles::DevTunnelProfileDraft::build`
 
@@ -3306,7 +3306,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → New Profile → Dev Tunnel · Experimental; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
+**Enter:** Profiles → New Profile → Dev Tunnel; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
 **Exit:** Cancel or Back discards the staged draft without connecting or mutating an existing session. Collapse Advanced without changing metadata. Correct invalid fields or explicitly retry a failed Save; pending Save never claims success or connects automatically.<br>
 **Production:** `screens::profiles::show_profiles`, `screens::profiles::ProfilesScreenMode::EditDevTunnel`, `screens::profiles::DevTunnelProfileDraft::build`
 
@@ -3316,7 +3316,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → New Profile → Dev Tunnel · Experimental; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
+**Enter:** Profiles → New Profile → Dev Tunnel; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence<br>
 **Exit:** Cancel or Back discards the staged draft without connecting or mutating an existing session. Collapse Advanced without changing metadata. Correct invalid fields or explicitly retry a failed Save; pending Save never claims success or connects automatically.<br>
 **Production:** `screens::profiles::show_profiles`, `screens::profiles::ProfilesScreenMode::EditDevTunnel`, `screens::profiles::DevTunnelProfileDraft::build`
 
