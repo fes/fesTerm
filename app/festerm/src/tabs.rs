@@ -2609,7 +2609,7 @@ impl SessionTab {
     /// Content-free locality/transport text for the status bar.
     pub fn system_label(&self) -> &'static str {
         match &self.inspector_transport {
-            InspectorTransport::DevTunnel { .. } => "Remote · Experimental Dev Tunnel",
+            InspectorTransport::DevTunnel { .. } => "Remote · Dev Tunnel",
             InspectorTransport::Ssh { .. } => "Remote",
             InspectorTransport::Sftp { .. } => "Remote",
             InspectorTransport::Serial { .. } => "Serial",
@@ -7890,7 +7890,7 @@ impl AppState {
                 let launch = load().map_err(|_| "Dev Tunnel destination or connect credential unavailable. Check this profile's trusted metadata and native credential.".to_owned())?;
                 let started = tunnel_reconnect::start_tunnel(launch, &context);
                 let mut tab = SessionTab::from_session_result(started.result, Dimensions::new(80,24).expect("default dimensions"), SessionResultMeta {
-                    label: &started.name, launch_secondary: Some("Experimental Dev Tunnel · attach only".into()),
+                    label: &started.name, launch_secondary: Some("Dev Tunnel · attach only".into()),
                     profile_identifier: profile_id, session_name: "Dev Tunnel",
                     inspector_transport: started.transport, ssh_password_retry: None,
                 });
@@ -10042,7 +10042,7 @@ mod tests {
         assert!(origin.verified_host_key_fingerprint.is_none());
         assert!(tab.live_remote_file_requestor().is_none());
         assert!(!tab.close_requires_confirmation());
-        assert_eq!(tab.system_label(), "Remote · Experimental Dev Tunnel");
+        assert_eq!(tab.system_label(), "Remote · Dev Tunnel");
     }
 
     #[test]

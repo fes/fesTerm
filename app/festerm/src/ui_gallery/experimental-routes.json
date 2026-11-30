@@ -14,7 +14,7 @@
     {
       "ids": ["profile-dev-tunnel-new", "profile-dev-tunnel-edit", "profile-dev-tunnel-advanced", "profile-dev-tunnel-legacy", "profile-dev-tunnel-validation", "profile-dev-tunnel-saving", "profile-dev-tunnel-save-error"],
       "production_symbols": ["screens::profiles::show_profiles", "screens::profiles::ProfilesScreenMode::EditDevTunnel", "screens::profiles::DevTunnelProfileDraft::build"],
-      "route": "Profiles → New Profile → Dev Tunnel · Experimental; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence",
+      "route": "Profiles → New Profile → Dev Tunnel; or saved Dev Tunnel row → Edit → Advanced → optional Use destination file; Save stages validation and transactional persistence",
       "exit": "Cancel or Back discards the staged draft without connecting or mutating an existing session. Collapse Advanced without changing metadata. Correct invalid fields or explicitly retry a failed Save; pending Save never claims success or connects automatically.",
       "gui_ids": ["TUNNEL-01", "TUNNEL-07"],
       "notes": "New and saved editors, immutable saved name, native tunnel/account controls, expanded legacy public destination/scoped-token controls, actual build validation, pending save and retained-draft persistence error. No token, account grant, credential lookup, file access or command dispatch."

@@ -6888,7 +6888,7 @@ impl FesTermApp {
             InspectorTransport::JavaScript { .. } => None,
         };
         let type_label = match session.inspector_transport {
-            InspectorTransport::DevTunnel { .. } => "Experimental Dev Tunnel",
+            InspectorTransport::DevTunnel { .. } => "Dev Tunnel",
             InspectorTransport::Local { .. } => "Local shell",
             InspectorTransport::Ssh { .. } => "SSH",
             InspectorTransport::Sftp { .. } => "SFTP",
@@ -6898,7 +6898,7 @@ impl FesTermApp {
         };
         let state_message = match chip_status {
             ChipStatus::Failed => Some(match session.inspector_transport {
-                InspectorTransport::DevTunnel { .. } => "Experimental tunnel refused. Verify host binding, the same unattached session generation and a fresh scoped connect token; reopen explicitly. No automatic reconnect.",
+                InspectorTransport::DevTunnel { .. } => "Dev Tunnel connection refused. Verify host binding, the same unattached session generation and a fresh scoped connect token; reopen explicitly. No automatic reconnect.",
                 InspectorTransport::Local { .. } => {
                     "The local shell could not start. Review Diagnostics for the failure detail."
                 }

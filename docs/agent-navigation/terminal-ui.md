@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "77ce7aa7843c61f1c18ae08b25763a88f7f27c308308045664fef53121cb09e1"} -->
+<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ae830cf00a1bb07ffdf6c7ed8961769fdf199640240f144ef6d68440d897bd00"} -->
 # Terminal presentation and rendering
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Terminal viewport presentation, cache-driven rendering, native and software painting, and app-owned input routing while the session backend stays outside the UI.
+Terminal viewport state, cache-driven row painting, native and software fallback rendering, and app-owned input flow without backend session I/O.
 
 Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-design.md](../../docs/gui-design.md)
 
@@ -12,11 +12,11 @@ Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-de
 
 Use for: When key, paste, focus, or mouse events must reach the terminal core without UI session I/O.
 
-- [`EncodedInputSink`](../../crates/festerm-ui-egui/src/input.rs) — Application-owned sink for encoded bytes; UI never enters PTYs or session transports.
-- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware event routing that drains output bytes into the app sink after core handling.
+- [`EncodedInputSink`](../../crates/festerm-ui-egui/src/input.rs) — App-owned sink for encoded bytes; UI never enters PTYs or session transports.
+- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware event routing that drains encoded bytes into the app sink after core handling.
 
 Evidence:
-- [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Hot-path input routing emits bytes to the sink without reallocation in core or view.
+- [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Hot-path input routing emits bytes to the sink without reallocations in core or view.
 
 Caveats:
 - UI never does session I/O; bytes must only reach the app sink.
@@ -31,7 +31,7 @@ Use for: When terminal output changes or viewport geometry shifts and visible ro
 - [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Caches live row contents and invalidates rows on generation or size changes.
 
 Evidence:
-- [`full_redraw_rebuilds_unchanged_rows_and_preserves_terminal_and_view_state`](../../crates/festerm-ui-egui/src/view.rs) — Full redraws rebuild stale rows without mutating terminal or view state.
+- [`full_redraw_rebuilds_unchanged_rows_and_preserves_terminal_and_view_state`](../../crates/festerm-ui-egui/src/view.rs) — Full redraws rebuild stale rows without altering terminal or view state.
 
 Caveats:
 - A full refresh is required on dimension changes and viewport reflow.
@@ -72,6 +72,7 @@ Caveats:
 Use for: When window-edge cursor feedback and resize gestures must respect native decoration and click ownership.
 
 - [`handle_resize_border`](../../crates/festerm-ui-egui/src/chrome.rs) — Starts native or decorated resize gestures only on owned edge regions.
+- [`set_resize_border_cursor`](../../crates/festerm-ui-egui/src/chrome.rs) — Applies final hover feedback without stealing cursor ownership from real controls.
 
 Evidence:
 - [`window_resize_cursor_preserves_overlapping_real_close_control_ownership`](../../crates/festerm-ui-egui/src/chrome.rs) — A real control keeps its cursor and click ownership while resize feedback remains correct.

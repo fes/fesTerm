@@ -502,8 +502,9 @@ without changing an inherited executable path that already finds the provider.
 The cached login-shell probe is also bounded and terminates its owned process
 group on timeout, rather than leaving an orphaned reader thread.
 
-The initial launcher shows the usable top-level choices Local Shell, SSH,
-SFTP, Serial, and Markdown. A choice whose transport is not yet implemented
+The initial launcher orders its usable top-level choices Local Shell, SSH,
+Dev Tunnel, Serial, SFTP, Dev Tunnels Files, and Markdown. Dev Tunnel choices
+appear in builds that include that transport. A choice whose transport is not yet implemented
 remains absent from a shipped build rather than appearing as a disabled
 promise. By default, Local Shell immediately starts the configured platform
 shell in the user's home directory. The off-by-default **Customize local shell
@@ -2230,9 +2231,9 @@ reference a supported agent, key location, or secure-storage record without
 storing the secret itself. Only available authentication choices appear.
 Terminal dimensions and inferred remote platform do not belong in profiles.
 
-The ADR 0053 experiment, included in default desktop builds, adds a peer **Dev Tunnel** kind to
-Launcher, Profiles and Inspector, ordered Local Shell, SSH, Dev Tunnel, then SFTP,
-Serial and Markdown, and marked with the `DevTunnel` tunnel icon rather than the
+Dev Tunnels, included in default desktop builds, adds a peer **Dev Tunnel** kind to
+Launcher, Profiles and Inspector. The launcher orders Local Shell, SSH, Dev Tunnel,
+Serial, SFTP, Dev Tunnels Files and Markdown, and marked with the `DevTunnel` tunnel icon rather than the
 SSH globe. The editor and import screens use the same bordered card, section
 headings and shared action buttons as the other profile editors, and the
 sign-in dialog uses the standard confirmation layout (Secondary Cancel first,

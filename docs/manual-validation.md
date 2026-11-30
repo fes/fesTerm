@@ -1160,6 +1160,13 @@ and real-service checks remain required and unchanged. No cloud resources,
 native credentials, installed service or UI snapshots were changed by this
 foundation.
 
+Desktop New session choices use Local Shell, SSH, Dev Tunnel, Serial, SFTP,
+Dev Tunnels Files, then Markdown. Dev Tunnels entries use their plain names in
+Launcher, profile editing, tabs and Inspector. The existing launcher layout test
+checks that order at wide and wrapped widths. Mobile New profile already uses
+SSH, Dev Tunnel, SFTP, then Files (Dev Tunnel Files); this change does not alter
+its session list. Native capture/accessibility review keeps its existing scope.
+
 ## Experimental direct Dev Tunnels bridge (DT-01 through DT-08)
 
 DT-02's fresh Copilot visual comparison is active across the existing 24-case

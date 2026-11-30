@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8c7a78260d0c47f6120b2be2dfe627295aa3cd9e8fc59bdb4b9fca404aca9dbe"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "405a7b28853fe10fc8ac26f71825c49cfae48af486d0a8dcaeba3a80422a5863"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -13,7 +13,7 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 Use for: Which packaged build can self-update and what install gate does it enforce?
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating gate.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns public-key gating, scheduling, and the install-worker flow.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns public-key gating, scheduling, and install-worker flow.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds reject missing verification keys.
@@ -22,6 +22,7 @@ Evidence:
 Caveats:
 - Developer builds disable update checks by design.
 - Package-managed installs may check but cannot install.
+- Installability is keyed by build marker, not by runtime state.
 
 ## Native smoke
 
@@ -37,6 +38,7 @@ Evidence:
 Caveats:
 - Exactly one smoke kind and result path may be active.
 - This exercises the live PTY and window, not mocks.
+- The smoke child path must already exist before launch.
 
 ## macOS bridge
 
@@ -51,7 +53,8 @@ Evidence:
 
 Caveats:
 - Finder opens are buffered until app callbacks drain them.
-- Bridge emits commands; app policy decides semantics.
+- The bridge emits commands; app policy decides semantics.
+- Path conversion rejects non-file and oversized URLs.
 
 ## Wake and privacy
 
@@ -67,3 +70,4 @@ Evidence:
 Caveats:
 - Resume counts as wake; suspend is intentionally ignored.
 - Linux depends on logind and a compatible desktop session.
+- Windows and Linux wake paths are separate and not interchangeable.

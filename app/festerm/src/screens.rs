@@ -3871,14 +3871,14 @@ pub fn show_launcher(
             LauncherItemKind::NewSsh,
         ),
         LauncherItem::untabulated(
-            "SFTP".to_owned(),
-            "Browse and transfer files".to_owned(),
-            LauncherItemKind::NewSftp,
-        ),
-        LauncherItem::untabulated(
             "Serial".to_owned(),
             "Connect to a serial device".to_owned(),
             LauncherItemKind::NewSerial,
+        ),
+        LauncherItem::untabulated(
+            "SFTP".to_owned(),
+            "Browse and transfer files".to_owned(),
+            LauncherItemKind::NewSftp,
         ),
         LauncherItem::untabulated(
             "Markdown".to_owned(),
@@ -3892,7 +3892,7 @@ pub fn show_launcher(
         items.insert(
             2,
             LauncherItem::untabulated(
-                "Dev Tunnel · Experimental".into(),
+                "Dev Tunnel".into(),
                 "Connect to a remote host".into(),
                 LauncherItemKind::NewDevTunnel,
             ),
@@ -3902,6 +3902,7 @@ pub fn show_launcher(
         let position = items
             .iter()
             .position(|item| matches!(item.kind, LauncherItemKind::NewSftp))
+            .map(|position| position + 1)
             .unwrap_or(items.len());
         items.insert(
             position,
@@ -4839,10 +4840,7 @@ fn show_saved_profiles_panel(
                                         for (label, kind) in [
                                             ("Local Shell", NewProfileKind::Local),
                                             ("SSH", NewProfileKind::Ssh),
-                                            (
-                                                "Dev Tunnel · Experimental",
-                                                NewProfileKind::DevTunnel,
-                                            ),
+                                            ("Dev Tunnel", NewProfileKind::DevTunnel),
                                             ("Dev Tunnels Files", NewProfileKind::DevTunnelFiles),
                                             ("SFTP", NewProfileKind::Sftp),
                                             ("Serial", NewProfileKind::Serial),
@@ -7227,11 +7225,11 @@ mod tests {
             "Local Shell — Start a local terminal session",
             "SSH — Connect to a remote host over SSH",
             #[cfg(feature = "experimental-dev-tunnels")]
-            "Dev Tunnel · Experimental — Connect to a remote host",
+            "Dev Tunnel — Connect to a remote host",
+            "Serial — Connect to a serial device",
+            "SFTP — Browse and transfer files",
             #[cfg(feature = "experimental-dev-tunnels")]
             "Dev Tunnels Files — Browse and transfer host files",
-            "SFTP — Browse and transfer files",
-            "Serial — Connect to a serial device",
             "Markdown — Open a Markdown workspace",
         ]
     }
@@ -7739,7 +7737,7 @@ mod tests {
         let mut harness = dev_tunnel_form_harness(Vec::new());
         harness.run();
         harness
-            .get_by_label_contains("Dev Tunnel · Experimental")
+            .get_by_label("Dev Tunnel — Connect to a remote host")
             .click();
         harness.run();
         assert!(harness.state().command.is_none());
@@ -7776,7 +7774,7 @@ mod tests {
             .0;
         harness.run();
         harness
-            .get_by_label_contains("Dev Tunnel · Experimental")
+            .get_by_label("Dev Tunnel — Connect to a remote host")
             .click();
         harness.run_steps(3);
         let Some(AppCommand::FindDevTunnelHosts {
@@ -7822,7 +7820,7 @@ mod tests {
         let mut harness = dev_tunnel_form_harness(Vec::new());
         harness.run();
         harness
-            .get_by_label_contains("Dev Tunnel · Experimental")
+            .get_by_label("Dev Tunnel — Connect to a remote host")
             .click();
         harness.run();
         harness.get_by_label("Legacy single-session tunnel").click();
@@ -7850,7 +7848,7 @@ mod tests {
         let mut harness = dev_tunnel_form_harness(Vec::new());
         harness.run();
         harness
-            .get_by_label_contains("Dev Tunnel · Experimental")
+            .get_by_label("Dev Tunnel — Connect to a remote host")
             .click();
         harness.run();
         harness.get_by_label("Legacy single-session tunnel").click();
@@ -7888,7 +7886,7 @@ mod tests {
         }]);
         harness.run();
         harness
-            .get_by_label_contains("Dev Tunnel · Experimental")
+            .get_by_label("Dev Tunnel — Connect to a remote host")
             .click();
         harness.run();
         harness.get_by_label("Legacy single-session tunnel").click();

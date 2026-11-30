@@ -218,7 +218,7 @@ pub fn show(
 
                             match content.transport {
                                 TransportFacts::DevTunnel { host, port, account } => {
-                                    section_heading(ui, "Experimental Dev Tunnel");
+                                    section_heading(ui, "Dev Tunnel");
                                     fact(ui, "Destination", &format!("{host}:{port}"), true);
                                     if let Some((id,login)) = account {
                                         fact(ui, "GitHub", &format!("{login} · #{id}"), true);
