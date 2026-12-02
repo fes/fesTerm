@@ -362,10 +362,14 @@ fn sync_live_profile(
         binding.consent(), profile.identifier(), catalog_recipe(profile)?, binding.enabled(),
         || !binding.enabled() || !cancel.load(std::sync::atomic::Ordering::Acquire))
         .map(|_| ())
-        .map_err(|error| if error == festerm_host_setup::private_session_sharing::Error::Unsupported {
+        .map_err(|error| {
+            // The finite error enum contains no source paths, identities or credentials.
+            tracing::warn!(?error, "live profile export refused");
+            if error == festerm_host_setup::private_session_sharing::Error::Unsupported {
             "This running shell uses an older helper that cannot safely toggle profile export. It was retained without starting a replacement shell.".to_owned()
         } else {
             "The exact running shell could not be exported. No replacement shell was started; retry Save after checking remote access.".to_owned()
+        }
         })
 }
 

@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "97af7028f66109bd2d956614967637935f0bee159c27a4cc22a0d0675aab8e70"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "b06e38f3f2b7804dc9c3d52de28d39f9ca90c7a306b9e24eb96115d6fd1e54ec"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns desktop packaging gates, native app bridges, and OS wake hooks that connect packaged app builds to system events.
+Owns packaged-app update gates, native app bridges, and OS wake hooks that connect desktop builds to system events.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -29,7 +29,7 @@ Caveats:
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Real-window PTY smoke driver used in CI or explicit smoke runs.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Resolves exactly one smoke mode and requires a result file before launch.
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Resolves the exact smoke mode and requires a result file before launch.
 
 Evidence:
 - [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — Startup output alone does not count as OS-input pass.

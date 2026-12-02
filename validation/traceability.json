@@ -7046,7 +7046,9 @@
         "registry_snapshot_reopens_only_proven_atomic_replacement_before_validation",
         "registry_snapshot_reopen_refuses_unsafe_current_permissions_and_hardlinks",
         "registry_snapshot_missing_symlink_or_same_inode_failure_never_reopens",
-        "registry_snapshot_replacement_exhaustion_is_bounded_to_four_opens"
+        "registry_snapshot_replacement_exhaustion_is_bounded_to_four_opens",
+        "private_sharing_native_profile_on_after_host_policy_advance_preserves_original_binding",
+        "private_sharing_profile_publication_policy_preserves_identity_future_epoch_and_active_fences"
       ],
       "manual_scenarios": [
         "DT-05",

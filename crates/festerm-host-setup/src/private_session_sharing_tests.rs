@@ -136,22 +136,123 @@ fn private_sharing_requires_separate_enrolled_key_and_narrow_explicit_access() {
     assert!(sharing.lookup(&consent.operation).unwrap().is_none());
 }
 
+#[test]
+fn private_sharing_profile_publication_policy_preserves_identity_future_epoch_and_active_fences() {
+    let (root, store, vault) = setup_origin(Origin::Desktop);
+    let owners = fixture_owners(&store, vault.clone());
+    let (owner, _) = approve(&owners);
+    let expected = store.snapshot().unwrap();
+    let sharing = Sharing::open(&store, &root.path().join("installation"), owners).unwrap();
+    let runtime = root.path().join("source");
+    // This descriptor exercises only the reused protected policy fence. It
+    // intentionally has no native capability; full publication must refuse it.
+    let binding = Binding {
+        operation: OperationId::new(),
+        host: owner.binding.host.host.clone(),
+        installation: expected.installation.clone(),
+        account: owner.binding.account.clone(),
+        host_key_fingerprint: owner.binding.host.host_key_fingerprint.clone(),
+        principal: owner.binding.principal.clone(),
+        owner_epoch: owner.revision,
+        host_epoch: Epoch::new(expected.epoch + 1).unwrap(),
+        issuance_epoch: Epoch::new(1).unwrap(),
+        namespace: OperationId::new(),
+        control_root: sharing.root.clone(),
+        logical: LogicalSessionId::new(),
+        source_authority: festerm_sessiond::native_binding::SourceAuthority::PrivateSessionV1 {
+            tag: "0".repeat(64),
+        },
+        source_installation: String::new(),
+        source_host: owner.binding.host.host.clone(),
+        source_key_fingerprint: String::new(),
+        source_receipt_digest: String::new(),
+        source_root: runtime.clone(),
+        source_profile: false,
+        source_installation_digest: String::new(),
+        source_ownership_digest: String::new(),
+        source_key_digest: String::new(),
+        source_claim_digest: String::new(),
+        runtime_root: runtime.clone(),
+        identity: festerm_sessiond::NativeSessionIdentity {
+            name: "policy-only-fixture".into(),
+            pid: std::process::id(),
+            created_at_unix_ms: 123,
+            endpoint: runtime.join("fixture.sock").to_string_lossy().into(),
+        },
+        spawn_fingerprint: format!("v1:{}", "a".repeat(64)),
+    };
+    {
+        let policy = sharing.admission(&binding, true).unwrap();
+        active(&policy).unwrap();
+    }
+    assert!(
+        sharing.active_profile_publication(&binding).is_err(),
+        "policy alone is not native source authority"
+    );
+    for case in [
+        "installation",
+        "host",
+        "key",
+        "account",
+        "principal",
+        "root",
+        "future-owner",
+        "future-host",
+    ] {
+        let mut changed = binding.clone();
+        match case {
+            "installation" => changed.installation = uuid::Uuid::new_v4().to_string(),
+            "host" => {
+                changed.host = festerm_host_protocol::HostId::new();
+                changed.source_host = changed.host.clone();
+            }
+            "key" => changed.host_key_fingerprint = "SHA256:other".into(),
+            "account" => changed.account = "github:9999".into(),
+            "principal" => changed.principal = festerm_host_protocol::PrincipalId::new(),
+            "root" => changed.control_root = root.path().join("other"),
+            "future-owner" => changed.owner_epoch = owner.revision.next().unwrap(),
+            "future-host" => changed.host_epoch = binding.host_epoch.next().unwrap(),
+            _ => unreachable!(),
+        }
+        assert!(
+            matches!(
+                sharing.admission(&changed, true),
+                Err(Error::Denied | Error::Stale)
+            ),
+            "{case}"
+        );
+    }
+    vault.locked.store(true, Ordering::SeqCst);
+    assert!(sharing.admission(&binding, true).is_err());
+    vault.locked.store(false, Ordering::SeqCst);
+    store.revoke().unwrap();
+    let policy = sharing.admission(&binding, true).unwrap();
+    assert_eq!(active(&policy), Err(Error::Revoked));
+}
+
 #[cfg(unix)]
 #[test]
 #[ignore = "one explicit current-source helper and test-owned ordinary Local frontend; no installed runtime/provider/OS services"]
 fn private_sharing_native_ordinary_local_bind_switch_resume_revoke_release_preserves_frontend() {
-    private_native_publication_case(crate::lifecycle::OrdinaryAccess::OwnerOnly);
+    private_native_publication_case(crate::lifecycle::OrdinaryAccess::OwnerOnly, false);
 }
 
 #[cfg(unix)]
 #[test]
 #[ignore = "one explicit helper and owned Local frontend; no native services/provider"]
 fn private_sharing_native_provider_owner_zero_admin_publish_unpublish_preserves_frontend() {
-    private_native_publication_case(crate::lifecycle::OrdinaryAccess::ProviderOwner);
+    private_native_publication_case(crate::lifecycle::OrdinaryAccess::ProviderOwner, false);
 }
 
 #[cfg(unix)]
-fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess) {
+#[test]
+#[ignore = "one explicit current-source helper and owned profile source; no native services/provider"]
+fn private_sharing_native_profile_on_after_host_policy_advance_preserves_original_binding() {
+    private_native_publication_case(crate::lifecycle::OrdinaryAccess::ProviderOwner, true);
+}
+
+#[cfg(unix)]
+fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess, profile_upgrade: bool) {
     use festerm_session::{noop_session_event_notifier, Session, SessionEvent};
     use festerm_sessiond::{AttachKind, PersistentSession};
     use sha2::{Digest, Sha256};
@@ -229,14 +330,21 @@ fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess) {
                 }
                 match festerm_sessiond::list_unattached_sessions_in(&self.runtime) {
                     Ok(values) if values.iter().any(|value| value == &self.selected) => {
-                        let exact = festerm_sessiond::terminate_unattached_session_command_in(
-                            &self.selected,
-                            &self.runtime,
-                        )
-                        .unwrap();
+                        // This fixture already owns an explicit source helper;
+                        // don't require a second copy beside the test executable.
                         let mut command = Command::new(&self.helper);
                         command
-                            .args(exact.get_args())
+                            .args([
+                                "kill-unattached",
+                                "--name",
+                                &self.selected.name,
+                                "--pid",
+                                &self.selected.pid.to_string(),
+                                "--created-at",
+                                &self.selected.created_at_unix_ms.to_string(),
+                                "--endpoint",
+                                &self.selected.endpoint,
+                            ])
                             .env("FESTERM_SESSIOND_RUNTIME_ROOT", &self.runtime)
                             .stdout(self.log.try_clone().unwrap())
                             .stderr(self.log.try_clone().unwrap());
@@ -261,6 +369,9 @@ fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess) {
     ));
     assert!(!native_path.exists());
     let native = storage::private_directory(&native_path, true).unwrap();
+    if profile_upgrade {
+        eprintln!("Owned profile-upgrade fixture: {}", native_path.display());
+    }
     let runtime = native_path.join("r");
     storage::private_directory(&runtime, true).unwrap();
     let log = storage::open_private_file(&native, Path::new("native.log"), true).unwrap();
@@ -355,7 +466,14 @@ fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess) {
         Err(Error::Cancelled)
     );
     assert!(sharing.lookup(&consent.operation).unwrap().is_none());
-    let prepared = sharing.bind(&consent, &target, || true).unwrap();
+    let prepared = if profile_upgrade {
+        let logical = consent.operation.as_str().to_owned().try_into().unwrap();
+        sharing
+            .bind_profile(&consent, &target, &logical, || true)
+            .unwrap()
+    } else {
+        sharing.bind(&consent, &target, || true).unwrap()
+    };
     assert_eq!(prepared.phase, BindingPhase::Prepared);
     assert!(!prepared.binding.source_authority.is_legacy());
     assert_eq!(sharing.bind(&consent, &target, || true).unwrap(), prepared);
@@ -402,6 +520,139 @@ fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess) {
         BindingPhase::Active
     );
     marker(&frontend, "after-resume");
+    let mut saved_profile_consent = None;
+    if profile_upgrade {
+        let logical = resumed.binding.logical.clone();
+        let profile_consent = OperationId::new();
+        let recipe = festerm_host_protocol::Recipe {
+            shell: None,
+            cwd: None,
+            args: vec![],
+        };
+        let publish = |enabled, current: bool| {
+            sharing.export_profile(
+                &target,
+                &logical,
+                profile_consent.as_str(),
+                "Original live profile",
+                recipe.clone(),
+                enabled,
+                || current,
+            )
+        };
+        saved_profile_consent = Some(profile_consent.clone());
+        let first = publish(true, true).unwrap();
+        assert_eq!(
+            sharing
+                .sessions
+                .profile_status(&logical, profile_consent.as_str())
+                .unwrap(),
+            Some((first, true))
+        );
+        store.revoke().unwrap();
+        assert_eq!(
+            publish(true, true),
+            Err(Error::Revoked),
+            "inactive host cannot publish"
+        );
+        let stopping = store.snapshot().unwrap();
+        store
+            .confirm_stopped(stopping.epoch, stopping.binding.as_ref().unwrap())
+            .unwrap();
+        let disabled = store.snapshot().unwrap();
+        let ticket = store
+            .request_enable_if_current(&disabled, &disabled.settings)
+            .unwrap();
+        store
+            .record_provisioned(&ticket, disabled.binding.unwrap())
+            .unwrap();
+        let owner = sharing.owners.snapshot().unwrap();
+        let owner = sharing
+            .owners
+            .approve_permissions(owner.revision, owner.remote_access, owner.capabilities)
+            .unwrap();
+        assert!(owner.revision.get() > resumed.binding.owner_epoch.get());
+        assert!(store.snapshot().unwrap().epoch + 1 > resumed.binding.host_epoch.get());
+        assert!(
+            matches!(
+                sharing.admission(&resumed.binding, false),
+                Err(Error::Stale)
+            ),
+            "strict binding admission remains stale"
+        );
+        let off = publish(false, true).unwrap();
+        assert!(off.get() > first.get());
+        assert_eq!(
+            sharing
+                .sessions
+                .profile_status(&logical, profile_consent.as_str())
+                .unwrap(),
+            Some((off, false))
+        );
+        assert_eq!(publish(true, false), Err(Error::Cancelled));
+        let mut checks = 0;
+        assert_eq!(
+            sharing.export_profile(
+                &target,
+                &logical,
+                profile_consent.as_str(),
+                "Original live profile",
+                recipe.clone(),
+                true,
+                || {
+                    checks += 1;
+                    checks == 1
+                },
+            ),
+            Err(Error::Cancelled),
+            "cancellation after fresh admission cannot publish"
+        );
+        assert_eq!(
+            sharing
+                .sessions
+                .profile_status(&logical, profile_consent.as_str())
+                .unwrap(),
+            Some((off, false))
+        );
+        let on = publish(true, true)
+            .expect("explicit profile On must reauthorize the same live source under fresh policy");
+        assert!(on.get() > off.get());
+        assert_eq!(
+            sharing
+                .sessions
+                .profile_status(&logical, profile_consent.as_str())
+                .unwrap(),
+            Some((on, true))
+        );
+        assert!(
+            matches!(
+                sharing.admission(&resumed.binding, false),
+                Err(Error::Stale)
+            ),
+            "initial bind/switch epoch checks must not be weakened"
+        );
+        assert_eq!(
+            sharing.lookup(&consent.operation).unwrap().unwrap().binding,
+            resumed.binding
+        );
+        let visible = sharing
+            .sessions
+            .inventory(&owner.binding.principal, |state| {
+                assert!(state.grant.as_ref().is_none_or(|grant| grant.remote_access));
+                Ok::<_, festerm_sessiond::host_control::ControlError>(())
+            })
+            .unwrap();
+        assert!(visible
+            .sessions
+            .iter()
+            .any(|entry| entry.summary.target.logical == logical));
+        marker(&frontend, "after-policy-advance-profile-on");
+        assert_eq!(key_before, digest());
+        assert_eq!(
+            before,
+            festerm_sessiond::list_running_sessions_strict_in(&runtime).unwrap()
+        );
+    }
     if let Some(key) = key {
         sharing.owners.revoke(approved.revision, key).unwrap();
     } else {
@@ -417,6 +668,30 @@ fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess) {
     assert_eq!(released.phase, BindingPhase::Released);
     assert_eq!(sharing.rollback(&released).unwrap(), released);
     assert!(sharing.switch(&released, || true).is_err());
+    if let Some(profile_consent) = saved_profile_consent {
+        assert!(
+            sharing
+                .export_profile(
+                    &target,
+                    &released.binding.logical,
+                    profile_consent.as_str(),
+                    "Original live profile",
+                    festerm_host_protocol::Recipe {
+                        shell: None,
+                        cwd: None,
+                        args: vec![]
+                    },
+                    true,
+                    || true,
+                )
+                .is_err(),
+            "released source must never enter active-profile publication"
+        );
+        assert_eq!(
+            sharing.lookup(&consent.operation).unwrap().unwrap().phase,
+            BindingPhase::Released
+        );
+    }
     marker(&frontend, "after-revocation-release-rollback");
     assert_eq!(key_before, digest());
     assert_eq!(
@@ -470,7 +745,10 @@ fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess) {
             "legacy_source_files_created": false,
         })
     ).unwrap()).unwrap();
-    println!("ordinary-private Local case: same PID/generation/frontend/PTY through bind/switch/resume/revoke/release/rollback; no legacy source receipts, provider, frontend acquisition by sharing or duplicate shell; fixture={}", native_path.display());
+    println!(
+        "ordinary-private Local case: same PID/generation/frontend/PTY through bind/switch/resume/revoke/release/rollback; no legacy source receipts, provider, frontend acquisition by sharing or duplicate shell; fixture={}",
+        native_path.display()
+    );
     drop(frontend);
     drop(cleanup);
     if let Some(evidence) = std::env::var_os("FESTERM_PRIVATE_SHARING_EVIDENCE") {

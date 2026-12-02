@@ -184,6 +184,16 @@ impl<'a> Sharing<'a> {
         Ok(policy)
     }
 
+    // Explicit local publication of an already Active, known profile may use
+    // fresh owner consent without rewriting its immutable native source receipt.
+    // Initial binding/switch admission retains exact issuance-epoch checks.
+    fn active_profile_publication(&self, binding: &Binding) -> Result<PrivateSessionPolicy, Error> {
+        native_binding::verify_private_source(binding).map_err(native_error)?;
+        let policy = self.admission(binding, true)?;
+        active(&policy)?;
+        Ok(policy)
+    }
+
     /// Phase is a protected journal observation, never admission or native readiness.
     pub fn lookup(&self, operation: &OperationId) -> Result<Option<Receipt>, Error> {
         drop(self.policy()?);
@@ -381,7 +391,13 @@ impl<'a> Sharing<'a> {
         {
             let receipt = previous.ok_or(Error::Conflict)?;
             // Reductions remain possible without current remote host enablement.
-            let _guard = self.admission(&receipt.binding, !enabled)?;
+            // A new explicit local ON reauthorizes this exact retained source
+            // under the current protected policy; it never renews the binding.
+            let _guard = if enabled {
+                self.active_profile_publication(&receipt.binding)?
+            } else {
+                self.admission(&receipt.binding, true)?
+            };
             if !is_current() {
                 return Err(Error::Cancelled);
             }

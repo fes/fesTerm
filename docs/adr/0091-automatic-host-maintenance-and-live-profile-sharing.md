@@ -112,6 +112,10 @@ and may report that in-place profile sharing is unsupported.
   because optional runtime history is missing or stale. Cover a transient
   exact-scope completion witness, cancellation, scope changes and observation
   failures without persisting that witness or inferring Listening.
+  After policy epochs advance, explicit On of an already Active known profile
+  requires fresh same-host authority and exact private-source verification while
+  preserving its immutable binding. Initial Bind/Switch remain epoch-strict;
+  future epochs, changed identities, revocation and cancellation still refuse.
 - **Native/manual evidence required:** `DT-05` and `DT-08`: isolated signed host
   setup/update/failure recovery and live profile toggle with unchanged shell
   identity. New evidence must retain platform/build attribution.

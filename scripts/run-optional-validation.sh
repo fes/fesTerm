@@ -63,8 +63,8 @@ fi
 if { [ "$(uname -s)" = Darwin ] || [ "$(uname -s)" = Linux ]; } &&
     [ -n "${FESTERM_PRIVATE_SHARING_HELPER:-}" ]; then
     if cargo test --locked -p festerm-host-setup --features owner-enrollment --lib \
-        private_session_sharing::tests::private_sharing_native_ordinary_local_bind_switch_resume_revoke_release_preserves_frontend \
-        -- --exact --ignored --test-threads=1; then
+        private_session_sharing::tests::private_sharing_native_ \
+        -- --ignored --test-threads=1; then
         printf 'suite=private-session-sharing-native status=pass\n' >>"$result_path"
     else
         printf 'suite=private-session-sharing-native status=fail\n' >>"$result_path"

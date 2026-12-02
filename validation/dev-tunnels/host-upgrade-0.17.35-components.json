@@ -2,7 +2,11 @@
   "record_version": 1,
   "observed_date": "2026-12-02",
   "status": "bounded native components; first failures and qualification limits retained",
-  "trace_ids": ["DT-05", "DT-08", "HOST-04"],
+  "trace_ids": [
+    "DT-05",
+    "DT-08",
+    "HOST-04"
+  ],
   "release": {
     "version": "0.17.35",
     "source": "1e6d11a0fdf40b433d9a48d1c3b6f411e2799633",
@@ -11,9 +15,24 @@
     "public_bytes_all_match_authenticated_artifacts": true,
     "timing": "Linux A and Windows corrupt-record checks used authenticated prepublication artifacts; later public byte equality is separately recorded, without claiming a native rerun.",
     "artifacts": [
-      {"platform": "linux-aarch64", "file": "fesTerm-0.17.35-linux-aarch64.AppImage", "bytes": 54204936, "sha256": "888cc0068b6fbad525a8ff2977f826978c3f85bb1b83f86d3a3fca404ebd163c"},
-      {"platform": "macos-aarch64", "file": "fesTerm-0.17.35-macos-aarch64.app.tar.gz", "bytes": 49257909, "sha256": "0951c42cd0017b2fe0fe8c5d0c43268dc2da7b55a13e82e21f4d79e6f3139f48"},
-      {"platform": "windows-aarch64", "file": "fesTerm-0.17.35-windows-aarch64-setup.exe", "bytes": 38865128, "sha256": "6df4bf63591e3be730f83969ea9d8ae6bbff7e77e5e795d584086b20fc60020b"}
+      {
+        "platform": "linux-aarch64",
+        "file": "fesTerm-0.17.35-linux-aarch64.AppImage",
+        "bytes": 54204936,
+        "sha256": "888cc0068b6fbad525a8ff2977f826978c3f85bb1b83f86d3a3fca404ebd163c"
+      },
+      {
+        "platform": "macos-aarch64",
+        "file": "fesTerm-0.17.35-macos-aarch64.app.tar.gz",
+        "bytes": 49257909,
+        "sha256": "0951c42cd0017b2fe0fe8c5d0c43268dc2da7b55a13e82e21f4d79e6f3139f48"
+      },
+      {
+        "platform": "windows-aarch64",
+        "file": "fesTerm-0.17.35-windows-aarch64-setup.exe",
+        "bytes": 38865128,
+        "sha256": "6df4bf63591e3be730f83969ea9d8ae6bbff7e77e5e795d584086b20fc60020b"
+      }
     ],
     "native_trust": "Mac whole-app deep/strict signature, Team F884J4784J and ARM64 helper bytes passed; Windows native Authenticode/timestamp and actual ARM64 GUI/runtime payload checks passed. NSIS stub architecture was not treated as payload architecture."
   },
@@ -51,8 +70,14 @@
       "generation": "1796202272065754975",
       "daemon": 14908,
       "shell": 7764,
-      "unchanged_native_window": {"width": 2478, "height": 1270},
-      "observed_client_grid": {"cols": 256, "rows": 64},
+      "unchanged_native_window": {
+        "width": 2478,
+        "height": 1270
+      },
+      "observed_client_grid": {
+        "cols": 256,
+        "rows": 64
+      },
       "fresh_echo": "UPGRADE1000_MAC035_WINDOWS035_WIDE",
       "connected_after_echo_seconds_at_least": 46,
       "limits": "Original sentinel/prompt returned without EOF. Stored server registry80x24 was not treated as a live grid measurement. Historical034 automatic292x64 snapshot-to-EOF remains separate evidence."
@@ -73,12 +98,29 @@
       "remaining_helpers": [42533, 60276],
       "raw_frontend_exit_code_scalar": null,
       "limit": "Canonical persistent-helper remainder preserved honestly; no fabricated exit0 or forced drain. Only the completed owned035 carrier was removed."
+    },
+    "profile_associated_followup": {
+      "status": "first saved-profile open PASS; first associated export On REFUSED",
+      "source_pid": 60276,
+      "shell_pid": 60282,
+      "generation": 1796214406268,
+      "saved_profile_association_observed": true,
+      "current_owner_revision": 38,
+      "current_host_epoch": 75,
+      "retained_binding_owner_epoch": 37,
+      "retained_binding_host_epoch": 74,
+      "catalog_state": "Off revision4",
+      "saved_config_export_enabled": true,
+      "retry_or_new_source": false,
+      "client_attachment": "Not attempted after export refusal",
+      "attribution": "Readonly native epoch correlation plus separately reproduced current-source Stale regression; original GUI backend enum was not logged. No signed corrected-build acceptance claimed.",
+      "closure": "Normal canonical Quit accepted before alarm; frontend and wrapper absent. Canonical shutdown remained failed with intentionally retained helpers42533/60276; no fabricated exit0."
     }
   },
   "limits": [
     "Component evidence only: no blanket issue1000, HOST tranche, ADR completion or24-case matrix acceptance.",
     "Signed0.17.36 Windows first-ON fix qualification remains pending;035 recovery is not its native acceptance.",
-    "Mac export On refusal remains separate and unattributed; no cause assigned to queued LOCAL disconnect issue1001 or the earlier REMOTE EOF.",
+    "Mac associated-profile On refusal is correlated to epoch advancement and reproduced separately in a test-owned source fixture; corrected signed-build/client qualification remains pending. LOCAL disconnect issue1001 and earlier REMOTE EOF have separate attribution.",
     "Existing finite supervision reused: Linux/Windows1800s with1605+195s split; Mac1800s/1740s normal-Quit alarm. No permission, credential or OS-policy changes, effect replay or replacement shells.",
     "First admission/query failures, local schema/predicate corrections and raw creator failures remain in private audit receipts; none were relabeled product success.",
     "All original actor/birth/generation/helper-byte checks passed. Windows config stayed exact; Mac normal UI navigation/profile saves changed workspace metadata, with8 profiles/1 account/2 recipes retained."
@@ -98,7 +140,8 @@
       {"path": "host-upgrade-windows-prep/public035-clean-gui-run/CLEAN035-RESULT.json", "sha256": "dadae838f363ff21079339e7e43b84f4268080ebbc9ee513e9fcd08f8f9307a3"},
       {"path": "host-upgrade-macos-prep/public035-rotation-admission/MAC035-RESULT.json", "sha256": "f6be37704356dd6399f5a7eb4322648475774b5d983cfc8984c442d480ebe79b"},
       {"path": "host-upgrade-macos-prep/public035-rotation-admission/WORKSPACE-ASSOCIATION-FACTS.json", "sha256": "6b7e49e8049c324ce6f1d05da5cb034f0bd7505c5f74c4c1854892f0dce2f913"},
-      {"path": "host-upgrade-macos-prep/public035-rotation-admission/FINAL-DUAL-PLATFORM-PRESERVATION.json", "sha256": "67514a6898500dea2c9586a23b8506714517d33e0d88dfd4bb9e3d5603684819"}
+      {"path": "host-upgrade-macos-prep/public035-rotation-admission/FINAL-DUAL-PLATFORM-PRESERVATION.json", "sha256": "67514a6898500dea2c9586a23b8506714517d33e0d88dfd4bb9e3d5603684819"},
+      {"path": "host-upgrade-macos-prep/public035-live-profile-r2-review/MAC035-PROFILE-R2-RESULT.json", "sha256": "b7466b93e8f68987c04f8214ae3da2a8b73174d5e160b1b94f33862dbce62e8a"}
     ]
   }
 }
