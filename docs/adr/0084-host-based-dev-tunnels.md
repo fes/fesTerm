@@ -3484,3 +3484,35 @@ Validation impact: GUI:DT-02, GUI:DIAG-01, ADR-0084. Focused lifecycle/startup
 regressions cover old/new/future decoding, original errno and kind through cleanup,
 opaque-error privacy and success without extra journal I/O. Corrected native
 startup evidence remains separate from these source tests.
+
+
+### Explicit live-profile export lock acquisition
+
+The first signed 0.17.37 Mac profile re-enable after a successful automatic
+On upgrade returned Busy. The original shell, source generation and immutable
+binding were retained. The captured app diagnostic identifies the export
+boundary, not the particular contended lock.
+
+Explicit live-profile publication may wait for policy, catalog and daemon-lease
+lock acquisition within one fixed budget. This is opt-in; ordinary inspection
+and other existing callers retain their fail-fast behavior. Each successful
+acquisition is followed by the existing protected reads and checks, including
+cancellation and current authority before publication. A wait never changes
+the source identity, binds a replacement or grants access from cached policy.
+
+Only acquisition is repeated. Protected reads after acquisition, grant
+replacement and catalog saving execute once. Busy can also be returned after
+a publication effect, so it never authorizes replay of export, publication or
+saving. Expiry, cancellation and non-contention failures retain their refusal.
+
+The app retains a finite export failure stage and error classification. It
+adds no source paths, identities, credentials, terminal content or automatic
+retry; publication-stage failure remains potentially after an effect.
+
+Validation impact: GUI:HOST-03, GUI:DIAG-01 and ADR-0084. Deterministic owned
+policy/catalog/daemon locks cover release, expiry, cancellation, current-callback
+expiry, refusal, one protected read, post-grant Busy without replay and one
+completed save after an effect. The opt-in current-helper/PTY fixture preserves
+the original generation and binding through policy advance and contention.
+These source tests do not qualify corrected signed native profile re-enable
+or client attachment.

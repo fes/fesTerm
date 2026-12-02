@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "10d1aa4ce54bbed6e8445bf76fd0bd12451403ca7d8209238f2b09ac6b7c2bf0"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "46470e7e10ac9f58f89b948f362962a4dd2d8b3d58e6b4e770c80e9cd7297b4a"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to

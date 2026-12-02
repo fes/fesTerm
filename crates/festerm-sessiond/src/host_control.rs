@@ -1731,6 +1731,300 @@ mod end_confirmation_tests {
         }
     }
 
+    const PROFILE_CONSENT: &str = "11111111-1111-4111-8111-111111111111";
+
+    #[test]
+    fn profile_export_waits_for_catalog_and_lease_acquisition_without_replacing_generation() {
+        for catalog in [true, false] {
+            let (_directory, control, _owner, target) = unpublished_fixture();
+            let before = control.transaction().unwrap().state.sessions[&target.logical].clone();
+            let lock_name = if catalog {
+                "host-sessions.lock".to_owned()
+            } else {
+                format!("host-daemon-{}.lock", target.generation.get())
+            };
+            let held = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(control.root.join(lock_name))
+                .unwrap();
+            FileExt::try_lock_exclusive(&held).unwrap();
+            assert_eq!(
+                control.set_profile(
+                    target.logical.clone(),
+                    PROFILE_CONSENT,
+                    "Local",
+                    Recipe::default(),
+                    true
+                ),
+                Err(ControlError::Busy),
+                "ordinary callers remain fail-fast"
+            );
+            let release = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(50));
+                drop(held);
+            });
+            let revision = control
+                .set_profile_until(
+                    target.logical.clone(),
+                    PROFILE_CONSENT,
+                    "Local",
+                    Recipe::default(),
+                    true,
+                    Instant::now() + Duration::from_secs(1),
+                    || true,
+                )
+                .unwrap();
+            release.join().unwrap();
+            let after = control.transaction().unwrap().state.sessions[&target.logical].clone();
+            assert_eq!(
+                before
+                    .identity
+                    .as_ref()
+                    .map(|identity| (identity.pid, &identity.endpoint)),
+                after
+                    .identity
+                    .as_ref()
+                    .map(|identity| (identity.pid, &identity.endpoint))
+            );
+            assert_eq!(before.generation, after.generation);
+            assert_eq!(
+                serde_json::to_value(&before.binding).unwrap(),
+                serde_json::to_value(&after.binding).unwrap()
+            );
+            assert!(after.profile_enabled);
+            assert_eq!(after.profile_revision, Some(revision));
+        }
+    }
+
+    #[test]
+    fn profile_export_acquisition_expiry_cancel_and_refusal_leave_records_unchanged() {
+        for catalog in [true, false] {
+            let (_directory, control, _owner, target) = unpublished_fixture();
+            let journal = std::fs::read(control.root.join(STATE_FILE)).unwrap();
+            let lease_path = control
+                .root
+                .join(format!("host-daemon-{}.json", target.generation.get()));
+            let lease = std::fs::read(&lease_path).unwrap();
+            let held = if catalog {
+                control.transaction().unwrap()._lock
+            } else {
+                let directory = storage::private_directory(&control.root, false).unwrap();
+                let lock = storage::open_private_file(
+                    &directory,
+                    Path::new(&format!("host-daemon-{}.lock", target.generation.get())),
+                    false,
+                )
+                .unwrap();
+                FileExt::try_lock_exclusive(&lock).unwrap();
+                storage::UnlockOnDrop(lock)
+            };
+            let deadline = Instant::now() + Duration::from_millis(20);
+            assert_eq!(
+                control.set_profile_until(
+                    target.logical.clone(),
+                    PROFILE_CONSENT,
+                    "Local",
+                    Recipe::default(),
+                    true,
+                    deadline,
+                    || true,
+                ),
+                Err(ControlError::Busy)
+            );
+            assert_eq!(
+                control.set_profile_until(
+                    target.logical.clone(),
+                    PROFILE_CONSENT,
+                    "Local",
+                    Recipe::default(),
+                    true,
+                    Instant::now() + Duration::from_secs(1),
+                    || false,
+                ),
+                Err(ControlError::Cancelled)
+            );
+            drop(held);
+            assert_eq!(
+                control.set_profile_until(
+                    target.logical.clone(),
+                    "22222222-2222-4222-8222-222222222222",
+                    "Local",
+                    Recipe::default(),
+                    true,
+                    Instant::now() + Duration::from_secs(1),
+                    || true,
+                ),
+                Err(ControlError::Denied)
+            );
+            assert_eq!(
+                std::fs::read(control.root.join(STATE_FILE)).unwrap(),
+                journal
+            );
+            assert_eq!(std::fs::read(lease_path).unwrap(), lease);
+        }
+    }
+
+    #[test]
+    fn profile_export_checks_deadline_after_successful_acquisition_and_current_callback() {
+        let deadline = Instant::now() + Duration::from_millis(20);
+        let calls = std::cell::Cell::new(0);
+        let acquired = std::cell::Cell::new(0);
+        assert_eq!(
+            SessionControl::profile_acquisition(
+                Some(deadline),
+                &mut || {
+                    calls.set(calls.get() + 1);
+                    if calls.get() == 2 {
+                        std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                    }
+                    true
+                },
+                || {
+                    acquired.set(acquired.get() + 1);
+                    Ok(())
+                }
+            ),
+            Err(ControlError::Busy)
+        );
+        assert_eq!(
+            acquired.get(),
+            1,
+            "successful acquisition is never replayed"
+        );
+    }
+
+    #[test]
+    fn profile_export_rechecks_lease_acquisition_before_any_effect() {
+        for cancel in [true, false] {
+            let (_directory, control, _owner, target) = unpublished_fixture();
+            let journal = std::fs::read(control.root.join(STATE_FILE)).unwrap();
+            let lease_path = control
+                .root
+                .join(format!("host-daemon-{}.json", target.generation.get()));
+            let lease = std::fs::read(&lease_path).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let result = control.set_profile_until(
+                target.logical.clone(),
+                PROFILE_CONSENT,
+                "Local",
+                Recipe::default(),
+                true,
+                deadline,
+                || {
+                    match LeaseGuard::acquire(&control.root, target.generation) {
+                        Ok(_) => true,
+                        Err(error) => {
+                            assert!(crate::lock_is_contended(&error));
+                            // This callback now runs under the newly acquired lease.
+                            if !cancel {
+                                std::thread::sleep(
+                                    deadline.saturating_duration_since(Instant::now()),
+                                );
+                            }
+                            !cancel
+                        }
+                    }
+                },
+            );
+            assert_eq!(
+                result,
+                Err(if cancel {
+                    ControlError::Cancelled
+                } else {
+                    ControlError::Busy
+                })
+            );
+            assert_eq!(
+                std::fs::read(control.root.join(STATE_FILE)).unwrap(),
+                journal
+            );
+            assert_eq!(std::fs::read(lease_path).unwrap(), lease);
+        }
+    }
+
+    #[test]
+    fn profile_export_completes_one_save_after_grant_even_if_cancelled_or_expired() {
+        let (_directory, control, _owner, target) = unpublished_fixture();
+        let current = std::cell::Cell::new(true);
+        let saves = std::cell::Cell::new(0);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let revision = control
+            .set_profile_using(
+                target.logical.clone(),
+                PROFILE_CONSENT,
+                "Local",
+                Recipe::default(),
+                true,
+                Some(deadline),
+                || current.get(),
+                |tx| {
+                    saves.set(saves.get() + 1);
+                    assert!(
+                        !LeaseGuard::acquire(&control.root, target.generation)
+                            .unwrap()
+                            .read()
+                            .unwrap()
+                            .remote_revoked
+                    );
+                    current.set(false);
+                    std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                    tx.save()
+                },
+            )
+            .unwrap();
+        assert_eq!(saves.get(), 1);
+        assert_eq!(
+            control
+                .profile_status(&target.logical, PROFILE_CONSENT)
+                .unwrap(),
+            Some((revision, true))
+        );
+    }
+
+    #[test]
+    fn profile_export_busy_after_grant_effect_is_returned_without_replay() {
+        let (_directory, control, _owner, target) = unpublished_fixture();
+        let journal = std::fs::read(control.root.join(STATE_FILE)).unwrap();
+        let saves = std::cell::Cell::new(0);
+        assert_eq!(
+            control.set_profile_using(
+                target.logical.clone(),
+                PROFILE_CONSENT,
+                "Local",
+                Recipe::default(),
+                true,
+                Some(Instant::now() + Duration::from_secs(1)),
+                || true,
+                |_| {
+                    saves.set(saves.get() + 1);
+                    let lease = LeaseGuard::acquire(&control.root, target.generation)
+                        .unwrap()
+                        .read()
+                        .unwrap();
+                    assert!(
+                        !lease.remote_revoked,
+                        "grant effect preceded this save refusal"
+                    );
+                    Err(ControlError::Busy)
+                },
+            ),
+            Err(ControlError::Busy)
+        );
+        assert_eq!(saves.get(), 1);
+        assert_eq!(
+            std::fs::read(control.root.join(STATE_FILE)).unwrap(),
+            journal
+        );
+        assert!(
+            !LeaseGuard::acquire(&control.root, target.generation)
+                .unwrap()
+                .read()
+                .unwrap()
+                .remote_revoked
+        );
+    }
+
     #[test]
     fn committed_grant_sync_waits_out_bounded_daemon_lease_contention() {
         let (_directory, control, _owner, target) = observed_fixture();
@@ -1837,6 +2131,66 @@ impl SessionControl {
         &self,
         initialize: bool,
     ) -> Result<Option<Transaction>, ControlError> {
+        self.transaction_acquiring(initialize, |lock| {
+            FileExt::try_lock_exclusive(lock).map_err(storage_error)
+        })
+    }
+
+    fn profile_fence(
+        deadline: Option<Instant>,
+        is_current: &mut impl FnMut() -> bool,
+    ) -> Result<(), ControlError> {
+        if !is_current() {
+            return Err(ControlError::Cancelled);
+        }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            return Err(ControlError::Busy);
+        }
+        Ok(())
+    }
+
+    // Export opts in to acquisition waits. All record I/O after acquisition runs once.
+    fn profile_acquisition<T>(
+        deadline: Option<Instant>,
+        is_current: &mut impl FnMut() -> bool,
+        mut acquire: impl FnMut() -> Result<T, ControlError>,
+    ) -> Result<T, ControlError> {
+        loop {
+            Self::profile_fence(deadline, is_current)?;
+            match acquire() {
+                Err(ControlError::Busy) if deadline.is_some() => {
+                    let remaining = deadline.unwrap().saturating_duration_since(Instant::now());
+                    std::thread::sleep(Duration::from_millis(5).min(remaining));
+                }
+                result => {
+                    let acquired = result?;
+                    Self::profile_fence(deadline, is_current)?;
+                    return Ok(acquired);
+                }
+            }
+        }
+    }
+
+    fn profile_transaction(
+        &self,
+        initialize: bool,
+        deadline: Option<Instant>,
+        is_current: &mut impl FnMut() -> bool,
+    ) -> Result<Option<Transaction>, ControlError> {
+        let tx = self.transaction_acquiring(initialize, |lock| {
+            Self::profile_acquisition(deadline, is_current, || {
+                FileExt::try_lock_exclusive(lock).map_err(storage_error)
+            })
+        })?;
+        Self::profile_fence(deadline, is_current)?;
+        Ok(tx)
+    }
+
+    fn transaction_acquiring(
+        &self,
+        initialize: bool,
+        acquire: impl FnOnce(&std::fs::File) -> Result<(), ControlError>,
+    ) -> Result<Option<Transaction>, ControlError> {
         let directory = match storage::private_directory(&self.root, false) {
             Ok(directory) => directory,
             Err(error) if !initialize && error.kind() == io::ErrorKind::NotFound => {
@@ -1887,13 +2241,7 @@ impl SessionControl {
                 }
                 Err(error) => return Err(storage_error(error)),
             };
-        FileExt::try_lock_exclusive(&lock).map_err(|error| {
-            if crate::lock_is_contended(&error) {
-                ControlError::Busy
-            } else {
-                ControlError::Storage
-            }
-        })?;
+        acquire(&lock)?;
         let lock = storage::UnlockOnDrop(lock);
         let state = match storage::read_private(&directory, Path::new(STATE_FILE), STATE_LIMIT) {
             Ok(bytes) => {
@@ -2176,6 +2524,25 @@ impl SessionControl {
     ) -> Result<(), ControlError> {
         let guard = LeaseGuard::acquire(record.root(&self.root), record.generation)
             .map_err(storage_error)?;
+        self.sync_profile_grant_held(record, previous, guard)
+    }
+
+    fn sync_profile_grant_held(
+        &self,
+        record: &mut Record,
+        previous: Option<&Record>,
+        guard: LeaseGuard,
+    ) -> Result<(), ControlError> {
+        self.sync_profile_grant_held_using(record, previous, guard, || Ok(()))
+    }
+
+    fn sync_profile_grant_held_using(
+        &self,
+        record: &mut Record,
+        previous: Option<&Record>,
+        guard: LeaseGuard,
+        before_effect: impl FnOnce() -> Result<(), ControlError>,
+    ) -> Result<(), ControlError> {
         let mut lease = guard.read().map_err(storage_error)?;
         if !record.lease_matches(&lease) {
             return Err(ControlError::Unknown);
@@ -2196,6 +2563,7 @@ impl SessionControl {
         {
             record.revoked = true;
         }
+        before_effect()?;
         if !record.profile_enabled {
             lease.pending = None;
         }
@@ -2486,6 +2854,54 @@ impl SessionControl {
         recipe: Recipe,
         enabled: bool,
     ) -> Result<Epoch, ControlError> {
+        self.set_profile_using(
+            logical,
+            consent,
+            name,
+            recipe,
+            enabled,
+            None,
+            || true,
+            Transaction::save,
+        )
+    }
+
+    /// Explicit local profile export only: wait for acquisition, never replay record effects.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_profile_until(
+        &self,
+        logical: LogicalSessionId,
+        consent: &str,
+        name: &str,
+        recipe: Recipe,
+        enabled: bool,
+        deadline: Instant,
+        is_current: impl FnMut() -> bool,
+    ) -> Result<Epoch, ControlError> {
+        self.set_profile_using(
+            logical,
+            consent,
+            name,
+            recipe,
+            enabled,
+            Some(deadline),
+            is_current,
+            Transaction::save,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn set_profile_using(
+        &self,
+        logical: LogicalSessionId,
+        consent: &str,
+        name: &str,
+        recipe: Recipe,
+        enabled: bool,
+        deadline: Option<Instant>,
+        mut is_current: impl FnMut() -> bool,
+        save: impl FnOnce(&Transaction) -> Result<(), ControlError>,
+    ) -> Result<Epoch, ControlError> {
         if !valid_profile_consent(consent)
             || name.is_empty()
             || name.len() > 128
@@ -2494,7 +2910,9 @@ impl SessionControl {
         {
             return Err(ControlError::Invalid);
         }
-        let mut tx = self.transaction()?;
+        let mut tx = self
+            .profile_transaction(true, deadline, &mut is_current)?
+            .ok_or(ControlError::Storage)?;
         if let Some(record) = tx.state.profiles.get(&logical) {
             if record.consent != consent {
                 return Err(ControlError::Denied);
@@ -2529,6 +2947,7 @@ impl SessionControl {
                 enabled,
             },
         );
+        let mut grant_effect = false;
         if let Some(record) = tx.state.sessions.get_mut(&logical) {
             if enabled && record.revoked {
                 return Err(ControlError::Revoked);
@@ -2541,10 +2960,22 @@ impl SessionControl {
             record.profile_revision = Some(revision);
             record.profile_enabled = enabled;
             if access_changed && !record.artifacts_retired {
-                self.sync_profile_grant(record, Some(&previous))?;
+                let guard = Self::profile_acquisition(deadline, &mut is_current, || {
+                    LeaseGuard::acquire(record.root(&self.root), record.generation)
+                        .map_err(storage_error)
+                })?;
+                self.sync_profile_grant_held_using(record, Some(&previous), guard, || {
+                    Self::profile_fence(deadline, &mut is_current)
+                })?;
+                grant_effect = true;
             }
         }
-        tx.save()?;
+        if !grant_effect {
+            Self::profile_fence(deadline, &mut is_current)?;
+        }
+        // A successful grant write must be followed by exactly one journal save,
+        // even if cancellation/deadline changes after that first durable effect.
+        save(&tx)?;
         Ok(revision)
     }
 
@@ -2553,12 +2984,33 @@ impl SessionControl {
         logical: &LogicalSessionId,
         consent: &str,
     ) -> Result<Option<(Epoch, bool)>, ControlError> {
+        self.profile_status_using(logical, consent, None, || true)
+    }
+
+    /// Read-only export inspection with a shared acquisition deadline.
+    pub fn profile_status_until(
+        &self,
+        logical: &LogicalSessionId,
+        consent: &str,
+        deadline: Instant,
+        is_current: impl FnMut() -> bool,
+    ) -> Result<Option<(Epoch, bool)>, ControlError> {
+        self.profile_status_using(logical, consent, Some(deadline), is_current)
+    }
+
+    fn profile_status_using(
+        &self,
+        logical: &LogicalSessionId,
+        consent: &str,
+        deadline: Option<Instant>,
+        mut is_current: impl FnMut() -> bool,
+    ) -> Result<Option<(Epoch, bool)>, ControlError> {
         if !valid_profile_consent(consent) {
             return Err(ControlError::Invalid);
         }
         // Startup/profile inspection must not initialize a HOST namespace.
         // An existing journal still requires its exact lock and full validation.
-        let Some(tx) = self.transaction_with_initialization(false)? else {
+        let Some(tx) = self.profile_transaction(false, deadline, &mut is_current)? else {
             return Ok(None);
         };
         match tx.state.profiles.get(logical) {

@@ -137,6 +137,108 @@ fn private_sharing_requires_separate_enrolled_key_and_narrow_explicit_access() {
 }
 
 #[test]
+fn private_sharing_policy_acquisition_waits_release_but_preserves_expiry_cancel_and_refusal() {
+    for case in ["released", "expired", "cancelled", "refused"] {
+        let (root, store, vault) = setup_origin(Origin::Desktop);
+        let owners = fixture_owners(&store, vault.clone());
+        approve(&owners);
+        let sharing = Sharing::open(&store, &root.path().join("installation"), owners).unwrap();
+        let reads = vault.interactive_reads.load(Ordering::Acquire);
+        if case == "refused" {
+            vault.locked.store(true, Ordering::Release);
+            assert!(matches!(
+                sharing.policy_for_export(Some(Instant::now() + EXPORT_CONTENTION), &mut || true,),
+                Err(Error::Denied)
+            ));
+            assert_eq!(
+                vault.interactive_reads.load(Ordering::Acquire),
+                reads + 1,
+                "a policy read refusal must not be retried"
+            );
+            continue;
+        }
+        let held = store.with_owned_lease(|_, _, lease| Ok(lease)).unwrap();
+        assert!(
+            matches!(sharing.policy(), Err(Error::Busy)),
+            "default stays fail-fast"
+        );
+        let release = if case == "released" {
+            Some(std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(50));
+                drop(held);
+            }))
+        } else {
+            let mut checks = 0;
+            let deadline = Instant::now() + Duration::from_millis(20);
+            let result = sharing.policy_for_export(Some(deadline), &mut || {
+                checks += 1;
+                case != "cancelled" || checks == 1
+            });
+            assert!(matches!(
+                (case, result),
+                ("expired", Err(Error::Busy)) | ("cancelled", Err(Error::Cancelled))
+            ));
+            assert_eq!(vault.interactive_reads.load(Ordering::Acquire), reads);
+            drop(held);
+            None
+        };
+        if let Some(release) = release {
+            let policy = sharing
+                .policy_for_export(Some(Instant::now() + EXPORT_CONTENTION), &mut || true)
+                .unwrap();
+            drop(policy);
+            release.join().unwrap();
+            assert_eq!(vault.interactive_reads.load(Ordering::Acquire), reads + 1);
+        }
+    }
+}
+
+#[test]
+fn private_sharing_policy_deadline_after_read_is_checked_without_read_replay() {
+    let (root, store, vault) = setup_origin(Origin::Desktop);
+    let owners = fixture_owners(&store, vault.clone());
+    approve(&owners);
+    let sharing = Sharing::open(&store, &root.path().join("installation"), owners).unwrap();
+    let reads = vault.interactive_reads.load(Ordering::Acquire);
+    let deadline = Instant::now() + Duration::from_millis(20);
+    let mut checks = 0;
+    assert!(matches!(
+        sharing.policy_for_export(Some(deadline), &mut || {
+            checks += 1;
+            if checks == 2 {
+                std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+            }
+            true
+        }),
+        Err(Error::Busy)
+    ));
+    assert_eq!(vault.interactive_reads.load(Ordering::Acquire), reads + 1);
+
+    let attempts = std::cell::Cell::new(0);
+    let reads = std::cell::Cell::new(0);
+    let result = store.with_owned_lease_acquiring(
+        |acquire| {
+            attempts.set(attempts.get() + 1);
+            acquire()
+        },
+        |_, _, _| {
+            reads.set(reads.get() + 1);
+            Err::<(), _>(io::Error::from(io::ErrorKind::WouldBlock))
+        },
+    );
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::WouldBlock);
+    assert_eq!(
+        (attempts.get(), reads.get()),
+        (1, 1),
+        "post-acquisition read Busy is terminal"
+    );
+    assert!(
+        sharing.policy().is_ok(),
+        "expired/read-failed guard was released"
+    );
+}
+
+#[test]
 fn private_sharing_profile_publication_policy_preserves_identity_future_epoch_and_active_fences() {
     let (root, store, vault) = setup_origin(Origin::Desktop);
     let owners = fixture_owners(&store, vault.clone());
@@ -186,7 +288,9 @@ fn private_sharing_profile_publication_policy_preserves_identity_future_epoch_an
         active(&policy).unwrap();
     }
     assert!(
-        sharing.active_profile_publication(&binding).is_err(),
+        sharing
+            .active_profile_publication(&binding, Instant::now() + EXPORT_CONTENTION, &mut || true)
+            .is_err(),
         "policy alone is not native source authority"
     );
     for case in [
@@ -234,25 +338,40 @@ fn private_sharing_profile_publication_policy_preserves_identity_future_epoch_an
 #[test]
 #[ignore = "one explicit current-source helper and test-owned ordinary Local frontend; no installed runtime/provider/OS services"]
 fn private_sharing_native_ordinary_local_bind_switch_resume_revoke_release_preserves_frontend() {
-    private_native_publication_case(crate::lifecycle::OrdinaryAccess::OwnerOnly, false);
+    private_native_publication_case(crate::lifecycle::OrdinaryAccess::OwnerOnly, false, false);
 }
 
 #[cfg(unix)]
 #[test]
 #[ignore = "one explicit helper and owned Local frontend; no native services/provider"]
 fn private_sharing_native_provider_owner_zero_admin_publish_unpublish_preserves_frontend() {
-    private_native_publication_case(crate::lifecycle::OrdinaryAccess::ProviderOwner, false);
+    private_native_publication_case(
+        crate::lifecycle::OrdinaryAccess::ProviderOwner,
+        false,
+        false,
+    );
 }
 
 #[cfg(unix)]
 #[test]
 #[ignore = "one explicit current-source helper and owned profile source; no native services/provider"]
 fn private_sharing_native_profile_on_after_host_policy_advance_preserves_original_binding() {
-    private_native_publication_case(crate::lifecycle::OrdinaryAccess::ProviderOwner, true);
+    private_native_publication_case(crate::lifecycle::OrdinaryAccess::ProviderOwner, true, false);
 }
 
 #[cfg(unix)]
-fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess, profile_upgrade: bool) {
+#[test]
+#[ignore = "explicit helper and owned Local frontend; modeled policy, no installed HOST/provider"]
+fn private_sharing_native_profile_lock_contention_after_policy_advance() {
+    private_native_publication_case(crate::lifecycle::OrdinaryAccess::ProviderOwner, true, true);
+}
+
+#[cfg(unix)]
+fn private_native_publication_case(
+    mode: crate::lifecycle::OrdinaryAccess,
+    profile_upgrade: bool,
+    profile_contention: bool,
+) {
     use festerm_session::{noop_session_event_notifier, Session, SessionEvent};
     use festerm_sessiond::{AttachKind, PersistentSession};
     use sha2::{Digest, Sha256};
@@ -605,7 +724,7 @@ fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess, profi
                 },
             ),
             Err(Error::Cancelled),
-            "cancellation after fresh admission cannot publish"
+            "cancellation while acquiring fresh authority cannot publish"
         );
         assert_eq!(
             sharing
@@ -614,9 +733,50 @@ fn private_native_publication_case(mode: crate::lifecycle::OrdinaryAccess, profi
                 .unwrap(),
             Some((off, false))
         );
-        let on = publish(true, true)
+        let mut on = publish(true, true)
             .expect("explicit profile On must reauthorize the same live source under fresh policy");
         assert!(on.get() > off.get());
+        if profile_contention {
+            use fs2::FileExt;
+            for kind in ["policy", "catalog", "lease"] {
+                publish(false, true).unwrap();
+                let held: Box<dyn std::any::Any + Send> = match kind {
+                    "policy" => Box::new(store.with_owned_lease(|_, _, lease| Ok(lease)).unwrap()),
+                    _ => {
+                        let path = if kind == "catalog" {
+                            state.join("daemon/host-sessions.lock")
+                        } else {
+                            runtime.join(format!(
+                                "host-daemon-{}.lock",
+                                target.identity().created_at_unix_ms
+                            ))
+                        };
+                        let file = std::fs::OpenOptions::new()
+                            .read(true)
+                            .write(true)
+                            .open(path)
+                            .unwrap();
+                        FileExt::try_lock_exclusive(&file).unwrap();
+                        Box::new(file)
+                    }
+                };
+                let release = std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(50));
+                    drop(held);
+                });
+                on = publish(true, true).unwrap();
+                release.join().unwrap();
+                assert_eq!(
+                    sharing.lookup(&consent.operation).unwrap().unwrap().binding,
+                    resumed.binding
+                );
+                assert_eq!(
+                    before,
+                    festerm_sessiond::list_running_sessions_strict_in(&runtime).unwrap()
+                );
+                marker(&frontend, &format!("after-{kind}-contention"));
+            }
+        }
         assert_eq!(
             sharing
                 .sessions

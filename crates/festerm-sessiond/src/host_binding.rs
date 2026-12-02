@@ -136,7 +136,28 @@ impl SessionControl {
         &self,
         operation: &OperationId,
     ) -> Result<Option<Receipt>, ControlError> {
-        let tx = self.transaction()?;
+        self.private_binding_using(operation, None, || true)
+    }
+
+    /// Read-only export lookup; existing callers retain fail-fast acquisition.
+    pub fn private_binding_until(
+        &self,
+        operation: &OperationId,
+        deadline: Instant,
+        is_current: impl FnMut() -> bool,
+    ) -> Result<Option<Receipt>, ControlError> {
+        self.private_binding_using(operation, Some(deadline), is_current)
+    }
+
+    fn private_binding_using(
+        &self,
+        operation: &OperationId,
+        deadline: Option<Instant>,
+        mut is_current: impl FnMut() -> bool,
+    ) -> Result<Option<Receipt>, ControlError> {
+        let tx = self
+            .profile_transaction(true, deadline, &mut is_current)?
+            .ok_or(ControlError::Storage)?;
         let mut found = None;
         for record in tx
             .state
