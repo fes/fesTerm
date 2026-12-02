@@ -1641,7 +1641,7 @@
         "desktop_remote_access_files_require_explicit_folder_and_account_consent",
         "desktop_remote_access_file_refresh_preserves_exact_consent_and_edited_draft",
         "desktop_remote_access_file_confirmation_captures_exact_scope_and_consent",
-        "desktop_remote_access_file_edits_need_disabled_scope_and_fresh_review",
+        "desktop_remote_access_file_edits_are_inert_until_explicit_apply_and_invalidate_recovery_review",
         "desktop_remote_access_file_review_names_exact_folder_and_permissions",
         "desktop_remote_access_file_review_distinguishes_start_location_and_up_boundary",
         "desktop_remote_access_editing_only_legacy_start_retains_singleton_read_contract",
@@ -6403,13 +6403,15 @@
         "docs/dev-tunnel-workflow-lab.md#fresh-copilot-visual-parity-in-every-case",
         "docs/native-terminal-capability-probe.md",
         "docs/adr/0086-provider-authorized-ordinary-remoting.md#decision",
-        "docs/adr/0087-macos-sessiond-socket-addresses.md#decision"
+        "docs/adr/0087-macos-sessiond-socket-addresses.md#decision",
+        "docs/adr/0091-automatic-host-maintenance-and-live-profile-sharing.md#decision"
       ],
       "decisions": [
         "ADR-0084",
         "ADR-0054",
         "ADR-0086",
-        "ADR-0087"
+        "ADR-0087",
+        "ADR-0091"
       ],
       "automated_tests": [
         "termination_consent_is_default_off_and_preserves_legacy_canonical_bytes",
@@ -6456,7 +6458,7 @@
         "mobile_host_session_rows_deduplicate_only_exact_logical_identity_and_gate_unknown_creation",
         "mobile_host_new_shell_defaults_launch_and_retains_optional_save_only_on_exact_original",
         "mobile_host_creation_and_save_forms_keep_44point_native_fields_and_12point_action_gaps",
-        "mobile_host_session_card_keeps_12point_action_row_gap_and_44point_details",
+        "mobile_host_session_card_keeps_secondary_actions_in_touch_sized_details",
         "mobile_host_back_from_busy_creation_cancels_worker_and_keeps_original_save_intent",
         "snapshot_slot_is_shared_and_independent_of_live_and_control_capacity",
         "snapshot_retains_client_admission_until_last_work_owner_drops",
@@ -6998,7 +7000,32 @@
         "corrected_path_is_used_before_canonical_spawn_and_fingerprint",
         "native_home_and_path_defaults_preserve_explicit_environment_choices",
         "native_zsh_reads_only_the_private_fixture_home_startup",
-        "oversized_startup_output_is_bounded_and_refused"
+        "oversized_startup_output_is_bounded_and_refused",
+        "automatic_access_switch_selects_one_account_without_a_second_enable_review",
+        "automatic_access_waits_for_account_choice_and_continues_after_sign_in",
+        "automatic_access_refreshes_unknown_scope_before_applying_the_captured_choice",
+        "automatic_access_failure_stops_without_a_paint_retry_loop",
+        "automatic_startup_updates_preserving_protected_on_and_off_choices_once",
+        "automatic_update_and_policy_apply_checkpoint_before_disable_and_restore_on",
+        "automatic_updates_disabled_host_without_enabling_or_persisting_on",
+        "automatic_crash_gap_and_foreign_scope_refuse_replay_and_inferred_desire",
+        "automatic_cancel_after_disable_never_updates_or_reenables",
+        "automatic_rejects_changed_account_removed_host_and_unobserved_scope",
+        "maintenance_abandon_requires_same_disabled_host_and_finished_native_update",
+        "explicit_off_fences_interrupted_steps_without_validating_unsaved_permissions",
+        "imported_profile_pause_denies_remote_then_resumes_without_sealing_source",
+        "profile_publication_requires_v3_capability_while_v2_private_proof_stays_supported",
+        "shared_profile_start_never_dispatches_for_a_listed_live_generation",
+        "automatic_off_dominates_pending_on_failure_and_waits_for_admission_to_drain",
+        "automatic_readiness_only_observes_and_stops_at_listening_or_twelve_refreshes",
+        "live_profile_export_rename_preserves_source_but_replaced_generation_refuses",
+        "bound_profile_export_off_on_preserves_exact_source_and_writer",
+        "bound_profile_registration_refuses_foreign_source_or_missing_authority",
+        "prepared_profile_registration_and_cancelled_switch_never_publish_a_grant",
+        "corrupt_maintenance_preserves_scope_and_cannot_block_exact_off_revocation",
+        "reviewed_enable_after_automatic_off_restores_profile_publication_intent",
+        "explicit_off_recovery_retires_pending_sign_in_instead_of_reenabling",
+        "explicit_off_with_unknown_scope_retires_pending_sign_in_before_refresh"
       ],
       "manual_scenarios": [
         "DT-05",
@@ -7061,7 +7088,8 @@
         "Accepted pinned functional iOS\u2192Windows OFF case21: validation/dev-tunnels/ios-client-windows-native-off.json. Current80 exactexisting8a generic/savedAttachOnly not sharedorigin/CreateunderOFF; UIpolicy/System+app-keyI-O/foreground/savedreopen/twofresh44x34/53x42 probes+CLI; Windows72SDK sharedresume/private/generic/stopped/creationnegatives separatelycomposed, no replay/uniformsnapshot. All10singleton202B/DSR1,1/sixenv exactexceptcase/time; runtime26iOS8389oldbase0e86/tree22dad/signedHOST26/localGUI24source697 distinct. Public2iOSPNG+4raw;2fullWindowsbackgroundoriginalsPRIVATE hashes/sizes/CLIphase/localavailability, no crop/re-record. OriginalON82/all33/c265/29ops/writer15detached/all7iOSprefsmetadata/SimsShutdown/localGUIJobtasks normaldrain. Firsttransition/reserve/diskbooking guards retained; no unknowncause/UIKitvisibility/pixelidentity/currentreleaseclaim. Totals21/24 desktop12/mobile9(Android6/iOS3),partial1/unstarted2; LinuxON/MacON/OFF remain. Future-main testfixturefix remains separate from immutable27/nativeproducer.",
         "Accepted iOS\u2192Linux ON case22: validation/dev-tunnels/ios-client-linux-native-on.json. ON93 creation, System/app-key input, foreground reopening and two fresh44x34/53x42 query/CLI pairs explicitly compose with a separate saved AttachOnly reopening under restored OFF95 and prior SDK89 policy evidence. Ten singleton observations/202bytes/DSR1,1 agree; actual LC_ALL differs (remote unset/local en_US.UTF-8). Local GUI24 uses default14, iOS uses14/11.5; old iOS8389/base0e86/tree22dad and signed HOST/localGUI24 remain the producers. Four original screenshots/four raw reports; original26 actors/cataloga62d/50ops/settings/display/timer and normal cleanup preserved. First guards and uncommitted touch correction retained; no unknown cause, UIKit visibility, pixel identity or combined-release claim. At acceptance:22/24, desktop12/Android6/iOS4, no partial cases and two unstarted.",
         "Accepted iOS\u2192Mac ON case23: validation/dev-tunnels/ios-client-mac-native-on.json. One ON47 creation5e40/gen1795562989602610768 with signed26 zsh login shell at HOME, System/app-key input, foreground and c0f39c63 AttachOnly40-character save/reopen. Two fresh44x34/53x42 raw pairs agree except case/time:10 singleton observations/202bytes/DSR1,1/six environment values/PENDIN and descriptor restoration. Four original screenshots/four raw reports. Current local default14 CWD suffixr22/MCP/body wrapping agree; later exact-original review confirms both tall frames show Pull requests and an arrow, correcting the earlier omission description without native replay. Historical Android11pt differences remain unexplained. Local sh-l then exec zsh-l used the same owned PTY, without environment-unset normalization. iOS8389/base0e86/tree22dad, signed MacHOST/localGUI26edace and prior SDKON43 evidence remain distinct. All18/catalog7ec3/27ops/ON47/normal cleanup/mode10/Windows82 resume preserved; first guards/clamping/stale-label limits retained. Current23/24:desktop12/Android6/iOS5, no partial cases and one unstarted MacOFF. No global visual/pixel identity/UIKit visibility/combined-release claim.",
-        "Accepted iOS\u2192Mac OFF case24: validation/dev-tunnels/ios-client-mac-native-off.json. Existing saved c0f39c63 AttachOnly/same5e40 generation under OFF49, actual System and app-owned key input, foreground and two fresh44x34/53x42 query/CLI pairs; no Create/Ensure/End/new profile/SDK replay. Prior OFF45 policy proof is separately attributed. Complete raw pairs agree except case/time:10 singleton observations/202bytes/DSR1,1/six actual environment values/PENDIN/descriptor restoration. Public4original screenshots+4raw; current OFF body/CWD/MCP/navigation/wrapping/palette agree, while the earlier ON navigation description was corrected from its exact originals and historical Android11pt differences remain unexplained. Local OFF images equal ON bytes with independent fresh OFF CLI/phase/raw provenance. Original ON51/all18/catalog7ec3/27ops/writer11 and seven iOS metadata leaves preserved, all13 SimsShutdown, Windows82 sameworker/all33 resumed. Carrier exit1/strict-drain refusal/post-owner TypeError retained; independent mode10/native/PTY/cleanup proof accepted. Closed case boundary precedes separate TestFlight memory booking. Totals24/24 desktop12/Android6/iOS6, no partial/unstarted cases; not pixel identity, physical-device/UIKit visibility or one current combined-release qualification."
+        "Accepted iOS\u2192Mac OFF case24: validation/dev-tunnels/ios-client-mac-native-off.json. Existing saved c0f39c63 AttachOnly/same5e40 generation under OFF49, actual System and app-owned key input, foreground and two fresh44x34/53x42 query/CLI pairs; no Create/Ensure/End/new profile/SDK replay. Prior OFF45 policy proof is separately attributed. Complete raw pairs agree except case/time:10 singleton observations/202bytes/DSR1,1/six actual environment values/PENDIN/descriptor restoration. Public4original screenshots+4raw; current OFF body/CWD/MCP/navigation/wrapping/palette agree, while the earlier ON navigation description was corrected from its exact originals and historical Android11pt differences remain unexplained. Local OFF images equal ON bytes with independent fresh OFF CLI/phase/raw provenance. Original ON51/all18/catalog7ec3/27ops/writer11 and seven iOS metadata leaves preserved, all13 SimsShutdown, Windows82 sameworker/all33 resumed. Carrier exit1/strict-drain refusal/post-owner TypeError retained; independent mode10/native/PTY/cleanup proof accepted. Closed case boundary precedes separate TestFlight memory booking. Totals24/24 desktop12/Android6/iOS6, no partial/unstarted cases; not pixel identity, physical-device/UIKit visibility or one current combined-release qualification.",
+        "ADR 0091 simplified automatic maintenance/live export: deterministic regression coverage is separate from pending isolated signed native update, exact-shell Off/On, Desktop/mobile visual and real-service acceptance; prior native results are historical component evidence only."
       ]
     },
     {
@@ -7094,12 +7122,14 @@
         "docs/manual-validation.md#macos-disable-after-post-stop-contention",
         "docs/adr/0084-host-based-dev-tunnels.md#macos-post-stop-unqualified-observations",
         "docs/manual-validation.md#macos-post-stop-unqualified-state-observation",
-        "docs/adr/0084-host-based-dev-tunnels.md#final-disable-journal-confirmation-contention"
+        "docs/adr/0084-host-based-dev-tunnels.md#final-disable-journal-confirmation-contention",
+        "docs/adr/0091-automatic-host-maintenance-and-live-profile-sharing.md#decision"
       ],
       "decisions": [
         "ADR-0084",
         "ADR-0086",
-        "ADR-0087"
+        "ADR-0087",
+        "ADR-0091"
       ],
       "automated_tests": [
         "desktop_remote_access_native_deadline_is_distinct_from_operator_cancel_and_backend_failure",
@@ -7524,7 +7554,32 @@
         "host_allowed_locations_pending_settings_fit_journal_and_oversize_refuses_before_storage",
         "desktop_files_allowed_locations_start_is_separate_and_legacy_stays_legacy",
         "desktop_files_allowed_locations_worker_refuses_missing_root_before_acquisition_or_state_effects",
-        "host_runtime_disable_confirmation_retries_real_lifecycle_contention_once_stopped"
+        "host_runtime_disable_confirmation_retries_real_lifecycle_contention_once_stopped",
+        "automatic_access_switch_selects_one_account_without_a_second_enable_review",
+        "automatic_access_waits_for_account_choice_and_continues_after_sign_in",
+        "automatic_access_refreshes_unknown_scope_before_applying_the_captured_choice",
+        "automatic_access_failure_stops_without_a_paint_retry_loop",
+        "automatic_startup_updates_preserving_protected_on_and_off_choices_once",
+        "automatic_update_and_policy_apply_checkpoint_before_disable_and_restore_on",
+        "automatic_updates_disabled_host_without_enabling_or_persisting_on",
+        "automatic_crash_gap_and_foreign_scope_refuse_replay_and_inferred_desire",
+        "automatic_cancel_after_disable_never_updates_or_reenables",
+        "automatic_rejects_changed_account_removed_host_and_unobserved_scope",
+        "maintenance_abandon_requires_same_disabled_host_and_finished_native_update",
+        "explicit_off_fences_interrupted_steps_without_validating_unsaved_permissions",
+        "imported_profile_pause_denies_remote_then_resumes_without_sealing_source",
+        "profile_publication_requires_v3_capability_while_v2_private_proof_stays_supported",
+        "shared_profile_start_never_dispatches_for_a_listed_live_generation",
+        "automatic_off_dominates_pending_on_failure_and_waits_for_admission_to_drain",
+        "automatic_readiness_only_observes_and_stops_at_listening_or_twelve_refreshes",
+        "live_profile_export_rename_preserves_source_but_replaced_generation_refuses",
+        "bound_profile_export_off_on_preserves_exact_source_and_writer",
+        "bound_profile_registration_refuses_foreign_source_or_missing_authority",
+        "prepared_profile_registration_and_cancelled_switch_never_publish_a_grant",
+        "corrupt_maintenance_preserves_scope_and_cannot_block_exact_off_revocation",
+        "reviewed_enable_after_automatic_off_restores_profile_publication_intent",
+        "explicit_off_recovery_retires_pending_sign_in_instead_of_reenabling",
+        "explicit_off_with_unknown_scope_retires_pending_sign_in_before_refresh"
       ],
       "manual_scenarios": [
         "HOSTSETUP-01"
@@ -7560,7 +7615,8 @@
         "OwnerOnly legacy installations require explicit reviewed policy migration while disabled; preserve existing catalog, durable processes and advanced owner authority.",
         "HOST-04/HOST-06 Desktop Update is explicit Disable\u2192reviewed exact old/current-build signed replacement\u2192Disabled\u2192separate Enable. Recorded bounded provenance version is display metadata only; old/new signatures, native publisher, origin/current-version launch and original pending intent remain enforced. Core/model/render tests are not actual signed Desktop old\u2192new native update or daemon survival acceptance.",
         "HOST-04/DIAG-01 signed Mac25 reached Listening31 while the first GUI Enable reported service_start Busy at mac_parent_current after successful child observation. The parent can retry only the same protected full-scope read within the original child transport deadline. The competing lock holder remains unknown. Corrected signed26 Mac RO33/WRITE37 first-result components are accepted in validation/dev-tunnels/files-provider-native-components.json, without identifying the historical holder or claiming forced-contention native coverage.",
-        "Mac HOST20 later first Disable15\u219216 and explicit manual authenticated Enable17 plus postcycle existing I/O are component evidence. The initial online acquisition refusal remains failed; no combined-release claim. Historical Mac\u2192Windows OFF prerequisite was blocked on Windows HOST20 verification after Disable39. A separately attributed genuine signed HOST15-to21 stopped update and Enable40 reached Listening, preserving all27; the first final-scope observation warning remains recorded. The full OFF case subsequently passed on that cohort; no clean first-Enable result or combined-release qualification is inferred."
+        "Mac HOST20 later first Disable15\u219216 and explicit manual authenticated Enable17 plus postcycle existing I/O are component evidence. The initial online acquisition refusal remains failed; no combined-release claim. Historical Mac\u2192Windows OFF prerequisite was blocked on Windows HOST20 verification after Disable39. A separately attributed genuine signed HOST15-to21 stopped update and Enable40 reached Listening, preserving all27; the first final-scope observation warning remains recorded. The full OFF case subsequently passed on that cohort; no clean first-Enable result or combined-release qualification is inferred.",
+        "ADR 0091 simplified automatic maintenance/live export: deterministic regression coverage is separate from pending isolated signed native update, exact-shell Off/On, Desktop/mobile visual and real-service acceptance; prior native results are historical component evidence only."
       ]
     },
     {
@@ -7576,12 +7632,14 @@
         "docs/host-release-artifacts.md#official-host-bundle-acquisition",
         "docs/owned-installation-migration.md#protected-transaction-and-rollback",
         "docs/owned-installation-migration.md#authenticated-binding-and-retained-root-boundary",
-        "docs/adr/0087-macos-sessiond-socket-addresses.md#decision"
+        "docs/adr/0087-macos-sessiond-socket-addresses.md#decision",
+        "docs/adr/0091-automatic-host-maintenance-and-live-profile-sharing.md#decision"
       ],
       "decisions": [
         "ADR-0084",
         "ADR-0085",
-        "ADR-0087"
+        "ADR-0087",
+        "ADR-0091"
       ],
       "automated_tests": [
         "official_host_bundle_identity_is_exact_current_native_host_only",
@@ -7684,7 +7742,32 @@
         "host_start_directory_probe_is_separate_strict_bounded_and_revalidates_stage",
         "host_start_directory_capability_is_separate_and_has_no_state_effects",
         "host_locations_probe_is_separate_strict_bounded_and_revalidates_stage",
-        "host_allowed_locations_capability_is_separate_and_has_no_state_effects"
+        "host_allowed_locations_capability_is_separate_and_has_no_state_effects",
+        "automatic_access_switch_selects_one_account_without_a_second_enable_review",
+        "automatic_access_waits_for_account_choice_and_continues_after_sign_in",
+        "automatic_access_refreshes_unknown_scope_before_applying_the_captured_choice",
+        "automatic_access_failure_stops_without_a_paint_retry_loop",
+        "automatic_startup_updates_preserving_protected_on_and_off_choices_once",
+        "automatic_update_and_policy_apply_checkpoint_before_disable_and_restore_on",
+        "automatic_updates_disabled_host_without_enabling_or_persisting_on",
+        "automatic_crash_gap_and_foreign_scope_refuse_replay_and_inferred_desire",
+        "automatic_cancel_after_disable_never_updates_or_reenables",
+        "automatic_rejects_changed_account_removed_host_and_unobserved_scope",
+        "maintenance_abandon_requires_same_disabled_host_and_finished_native_update",
+        "explicit_off_fences_interrupted_steps_without_validating_unsaved_permissions",
+        "imported_profile_pause_denies_remote_then_resumes_without_sealing_source",
+        "profile_publication_requires_v3_capability_while_v2_private_proof_stays_supported",
+        "shared_profile_start_never_dispatches_for_a_listed_live_generation",
+        "automatic_off_dominates_pending_on_failure_and_waits_for_admission_to_drain",
+        "automatic_readiness_only_observes_and_stops_at_listening_or_twelve_refreshes",
+        "live_profile_export_rename_preserves_source_but_replaced_generation_refuses",
+        "bound_profile_export_off_on_preserves_exact_source_and_writer",
+        "bound_profile_registration_refuses_foreign_source_or_missing_authority",
+        "prepared_profile_registration_and_cancelled_switch_never_publish_a_grant",
+        "corrupt_maintenance_preserves_scope_and_cannot_block_exact_off_revocation",
+        "reviewed_enable_after_automatic_off_restores_profile_publication_intent",
+        "explicit_off_recovery_retires_pending_sign_in_instead_of_reenabling",
+        "explicit_off_with_unknown_scope_retires_pending_sign_in_before_refresh"
       ],
       "manual_scenarios": [
         "DT-05",
@@ -7717,7 +7800,8 @@
         "Retain local-disabled CleanupPending and exact original ownership/incarnation receipts for approved explicit owner provider-side cleanup until authenticated verified absence; no account-wide discovery/deletion or speculative conditional DELETE",
         "Protected native release signing/download/rejection on all six targets and independently authenticated first-verifier delivery remain required; synthetic keys do not provide this evidence",
         "Natively qualify the pinned macOS Developer ID/team/runtime gate against actual protected fesTerm releases; Windows promotion refuses pending authoritative publisher/certificate, rotation and revocation policy; generic signatures and candidate-derived identities are not accepted",
-        "Issue #681 / ADR 0084 section 11: older helpers remain deferred and usable. Any future live-stop option requires separate default-No exact-generation confirmation and stale-generation refusal; setup/sharing/migration consent never authorizes stop or restart"
+        "Issue #681 / ADR 0084 section 11: older helpers remain deferred and usable. Any future live-stop option requires separate default-No exact-generation confirmation and stale-generation refusal; setup/sharing/migration consent never authorizes stop or restart",
+        "ADR 0091 simplified automatic maintenance/live export: deterministic regression coverage is separate from pending isolated signed native update, exact-shell Off/On, Desktop/mobile visual and real-service acceptance; prior native results are historical component evidence only."
       ]
     },
     {

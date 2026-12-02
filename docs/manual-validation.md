@@ -8762,3 +8762,29 @@ permission to publish partial output on actual resource/fence failure. Verify
 runtime Start does not renew its original deadline/token and that leaf `file/`
 or `file/.` payloads never become ordinary file reads. Reserved host staging
 prefixes remain inaccessible through both relative and absolute aliases.
+
+
+### Automatic host maintenance and live export (ADR 0091)
+
+DT-05 / DT-08: qualify the simplified Settings and running-session-first client
+on an isolated current signed installation. Existing historical lifecycle
+results above do not qualify this new composition. Native evidence is pending.
+In one retained run, enable with a single saved account; edit permissions without
+applying (no mutation), then Apply; restart on the same version; update while On
+and while Off; interrupt replacement and verify useful failure Details and Off
+without replay or grant expansion. Verify unchanged host/account/key, catalog,
+policies and live shell generation. An absent/removed installation must remain
+absent at startup. Multiple accounts require a choice, and required sign-in
+stays foreground.
+
+With one current-daemon local persistent shell, export its profile while a
+sentinel process is running. Connect from Desktop and mobile to that exact
+shell, toggle export Off/On twice and verify access withdrawal/restoration with
+unchanged runtime/generation/writer and sentinel. An older helper, ambiguous
+sources or a disconnected unverified source must refuse export without saving
+routing changes or publishing a replacement launch recipe. When no shell
+exists, verify explicit Start & Connect; an already-listed logical live shell
+must offer only Connect. New host shell stays separate and capability-gated.
+Automated tests cover deterministic controller, journal, daemon and dispatch
+boundaries; signed native lifecycle, visual/usability and actual service
+acceptance remain distinct pending evidence.

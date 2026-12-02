@@ -105,6 +105,59 @@ impl Work {
 
 type Completion = (Result<ManagementReply, String>, Option<staging::Helpers>);
 
+#[cfg(feature = "local-host-settings")]
+struct ProfileExport {
+    tab: TabId,
+    request: egui::Id,
+    target: super::desktop_remote_access::ShareTarget,
+    profile: Profile,
+    receiver: mpsc::Receiver<Result<(), String>>,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    next: Option<(TabId, egui::Id, Profile)>,
+    reconcile_stale: bool,
+}
+
+#[cfg(feature = "local-host-settings")]
+impl ProfileExport {
+    fn start(
+        tab: TabId,
+        request: egui::Id,
+        profile: Profile,
+        target: super::desktop_remote_access::ShareTarget,
+        context: &egui::Context,
+    ) -> Self {
+        let (sender, receiver) = mpsc::channel();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let worker_profile = profile.clone();
+        let worker_target = target.clone();
+        let worker_cancel = cancel.clone();
+        let wake = context.clone();
+        std::thread::spawn(move || {
+            let outcome = sync_live_profile(&worker_profile, &worker_target, &worker_cancel);
+            let _ = sender.send(outcome);
+            wake.request_repaint();
+        });
+        Self {
+            tab,
+            request,
+            target,
+            profile,
+            receiver,
+            cancel,
+            next: None,
+            reconcile_stale: false,
+        }
+    }
+}
+
+#[cfg(feature = "local-host-settings")]
+impl Drop for ProfileExport {
+    fn drop(&mut self) {
+        self.cancel
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
 struct Pending {
     work: Work,
     receiver: mpsc::Receiver<Completion>,
@@ -119,6 +172,8 @@ impl Drop for Pending {
 
 #[derive(Default)]
 pub(super) struct Controller {
+    #[cfg(feature = "local-host-settings")]
+    profile_export: Option<ProfileExport>,
     enabled: bool,
     master_access: Option<bool>,
     queue: VecDeque<Work>,
@@ -257,6 +312,83 @@ fn sync_profile_catalog(profile: &Profile, enabled: bool) -> Result<(), &'static
             enabled,
         )
         .map_err(|_| "The protected remote profile catalog could not be updated.")?;
+    Ok(())
+}
+
+#[cfg(feature = "local-host-settings")]
+fn same_export_source(
+    captured: &super::desktop_remote_access::ShareTarget,
+    current: &super::desktop_remote_access::ShareTarget,
+) -> bool {
+    // A successful profile rename can update its label independently of the
+    // live tab. Publication authority is the exact source, never that label.
+    captured.tab == current.tab
+        && captured.lifecycle_generation == current.lifecycle_generation
+        && captured.identity == current.identity
+        && captured.source == current.source
+}
+
+#[cfg(feature = "local-host-settings")]
+fn sync_live_profile(
+    profile: &Profile,
+    target: &super::desktop_remote_access::ShareTarget,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<(), String> {
+    let binding = binding(profile).ok_or("The profile has no remote-access identity.")?;
+    if binding.enabled() && cancel.load(std::sync::atomic::Ordering::Acquire) {
+        return Err("Profile export was cancelled.".into());
+    }
+    let root = super::desktop_remote_access::Controller::state_root()
+        .ok_or("Remote-access storage is unavailable.")?;
+    let source = target
+        .source
+        .as_ref()
+        .ok_or("This running shell does not support sharing. No replacement shell was started.")?;
+    // A catalog-owned generation already belongs to this protected namespace.
+    if source.runtime_root() == root.join("daemon") {
+        if catalog_status(profile).map_err(str::to_owned)?.is_none() {
+            return Err("The running shell has no matching protected profile entry. No replacement shell was registered.".into());
+        }
+        return sync_profile_catalog(profile, binding.enabled()).map_err(str::to_owned);
+    }
+    let store = festerm_host_setup::lifecycle::Store::open(
+        &root,
+        festerm_host_setup::lifecycle::Origin::Desktop,
+    )
+    .map_err(|_| "The protected host identity is unavailable.")?;
+    let sharing = festerm_host_setup::private_session_sharing::Sharing::current(&store, &root)
+        .map_err(|_| "The protected host authority is unavailable.")?;
+    sharing.export_profile(source, &binding.installation().to_owned().try_into().map_err(|_| "Invalid profile identity.")?,
+        binding.consent(), profile.identifier(), catalog_recipe(profile)?, binding.enabled(),
+        || !binding.enabled() || !cancel.load(std::sync::atomic::Ordering::Acquire))
+        .map(|_| ())
+        .map_err(|error| if error == festerm_host_setup::private_session_sharing::Error::Unsupported {
+            "This running shell uses an older helper that cannot safely toggle profile export. It was retained without starting a replacement shell.".to_owned()
+        } else {
+            "The exact running shell could not be exported. No replacement shell was started; retry Save after checking remote access.".to_owned()
+        })
+}
+
+#[cfg(feature = "local-host-settings")]
+fn preflight_live_profile(
+    target: &super::desktop_remote_access::ShareTarget,
+) -> Result<(), &'static str> {
+    let source = target.source.as_ref().ok_or(
+        "This running shell does not support profile export. No profile change was saved.",
+    )?;
+    let root = super::desktop_remote_access::Controller::state_root()
+        .ok_or("Remote-access storage is unavailable. No profile change was saved.")?;
+    if source.runtime_root() != root.join("daemon") {
+        // Protected local capability/registry reads only. No native exchange,
+        // host setup, account prompt, adoption, or launch happens during Save.
+        festerm_sessiond::native_binding::profile_fingerprint(source).map_err(|error| {
+            if error.kind() == io::ErrorKind::Unsupported {
+                "This running shell uses an older helper that cannot safely toggle profile export. No profile change was saved and no replacement shell was started."
+            } else {
+                "The exact running shell capability could not be verified. No profile change was saved and no replacement shell was started."
+            }
+        })?;
+    }
     Ok(())
 }
 
@@ -2036,6 +2168,117 @@ impl FesTermApp {
             .as_deref()
             .and_then(|id| self.state.configuration().profile(id))
             .cloned();
+        #[cfg(feature = "local-host-settings")]
+        if let Some(pending) = &self.local_hosting.profile_export {
+            if !expose && original_id.as_deref() == Some(pending.profile.identifier()) {
+                pending
+                    .cancel
+                    .store(true, std::sync::atomic::Ordering::Release);
+                let disabled = profile.clone().with_local_tunnel_hosting(
+                    binding(&pending.profile).map(|binding| binding.with_enabled(false)),
+                );
+                let outcome = match disabled {
+                    Ok(disabled) => {
+                        let replacement = self
+                            .state
+                            .configuration()
+                            .with_edited_profile(original_id.as_deref(), disabled.clone());
+                        if self.apply_configuration_save(
+                            replacement,
+                            super::ConfigurationStartupStatus::ProfileSaveFailure,
+                            super::ConfigurationReloader::save_profile,
+                        ) {
+                            self.local_hosting
+                                .profile_export
+                                .as_mut()
+                                .expect("pending export")
+                                .next = Some((tab_id, request, disabled));
+                            return;
+                        }
+                        Err(self.configuration_status.settings_message().to_owned())
+                    }
+                    Err(_) => Err("Invalid local profile.".to_owned()),
+                };
+                screens::report_local_profile_save_outcome(context, tab_id, request, outcome);
+                return;
+            }
+        }
+        #[cfg(feature = "local-host-settings")]
+        let live_target = {
+            if self.local_hosting.profile_export.is_some() {
+                screens::report_local_profile_save_outcome(
+                    context,
+                    tab_id,
+                    request,
+                    Err("A profile export is still pending. Retry Save after it completes.".into()),
+                );
+                return;
+            }
+            let matches_profile = |id: Option<&str>| {
+                id.is_some_and(|id| {
+                    Some(id) == original_id.as_deref() || id == profile.identifier()
+                })
+            };
+            let targets: Vec<_> = self
+                .state
+                .local_share_targets()
+                .into_iter()
+                .filter(|target| matches_profile(target.profile.as_deref()))
+                .collect();
+            let running = self
+                .state
+                .tabs()
+                .iter()
+                .filter_map(|tab| self.state.session_tab(tab.id))
+                .filter(|session| {
+                    matches_profile(session.profile_identifier.as_deref())
+                        && session.controller.session().is_some()
+                })
+                .count();
+            if expose && targets.is_empty() {
+                if let Some(persistence) = profile
+                    .as_local()
+                    .and_then(|local| local.persistence())
+                    .filter(|persistence| {
+                        persistence.provider() == PersistenceProviderKind::FestermSessiond
+                    })
+                {
+                    match legacy_session(persistence.session_name()) {
+                        Ok(None) => {}
+                        Ok(Some(_)) => {
+                            screens::report_local_profile_save_outcome(context, tab_id, request, Err("Connect to the existing persistent shell before exporting this profile. No replacement shell was registered.".into()));
+                            return;
+                        }
+                        Err(_) => {
+                            screens::report_local_profile_save_outcome(context, tab_id, request, Err("The existing persistent shell could not be verified. No replacement shell was registered.".into()));
+                            return;
+                        }
+                    }
+                }
+            }
+            if expose
+                && (targets.len() > 1
+                    || running > targets.len()
+                    || targets.iter().any(|target| target.source.is_none()))
+            {
+                screens::report_local_profile_save_outcome(context, tab_id, request, Err("Select one supported persistent running shell before exporting this profile. No replacement shell was started.".into()));
+                return;
+            }
+            if expose {
+                if let Some(target) = targets.first() {
+                    if let Err(message) = preflight_live_profile(target) {
+                        screens::report_local_profile_save_outcome(
+                            context,
+                            tab_id,
+                            request,
+                            Err(message.to_owned()),
+                        );
+                        return;
+                    }
+                }
+            }
+            targets.into_iter().next()
+        };
         let plan = validate_hosted_names(
             self.state.configuration(),
             original_id.as_deref(),
@@ -2043,6 +2286,32 @@ impl FesTermApp {
             expose,
         )
         .and_then(|_| {
+            #[cfg(feature = "local-host-settings")]
+            if live_target.is_some() {
+                return self.local_hosting.prepare_with_catalog(
+                    profile,
+                    previous.as_ref(),
+                    expose,
+                    explicit_enable,
+                    None,
+                    |previous| {
+                        let status = catalog_status(previous)?;
+                        // Retain intent for retrying an interrupted exact-source
+                        // publication. This never grants catalog or launch authority.
+                        Ok(status.or_else(|| {
+                            binding(previous)
+                                .filter(|binding| binding.is_catalog())
+                                .map(|binding| {
+                                    (
+                                        festerm_host_protocol::Epoch::new(1)
+                                            .expect("nonzero revision"),
+                                        binding.enabled(),
+                                    )
+                                })
+                        }))
+                    },
+                );
+            }
             self.local_hosting
                 .prepare(profile, previous.as_ref(), expose, explicit_enable, None)
         });
@@ -2058,6 +2327,16 @@ impl FesTermApp {
                     super::ConfigurationStartupStatus::ProfileSaveFailure,
                     super::ConfigurationReloader::save_profile,
                 ) {
+                    #[cfg(feature = "local-host-settings")]
+                    if let Some(mut target) = live_target
+                        .filter(|_| binding(&profile).is_some_and(LocalTunnelHosting::is_catalog))
+                    {
+                        target.profile = Some(profile.identifier().to_owned());
+                        self.local_hosting.profile_export = Some(ProfileExport::start(
+                            tab_id, request, profile, target, context,
+                        ));
+                        return;
+                    }
                     sync_saved_catalog(&profile, sync_profile_catalog).map_err(str::to_owned)
                 } else {
                     Err(self.configuration_status.settings_message().to_owned())
@@ -2068,6 +2347,72 @@ impl FesTermApp {
     }
 
     pub(super) fn poll_local_hosts(&mut self, context: &egui::Context) {
+        #[cfg(feature = "local-host-settings")]
+        if let Some(pending) = &self.local_hosting.profile_export {
+            if self
+                .state
+                .configuration()
+                .profile(pending.profile.identifier())
+                != Some(&pending.profile)
+                || !self
+                    .state
+                    .local_share_targets()
+                    .iter()
+                    .any(|current| same_export_source(&pending.target, current))
+            {
+                pending
+                    .cancel
+                    .store(true, std::sync::atomic::Ordering::Release);
+            }
+            let outcome = match pending.receiver.try_recv() {
+                Ok(outcome) => Some(outcome),
+                Err(mpsc::TryRecvError::Disconnected) => Some(Err("Profile export could not be confirmed. Retry Save to reconcile the exact shell.".into())),
+                Err(mpsc::TryRecvError::Empty) => None,
+            };
+            if let Some(outcome) = outcome {
+                let mut pending = self
+                    .local_hosting
+                    .profile_export
+                    .take()
+                    .expect("pending export");
+                if let Some((tab, request, profile)) = pending.next.take() {
+                    let mut target = pending.target.clone();
+                    target.profile = Some(profile.identifier().to_owned());
+                    self.local_hosting.profile_export =
+                        Some(ProfileExport::start(tab, request, profile, target, context));
+                    return;
+                }
+                if pending.cancel.load(std::sync::atomic::Ordering::Acquire)
+                    && binding(&pending.profile).is_some_and(LocalTunnelHosting::enabled)
+                {
+                    if let Ok(disabled) = pending.profile.clone().with_local_tunnel_hosting(
+                        binding(&pending.profile).map(|binding| binding.with_enabled(false)),
+                    ) {
+                        let mut reduction = ProfileExport::start(
+                            pending.tab,
+                            pending.request,
+                            disabled,
+                            pending.target.clone(),
+                            context,
+                        );
+                        reduction.reconcile_stale = true;
+                        self.local_hosting.profile_export = Some(reduction);
+                        return;
+                    }
+                }
+                let outcome = if pending.reconcile_stale && outcome.is_ok() {
+                    Err("The profile or running shell changed. Its captured export was withdrawn; retry Save for the current shell.".into())
+                } else {
+                    outcome
+                };
+                screens::report_local_profile_save_outcome(
+                    context,
+                    pending.tab,
+                    pending.request,
+                    outcome,
+                );
+            }
+        }
         let master_access = self.master_host_access();
         if let Some(profile) = self.state.take_completed_hosted_profile() {
             if master_access == Some(true)
@@ -2403,6 +2748,35 @@ impl FesTermApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn live_profile_export_rename_preserves_source_but_replaced_generation_refuses() {
+        let captured = super::super::desktop_remote_access::ShareTarget {
+            tab: TabId::next_for_test(),
+            profile: Some("Original".into()),
+            lifecycle_generation: 7,
+            identity: festerm_sessiond::NativeSessionIdentity {
+                name: "existing-shell".into(),
+                pid: 42,
+                created_at_unix_ms: 123,
+                endpoint: "fixture.sock".into(),
+            },
+            source: None,
+        };
+        let mut renamed = captured.clone();
+        renamed.profile = Some("Renamed".into());
+        assert!(same_export_source(&captured, &renamed));
+        let mut changed = renamed.clone();
+        changed.lifecycle_generation += 1;
+        assert!(!same_export_source(&captured, &changed));
+        changed = renamed.clone();
+        changed.identity.created_at_unix_ms += 1;
+        assert!(!same_export_source(&captured, &changed));
+        changed = renamed;
+        changed.tab = TabId::next_for_test();
+        assert!(!same_export_source(&captured, &changed));
+    }
 
     fn trusted_hosting_fixture() -> tempfile::TempDir {
         #[cfg(unix)]

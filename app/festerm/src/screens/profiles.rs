@@ -151,6 +151,7 @@ fn local_remote_access_controls(
             draft.explicit_enable = draft.expose;
             draft.account_selection = None;
         }
+        ui.add(egui::Label::new("Share the existing shell when one is running.").wrap());
     } else if action_button(
         ui,
         ActionButtonRole::Secondary,

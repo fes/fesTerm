@@ -234,7 +234,7 @@ impl Binding {
             self.validate()?;
             let capability =
                 read_capability(&self.runtime_root, &self.identity, &self.spawn_fingerprint)?;
-            if capability.version != 2 {
+            if !matches!(capability.version, 2 | 3) {
                 return Err(invalid());
             }
             let expected = decode_tag(expected)?;
@@ -367,7 +367,7 @@ fn read_capability(
             }
         })?;
     let capability: Capability = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-    if !matches!(capability.version, 1 | 2)
+    if !matches!(capability.version, 1..=3)
         || capability.identity != *identity
         || capability.fingerprint != fingerprint
     {
@@ -390,7 +390,7 @@ pub fn authenticate_private_source(binding: &mut Binding) -> io::Result<()> {
         &binding.identity,
         &binding.spawn_fingerprint,
     )?;
-    if capability.version != 2 {
+    if !matches!(capability.version, 2 | 3) {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "native.private_source_older_helper_defer",
@@ -420,6 +420,28 @@ pub fn authenticate_private_source(binding: &mut Binding) -> io::Result<()> {
 
 pub fn private_fingerprint(target: &crate::LocalSessionTarget) -> io::Result<String> {
     crate::detached::private_generation_fingerprint(target.runtime_root(), target.identity())
+}
+
+/// v3 sources understand reversible publication pause without sealing a binding.
+/// Older connected daemons must be retained, never restarted or silently adopted.
+pub fn profile_fingerprint(target: &crate::LocalSessionTarget) -> io::Result<String> {
+    let fingerprint = private_fingerprint(target)?;
+    require_profile_capability(target.runtime_root(), target.identity(), &fingerprint)?;
+    Ok(fingerprint)
+}
+
+fn require_profile_capability(
+    root: &Path,
+    identity: &NativeSessionIdentity,
+    fingerprint: &str,
+) -> io::Result<()> {
+    if read_capability(root, identity, fingerprint)?.version != 3 {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "native.profile_source_older_helper_defer",
+        ));
+    }
+    Ok(())
 }
 
 pub fn verify_private_source(binding: &Binding) -> io::Result<()> {
@@ -544,7 +566,7 @@ pub fn cleanup_dead_capability(
     let mut bytes = Zeroizing::new(Vec::with_capacity(4097));
     Read::by_ref(&mut file).take(4097).read_to_end(&mut bytes)?;
     let capability: Capability = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-    if !matches!(capability.version, 1 | 2)
+    if !matches!(capability.version, 1..=3)
         || capability.identity != *identity
         || Some(capability.fingerprint.as_str()) != fingerprint
     {
@@ -677,7 +699,7 @@ impl DaemonBinding {
     ) -> io::Result<(Self, CapabilityOwner)> {
         let directory = storage::private_directory(root, false)?;
         let capability = Capability {
-            version: 2,
+            version: 3,
             identity,
             fingerprint,
             key: random(),
@@ -1055,6 +1077,65 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn profile_publication_requires_v3_capability_while_v2_private_proof_stays_supported() {
+        let root = storage::private_test_directory();
+        let binding = descriptor(root.path());
+        let (daemon, _owner) = DaemonBinding::create(
+            root.path(),
+            binding.identity.clone(),
+            binding.spawn_fingerprint.clone(),
+        )
+        .unwrap();
+        assert!(require_profile_capability(
+            root.path(),
+            &binding.identity,
+            &binding.spawn_fingerprint
+        )
+        .is_ok());
+        let mut capability = daemon.capability;
+        capability.version = 2;
+        let directory = storage::private_directory(root.path(), false).unwrap();
+        storage::replace_private(
+            &directory,
+            Path::new(&capability_name(&binding.identity)),
+            &serde_json::to_vec(&capability).unwrap(),
+        )
+        .unwrap();
+        let before = storage::read_private(
+            &directory,
+            Path::new(&capability_name(&binding.identity)),
+            4096,
+        )
+        .unwrap();
+        assert_eq!(
+            require_profile_capability(root.path(), &binding.identity, &binding.spawn_fingerprint)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::Unsupported
+        );
+        assert_eq!(
+            storage::read_private(
+                &directory,
+                Path::new(&capability_name(&binding.identity)),
+                4096
+            )
+            .unwrap(),
+            before
+        );
+        assert!(
+            !binding.control_root.exists(),
+            "v2 refusal must not register a profile or initialize host state"
+        );
+        assert_eq!(
+            read_capability(root.path(), &binding.identity, &binding.spawn_fingerprint)
+                .unwrap()
+                .version,
+            2,
+            "existing private source capability remains readable"
+        );
+    }
+
+    #[test]
     fn private_source_domain_binds_original_operation_owner_namespace_and_generation_without_legacy_receipts(
     ) {
         let root = storage::private_test_directory();
@@ -1265,6 +1346,7 @@ pub(crate) mod tests {
                 connected: false,
                 stopped: false,
                 remote_revoked: false,
+                publication_paused: false,
                 pending: None,
                 last_attachment: None,
                 writer_epoch: Epoch::new(1).unwrap(),

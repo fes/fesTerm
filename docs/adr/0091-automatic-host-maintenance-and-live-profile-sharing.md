@@ -1,0 +1,91 @@
+# ADR 0091: Automatic host maintenance and live profile sharing
+
+- **Status:** Owner-approved workflow; implementation and native qualification in progress
+- **Date:** 2026-12-01
+- **Supersedes:** ADR 0084/0085's normal-path manual Disable/Update/Enable sequence only; their identity, native publisher and exact-session boundaries remain in force
+
+## Context
+
+The owner approved a compact host Settings page and running-session-first
+client workflow. Normal users should not operate the host setup diagnostic
+sequence themselves. Separately, exporting a local profile currently registers
+a launch recipe even when its existing shell has a different private-session
+identity. This can offer a duplicate shell instead of access to the running one.
+
+## Decision
+
+The desktop access switch expresses the desired state. On one admitted worker,
+compose the existing protected observations, Disable, authenticated Update,
+Enable and Start operations. An app-version update automatically maintains an
+existing host and restores its previously protected on/off choice. Account
+selection uses the bound account, or a single unambiguous saved account; an
+ambiguous choice or required authentication remains interactive. Startup never
+creates a removed or previously absent host without an explicit enable action.
+
+Each mutation still requires a fresh exact protected snapshot, native publisher
+qualification and the original account/binding. A bounded private maintenance
+journal preserves the approved settings and desired state before a temporary
+Disable. An uncertain in-flight mutation is not replayed or inferred successful.
+Explicit Off can still revoke a freshly observed matching host, including
+while a prior worker drains. Corrupt maintenance metadata is retained as a
+diagnostic rather than preventing that exact protected reduction. Reviewed
+abandonment removes only maintenance metadata after proving the matching host is
+disabled, with no pending lifecycle or native replacement operation.
+
+Permission edits remain drafts until Apply settings; typing a folder path must
+not repeatedly stop the host. Applying a policy change performs the necessary
+disable/apply/restore steps automatically. Sharing, shell creation, termination
+and file write/delete are still separate owner choices, not consequences of an
+app upgrade. Diagnostics and legacy exact-operation recovery live under Details
+or appear after failure. There is no per-paint mutation or unbounded retry loop.
+
+For a supported existing local persistent shell, profile export binds its
+authenticated source to the saved profile's logical identity. Profile Off/On
+changes the publication lease while preserving the daemon, runtime root,
+generation and writer. It does not release the source. A native source
+capability version 3 explicitly qualifies reversible publication pause; the
+optional protected lease `publication_paused` bit denies remote admission without
+permanently sealing the binding. Generic older private sharing remains compatible,
+but an older source cannot be silently treated as supporting profile toggles.
+
+Unsupported, ambiguous or unverified existing shells refuse export with a
+useful explanation. No recipe is substituted for them. Imported bound profiles
+reuse only their exact running generation; an ended source cannot implicitly
+start a replacement. Clients list running sessions with Connect, retain
+Save/Terminate under Details and offer New host shell separately when permitted.
+Both client dispatchers refuse recipe Ensure for an already-listed live logical
+identity, independent of the UI label.
+
+## Alternatives considered
+
+- Hiding manual controls alone leaves the duplicate-shell and lifecycle defects.
+- Relaunching a shell on profile opt-in destroys running programs and identity.
+- Reusing irreversible release for profile Off prevents subsequent On.
+- Treating old helpers as pause-capable or replaying uncertain maintenance
+  weakens existing generation and publication boundaries.
+
+## Consequences
+
+The composition root still owns intent and presentation. Existing native setup,
+credential, protocol and daemon owners retain their responsibilities. Updates
+may temporarily disconnect clients, while persistent shells survive. The new
+capability needs current daemon qualification; old live sessions are preserved
+and may report that in-place profile sharing is unsupported.
+
+## Validation impact
+
+- **Invariants introduced or changed:** Automatic normal-path maintenance of
+  an already approved host; reversible exact-source profile publication; no
+  duplicate shell when an existing shell is present. No broader OS permission,
+  credential fallback, startup-at-login or cross-account grant is introduced.
+- **GUI/action edges affected:** `HOST-01`, `HOST-02`, `HOST-03`, `HOST-06`.
+- **Automated tests required:** Automatic controller/native sequencing,
+  explicit Off after failure, checkpoint/scope mismatch refusal, same-source
+  Off/On and old-capability refusal, and Desktop/mobile live-profile dispatch
+  and layout regressions. See the traceability registry for exact test names.
+- **Native/manual evidence required:** `DT-05` and `DT-08`: isolated signed host
+  setup/update/failure recovery and live profile toggle with unchanged shell
+  identity. New evidence must retain platform/build attribution.
+- **Coverage superseded:** Manual click-sequence expectations in normal host
+  Settings; prior signed lifecycle results remain historical component evidence,
+  not qualification of this new automatic sequence.

@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ae830cf00a1bb07ffdf6c7ed8961769fdf199640240f144ef6d68440d897bd00"} -->
+<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "d61262ab900e24c4621763fbf8d725383230948eb4fcbd8765fa58382de96376"} -->
 # Terminal presentation and rendering
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Terminal viewport state, cache-driven row painting, native and software fallback rendering, and app-owned input flow without backend session I/O.
+Terminal viewport state, app-owned input flow, and native or software rendering without backend session I/O.
 
 Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-design.md](../../docs/gui-design.md)
 
@@ -12,23 +12,23 @@ Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-de
 
 Use for: When key, paste, focus, or mouse events must reach the terminal core without UI session I/O.
 
-- [`EncodedInputSink`](../../crates/festerm-ui-egui/src/input.rs) — App-owned sink for encoded bytes; UI never enters PTYs or session transports.
-- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware event routing that drains encoded bytes into the app sink after core handling.
+- [`EncodedInputSink`](../../crates/festerm-ui-egui/src/input.rs) — App-owned sink for encoded terminal bytes; UI never opens PTYs or session transports.
+- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware event routing that drains core output into the app sink without backend I/O.
 
 Evidence:
-- [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Hot-path input routing emits bytes to the sink without reallocations in core or view.
+- [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Hot-path input routing emits bytes to the sink without core or view reallocations.
 
 Caveats:
-- UI never does session I/O; bytes must only reach the app sink.
+- UI never performs session I/O; bytes must only reach the app sink.
 - Resize stays app-owned unless the backend explicitly owns terminal sizing.
-- Selection and focus decisions stay local unless core accepts the event.
+- Selection and focus decisions stay local unless the core accepts the event.
 
 ## Render cache
 
 Use for: When terminal output changes or viewport geometry shifts and visible rows must repaint without stale artifacts.
 
-- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Viewport state and painting policy for the terminal surface.
-- [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Caches live row contents and invalidates rows on generation or size changes.
+- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Viewport state and repaint policy for the terminal surface.
+- [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Row snapshot cache that invalidates and rebuilds stale visible rows.
 
 Evidence:
 - [`full_redraw_rebuilds_unchanged_rows_and_preserves_terminal_and_view_state`](../../crates/festerm-ui-egui/src/view.rs) — Full redraws rebuild stale rows without altering terminal or view state.
@@ -43,7 +43,7 @@ Caveats:
 Use for: When the app chooses the Windows Direct2D path instead of ordinary egui painting for terminal frames.
 
 - [`install_from_environment`](../../app/festerm/src/direct2d.rs) — Gates native rendering by adapter, backend, and framebuffer eligibility before activation.
-- [`Renderer`](../../crates/festerm-windows-direct2d/src/renderer.rs) — Native Windows terminal painter used when eligible and supported by the framebuffer.
+- [`Renderer`](../../crates/festerm-windows-direct2d/src/renderer.rs) — Native Windows painter used when eligible and supported by the framebuffer.
 
 Evidence:
 - [`integrated_direct2d_matches_terminal_pixels_and_translucent_fallback`](../../app/festerm/src/direct2d.rs) — Native Direct2D matches ordinary renderer output and fallback behavior.
@@ -57,7 +57,7 @@ Caveats:
 
 Use for: When panel and viewport backgrounds need a software paint path without native composition.
 
-- [`RootPanelBackground`](../../app/festerm/src/software_background.rs) — Rewrites matching root background shapes into a cheaper software path during pass end.
+- [`RootPanelBackground`](../../app/festerm/src/software_background.rs) — Rewrites eligible root background fills into a cheaper software paint path at pass end.
 
 Evidence:
 - [`root_panel_conversion_leaves_small_cells_ordinary_and_bounds_callbacks`](../../app/festerm/src/software_background.rs) — Only eligible large opaque fills are converted and callback bounds remain correct.
@@ -80,4 +80,4 @@ Evidence:
 Caveats:
 - Headless output does not qualify actual OS cursor rectangles.
 - Native dragging and DPI are still owned by the platform window manager.
-- Hover feedback must never steal cursor ownership from an actual control click.
+- Hover feedback must never steal cursor ownership from a real control click.

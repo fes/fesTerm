@@ -41,102 +41,44 @@ pub(crate) fn show(
         "Allow remote access to this computer",
         "Share selected durable sessions through this host.",
         requested,
-        !view.busy,
+        !view.busy || requested,
     ) {
         requested = !requested;
         action = Some(Action::RequestAccess(requested));
     }
-    if matches!(view.scope, Scope::Unobserved) {
-        ui.label("Remote access status is unavailable. Refresh local status.");
-    } else if requested
-        && !matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Provisioned)
-    {
-        ui.label("Setup pending. Remote access is not enabled yet.");
-    }
-    if requested
-        && matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Provisioned)
-    {
-        ui.label(view.enabled_status());
-        settings_note(ui, "Recorded status, not a current connection test.");
-        if let Some(process) = &view.process {
-            settings_note(ui, &format!("Last host process observation: {process}."));
-        }
-        ui.add_enabled_ui(!view.busy, |ui| {
-            if action_button(ui, ActionButtonRole::Secondary, "Check host process…").clicked() {
-                action = Some(Action::Review(Operation::ObserveNative));
-            }
-        });
-    }
-    if !requested && view.access_enabled() {
-        ui.colored_label(
-            theme::STATUS_ERROR,
-            "Access has not been disabled yet. Confirm Disable and wait for revocation to finish.",
-        );
-    }
-    if matches!(&view.scope, Scope::Present(snapshot) if snapshot.binding.is_some() && snapshot.phase != Phase::Removed)
-    {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(format!(
-                "Host components: {} → {}",
-                view.release
-                    .as_ref()
-                    .map(|release| release.recorded_version.as_str())
-                    .unwrap_or("unavailable"),
-                festerm_host_setup::VERSION
-            ));
-            ui.add_enabled_ui(!view.busy && view.update_eligible(), |ui| {
-                if action_button(ui, ActionButtonRole::Secondary, "Update host…").clicked() {
-                    action = Some(Action::Review(Operation::Update));
-                }
-            });
-        });
-        let prerequisite = if !matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Disabled)
-        {
-            view.release
-                .as_ref()
-                .filter(|release| release.update_available(festerm_host_setup::VERSION))
-                .map(|_| "Disable remote access before updating the host.")
-        } else if let Some(release) = &view.release {
-            match release.replacement.as_ref() {
-                Some(update)
-                    if matches!(
-                        update.state,
-                        festerm_host_setup::services::ReplacementState::Prepared
-                            | festerm_host_setup::services::ReplacementState::Applying
-                    ) =>
-                {
-                    Some(if update.to_version == festerm_host_setup::VERSION {
-                        "Resume the interrupted update with its original signed bundle."
-                    } else {
-                        "Finish the pending update using its original app version and signed bundle."
-                    })
-                }
-                Some(update)
-                    if update.state
-                        == festerm_host_setup::services::ReplacementState::Committed =>
-                {
-                    Some("Remote access is disabled. Enable it separately when ready.")
-                }
-                _ => None,
-            }
-        } else {
-            Some("Refresh local status or review Recovery before updating.")
-        };
-        if let Some(prerequisite) = prerequisite {
-            settings_note(ui, prerequisite);
-        }
-    }
-
+    settings_note(ui, &view.draft.friendly_name);
     if let Some(failure) = view.failure {
         ui.colored_label(theme::STATUS_ERROR, failure.notice());
-        if let Some(detail) = failure.observation_detail() {
-            ui.small(detail);
-            if matches!(view.scope, Scope::Present(_)) {
-                settings_note(ui, "Protected phase is the last confirmed observation. Current endpoint readiness is unknown.");
-            }
+        if !view.busy && action_button(ui, ActionButtonRole::Secondary, "Try again").clicked() {
+            action = Some(Action::RetryAutomatic);
         }
+    } else if view.cancelling {
+        ui.label("Stopping remote access…");
+    } else if view.busy {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(if requested {
+                "Setting up remote access…"
+            } else {
+                "Turning off remote access…"
+            });
+        });
+    } else if requested {
+        ui.label(
+            if view.accounts.is_empty() && view.bound_account().is_none() {
+                "Sign in to finish enabling access"
+            } else if matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Provisioned) {
+                view.enabled_status()
+            } else {
+                "Setting up remote access…"
+            },
+        );
+    } else {
+        settings_note(
+            ui,
+            "Turn on to make chosen sessions available to your GitHub account.",
+        );
     }
-    diagnostics::show(ui, view.diagnostic, &view.runtime_history);
     if let Some(code) = &view.device_code {
         ui.monospace(code.0.as_str());
         match view.device_copied {
@@ -168,35 +110,46 @@ pub(crate) fn show(
     let mut draft = view.draft.clone();
     ui.add_enabled_ui(!view.busy, |ui| {
         if requested {
-            ui.label("GitHub account");
             let bound = view.bound_account();
             let selected = view.accounts.iter().find(|account| {
                 account.account_id.to_string() == draft.account
             });
-            let selected_label = selected.map(|account| format!("@{}", account.login))
-                .unwrap_or_else(|| match bound {
-                    Some(account) => format!("Host account · {account}"),
-                    None => "Choose a signed-in account".into(),
-                });
-            egui::ComboBox::from_id_salt("local_host_github_account")
-                .selected_text(selected_label)
-                .show_ui(ui, |ui| {
-                    for account in &view.accounts {
-                        if account.account_id == 0 { continue; }
-                        let identity = account.account_id.to_string();
-                        ui.add_enabled_ui(bound.is_none_or(|bound| bound == identity), |ui| {
-                            ui.selectable_value(&mut draft.account, identity,
-                                format!("@{} · {}", account.login, account.account_id));
-                        });
-                    }
-                });
-            if view.accounts.is_empty()
+            if let Some(account) = selected {
+                settings_note(ui, &format!("Signed in as @{}", account.login));
+            }
+            if bound.is_none() && view.accounts.len() > 1 {
+                ui.label("GitHub account");
+                egui::ComboBox::from_id_salt("local_host_github_account")
+                    .selected_text(selected.map(|account| format!("@{}", account.login))
+                        .unwrap_or_else(|| "Choose an account".into()))
+                    .show_ui(ui, |ui| {
+                        for account in &view.accounts {
+                            if account.account_id == 0 { continue; }
+                            ui.selectable_value(&mut draft.account, account.account_id.to_string(),
+                                format!("@{}", account.login));
+                        }
+                    });
+            }
+            if view.accounts.is_empty() && view.device_code.is_none()
                 && action_button(ui, ActionButtonRole::Secondary, "Sign in with GitHub").clicked() {
                 action = Some(Action::SignInAccount);
             }
-            if bound.is_some() {
-                settings_note(ui, "To change accounts, disable access and remove this host first.");
+            ui.add_space(6.0);
+            ui.strong("Shared sessions");
+            if share_targets.is_empty() {
+                settings_note(ui, "Open a running session to manage remote access.");
+            } else {
+                ui.collapsing("Choose a running session", |ui| {
+                    for target in share_targets {
+                        if action_button(ui, ActionButtonRole::Secondary,
+                            target.profile.as_deref().unwrap_or(&target.identity.name)).clicked()
+                        {
+                            action = Some(Action::ReviewShare(target.clone()));
+                        }
+                    }
+                });
             }
+            ui.collapsing("Remote permissions", |ui| {
             if settings_toggle_row_enabled(
                 ui,
                 "Allow connections through my GitHub account",
@@ -228,16 +181,14 @@ pub(crate) fn show(
                 draft.allow_session_termination = !draft.allow_session_termination;
             }
             ui.add_space(6.0);
-            let files_editable = matches!(&view.scope, Scope::Absent)
-                || matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Disabled);
             if settings_toggle_row_enabled(ui,
                 "Allow remote file access",
                 "Off by default. Share files separately from shell sessions.",
                 draft.files.enabled,
-                files_editable && (draft.ordinary_access == OrdinaryAccess::ProviderOwner || draft.files.enabled),
+                draft.ordinary_access == OrdinaryAccess::ProviderOwner || draft.files.enabled,
             ) { draft.files.enabled = !draft.files.enabled; }
             if draft.files.enabled {
-                ui.add_enabled_ui(files_editable, |ui| {
+                ui.scope(|ui| {
                     ui.label("Allowed locations");
                     let mut roots = draft.files.allowed_locations().to_vec();
                     let mut roots_changed = false;
@@ -325,34 +276,87 @@ pub(crate) fn show(
                 if draft.ordinary_access != OrdinaryAccess::ProviderOwner {
                     settings_note(ui, "Folder access requires account-based connections. Turn folder access off or enable account-based connections explicitly.");
                 } else if !draft.files.root.is_absolute() {
-                    settings_note(ui, "Enter an absolute local folder path before reviewing Enable.");
+                    settings_note(ui, "Enter an absolute local folder path to apply file access.");
                 }
             }
-            if !files_editable {
-                settings_note(ui, "Disable remote access before changing folder access.");
+            if matches!(&view.scope, Scope::Present(snapshot)
+                if !draft.settings().is_ok_and(|settings| settings == snapshot.settings))
+                && ui.add_enabled(draft.valid_files(), egui::Button::new("Apply settings")).clicked()
+            {
+                action = Some(Action::ApplySettings);
             }
-            ui.add_space(6.0);
-            let disable_to_configure = matches!(&view.scope, Scope::Present(snapshot)
-                if snapshot.phase == Phase::Provisioned && !draft.settings().is_ok_and(|settings| snapshot.settings == settings));
-            if disable_to_configure {
-                settings_note(ui, "Changes are not applied. Disable access, then re-enable to review the retained preferences. Durable shells stay running.");
-                if action_button(ui, ActionButtonRole::DangerOutline, "Review Disable to change host settings…").clicked() {
-                    action = Some(Action::Review(Operation::Disable));
+            });
+        }
+        ui.collapsing("Details", |ui| {
+    if matches!(&view.scope, Scope::Present(snapshot) if snapshot.binding.is_some() && snapshot.phase != Phase::Removed)
+    {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!(
+                "Host components: {} → {}",
+                view.release
+                    .as_ref()
+                    .map(|release| release.recorded_version.as_str())
+                    .unwrap_or("unavailable"),
+                festerm_host_setup::VERSION
+            ));
+            ui.add_enabled_ui(!view.busy && view.update_eligible(), |ui| {
+                if action_button(ui, ActionButtonRole::Secondary, "Update host…").clicked() {
+                    action = Some(Action::Review(Operation::Update));
                 }
-            } else {
-                let label = if draft.ordinary_access == OrdinaryAccess::ProviderOwner {
-                    "Review Enable and start…"
-                } else {
-                    "Review Enable…"
-                };
-                ui.add_enabled_ui(draft.valid_files(), |ui| {
-                    if action_button(ui, ActionButtonRole::Accent, label).clicked() {
-                        action = Some(Action::Review(Operation::Enable));
-                    }
-                });
+            });
+        });
+        let prerequisite = if !matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Disabled)
+        {
+            view.release
+                .as_ref()
+                .filter(|release| release.update_available(festerm_host_setup::VERSION))
+                .map(|_| "Disable remote access before updating the host.")
+        } else if let Some(release) = &view.release {
+            match release.replacement.as_ref() {
+                Some(update)
+                    if matches!(
+                        update.state,
+                        festerm_host_setup::services::ReplacementState::Prepared
+                            | festerm_host_setup::services::ReplacementState::Applying
+                    ) =>
+                {
+                    Some(if update.to_version == festerm_host_setup::VERSION {
+                        "Resume the interrupted update with its original signed bundle."
+                    } else {
+                        "Finish the pending update using its original app version and signed bundle."
+                    })
+                }
+                Some(update)
+                    if update.state
+                        == festerm_host_setup::services::ReplacementState::Committed =>
+                {
+                    Some("Remote access is disabled. Enable it separately when ready.")
+                }
+                _ => None,
+            }
+        } else {
+            Some("Refresh local status or review Recovery before updating.")
+        };
+        if let Some(prerequisite) = prerequisite {
+            settings_note(ui, prerequisite);
+        }
+    }
+
+        if let Some(failure) = view.failure {
+            if let Some(detail) = failure.observation_detail() {
+                ui.small(detail);
             }
         }
-        ui.collapsing("Advanced / Recovery", |ui| {
+        diagnostics::show(ui, view.diagnostic, &view.runtime_history);
+
+        if view.failure.is_some()
+            && matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Disabled)
+        {
+            settings_note(ui, "After completing interrupted setup or update recovery, keep access off to discard only the automatic maintenance request. Existing sessions and native recovery records remain intact.");
+            if action_button(ui, ActionButtonRole::Secondary, "Keep access off").clicked() {
+                action = Some(Action::AbandonMaintenance);
+            }
+        }
         ui.label(view.observation_label());
         settings_note(ui, "Recorded host version is metadata; signed components are verified again when updating.");
         if let Some(update) = view.release.as_ref().and_then(|release| release.replacement.as_ref()) {
@@ -418,6 +422,7 @@ pub(crate) fn show(
                 action = Some(Action::Review(Operation::DiscardBoundEnable));
             }
             for (operation, label) in [
+                (Operation::Enable, "Review Enable…"),
                 (Operation::ObserveNative, "Observe native process…"),
                 (Operation::InspectOwner, "Review native owner context…"),
                 (Operation::Reconcile, "Review interrupted setup recovery…"),
@@ -434,7 +439,6 @@ pub(crate) fn show(
                     action = Some(Action::Review(operation));
                 }
             }
-        });
         });
         if matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Provisioned) {
             ui.collapsing("Advanced · manually pair an owner device", |ui| {
@@ -467,10 +471,12 @@ pub(crate) fn show(
                 }
             });
         }
-        if matches!(view.scope, Scope::Unobserved)
-            && action_button(ui, ActionButtonRole::Secondary, "Refresh local status").clicked()
-        {
-            action = Some(Action::Refresh);
+        });
+        // Retained exact-session recovery remains available even while access is off.
+        if view.share_review.is_some() || view.sharing.is_some() {
+            if let Some(next) = sharing_review(ui, view) {
+                action = Some(next);
+            }
         }
         if let Some(operation) = view.review {
             let review = ui.group(|ui| {
@@ -602,29 +608,6 @@ pub(crate) fn show(
                     review.response.scroll_to_me(Some(egui::Align::Center));
                 }
             }
-        }
-        if !share_targets.is_empty() || view.share_review.is_some() || view.sharing.is_some() {
-        ui.collapsing("Session sharing / Recovery", |ui| {
-        ui.label("Share one existing local persistent shell");
-        settings_note(ui, "Private by default. No share-all, profile metadata grant, persistent conversion or restart.");
-        for target in share_targets {
-            if action_button(ui, ActionButtonRole::Secondary, &format!(
-                    "Review {} · generation {}…",
-                    target.profile.as_deref().unwrap_or("local shell"),
-                    target.lifecycle_generation
-                ))
-                .clicked()
-            {
-                action = Some(Action::ReviewShare(target.clone()));
-            }
-        }
-        if share_targets.is_empty() {
-            settings_note(ui, "No eligible attached local native persistent shells. Nonpersistent shells are not converted.");
-        }
-        if let Some(next) = sharing_review(ui, view) {
-            action = Some(next);
-        }
-        });
         }
     });
     if draft != view.draft {
@@ -850,5 +833,7 @@ fn confirmation_labels(operation: Operation, draft: &Draft) -> (&'static str, &'
         Operation::Disable => ("Disable remote access?", "Disable access"),
         Operation::Uninstall => ("Remove this host?", "Remove host"),
         Operation::Share(_) => ("Review session sharing?", "Continue"),
+        Operation::ApplyAccess(_) => ("Apply remote access settings?", "Apply settings"),
+        Operation::AbandonMaintenance => ("Keep remote access off?", "Keep access off"),
     }
 }

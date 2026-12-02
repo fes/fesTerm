@@ -185,7 +185,7 @@ fn ensure_using_with_start_check(
             return Err(Error::Cancelled);
         }
         return Ok(Target {
-            runtime_root: root,
+            runtime_root: current.runtime_root,
             identity: current.identity,
             summary: current.summary,
         });

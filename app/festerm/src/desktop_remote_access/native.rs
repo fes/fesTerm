@@ -862,13 +862,34 @@ impl Backend for Native {
         cancel: &CancellationToken,
         progress: SyncSender<Progress>,
     ) -> Result<Report, Failure> {
+        if request.operation == Operation::AbandonMaintenance {
+            return super::automatic::abandon(request, cancel, progress);
+        }
+        if matches!(request.operation, Operation::ApplyAccess(_)) {
+            return super::automatic::execute(request, cancel, progress);
+        }
         if let Operation::Share(step) = request.operation {
             return sharing::execute(request, step, cancel);
         }
-        self.execute_with(request, cancel, progress, acquire, |artifact, root| {
-            TrustedStage::publish(&artifact, root).map_err(|_| Failure::SignedBundle)
-        })
+        let refresh = request.operation == Operation::Refresh;
+        let root = request.root.clone();
+        let report = execute_step(request, cancel, progress)?;
+        if refresh {
+            super::automatic::refresh_report(&root, report)
+        } else {
+            Ok(report)
+        }
     }
+}
+
+pub(super) fn execute_step(
+    request: Request,
+    cancel: &CancellationToken,
+    progress: SyncSender<Progress>,
+) -> Result<Report, Failure> {
+    Native.execute_with(request, cancel, progress, acquire, |artifact, root| {
+        TrustedStage::publish(&artifact, root).map_err(|_| Failure::SignedBundle)
+    })
 }
 
 impl Native {
@@ -1018,7 +1039,9 @@ impl Native {
         diagnostic: &mut Option<HostSetupDiagnostic>,
     ) -> Result<Report, Failure> {
         match request.operation {
-            Operation::Share(_) => Err(Failure::InvalidDraft),
+            Operation::ApplyAccess(_) | Operation::AbandonMaintenance | Operation::Share(_) => {
+                Err(Failure::InvalidDraft)
+            }
             Operation::ObserveNative => {
                 let Scope::Present(expected) = &request.expected else {
                     return Err(Failure::ScopeChanged);
