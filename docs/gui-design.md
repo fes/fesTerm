@@ -2593,7 +2593,11 @@ Details**, and the primary recovery action **Continue with Safe Defaults**.
 Safe Defaults keeps the Launcher and terminal access usable for the current
 run without overwriting, renaming, moving, or silently repairing the invalid
 source. The ordinary Settings UI must not imply those fallback values were
-successfully persisted. There is no initial Reset Configuration shortcut.
+successfully persisted. Automatic update-check and workspace saves, as well as
+explicit saves, remain blocked for a rejected startup source. Repair the source
+and restart to load it before persisting changes; a stale defaults-based writer
+cannot gain write access merely because the file was repaired externally.
+There is no initial Reset Configuration shortcut.
 Exact paths and bounded parser/schema detail appear only through deliberate
 expansion or Copy Details; raw parser stacks, secrets, environment values, and
 unreviewed source content do not appear in the concise error.
