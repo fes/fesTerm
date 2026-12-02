@@ -12,7 +12,7 @@ use festerm_automation_js::{
 use festerm_automation_js::{program::ProgramWorkerMessage, protocol::read_frame};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    path::PathBuf,
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -30,9 +30,13 @@ fn serialize_process_test() -> std::sync::MutexGuard<'static, ()> {
 }
 
 fn worker() -> WorkerProgram {
-    let path = Path::new(env!("CARGO_BIN_EXE_festerm-automation-js-worker"))
-        .canonicalize()
-        .unwrap();
+    // Reuse the app's opt-in worker fixture to qualify both confined entry modes
+    // against a packaged development executable, without widening its environment.
+    let program = std::env::var_os("FESTERM_TEST_JS_WORKER")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_festerm-automation-js-worker")));
+    assert!(program.is_absolute(), "worker fixture must be absolute");
+    let path = program.canonicalize().unwrap();
     WorkerProgram::from_install_owned_absolute(&path).unwrap()
 }
 
@@ -220,7 +224,14 @@ fn automation_and_program_native_profiles_are_separate() {
 #[test]
 fn confined_program_worker_echoes_normal_output_and_closes() {
     let _serial = serialize_process_test();
-    if platform::program_availability().is_err() {
+    let availability = platform::program_availability();
+    if std::env::var_os("FESTERM_TEST_JS_WORKER").is_some() {
+        assert!(
+            availability.is_ok(),
+            "explicit native worker qualification requires confinement support"
+        );
+    }
+    if availability.is_err() {
         return;
     }
     let mut program = ProgramSupervisor::spawn(

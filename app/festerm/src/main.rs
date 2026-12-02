@@ -9,6 +9,7 @@ mod application;
 mod automation;
 mod configuration_startup;
 mod desktop_panes;
+mod development_launch;
 mod diagnostics;
 mod direct2d;
 #[cfg(all(test, windows))]
@@ -197,6 +198,7 @@ fn main() -> eframe::Result<()> {
         }
         return Ok(());
     }
+    development_launch::enforce();
     if args
         .first()
         .is_some_and(|argument| argument == "--mcp-keygen")

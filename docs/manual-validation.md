@@ -8825,3 +8825,19 @@ shell survived. This recovery does not qualify the automatic first result.
 The correction must qualify a single completed native start even when ancillary
 history is absent, with no second Start or required repair click. Native
 qualification of that correction remains pending.
+
+### macOS development launch context (developer tooling)
+
+For #1001, the isolated macOS development build passed canonical `--check`
+startup, regular-window/icon observation and normal Quit with exit0, verified
+shutdown and no remaining helpers. The same binary refused missing-root and
+mismatched-HOME contexts before MCP key generation, with exit1, fixed guidance,
+no stdout and no state writes. An exact-path Launch Services request left no
+development frontend and did not change personal configuration, HOST lifecycle
+or diagnostic-run namespaces; its raw exit status was not observed. Both frozen
+stdio modes passed real contained-worker tests with cleared environments; the
+program-worker fixture also passed its default executable path. These are
+macOS developer-tooling components, not a product GUI edge or proof of
+supervisor liveness. Production/unmarked builds and other OSs bypass the guard.
+The recorded duplicate-frontend incident does not attribute every reported
+local disconnect or change explicit session takeover policy.

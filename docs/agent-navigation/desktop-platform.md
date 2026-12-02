@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "1dcefd3590b4c7caf55cafe274edd14b93c5db9d4f2e00fe7b7a776ba6585639"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "97af7028f66109bd2d956614967637935f0bee159c27a4cc22a0d0675aab8e70"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -16,7 +16,7 @@ Use for: Which packaged build can self-update and what install gate does it enfo
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Verifies updates and schedules the install-worker flow.
 
 Evidence:
-- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Rejects packaged builds missing the updater verification key.
+- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Rejects packaged builds without the updater verification key.
 - [`package_managers_can_check_but_cannot_install`](../../app/festerm/src/updates.rs) — Package-managed installs can check but never install.
 
 Caveats:

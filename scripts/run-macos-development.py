@@ -64,7 +64,7 @@ def build_environment() -> dict[str, str]:
         key: value
         for key, value in os.environ.items()
         if not key.startswith(("APPLE_", "CARGO_PACKAGER_SIGN_"))
-        and key != "FESTERM_UPDATE_PUBLIC_KEY"
+        and key not in ("FESTERM_UPDATE_PUBLIC_KEY", "FESTERM_DEVELOPMENT_ROOT")
     }
     environment["FESTERM_INSTALLATION_KIND"] = "development"
     return environment
@@ -85,6 +85,7 @@ def application_environment(root: Path) -> dict[str, str]:
         directory.mkdir(mode=0o700)
     environment = {
         **{key: str(value) for key, value in directories.items()},
+        "FESTERM_DEVELOPMENT_ROOT": str(root),
         "ZDOTDIR": str(directories["HOME"]),
         "FESTERM_CONFIG_PATH": str(root / "config" / "festerm.toml"),
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
