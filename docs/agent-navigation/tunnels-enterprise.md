@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "62fda7bf21637a46a15d5a104ef3bdf806ee5a0988941b0251fa0415172aeea5"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "26972e586f57039a0b01ed5576b6ca4fdf8aab939f957040c57d9cf9f8d8b6eb"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns desktop host consent, exact tunnel binding, rooted file trust boundaries, and enterprise PowerShell/SSH access for dev tunnels.
+Dev tunnels own host consent, exact tunnel/host binding, rooted filesystem trust, and enterprise PowerShell over explicit SSH and PSRP.
 
 Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experiment.md), [docs/dev-tunnel-files-protocol.md](../../docs/dev-tunnel-files-protocol.md), [docs/remote-observation-protocol.md](../../docs/remote-observation-protocol.md), [docs/powershell-enterprise.md](../../docs/powershell-enterprise.md), [docs/host-release-artifacts.md](../../docs/host-release-artifacts.md), [docs/adr/0084-host-based-dev-tunnels.md](../../docs/adr/0084-host-based-dev-tunnels.md)
 
@@ -12,12 +12,12 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 
 Use for: Which host settings and policy are approved before ordinary or file-access clients may connect?
 
-- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Approved host settings and exact filesystem policy before enable.
-- [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — Provider-authenticated ordinary policy and fresh readiness checks.
+- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Approved desktop host settings and exact file policy before enable.
+- [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — Provider-authenticated ordinary policy and staged readiness refresh.
 
 Evidence:
-- [`host_desktop_consent_atomically_binds_settings_and_exact_snapshot`](../../crates/festerm-host-setup/src/lifecycle.rs) — Approves only the current snapshot and rejects drift.
-- [`readiness_diagnostic_is_bounded_per_static_reason_without_tick_noise`](../../crates/festerm-host-setup/src/ordinary.rs) — Coalesces repeated readiness refresh reasons.
+- [`host_desktop_consent_atomically_binds_settings_and_exact_snapshot`](../../crates/festerm-host-setup/src/lifecycle.rs) — Rejects stale snapshot and drift when consenting.
+- [`readiness_diagnostic_is_bounded_per_static_reason_without_tick_noise`](../../crates/festerm-host-setup/src/ordinary.rs) — Coalesces repeated readiness warnings to one event per reason.
 
 Caveats:
 - Settings must be re-confirmed after changes before runtime continues.
@@ -31,7 +31,7 @@ Use for: Which exact host endpoint and live inventory is selected for a hosted s
 - [`Inventory`](../../app/festerm/src/discovery.rs) — Polls native, tmux, screen, and hosted runtime session inventory.
 
 Evidence:
-- [`changed_inventory_is_published_and_periodic_discovery_continues`](../../app/festerm/src/discovery.rs) — Publishes actual inventory changes and keeps polling alive.
+- [`changed_inventory_is_published_and_periodic_discovery_continues`](../../app/festerm/src/discovery.rs) — Publishes real inventory changes and keeps polling alive.
 
 Caveats:
 - Selection must match the exact host label and tunnel binding.
@@ -59,7 +59,7 @@ Use for: How does enterprise PowerShell run over explicit SSH trust and PSRP?
 - [`PowerShellCommand`](../../crates/festerm-powershell/src/lib.rs) — Executes one script through the authenticated PSRP stream.
 
 Evidence:
-- [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — Real PSRP SSH session round-trips streams and rejects misuse.
+- [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — Validates round-trip PSRP over an explicit SSH subsystem.
 
 Caveats:
 - SSH uses explicit host-key trust and no PTY or shell fallback.

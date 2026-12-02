@@ -8838,7 +8838,28 @@ cleared the warning with the same Listening worker and epoch; the original
 shell survived. This recovery does not qualify the automatic first result.
 The correction must qualify a single completed native start even when ancillary
 history is absent, with no second Start or required repair click. Native
-qualification of that correction remains pending.
+qualification of that correction passed in the signed 0.17.36
+[component record](../validation/dev-tunnels/host-upgrade-0.17.36-components.json).
+
+### Existing-profile publication after an On upgrade
+
+The signed Mac 0.17.37 automatic On upgrade preserved the original running
+shell and reached Listening, including the UI report. Its first explicit
+profile On Save then refused with Busy. The shell and immutable binding were
+retained; the subsequent profile Off/On and client checks were not attempted.
+The diagnostic identifies the export boundary, not its inner lock holder.
+
+For GUI:HOST-03, qualify the acquisition-only correction with one profile On
+Save against that exact running generation, then one live Off/On pair. Each
+step must preserve the original daemon, child, generation and immutable binding.
+After detaching only the owned local frontend, connect through fresh host
+discovery to that exact live session and verify retained history plus one
+public echo. No Start & Connect, replacement shell, takeover, manual journal
+edit or repeated Save after an uncertain result qualifies this check. Keep
+the actual terminal grid within the existing supported bound before attachment.
+A same-Mac client result is diagonal component evidence, not a Windows-to-Mac
+or other cross-platform matrix result. Retain the first result and native
+closure evidence; deterministic lock tests do not substitute for this check.
 
 ### macOS development launch context (developer tooling)
 

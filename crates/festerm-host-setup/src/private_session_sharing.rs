@@ -10,7 +10,13 @@ use festerm_sessiond::{
     native_binding::{self, Binding, Receipt, SourceAuthority},
     private_storage as storage, LocalSessionTarget,
 };
-use std::{io, path::Path};
+use std::{
+    io,
+    path::Path,
+    time::{Duration, Instant},
+};
+
+const EXPORT_CONTENTION: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug)]
 pub struct Consent {
@@ -32,6 +38,22 @@ pub enum Error {
     OutcomeUncertain,
     /// Cancellation can follow partial publication. Look up/release the original operation.
     Cancelled,
+}
+
+/// Content-free diagnostic boundaries, never source paths or native error text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ExportStage {
+    Lookup,
+    ProfileStatus,
+    CurrentAdmission,
+    Publication,
+    BindingPreparation,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExportFailure {
+    pub stage: ExportStage,
+    pub error: Error,
 }
 
 impl From<ControlError> for Error {
@@ -139,6 +161,55 @@ impl<'a> Sharing<'a> {
             .map_err(authority_error)
     }
 
+    fn policy_for_export(
+        &self,
+        deadline: Option<Instant>,
+        is_current: &mut impl FnMut() -> bool,
+    ) -> Result<PrivateSessionPolicy, Error> {
+        let Some(deadline) = deadline else {
+            return self.policy();
+        };
+        let mut cancelled = false;
+        let result = self.owners.private_session_policy_acquiring(
+            self.root.parent().ok_or(Error::Invalid)?,
+            |acquire| loop {
+                if !is_current() {
+                    cancelled = true;
+                    return Err(io::Error::new(
+                        io::ErrorKind::Interrupted,
+                        "sharing.cancelled",
+                    ));
+                }
+                if Instant::now() >= deadline {
+                    return Err(io::Error::new(
+                        io::ErrorKind::WouldBlock,
+                        "sharing.policy_busy",
+                    ));
+                }
+                match acquire() {
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(
+                            Duration::from_millis(5)
+                                .min(deadline.saturating_duration_since(Instant::now())),
+                        );
+                    }
+                    result => return result,
+                }
+            },
+        );
+        if cancelled {
+            return Err(Error::Cancelled);
+        }
+        let policy = result.map_err(authority_error)?;
+        if !is_current() {
+            return Err(Error::Cancelled);
+        }
+        if Instant::now() >= deadline {
+            return Err(Error::Busy);
+        }
+        Ok(policy)
+    }
+
     fn consent(&self, consent: &Consent) -> Result<PrivateSessionPolicy, Error> {
         let policy = self.policy()?;
         if policy.installation != consent.expected
@@ -151,11 +222,21 @@ impl<'a> Sharing<'a> {
     }
 
     fn admission(&self, binding: &Binding, reduction: bool) -> Result<PrivateSessionPolicy, Error> {
+        self.admission_using(binding, reduction, None, &mut || true)
+    }
+
+    fn admission_using(
+        &self,
+        binding: &Binding,
+        reduction: bool,
+        deadline: Option<Instant>,
+        is_current: &mut impl FnMut() -> bool,
+    ) -> Result<PrivateSessionPolicy, Error> {
         binding.validate().map_err(|_| Error::Invalid)?;
         if !reduction {
             native_binding::verify_private_source(binding).map_err(native_error)?;
         }
-        let policy = self.policy()?;
+        let policy = self.policy_for_export(deadline, is_current)?;
         let owner = &policy.enrollment;
         if binding.source_authority.is_legacy()
             || binding.control_root != self.root
@@ -187,16 +268,30 @@ impl<'a> Sharing<'a> {
     // Explicit local publication of an already Active, known profile may use
     // fresh owner consent without rewriting its immutable native source receipt.
     // Initial binding/switch admission retains exact issuance-epoch checks.
-    fn active_profile_publication(&self, binding: &Binding) -> Result<PrivateSessionPolicy, Error> {
+    fn active_profile_publication(
+        &self,
+        binding: &Binding,
+        deadline: Instant,
+        is_current: &mut impl FnMut() -> bool,
+    ) -> Result<PrivateSessionPolicy, Error> {
         native_binding::verify_private_source(binding).map_err(native_error)?;
-        let policy = self.admission(binding, true)?;
+        let policy = self.admission_using(binding, true, Some(deadline), is_current)?;
         active(&policy)?;
         Ok(policy)
     }
 
     /// Phase is a protected journal observation, never admission or native readiness.
     pub fn lookup(&self, operation: &OperationId) -> Result<Option<Receipt>, Error> {
-        drop(self.policy()?);
+        self.lookup_using(operation, None, &mut || true)
+    }
+
+    fn lookup_using(
+        &self,
+        operation: &OperationId,
+        deadline: Option<Instant>,
+        is_current: &mut impl FnMut() -> bool,
+    ) -> Result<Option<Receipt>, Error> {
+        drop(self.policy_for_export(deadline, is_current)?);
         let directory = match storage::private_directory(&self.root, false) {
             Ok(directory) => directory,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -216,14 +311,18 @@ impl<'a> Sharing<'a> {
             }
             Err(error) => return Err(authority_error(error)),
         }
-        let found = self
-            .sessions
-            .private_binding(operation)
-            .map_err(Error::from)?;
+        let found = match deadline {
+            Some(deadline) => {
+                self.sessions
+                    .private_binding_until(operation, deadline, &mut *is_current)
+            }
+            None => self.sessions.private_binding(operation),
+        }
+        .map_err(Error::from)?;
         if let Some(receipt) = &found {
-            let _guard = self.admission(&receipt.binding, true)?;
+            let _guard = self.admission_using(&receipt.binding, true, deadline, is_current)?;
         } else {
-            drop(self.policy()?);
+            drop(self.policy_for_export(deadline, is_current)?);
         }
         Ok(found)
     }
@@ -365,116 +464,164 @@ impl<'a> Sharing<'a> {
         name: &str,
         recipe: festerm_host_protocol::Recipe,
         enabled: bool,
-        mut is_current: impl FnMut() -> bool,
+        is_current: impl FnMut() -> bool,
     ) -> Result<Epoch, Error> {
-        if !is_current() {
-            return Err(Error::Cancelled);
-        }
-        let operation = logical.as_str().parse().map_err(|_| Error::Invalid)?;
-        let previous = self.lookup(&operation)?;
-        if let Some(receipt) = &previous {
-            if receipt.binding.logical != *logical
-                || receipt.binding.runtime_root != target.runtime_root()
-                || receipt.binding.identity != *target.identity()
-            {
-                return Err(Error::Conflict);
-            }
-        }
-        if previous
-            .as_ref()
-            .is_some_and(|receipt| receipt.phase == native_binding::BindingPhase::Active)
-            && self
-                .sessions
-                .profile_status(logical, profile_consent)
-                .map_err(Error::from)?
-                .is_some()
-        {
-            let receipt = previous.ok_or(Error::Conflict)?;
-            // Reductions remain possible without current remote host enablement.
-            // A new explicit local ON reauthorizes this exact retained source
-            // under the current protected policy; it never renews the binding.
-            let _guard = if enabled {
-                self.active_profile_publication(&receipt.binding)?
-            } else {
-                self.admission(&receipt.binding, true)?
-            };
+        self.export_profile_diagnosed(
+            target,
+            logical,
+            profile_consent,
+            name,
+            recipe,
+            enabled,
+            is_current,
+        )
+        .map_err(|failure| failure.error)
+    }
+
+    /// Same effect/result semantics with a finite diagnostic boundary.
+    #[allow(clippy::too_many_arguments)]
+    pub fn export_profile_diagnosed(
+        &self,
+        target: &LocalSessionTarget,
+        logical: &LogicalSessionId,
+        profile_consent: &str,
+        name: &str,
+        recipe: festerm_host_protocol::Recipe,
+        enabled: bool,
+        mut is_current: impl FnMut() -> bool,
+    ) -> Result<Epoch, ExportFailure> {
+        let mut stage = ExportStage::Lookup;
+        let result = (|| {
+            let deadline = Instant::now() + EXPORT_CONTENTION;
             if !is_current() {
                 return Err(Error::Cancelled);
             }
-            return self
-                .sessions
-                .set_profile(logical.clone(), profile_consent, name, recipe, enabled)
-                .map_err(Error::from);
-        }
-        if !enabled {
-            let Some(receipt) = previous else {
-                // A cancelled preparation that never bound a source grants no
-                // remote access. Do not invent a launch recipe to represent OFF.
-                return Epoch::new(1).map_err(|_| Error::Invalid);
-            };
-            if receipt.phase == native_binding::BindingPhase::Prepared {
-                if self
-                    .sessions
-                    .profile_status(logical, profile_consent)
-                    .map_err(Error::from)?
-                    .is_some()
+            let operation = logical.as_str().parse().map_err(|_| Error::Invalid)?;
+            let previous = self.lookup_using(&operation, Some(deadline), &mut is_current)?;
+            if let Some(receipt) = &previous {
+                if receipt.binding.logical != *logical
+                    || receipt.binding.runtime_root != target.runtime_root()
+                    || receipt.binding.identity != *target.identity()
                 {
-                    return self
-                        .sessions
-                        .set_profile(logical.clone(), profile_consent, name, recipe, false)
-                        .map_err(Error::from);
+                    return Err(Error::Conflict);
                 }
-                return Epoch::new(1).map_err(|_| Error::Invalid);
             }
-            self.sessions
+            if previous
+                .as_ref()
+                .is_some_and(|receipt| receipt.phase == native_binding::BindingPhase::Active)
+                && {
+                    stage = ExportStage::ProfileStatus;
+                    self.sessions
+                        .profile_status_until(logical, profile_consent, deadline, &mut is_current)
+                        .map_err(Error::from)?
+                        .is_some()
+                }
+            {
+                let receipt = previous.ok_or(Error::Conflict)?;
+                // Reductions remain possible without current remote host enablement.
+                // A new explicit local ON reauthorizes this exact retained source
+                // under the current protected policy; it never renews the binding.
+                stage = ExportStage::CurrentAdmission;
+                let _guard = if enabled {
+                    self.active_profile_publication(&receipt.binding, deadline, &mut is_current)?
+                } else {
+                    self.admission_using(&receipt.binding, true, Some(deadline), &mut is_current)?
+                };
+                if !is_current() {
+                    return Err(Error::Cancelled);
+                }
+                stage = ExportStage::Publication;
+                return self
+                    .sessions
+                    .set_profile_until(
+                        logical.clone(),
+                        profile_consent,
+                        name,
+                        recipe,
+                        enabled,
+                        deadline,
+                        &mut is_current,
+                    )
+                    .map_err(Error::from);
+            }
+            stage = ExportStage::BindingPreparation;
+            if !enabled {
+                let Some(receipt) = previous else {
+                    // A cancelled preparation that never bound a source grants no
+                    // remote access. Do not invent a launch recipe to represent OFF.
+                    return Epoch::new(1).map_err(|_| Error::Invalid);
+                };
+                if receipt.phase == native_binding::BindingPhase::Prepared {
+                    if self
+                        .sessions
+                        .profile_status(logical, profile_consent)
+                        .map_err(Error::from)?
+                        .is_some()
+                    {
+                        return self
+                            .sessions
+                            .set_profile(logical.clone(), profile_consent, name, recipe, false)
+                            .map_err(Error::from);
+                    }
+                    return Epoch::new(1).map_err(|_| Error::Invalid);
+                }
+                self.sessions
+                    .register_bound_profile(
+                        &receipt,
+                        profile_consent,
+                        name,
+                        recipe.clone(),
+                        |binding| self.admission(binding, true).map_err(control_error),
+                    )
+                    .map_err(Error::from)?;
+                return self
+                    .sessions
+                    .set_profile(logical.clone(), profile_consent, name, recipe, false)
+                    .map_err(Error::from);
+            }
+            let policy = self.policy()?;
+            let consent = Consent {
+                expected: policy.installation.clone(),
+                owner_revision: policy.enrollment.revision,
+                operation,
+            };
+            drop(policy);
+            let receipt = self.bind_profile(&consent, target, logical, &mut is_current)?;
+            // Catalog association is durable while the source is still private.
+            // Registration failure must never follow a newly published grant.
+            let revision = self
+                .sessions
                 .register_bound_profile(
                     &receipt,
                     profile_consent,
                     name,
                     recipe.clone(),
-                    |binding| self.admission(binding, true).map_err(control_error),
+                    |binding| {
+                        if !is_current() {
+                            return Err(ControlError::Cancelled);
+                        }
+                        self.admission(binding, false).map_err(control_error)
+                    },
                 )
                 .map_err(Error::from)?;
-            return self
-                .sessions
-                .set_profile(logical.clone(), profile_consent, name, recipe, false)
-                .map_err(Error::from);
-        }
-        let policy = self.policy()?;
-        let consent = Consent {
-            expected: policy.installation.clone(),
-            owner_revision: policy.enrollment.revision,
-            operation,
-        };
-        drop(policy);
-        let receipt = self.bind_profile(&consent, target, logical, &mut is_current)?;
-        // Catalog association is durable while the source is still private.
-        // Registration failure must never follow a newly published grant.
-        let revision = self
-            .sessions
-            .register_bound_profile(&receipt, profile_consent, name, recipe.clone(), |binding| {
-                if !is_current() {
-                    return Err(ControlError::Cancelled);
-                }
-                self.admission(binding, false).map_err(control_error)
-            })
-            .map_err(Error::from)?;
-        let switched = self.switch(&receipt, &mut is_current);
-        if let Err(error) = switched {
-            // A failure can follow native publication. Reduce the exact known
-            // profile before returning, without releasing its binding or PTY.
-            self.sessions
-                .set_profile(logical.clone(), profile_consent, name, recipe, false)
-                .map_err(Error::from)?;
-            return Err(error);
-        }
-        if !is_current() {
-            self.sessions
-                .set_profile(logical.clone(), profile_consent, name, recipe, false)
-                .map_err(Error::from)?;
-            return Err(Error::Cancelled);
-        }
-        Ok(revision)
+            let switched = self.switch(&receipt, &mut is_current);
+            if let Err(error) = switched {
+                // A failure can follow native publication. Reduce the exact known
+                // profile before returning, without releasing its binding or PTY.
+                self.sessions
+                    .set_profile(logical.clone(), profile_consent, name, recipe, false)
+                    .map_err(Error::from)?;
+                return Err(error);
+            }
+            if !is_current() {
+                self.sessions
+                    .set_profile(logical.clone(), profile_consent, name, recipe, false)
+                    .map_err(Error::from)?;
+                return Err(Error::Cancelled);
+            }
+            Ok(revision)
+        })();
+        result.map_err(|error| ExportFailure { stage, error })
     }
 
     pub fn switch(

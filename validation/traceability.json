@@ -7048,7 +7048,16 @@
         "registry_snapshot_missing_symlink_or_same_inode_failure_never_reopens",
         "registry_snapshot_replacement_exhaustion_is_bounded_to_four_opens",
         "private_sharing_native_profile_on_after_host_policy_advance_preserves_original_binding",
-        "private_sharing_profile_publication_policy_preserves_identity_future_epoch_and_active_fences"
+        "private_sharing_profile_publication_policy_preserves_identity_future_epoch_and_active_fences",
+        "profile_export_waits_for_catalog_and_lease_acquisition_without_replacing_generation",
+        "profile_export_acquisition_expiry_cancel_and_refusal_leave_records_unchanged",
+        "profile_export_checks_deadline_after_successful_acquisition_and_current_callback",
+        "profile_export_busy_after_grant_effect_is_returned_without_replay",
+        "private_sharing_policy_acquisition_waits_release_but_preserves_expiry_cancel_and_refusal",
+        "private_sharing_policy_deadline_after_read_is_checked_without_read_replay",
+        "private_sharing_native_profile_lock_contention_after_policy_advance",
+        "profile_export_rechecks_lease_acquisition_before_any_effect",
+        "profile_export_completes_one_save_after_grant_even_if_cancelled_or_expired"
       ],
       "manual_scenarios": [
         "DT-05",

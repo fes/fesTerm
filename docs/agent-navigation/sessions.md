@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "60e6d0f8d9cbec891578680dd36ae91876d8bfa0a45412ad6e70114610434d00"} -->
+<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "6a8569f4ad561659225f7340d4d1c941698333a906dc5121d95471abd41cdd3c"} -->
 # Sessions, PTY, serial, and persistence daemon
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns runtime session lifecycles, PTY-backed local and daemon-backed persistent sessions, and host-scoped admission and lease coordination across terminal, serial, and reconnect flows.
+Owns runtime session lifecycles, PTY-backed local and daemon-backed persistent sessions, and host-scoped lease and binding state for reconnect and recovery.
 
 Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
@@ -13,7 +13,7 @@ Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 Use for: Which lifecycle, queue, and reply rules apply to every session backend?
 
 - [`SessionEvent`](../../crates/festerm-session/src/lib.rs) — Lifecycle, output, resize, recovery, and control events in app order.
-- [`Session`](../../crates/festerm-session/src/lib.rs) — Runtime-neutral backend API and reply ownership contract.
+- [`Session`](../../crates/festerm-session/src/lib.rs) — Runtime-neutral backend API and reply-ownership contract.
 
 Evidence:
 - [`automation_epoch_transitions_serialize_with_admission`](../../crates/festerm-session/src/lib.rs) — Proves lifecycle and admission epochs stay ordered across transitions.

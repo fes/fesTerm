@@ -683,8 +683,29 @@ impl OwnerEnrollment<'_> {
         state: &Path,
         read: AnchorRead,
     ) -> io::Result<PrivateSessionPolicy> {
+        self.session_policy_acquiring(state, read, |acquire| acquire())
+    }
+
+    pub(crate) fn private_session_policy_acquiring(
+        &self,
+        state: &Path,
+        acquire: impl FnOnce(
+            &mut dyn FnMut() -> io::Result<protected_state::Lease>,
+        ) -> io::Result<protected_state::Lease>,
+    ) -> io::Result<PrivateSessionPolicy> {
+        self.session_policy_acquiring(state, AnchorRead::Foreground, acquire)
+    }
+
+    fn session_policy_acquiring(
+        &self,
+        state: &Path,
+        read: AnchorRead,
+        acquire: impl FnOnce(
+            &mut dyn FnMut() -> io::Result<protected_state::Lease>,
+        ) -> io::Result<protected_state::Lease>,
+    ) -> io::Result<PrivateSessionPolicy> {
         self.installation
-            .with_owned_lease(|directory, installation, lease| {
+            .with_owned_lease_acquiring(acquire, |directory, installation, lease| {
                 if self.storage != OwnerStorage::NativeVault
                     || installation.origin != Origin::Desktop
                 {

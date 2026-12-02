@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "38cc55faed4e142b5a78a9a53c9d9bca806127fd166d372f8cd438bfd12480f3"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "382bdd27bd9faf48e0fcb63b4c8953e764101d7d39f441fb8c3ef936394af516"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,11 +12,11 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 
 Use for: When the app boots, resumes, or suspends before the first shell draw
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — boots native loop and app lock before first UI frame
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — boots native loop and app lock before the first UI frame
 - [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — retains SSH state and retirement rules across suspend/resume
 
 Evidence:
-- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — suspension retires live session state without waiting for repaint
+- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — suspension retires live state without waiting for repaint
 
 Caveats:
 - lock, window, and keyboard bridges must exist before first draw
@@ -26,7 +26,7 @@ Caveats:
 
 Use for: When a saved profile resumes, attaches, or decides create or review flow
 
-- [`selected_target`](../../app/festerm-mobile/src/host_clients.rs) — accepts only same logical session and authorized generation
+- [`selected_target`](../../app/festerm-mobile/src/host_clients.rs) — accepts only the same logical session and authorized generation
 - [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — resolves attach or recover flow for the exact saved target
 
 Evidence:
@@ -46,21 +46,22 @@ Use for: When file actions, transfer panes, or remote writes are about to open o
 
 Evidence:
 - [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — privacy invalidation retires stale admissions without minting a new epoch
-- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — lock/home refresh creates a fresh epoch before re-admission
+- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — lock or home refresh creates a fresh epoch before re-admission
 
 Caveats:
 - listings stay stale until generation matches the current request
-- transfer owners must refresh after lock/home instead of reusing stale admissions
+- transfer owners must refresh after lock or home instead of reusing stale admissions
 
 ## IME trust
 
 Use for: When Android keyboard mode, secure window flags, and privacy transitions change
 
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — keeps custom/hidden modes off the system IME target
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — switches secure flag and editor retirement with privacy state
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — keeps custom and hidden modes off the system IME target
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — switches secure flags and editor retirement with privacy state
 
 Evidence:
 - [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — window IME target and secure flags stay correct across keyboard-mode transitions
+- [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — terminal edit contracts remain exact while privacy and keyboard modes change
 
 Caveats:
 - live session state must not leak across hidden or background transitions

@@ -246,7 +246,17 @@ impl Store {
         &self,
         operation: impl FnOnce(&File, &Snapshot, Lease) -> io::Result<T>,
     ) -> io::Result<T> {
-        let lease = self.lease()?;
+        self.with_owned_lease_acquiring(|acquire| acquire(), operation)
+    }
+
+    // Only lock acquisition is delegated; the protected snapshot is read once.
+    #[cfg(feature = "owner-enrollment")]
+    pub(crate) fn with_owned_lease_acquiring<T>(
+        &self,
+        acquire: impl FnOnce(&mut dyn FnMut() -> io::Result<Lease>) -> io::Result<Lease>,
+        operation: impl FnOnce(&File, &Snapshot, Lease) -> io::Result<T>,
+    ) -> io::Result<T> {
+        let lease = acquire(&mut || self.lease())?;
         operation(&self.directory, &self.read()?, lease)
     }
 

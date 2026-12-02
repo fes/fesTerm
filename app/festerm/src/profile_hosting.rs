@@ -358,14 +358,14 @@ fn sync_live_profile(
     .map_err(|_| "The protected host identity is unavailable.")?;
     let sharing = festerm_host_setup::private_session_sharing::Sharing::current(&store, &root)
         .map_err(|_| "The protected host authority is unavailable.")?;
-    sharing.export_profile(source, &binding.installation().to_owned().try_into().map_err(|_| "Invalid profile identity.")?,
+    sharing.export_profile_diagnosed(source, &binding.installation().to_owned().try_into().map_err(|_| "Invalid profile identity.")?,
         binding.consent(), profile.identifier(), catalog_recipe(profile)?, binding.enabled(),
         || !binding.enabled() || !cancel.load(std::sync::atomic::Ordering::Acquire))
         .map(|_| ())
-        .map_err(|error| {
-            // The finite error enum contains no source paths, identities or credentials.
-            tracing::warn!(?error, "live profile export refused");
-            if error == festerm_host_setup::private_session_sharing::Error::Unsupported {
+        .map_err(|failure| {
+            // These finite enums contain no source paths, identities or credentials.
+            tracing::warn!(stage = ?failure.stage, error = ?failure.error, "live profile export refused");
+            if failure.error == festerm_host_setup::private_session_sharing::Error::Unsupported {
             "This running shell uses an older helper that cannot safely toggle profile export. It was retained without starting a replacement shell.".to_owned()
         } else {
             "The exact running shell could not be exported. No replacement shell was started; retry Save after checking remote access.".to_owned()
