@@ -148,6 +148,8 @@ pub(super) struct Privacy {
     epoch: AtomicU64,
     owners: Mutex<Owners>,
     idle_files: Mutex<Option<Weak<super::host_files::idle::Idle>>>,
+    // Fail closed until the native AppLock publishes its committed policy.
+    shell_grace_millis: AtomicU64,
     #[cfg(test)]
     grant_shell_grace: std::sync::atomic::AtomicBool,
 }
@@ -222,7 +224,11 @@ impl Privacy {
             }
         } else if matches!(files_cut, FilesCut::Inactive) && !owners.inactive {
             owners.inactive = true;
-            let grace = shell_grace::Episode::prepare(&owners.sessions, &owners.shell_lifetimes);
+            let grace = shell_grace::Episode::prepare(
+                &owners.sessions,
+                &owners.shell_lifetimes,
+                std::time::Duration::from_millis(self.shell_grace_millis.load(Ordering::Acquire)),
+            );
             if let Some(grace) = grace {
                 owners.grace = Some(grace.clone());
                 start_grace = Some(grace);

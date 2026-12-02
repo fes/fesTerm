@@ -1657,7 +1657,15 @@ async fn mobile_host_disconnect_uses_correlated_retirement_not_end_or_transport_
 
 #[tokio::test]
 async fn mobile_host_shell_grace_retains_only_established_transport_and_fences_each_cut() {
-    for cut in ["return", "expiry", "lock", "signout", "close"] {
+    for cut in [
+        "return",
+        "expiry",
+        "lock",
+        "signout",
+        "close",
+        "immediate",
+        "tighten",
+    ] {
         installed_host_round_trip_with_grace(cut == "close", false, Some(cut)).await;
     }
 }
@@ -1883,12 +1891,63 @@ async fn installed_host_round_trip_with_grace(
     if let Some(cut) = grace_cut {
         let privacy = app.sink.live.host.clone();
         privacy.grant_shell_grace.store(true, Ordering::Release);
+        use festerm_ios_lock::{
+            AppLock, Availability, BackgroundGrace, BiometryKind, FakeLocker, LifecycleEvent,
+            LockSettings, ManualClock, SettingsStore,
+        };
+        let policy_root = tempfile::tempdir().unwrap();
+        let policy_store = SettingsStore::new(policy_root.path().join("lock.json"));
+        policy_store
+            .save(&LockSettings {
+                enabled: true,
+                on_launch: false,
+                background_grace: if cut == "immediate" {
+                    BackgroundGrace::Always
+                } else {
+                    BackgroundGrace::Minutes1
+                },
+                ..Default::default()
+            })
+            .unwrap();
+        let policy_lock = AppLock::new_with_content_lock_reason_callback(
+            Some(policy_store),
+            FakeLocker::new(Availability::Available(BiometryKind::FaceId)),
+            Arc::new(ManualClock::new()),
+            || {},
+            app.sink.live.content_lock_reason_callback(),
+        );
+        app.sink.live.observe_shell_grace_policy(&policy_lock);
         let foreground = privacy.token(privacy.epoch());
         let lifetime = privacy.token(privacy.epoch());
         privacy.shell_lifetime(&session, Some(&lifetime));
+        app.hosts
+            .session_accounts
+            .iter_mut()
+            .find(|owner| owner.tab == host_tab)
+            .unwrap()
+            .ordinary_lifetime = Some(lifetime.clone());
         let id = session.id();
-        let native_cut = app.sink.live.content_lock_reason_callback();
-        native_cut(festerm_ios_lock::ContentLockReason::Inactive);
+        policy_lock.handle_lifecycle(LifecycleEvent::WillResignActive);
+        if cut == "immediate" {
+            assert!(
+                privacy.owners.lock().unwrap().grace.is_none(),
+                "persisted immediate-lock policy forbids a native grant before any UI frame"
+            );
+            assert!(foreground.is_cancelled() && lifetime.is_cancelled());
+            assert_ne!(session.lifecycle(), SessionLifecycle::Running);
+            policy_lock
+                .apply_settings(LockSettings {
+                    background_grace: BackgroundGrace::Never,
+                    ..policy_lock.settings()
+                })
+                .unwrap();
+            app.sink.live.suspend();
+            assert!(privacy.owners.lock().unwrap().grace.is_none(), "relaxing policy while inactive cannot regrant runtime or resurrect a retired shell");
+            drop(app);
+            drop(session);
+            server.await.unwrap();
+            return;
+        }
         let episode = privacy.owners.lock().unwrap().grace.clone().unwrap();
         app.sink.live.suspend();
         app.suspend_sessions();
@@ -1956,7 +2015,15 @@ async fn installed_host_round_trip_with_grace(
                 episode.stop();
                 episode.stop();
             }
-            "lock" => native_cut(festerm_ios_lock::ContentLockReason::Locked),
+            "lock" => policy_lock.handle_lifecycle(LifecycleEvent::DeviceLocked),
+            "tighten" => {
+                policy_lock
+                    .apply_settings(LockSettings {
+                        background_grace: BackgroundGrace::Always,
+                        ..policy_lock.settings()
+                    })
+                    .unwrap();
+            }
             "signout" => app.invalidate_host_account(&account),
             "close" => {}
             _ => unreachable!(),
@@ -1968,9 +2035,7 @@ async fn installed_host_round_trip_with_grace(
                 "last-member retirement releases shell runtime promptly"
             );
             assert_ne!(session.lifecycle(), SessionLifecycle::Running);
-            if cut != "signout" {
-                assert!(lifetime.is_cancelled());
-            }
+            assert!(lifetime.is_cancelled());
             assert!(app.hosts.ends.is_empty());
             drop(app);
             drop(session);

@@ -26,8 +26,12 @@ impl Episode {
     pub(super) fn prepare(
         sessions: &[Weak<HostSession>],
         lifetimes: &[(Weak<HostSession>, Weak<CancellationToken>)],
+        budget: Duration,
     ) -> Option<Arc<Self>> {
-        let deadline = Instant::now() + Duration::from_secs(30);
+        if budget.is_zero() {
+            return None;
+        }
+        let deadline = Instant::now() + budget.min(Duration::from_secs(30));
         let sessions: Vec<_> = sessions
             .iter()
             .filter_map(Weak::upgrade)
@@ -195,6 +199,20 @@ impl Drop for Episode {
 }
 
 impl Privacy {
+    pub(crate) fn set_shell_grace_budget(&self, policy: Option<Duration>) {
+        let millis = policy
+            .unwrap_or(Duration::from_secs(30))
+            .min(Duration::from_secs(30))
+            .as_millis() as u64;
+        let previous = self.shell_grace_millis.swap(millis, Ordering::AcqRel);
+        if millis < previous {
+            let mut owners = self.owners.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(grace) = owners.grace.take() {
+                grace.stop();
+            }
+        }
+    }
+
     pub(super) fn shell_lifetime(
         &self,
         session: &Arc<HostSession>,

@@ -10,7 +10,13 @@ An already adopted Dev Tunnel shell may retain its existing client transport
 for at most 30 seconds after inactivity, only when a separate finite native
 runtime request succeeds. iOS uses a UIKit finite assertion, never a transfer
 job, continued-processing request, fake progress or unrelated background mode.
-The OS may refuse or expire earlier. This prototype does not establish App Store
+The OS may refuse or expire earlier. A dedicated observer publishes committed
+AppLock policy before native lifecycle observers are installed and immediately
+after settings commits. Shell grace defaults to zero until that policy is known;
+the user's immediate-lock setting prohibits it. Tightening retires a live
+episode without waiting for a frame; failed saves or pending authentication
+cannot relax its budget. Other existing app-switch lock choices exceed the
+30-second cap. Policy relaxation never grants new runtime while inactive. This prototype does not establish App Store
 eligibility for idle sockets or promise 30 seconds of runtime.
 
 One inactivity episode covers existing registered shells. Duplicate native and

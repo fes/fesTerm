@@ -1,23 +1,23 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "23592cd428e44cd341c6d62dd82a5a9e8e49454ece7fc25afab2f665632886a0"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "6e3909a50102778c9b7f800103028921aa8c1b787be68cdbb7582899bb8a2c0f"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Routes app intents, tab lifecycle, keyboard scope gating, and editor command parsing through canonical state mutation and safety tests.
+App commands, tab lifecycle, and key routing are owned by app-level state and validated through tab activation, close fallbacks, and parsing safety tests.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
 ## Command route
 
-Use for: A widget or menu emits an app action and it must reach the canonical state mutation path.
+Use for: A widget emits an app action and it must reach canonical state mutation
 
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — Canonical app intent emitted from UI surfaces and menus
 - [`dispatch`](../../app/festerm/src/tabs.rs) — Single mutation handoff from command to tab state
 - [`AppState`](../../app/festerm/src/tabs.rs) — Window tab stack, active tab, and app-owned history
 
 Evidence:
-- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close fallback preserves opener instead of sibling
+- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close path restores opener instead of neighbor
 - [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — Singleton surfaces are excluded from fallback
 
 Caveats:
@@ -27,10 +27,10 @@ Caveats:
 
 ## Close fallback
 
-Use for: A tab closes and the next focus target must preserve history and singleton rules.
+Use for: A tab closes and the next focus target must preserve history and singleton rules
 
 - [`AppState`](../../app/festerm/src/tabs.rs) — Owns activation history and fallback selection rules
-- [`remember_departing_tab`](../../app/festerm/src/tabs.rs) — Records most recent content tab left, deduplicated
+- [`remember_departing_tab`](../../app/festerm/src/tabs.rs) — Records the most recent content tab left, deduplicated
 - [`close`](../../app/festerm/src/tabs.rs) — Removes the tab and resolves next active target
 
 Evidence:
@@ -45,7 +45,7 @@ Caveats:
 
 ## Input gating
 
-Use for: A raw key event or modal overlay must be checked for terminal or input blocking.
+Use for: A raw key event or modal overlay must be checked for terminal or input blocking
 
 - [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — Scope gate for terminal, markdown, document, and global actions
 - [`consume`](../../app/festerm/src/keyboard.rs) — Exact modifier and key capture, with no logical subset matches
@@ -62,14 +62,14 @@ Caveats:
 
 ## Editor commands
 
-Use for: A user types a Vim-style command and it must map to existing safe app operations.
+Use for: A user types a Vim-style command and it must map to existing safe app operations
 
-- [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command mapped to Save, Close, Refresh, and search actions
+- [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command mapped to save, close, refresh, and search actions
 - [`parse`](../../app/festerm/src/vi_command.rs) — Parses a single command line into a supported action or refusal
 - [`normal_mode_command`](../../app/festerm/src/vi_command.rs) — Resolves ZZ and ZQ as the same semantics as :x and :q!
 
 Evidence:
-- [`write_without_a_destination_is_the_ordinary_save`](../../app/festerm/src/vi_command.rs) — Plain save resolves through ordinary Save logic
+- [`write_without_a_destination_is_the_ordinary_save`](../../app/festerm/src/vi_command.rs) — Plain save resolves through ordinary save logic
 - [`the_wider_ex_environment_is_refused_by_name`](../../app/festerm/src/vi_command.rs) — Unsupported Vim config commands are rejected
 
 Caveats:
