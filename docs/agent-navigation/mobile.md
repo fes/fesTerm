@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "cc1b7ad01c86f7090c3585b1333181bd5e7223d9ade839a617705fa3f8edaac9"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "38cc55faed4e142b5a78a9a53c9d9bca806127fd166d372f8cd438bfd12480f3"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Mobile hosts own native lifecycle, saved-host resume policy, file admission gating, and Android keyboard/privacy fences.
+Mobile hosts own the native lifecycle, saved-host resume policy, and Android privacy/IME gates for terminal and file access.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
@@ -20,7 +20,7 @@ Evidence:
 
 Caveats:
 - lock, window, and keyboard bridges must exist before first draw
-- privacy invalidation can retire the active epoch without repainting
+- privacy invalidation may retire the active epoch without repainting
 
 ## Host resume
 

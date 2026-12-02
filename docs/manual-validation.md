@@ -6190,6 +6190,18 @@ exact live generation, revalidated before the effect; stale confirmation must
 not stop a replacement. No such local confirmation UI or native evidence is
 claimed by the stage-1 protocol refusal fixture.
 
+### Retained profile publication after a host upgrade
+
+For HOST-03 / HOST-06, open a saved profile on its original persistent shell,
+turn export Off, upgrade the same host, and turn that profile On again. Verify
+remote attachment reaches the same PID/generation and shell marker. An explicit
+On must use current same-host authority while retaining the original binding;
+changed identity, unavailable authority, revocation and cancellation must refuse.
+Initial Bind/Switch still require their captured epochs. A local test-owned
+helper regression is separate from installed signed-upgrade/client acceptance;
+a successful local fixture does not qualify the latter. Export refusals add only
+the finite error enum to diagnostics, without source paths or credentials.
+
 ## ADR 0084 host setup qualification
 
 `HOSTAUTH-01` also gates composition: future desktop/mobile callers must never
@@ -6671,7 +6683,9 @@ owner-enrollment --lib private_session_sharing::tests::private_sharing_native_or
 `FESTERM_PRIVATE_SHARING_HELPER` to a qualified current-source helper.
 `FESTERM_PRIVATE_SHARING_EVIDENCE` optionally retains the exited fixture under an
 existing absolute project-local evidence directory. The optional-validation
-aggregator invokes this case only with the explicit helper and Unix prerequisite.
+aggregator invokes all three private-sharing native cases (OwnerOnly,
+ProviderOwner and retained-profile publication after policy advancement) only
+with the explicit helper and Unix prerequisite.
 No actual native vault/provider/OS registration is authorized by this fixture.
 Installed platforms, actual vault lock/revocation, GUI target/cancellation races
 and endpoint visibility remain native/manual gates, not inferred from lookup or

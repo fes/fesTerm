@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9f126a1ee7bc388a7a62dbe6cdbdf45e4d1a643eb8466fcbf7240eb08d5f3ef0"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "62fda7bf21637a46a15d5a104ef3bdf806ee5a0988941b0251fa0415172aeea5"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -10,7 +10,7 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 
 ## Host consent
 
-Use for: A host must approve settings before serving ordinary or file-access clients.
+Use for: Which host settings and policy are approved before ordinary or file-access clients may connect?
 
 - [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Approved host settings and exact filesystem policy before enable.
 - [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — Provider-authenticated ordinary policy and fresh readiness checks.
@@ -25,21 +25,21 @@ Caveats:
 
 ## Discovery binding
 
-Use for: A UI resolves a selected hosted session and the exact host binding behind it.
+Use for: Which exact host endpoint and live inventory is selected for a hosted session?
 
 - [`resolve_host`](../../crates/festerm-tunnel-client/src/service.rs) — Selects the exact host-labeled tunnel endpoint and binds to the host.
 - [`Inventory`](../../app/festerm/src/discovery.rs) — Polls native, tmux, screen, and hosted runtime session inventory.
 
 Evidence:
-- [`changed_inventory_is_published_and_periodic_discovery_continues`](../../app/festerm/src/discovery.rs) — Publishes change and keeps polling alive.
+- [`changed_inventory_is_published_and_periodic_discovery_continues`](../../app/festerm/src/discovery.rs) — Publishes actual inventory changes and keeps polling alive.
 
 Caveats:
-- Selection must match the exact binding and tunnel port label.
-- Discovery only publishes actual inventory changes, not stale snapshots.
+- Selection must match the exact host label and tunnel binding.
+- Discovery only publishes real changes, not stale snapshots.
 
 ## Rooted files
 
-Use for: A client browses or transfers files through an authorized host boundary.
+Use for: Which file roots are allowed, and how are escapes and writes blocked?
 
 - [`Policy`](../../crates/festerm-tunnel-bridge/src/file_protocol.rs) — Rooted file policy with allowed directories and mutation rules.
 - [`Filesystem`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Validates roots and serves only rooted file operations.
@@ -48,14 +48,14 @@ Evidence:
 - [`rooted_files_enumerate_stream_and_refuse_escape_and_read_only_writes`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Rejects escape paths and read-only writes.
 
 Caveats:
-- Retained roots never follow reparse links outside the allowed union.
+- Allowed roots never follow reparse links outside the configured union.
 - Mutation checks compare exact held directories, not path strings.
 
 ## PowerShell SSH
 
-Use for: A remote enterprise session runs PowerShell over explicit SSH trust and PSRP.
+Use for: How does enterprise PowerShell run over explicit SSH trust and PSRP?
 
-- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — Runs native PowerShell over explicit SSH subsystem PSRP.
+- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — Runs native PowerShell over an explicit SSH subsystem PSRP stream.
 - [`PowerShellCommand`](../../crates/festerm-powershell/src/lib.rs) — Executes one script through the authenticated PSRP stream.
 
 Evidence:
