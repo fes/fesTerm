@@ -1,23 +1,23 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "92d4bd862360f09220927cc907d93609f9540dfd404e1fffae02a50cd60ac303"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "85334dcdac7dface05c1b47e90339fc097634c708e6d1e34bda522edd826b3af"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Shared mobile runtime for iOS/Android hosts, saved host continuity, and native safety gates around lock, privacy, and ownership transitions.
+Shared mobile runtime for iOS/Android hosts, saved-profile continuity, and native safety gates around lock, privacy, and ownership transitions.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
 ## Runtime shell
 
-Use for: When the app boots or reattaches after lock/home and the shell is about to draw.
+Use for: App boots or reattaches after lock/home and the shell is about to draw.
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — boots the native loop and installs lock, window, and keyboard bridges
-- [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — renders the tab shell only after native bridges exist
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Boots the native loop and installs lock, window, and keyboard bridges.
+- [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — Renders the tab shell only after native bridges and host state are ready.
 
 Evidence:
-- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — privacy invalidation retires stale admissions without minting a new epoch
-- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — suspension retires session state without waiting for a new UI frame
+- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Privacy invalidation retires stale admissions without minting a new epoch.
+- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Suspension drops live session state without waiting for a fresh UI frame.
 
 Caveats:
 - Lock, window, and keyboard bridges must exist before the first draw.
@@ -26,14 +26,14 @@ Caveats:
 
 ## Files pipeline
 
-Use for: When file actions or transfer panes open, mutate, or re-enter after backgrounding, inspect admission and gating.
+Use for: File actions, transfer panes, or remote writes open after backgrounding or lock/home.
 
-- [`FilesSession`](../../app/festerm-mobile/src/files.rs) — owns pane state, listing generation, and transfer or remote-write admission checks
-- [`show`](../../app/festerm-mobile/src/files_ui.rs) — renders transfer sheets and blocks mutation before approval
+- [`FilesSession`](../../app/festerm-mobile/src/files.rs) — Owns pane state, listing generation, and transfer or remote-write admission.
+- [`show`](../../app/festerm-mobile/src/files_ui.rs) — Renders transfer sheets and blocks mutation before approval.
 
 Evidence:
-- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — foreground retry after lock/home refreshes the epoch before admitting file actions
-- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — file admissions become stale and invalid after privacy invalidation
+- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Foreground retry after lock/home refreshes the epoch before admitting file actions.
+- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — File admissions become stale and invalid after privacy invalidation.
 
 Caveats:
 - Listings stay stale until generation matches the current request.
@@ -42,14 +42,14 @@ Caveats:
 
 ## Host policy
 
-Use for: When a saved host profile resumes, attaches, or chooses create/attach/review behavior, inspect continuity rules.
+Use for: A saved host profile resumes, attaches, or chooses create/attach/review behavior.
 
-- [`connect_saved_host_profile`](../../app/festerm-mobile/src/host_clients.rs) — loads a saved recipe and continues offline host flow without minting authority
-- [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — resolves attach/recover/create policy using the exact logical session and generation
+- [`connect_saved_host_profile`](../../app/festerm-mobile/src/host_clients.rs) — Loads a saved recipe and continues the offline host flow without minting authority.
+- [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — Resolves attach/recover/create policy from the exact logical session and generation.
 
 Evidence:
-- [`mobile_host_resume_only_accepts_new_authorized_generation_of_same_logical_never_creates`](../../app/festerm-mobile/src/host_clients_tests.rs) — resume-only accepts only the same logical target with a fresh authorized generation
-- [`mobile_host_saved_connect_loaded_receipt_continues_without_asserting_host_enrollment`](../../app/festerm-mobile/src/host_clients_tests.rs) — saved receipt continuation never asserts host enrollment while context is still resolving
+- [`mobile_host_resume_only_accepts_new_authorized_generation_of_same_logical_never_creates`](../../app/festerm-mobile/src/host_clients_tests.rs) — Resume-only accepts only the same logical target with a fresh authorized generation.
+- [`mobile_host_saved_connect_loaded_receipt_continues_without_asserting_host_enrollment`](../../app/festerm-mobile/src/host_clients_tests.rs) — Saved receipt continuation never asserts host enrollment while context is still resolving.
 
 Caveats:
 - Resume and attach compare exact logical generation and authority.
@@ -58,14 +58,14 @@ Caveats:
 
 ## Native trust
 
-Use for: When live SSH suspension or Android secure-input and JNI ownership transitions are in play, inspect the native gates.
+Use for: Live SSH suspension or Android secure-input and JNI ownership transitions are in play.
 
-- [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — manages SSH terminal ownership, suspended state, and host session retirement
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — lifecycle, keyboard mode, secure window, and IME/JNI ownership gates live here
+- [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — Owns SSH terminal state, suspended shutdown, and host-session retirement.
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Gatekeeps keyboard mode, IME target, secure window flags, and ownership transitions.
 
 Evidence:
-- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — suspended live sessions retire without waiting for a new frame or shell callback
-- [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — window IME and secure flags stay correct across keyboard-mode transitions
+- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Suspended live sessions retire without waiting for a new frame or shell callback.
+- [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — Window IME target and secure flags stay correct across keyboard-mode transitions.
 
 Caveats:
 - Live session state must not leak across hidden or background transitions.
