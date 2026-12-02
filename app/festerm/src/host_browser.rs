@@ -2337,7 +2337,7 @@ impl FesTermApp {
                                     Lifetime::Temporary { .. } => "Temporary: intentional disconnect ends this shell; transport loss has a 60-second grace.",
                                 });
                                 if ui.add_enabled(browser.host_approved && inventory.capabilities.attach && !session.attached && browser.allows_target(&session.target),
-                                    egui::Button::new("Attach this existing session")).clicked() {
+                                    egui::Button::new("Connect")).clicked() {
                                     action = Some(Action::Attach(session.target.clone()));
                                 }
                             });
@@ -2349,15 +2349,21 @@ impl FesTermApp {
                                 ui.label("No profiles are enabled for this host.");
                             }
                             for profile in &inventory.profiles {
+                                if inventory.sessions.iter().any(|session| session.target.logical == profile.logical) {
+                                    continue;
+                                }
+                                let unknown = inventory.unknown.iter().any(|target| target.logical == profile.logical);
                                 ui.push_id(profile.logical.as_str(), |ui| {
                                     ui.horizontal_wrapped(|ui| {
                                         ui.label(&profile.name);
+                                        ui.small(if unknown { "Unknown" } else { "Not started" });
                                         if action_button_enabled(
                                             ui,
-                                            inventory.capabilities.ensure_profile
-                                                && inventory.capabilities.attach,
+                                            !unknown && inventory.capabilities.ensure_profile
+                                                && inventory.capabilities.attach
+                                                && inventory.capabilities.creation_allowed,
                                             ActionButtonRole::Accent,
-                                            "Connect / start",
+                                            "Start & Connect",
                                         )
                                         .clicked()
                                         {
@@ -2439,6 +2445,22 @@ impl FesTermApp {
             }
         }
         action
+    }
+
+    #[cfg(test)]
+    pub(super) fn show_gallery_host_in_ui(&mut self, ui: &mut egui::Ui) {
+        // Offline gallery DTOs deliberately have no live foreground request.
+        // Render their real surface without inventing an execution witness.
+        if self
+            .host_browser
+            .as_ref()
+            .is_some_and(|browser| browser.workspace)
+        {
+            let context = ui.ctx().clone();
+            self.show_workspace_host_surface(&context, Some(ui), false);
+        } else {
+            self.show_host_browser(ui.ctx(), false);
+        }
     }
 
     fn show_workspace_host(&mut self, context: &egui::Context, escape: bool) {
@@ -2592,34 +2614,21 @@ impl FesTermApp {
                         }
                         if !browser.new_session && browser.profile_target.is_none() {
                         ui.horizontal_wrapped(|ui| {
-                            ui.strong("Sessions");
+                            ui.strong("Running sessions");
                             if action_button(ui, ActionButtonRole::Secondary, "Refresh sessions").clicked() {
                                 action = Some(Action::Inventory);
                             }
-                            if !selection_mode && browser.discovered && inventory.capabilities.create && inventory.capabilities.creation_allowed && inventory.capabilities.attach && !browser.new_session && action_button(ui, ActionButtonRole::Accent, "New host shell").clicked() {
-                                browser.new_session = true;
-                                browser.session_name.clear();
-                                browser.profile_name.clear();
-                                browser.save_new_profile = false;
-                            }
                         });
                         ui.add_space(12.0);
-                        if inventory.sessions.is_empty() && inventory.profiles.is_empty() { ui.label("No authorized sessions."); }
+                        if inventory.sessions.is_empty() { ui.label("No running sessions shared by this host."); }
                         if !inventory.unknown.is_empty() { ui.label("Some session states are unknown. Refresh sessions before starting another shell."); }
                         let stacked = ui.available_width() < 600.0;
-                        egui::Grid::new("host_sessions_table").num_columns(if stacked { 1 } else { 4 }).spacing(egui::vec2(18.0, 14.0)).striped(!stacked).show(ui, |ui| {
-                            if !stacked { ui.small("Session"); ui.small("State"); ui.small("Local profile"); ui.small("Action"); ui.end_row(); }
+                        egui::Grid::new("host_sessions_table").num_columns(if stacked { 1 } else { 3 }).spacing(egui::vec2(18.0, 14.0)).striped(!stacked).show(ui, |ui| {
+                            if !stacked { ui.small("Session"); ui.small("State"); ui.small("Action"); ui.end_row(); }
                             for session in &inventory.sessions {
                                     ui.vertical(|ui| { ui.set_width(if stacked { ui.available_width() } else { 180.0 }); ui.add(egui::Label::new(&session.name).wrap()); ui.small(match session.lifetime { Lifetime::Persistent {} => "Persistent session", Lifetime::Temporary { .. } => "Temporary session" }); });
                                     if stacked { ui.end_row(); }
                                     ui.small(if session.attached { "Attached" } else { "Running" });
-                                    if stacked { ui.end_row(); }
-                                    if let Some(saved) = saved_session_profile(self.state.configuration().host_recipes(), &browser.recipe.host, &session.target) {
-                                        ui.vertical(|ui| { ui.small(format!("Saved locally · {}", saved.name)); if ui.link("Edit in Profiles").clicked() { open_profiles = true; } });
-                                    } else if !selection_mode && action_button(ui, ActionButtonRole::Secondary, "Save as profile…").clicked() {
-                                        browser.profile_target = Some(session.target.clone());
-                                        browser.profile_name = session.name.clone();
-                                    } else if selection_mode { ui.label("—"); }
                                     if stacked { ui.end_row(); }
                                     ui.vertical(|ui| {
                                     if selection_mode {
@@ -2627,11 +2636,22 @@ impl FesTermApp {
                                     } else if action_button_enabled(ui, !session.attached && inventory.capabilities.attach && browser.allows_target(&session.target), ActionButtonRole::Accent, "Connect").clicked() {
                                         action = Some(Action::Attach(session.target.clone()));
                                     }
-                                    if !selection_mode && inventory.capabilities.explicit_end
+                                    if !selection_mode { egui::CollapsingHeader::new("Details")
+                                        .id_salt(("host-session-details", browser.account.account_id(), browser.recipe.host.id.as_str(), session.target.logical.as_str(), session.target.generation.get()))
+                                        .show(ui, |ui| {
+                                        ui.small(format!("Logical {} · generation {}", session.target.logical, session.target.generation.get()));
+                                    if let Some(saved) = saved_session_profile(self.state.configuration().host_recipes(), &browser.recipe.host, &session.target) {
+                                        ui.vertical(|ui| { ui.small(format!("Saved locally · {}", saved.name)); if ui.link("Edit in Profiles").clicked() { open_profiles = true; } });
+                                    } else if action_button(ui, ActionButtonRole::Secondary, "Save as profile…").clicked() {
+                                        browser.profile_target = Some(session.target.clone());
+                                        browser.profile_name = session.name.clone();
+                                    }
+                                    if inventory.capabilities.explicit_end
                                         && !inventory.unknown.iter().any(|unknown| unknown.logical == session.target.logical)
                                         && action_button(ui, ActionButtonRole::DangerOutline, "Terminate…").clicked() {
                                         action = Some(Action::ReviewEnd(session.target.clone()));
                                     }
+                                    }); }
                                     });
                                     ui.end_row();
                             }
@@ -2645,8 +2665,6 @@ impl FesTermApp {
                                         if stacked { ui.end_row(); }
                                         ui.small(if unknown { "Unknown" } else { "Not started" });
                                         if stacked { ui.end_row(); }
-                                        ui.label("—");
-                                        if stacked { ui.end_row(); }
                                         if !selection_mode && action_button_enabled(ui, !unknown && inventory.capabilities.ensure_profile && inventory.capabilities.attach && inventory.capabilities.creation_allowed, ActionButtonRole::Accent, "Start & Connect").clicked() {
                                             action = Some(Action::EnsureProfile { logical: profile.logical.clone(), revision: profile.revision, name: profile.name.clone() });
                                         } else if selection_mode { ui.label("—"); }
@@ -2654,6 +2672,13 @@ impl FesTermApp {
                                 }
                             }
                         });
+                        ui.add_space(12.0);
+                        if !selection_mode && browser.discovered && inventory.capabilities.create && inventory.capabilities.creation_allowed && inventory.capabilities.attach && action_button(ui, ActionButtonRole::Secondary, "New host shell").clicked() {
+                            browser.new_session = true;
+                            browser.session_name.clear();
+                            browser.profile_name.clear();
+                            browser.save_new_profile = false;
+                        }
                         if !inventory.capabilities.creation_allowed { ui.small("New shell creation is disabled by this host."); }
                         }
                         if let Some(target) = &browser.profile_target {
@@ -3136,6 +3161,10 @@ impl FesTermApp {
                         .iter()
                         .any(|profile| &profile.logical == logical && profile.revision == *revision)
                     && inventory.capabilities.creation_allowed
+                    && !inventory
+                        .sessions
+                        .iter()
+                        .any(|session| &session.target.logical == logical)
                     && !inventory
                         .unknown
                         .iter()

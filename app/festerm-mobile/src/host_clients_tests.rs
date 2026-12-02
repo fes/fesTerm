@@ -4744,6 +4744,8 @@ fn mobile_host_save_session_is_local_reviewed_exact_target_and_refuses_changed_a
         .build_ui_state(|ui, app: &mut MobileApp| app.show_hosts(ui.ctx()), app);
     harness.run_steps(3);
     use egui_kittest::kittest::{By, Queryable};
+    harness.get(By::new().label("Details")).click();
+    harness.run_steps(2);
     harness.get(By::new().label("Saved locally · edit in Profiles"));
     assert!(harness.query(By::new().label("Save as profile…")).is_none());
 }
@@ -4812,6 +4814,10 @@ fn mobile_host_session_rows_deduplicate_only_exact_logical_identity_and_gate_unk
         .query(By::new().label("New profile for this host"))
         .is_none());
     assert!(harness.state().hosts.shared_profile_operation(1).is_err());
+    assert!(
+        harness.state().hosts.shared_profile_operation(0).is_err(),
+        "a live shared profile connects only through its exact listed generation"
+    );
     harness
         .state_mut()
         .hosts
@@ -4825,6 +4831,10 @@ fn mobile_host_session_rows_deduplicate_only_exact_logical_identity_and_gate_unk
         By::new()
             .label("Start & Connect · Same label")
             .predicate(|node| !node.is_disabled()),
+    );
+    assert!(
+        harness.state().hosts.shared_profile_operation(0).is_err(),
+        "creation permission cannot turn an existing generation into a start action"
     );
     harness
         .state_mut()
@@ -4963,7 +4973,7 @@ fn mobile_host_creation_and_save_forms_keep_44point_native_fields_and_12point_ac
 
 #[cfg(unix)]
 #[test]
-fn mobile_host_session_card_keeps_12point_action_row_gap_and_44point_details() {
+fn mobile_host_session_card_keeps_secondary_actions_in_touch_sized_details() {
     use egui_kittest::kittest::{By, Queryable};
     let mut app = app();
     app.configure_host_gallery("hosts-sessions");
@@ -4972,13 +4982,17 @@ fn mobile_host_session_card_keeps_12point_action_row_gap_and_44point_details() {
         .build_ui_state(|ui, app: &mut MobileApp| app.show_hosts(ui.ctx()), app);
     harness.run_steps(3);
     let connect = harness.get(By::new().label("Connect · Lab shared")).rect();
-    let save = harness.get(By::new().label("Save as profile…")).rect();
+    assert!(harness.query(By::new().label("Save as profile…")).is_none());
+    assert!(harness.query(By::new().label("Terminate…")).is_none());
     let details = harness.get(By::new().label("Details")).rect();
     assert!(
-        save.top() - connect.bottom() >= 11.9,
-        "{connect:?} {save:?}"
+        details.top() - connect.bottom() >= 11.9,
+        "{connect:?} {details:?}"
     );
     assert!(details.height() >= 44.0, "{details:?}");
+    harness.get(By::new().label("Details")).click();
+    harness.run_steps(2);
+    harness.get(By::new().label("Save as profile…"));
     assert!(harness.state().hosts.worker.is_none() && harness.state().hosts.pending.is_none());
 }
 

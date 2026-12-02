@@ -8,7 +8,7 @@ fn capture_host_workspace(scene: &'static str, width: f32) -> image::RgbaImage {
     let mut harness = gallery_harness(
         egui::vec2(width, 1000.0),
         |ui, app| {
-            crate::app::experimental_gallery::show(app, ui.ctx(), "host");
+            crate::app::experimental_gallery::show_in_ui(app, ui, "host");
         },
         app,
     );

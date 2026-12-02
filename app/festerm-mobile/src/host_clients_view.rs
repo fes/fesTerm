@@ -688,44 +688,13 @@ impl MobileApp {
             return;
         }
         let inventory = self.hosts.inventory.as_ref().expect("checked inventory");
-        ui.horizontal(|ui| {
-            let create = self.hosts.quick_creation_allowed();
-            let width = if create {
-                (ui.available_width() - 12.0) / 2.0
-            } else {
-                ui.available_width()
-            };
-            if button_sized(
-                ui,
-                ButtonKind::Secondary,
-                "Refresh sessions",
-                !busy,
-                egui::vec2(width, 44.0),
-            )
-            .clicked()
-            {
-                *action = Some(Action::Resolve);
-            }
-            if create
-                && button_sized(
-                    ui,
-                    ButtonKind::Primary,
-                    "New host shell",
-                    !busy,
-                    egui::vec2(width, 44.0),
-                )
-                .clicked()
-            {
-                *action = Some(Action::QuickNew);
-            }
-        });
-        if !inventory.capabilities.creation_allowed {
-            footnote(ui, "New shell creation is disabled by this host.");
+        section_header(ui, "Running sessions", None, false);
+        if secondary(ui, "Refresh sessions", !busy) {
+            *action = Some(Action::Resolve);
         }
         ui.add_space(12.0);
-        section_header(ui, "Sessions", None, false);
-        if inventory.sessions.is_empty() && inventory.profiles.is_empty() {
-            footnote(ui, "No authorized sessions listed.");
+        if inventory.sessions.is_empty() {
+            footnote(ui, "No running sessions shared by this host.");
         }
         if !inventory.unknown.is_empty() {
             footnote(ui, "Some session states are unknown.");
@@ -783,43 +752,31 @@ impl MobileApp {
                                 *action = Some(Action::Attach(index));
                             }
                         });
-                        ui.horizontal(|ui| {
-                            let width = (ui.available_width() - 88.0).max(120.0);
-                            ui.allocate_ui(egui::vec2(width, 44.0), |ui| {
-                                if saved {
-                                    footnote(ui, "Saved locally · edit in Profiles");
-                                } else if button_sized(
-                                    ui,
-                                    ButtonKind::Secondary,
-                                    "Save as profile…",
-                                    !busy,
-                                    egui::vec2(width, 44.0),
-                                )
-                                .clicked()
-                                {
-                                    *action = Some(Action::SaveSession(index));
-                                }
-                            });
-                            ui.menu_button("Details", |ui| {
-                                ui.label(format!(
-                                    "{} · generation {}",
-                                    session.target.logical,
-                                    session.target.generation.get()
-                                ));
-                            });
-                        });
-                        if inventory.capabilities.explicit_end
-                            && !inventory
-                                .unknown
-                                .iter()
-                                .any(|unknown| unknown.logical == session.target.logical)
-                        {
-                            ui.add_space(12.0);
-                            if button(ui, ButtonKind::Destructive, "Terminate…", !busy).clicked()
+                        ui.add_space(12.0);
+                        ui.menu_button("Details", |ui| {
+                            ui.label(format!(
+                                "{} · generation {}",
+                                session.target.logical,
+                                session.target.generation.get()
+                            ));
+                            if saved {
+                                footnote(ui, "Saved locally · edit in Profiles");
+                            } else if secondary(ui, "Save as profile…", !busy) {
+                                *action = Some(Action::SaveSession(index));
+                                ui.close();
+                            }
+                            if inventory.capabilities.explicit_end
+                                && !inventory
+                                    .unknown
+                                    .iter()
+                                    .any(|unknown| unknown.logical == session.target.logical)
+                                && button(ui, ButtonKind::Destructive, "Terminate…", !busy)
+                                    .clicked()
                             {
                                 *action = Some(Action::ReviewEnd(index));
+                                ui.close();
                             }
-                        }
+                        });
                     });
                 },
             );
@@ -873,6 +830,12 @@ impl MobileApp {
                 });
                 ui.add_space(12.0);
             }
+        }
+        if self.hosts.quick_creation_allowed() && secondary(ui, "New host shell", !busy) {
+            *action = Some(Action::QuickNew);
+        }
+        if !inventory.capabilities.creation_allowed {
+            footnote(ui, "New shell creation is disabled by this host.");
         }
         if let Some(recipe) = &self.hosts.selected {
             if matches!(

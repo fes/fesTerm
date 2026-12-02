@@ -4308,37 +4308,41 @@ discovered defect.
 
 ## Desktop HOST component updates
 
-Settings → Dev Tunnels → Remote access shows the recorded host-component
-version → this app's target version beside **Update host…**, plus at most one
-actionable prerequisite. Provenance explanation and replacement-journal details
-stay in Advanced / Recovery. That projection is metadata, not signature or
-endpoint-readiness evidence. The worker reads bounded private
-provenance without starting a manager, requesting a credential or acquiring a
-bundle during rendering/Refresh.
+Settings → Dev Tunnels → Remote access presents one access switch and a short
+status. The bound GitHub account is selected automatically; a choice appears
+only when multiple eligible accounts remain. Required sign-in stays foreground.
+Normal setup, signed component update, enable/disable and endpoint observation
+run automatically on one bounded worker. A configured phase alone is never
+shown as a listening endpoint.
 
-Opening **Update host…** reveals the existing update review once and initially
-focuses **Not now**, so Enter cancels rather than confirming an update. The user
-can scroll away while the review remains pending; repainting does not pull the
-view back. Cancelling and opening a new review reveals it again. This is
-presentation only: manual inputs, eligibility, consent and the separate explicit
-**Update host** confirmation keep their existing behavior.
+On an app update, an existing host is maintained while preserving its protected
+On/Off choice, identity, account, policies, shared catalog and durable shells.
+An absent or removed host is never created at startup. A private maintenance
+checkpoint records approved policy and desired state before temporarily
+stopping access for signed replacement. Interrupted or ambiguous native work
+is not replayed; the error offers Retry and Details with exact recovery. Off
+remains available to revoke access. Keep access off can discard maintenance
+metadata only after the matching installation is proven disabled and settled.
 
-**Update host…** requires a bound installation with remote access Disabled and
-a strictly newer current-build target. An enabled host shows the disabled action
-and directs the user to Disable first. Review names the old/new versions and
-preserves the host identity, account, protected access policy, shared catalog and
-durable shells. It does not apply unconfirmed draft preferences. Confirm runs
-the existing signed acquisition/native publisher/stopped updater on the existing
-Desktop-origin worker; explicit signed local files remain an Advanced choice,
-never a fallback. There is no new CLI origin or current-version verifier bypass.
+Remote permissions are collapsed by default. Edits remain local drafts until
+Apply settings; the worker then applies the approved policy and restores the
+selected access state. Shell creation, termination and file permissions remain
+separate opt-ins. Diagnostics, component versions and manual recovery steps
+live under Details and do not require normal-path user operation.
 
-The updated host stays Disabled. The user separately enables access when ready.
-Interrupted replacements show their original versions/state and can retry only
-the same operation/artifact target. A different target or another app version
-must not replace the reserved update. Cancel retains the worker's admission
-until it drains; it does not start a host, roll back automatically or kill a
-persistent shell. Missing recorded version/provenance blocks Update without
-blocking the ordinary Disable/recovery controls.
+Exporting a profile with one supported live persistent shell binds that exact
+source and generation. Export Off/On withdraws/restores access without replacing
+the shell or writer. Unsupported older daemons, ambiguous live sources and
+unverified sessions report the problem rather than publishing a new-shell
+recipe. When no shell exists, the profile may publish its normal launch recipe.
+An imported shell that has ended requires explicit repair before replacement.
+
+Desktop and mobile clients list running sessions first, with Connect for each
+exact live generation. Save as profile and Terminate live under session Details.
+New host shell is a separate host action below sessions and appears only when
+allowed. A launch recipe never offers Start for a logical session already live.
+See [ADR 0091](adr/0091-automatic-host-maintenance-and-live-profile-sharing.md).
+
 ### Dev Tunnels privacy preparation diagnostics
 
 A failed selected-host connection retains a fixed privacy-preparation reason

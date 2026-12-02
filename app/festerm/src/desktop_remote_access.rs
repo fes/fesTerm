@@ -1,4 +1,9 @@
 //! Foreground desktop consent, never a recipe loader or a daemon authority.
+#[path = "desktop_remote_access/automatic.rs"]
+mod automatic;
+#[cfg(test)]
+#[path = "desktop_remote_access/automatic_tests.rs"]
+mod automatic_tests;
 #[path = "desktop_remote_access/diagnostics.rs"]
 mod diagnostics;
 #[path = "desktop_remote_access/native.rs"]
@@ -414,6 +419,8 @@ impl ShareTask {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Operation {
+    ApplyAccess(bool),
+    AbandonMaintenance,
     Refresh,
     ObserveNative,
     InspectOwner,
@@ -432,7 +439,12 @@ impl Operation {
     fn needs_cancel_fence(self) -> bool {
         matches!(
             self,
-            Self::Enable | Self::ApproveOwner | Self::Start | Self::Disable | Self::Uninstall
+            Self::ApplyAccess(_)
+                | Self::Enable
+                | Self::ApproveOwner
+                | Self::Start
+                | Self::Disable
+                | Self::Uninstall
         )
     }
 }
@@ -440,6 +452,9 @@ impl Operation {
 #[derive(Clone, Debug)]
 pub enum Action {
     Edit(Draft),
+    ApplySettings,
+    RetryAutomatic,
+    AbandonMaintenance,
     SignInAccount,
     CopySignInCode,
     OpenSignInBrowser,
@@ -709,6 +724,11 @@ impl View {
     }
 
     pub fn access_status(&self) -> Option<bool> {
+        // An explicit reduction fences legacy profile publishers immediately,
+        // including while native disable is draining or awaiting recovery.
+        if self.access_requested == Some(false) {
+            return Some(false);
+        }
         match &self.scope {
             Scope::Unobserved => None,
             Scope::Absent => Some(false),
@@ -764,6 +784,7 @@ impl View {
     }
 }
 
+#[derive(Clone)]
 struct Request {
     operation: Operation,
     expected: Scope,
@@ -779,6 +800,8 @@ struct Request {
 
 #[derive(Default)]
 struct Report {
+    /// A validated, exact-scope interrupted maintenance intent, never a grant.
+    automatic_desired: Option<bool>,
     /// Authenticated setup returned; independent of subsequent status reads.
     setup_complete: bool,
     scope: Scope,
@@ -873,6 +896,13 @@ pub(crate) struct Controller {
     share_epoch: Option<Arc<AtomicU64>>,
     share_review_epoch: Option<u64>,
     startup_observation_attempted: bool,
+    startup_maintenance_pending: bool,
+    automatic_requested: Option<bool>,
+    automatic_resume: Option<bool>,
+    awaiting_account: bool,
+    readiness_observation: Option<(u8, std::time::Instant)>,
+    off_after_drain: Option<Scope>,
+    off_after_refresh: Option<Scope>,
     device_actions: super::tunnel_browser::DeviceActions,
 }
 
@@ -903,6 +933,13 @@ impl Controller {
             share_epoch: None,
             share_review_epoch: None,
             startup_observation_attempted: false,
+            startup_maintenance_pending: false,
+            automatic_requested: None,
+            automatic_resume: None,
+            awaiting_account: false,
+            readiness_observation: None,
+            off_after_drain: None,
+            off_after_refresh: None,
             device_actions: super::tunnel_browser::DeviceActions::default(),
         }
     }
@@ -919,12 +956,57 @@ impl Controller {
     pub fn ensure_startup_observation(&mut self, context: &egui::Context) {
         if !self.startup_observation_attempted && matches!(self.view.scope, Scope::Unobserved) {
             self.startup_observation_attempted = true;
+            self.startup_maintenance_pending = true;
             self.start(Operation::Refresh, false, context);
         }
     }
 
     pub fn observe_accounts(&mut self, accounts: Vec<HostAccount>) {
         self.view.accounts = accounts;
+        self.select_automatic_account();
+        if self.awaiting_account && !self.view.draft.account.is_empty() {
+            self.awaiting_account = false;
+            self.view.failure = None;
+            self.automatic_requested = Some(true);
+        }
+    }
+
+    fn select_automatic_account(&mut self) {
+        if let Some(bound) = self.view.bound_account().map(str::to_owned) {
+            self.view.draft.account = bound;
+        } else if self.view.draft.account.is_empty() {
+            let mut accounts = self
+                .view
+                .accounts
+                .iter()
+                .filter(|account| account.account_id != 0);
+            if let (Some(account), None) = (accounts.next(), accounts.next()) {
+                self.view.draft.account = account.account_id.to_string();
+            }
+        }
+    }
+
+    fn apply_access(&mut self, desired: bool, context: &egui::Context) {
+        self.view.access_requested = Some(desired);
+        self.view.review = None;
+        self.view.share_review = None;
+        self.automatic_requested = None;
+        self.startup_maintenance_pending = false;
+        self.awaiting_account = false;
+        self.readiness_observation = None;
+        if matches!(self.view.scope, Scope::Unobserved) {
+            self.automatic_requested = Some(desired);
+            self.start(Operation::Refresh, false, context);
+            return;
+        }
+        self.select_automatic_account();
+        if desired && self.view.draft.account.is_empty() {
+            self.awaiting_account = true;
+            self.view.failure = Some(Failure::SignIn);
+            return;
+        }
+        self.awaiting_account = false;
+        self.start(Operation::ApplyAccess(desired), false, context);
     }
 
     pub fn reject_changed_session(&mut self) {
@@ -961,6 +1043,28 @@ impl Controller {
     }
 
     pub fn action(&mut self, action: Action, context: &egui::Context) {
+        if matches!(action, Action::RequestAccess(false))
+            && (self.pending.is_some() || self.fence.is_some())
+        {
+            // Reductions dominate a pending grant. Keep every worker's permit
+            // until it drains, then reobserve only this captured installation.
+            self.view.access_requested = Some(false);
+            self.automatic_requested = None;
+            self.startup_maintenance_pending = false;
+            self.awaiting_account = false;
+            self.readiness_observation = None;
+            if self.off_after_drain.is_none()
+                && self.off_after_refresh.is_none()
+                && !self
+                    .pending
+                    .as_ref()
+                    .is_some_and(|pending| pending.operation == Operation::ApplyAccess(false))
+            {
+                self.off_after_drain = Some(self.view.scope.clone());
+                self.cancel(context);
+            }
+            return;
+        }
         if matches!(action, Action::CopySignInCode | Action::OpenSignInBrowser) {
             if let Some(code) = &self.view.device_code {
                 let delivery = match action {
@@ -991,23 +1095,24 @@ impl Controller {
             }
             Action::RequestAccess(requested) => {
                 self.view.diagnostic = None;
-                self.view.access_requested = Some(requested);
-                self.view.share_review = None;
-                self.view.review = None;
-                if matches!(self.view.scope, Scope::Unobserved) {
-                    self.view.failure = Some(Failure::RefreshFirst);
-                } else {
-                    self.view.review = (!requested).then_some(Operation::Disable);
-                }
+                self.apply_access(requested, context);
+            }
+            Action::ApplySettings | Action::RetryAutomatic => {
+                let desired = self
+                    .view
+                    .access_requested
+                    .unwrap_or_else(|| self.view.access_enabled());
+                self.apply_access(desired, context);
+            }
+            Action::AbandonMaintenance => {
+                self.view.access_requested = Some(false);
+                self.automatic_requested = None;
+                self.awaiting_account = false;
+                self.startup_maintenance_pending = false;
+                self.readiness_observation = None;
+                self.start(Operation::AbandonMaintenance, false, context);
             }
             Action::Edit(draft) => {
-                if draft.files != self.view.draft.files
-                    && !(matches!(&self.view.scope, Scope::Absent)
-                        || matches!(&self.view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Disabled))
-                {
-                    self.view.failure = Some(Failure::FileAccessReview);
-                    return;
-                }
                 if self
                     .view
                     .bound_account()
@@ -1046,6 +1151,10 @@ impl Controller {
                 self.draft_edited = true;
                 self.view.review = None;
                 self.view.share_review = None;
+                if self.awaiting_account && !self.view.draft.account.is_empty() {
+                    self.awaiting_account = false;
+                    self.automatic_requested = Some(true);
+                }
             }
             Action::Dismiss => {
                 if matches!(
@@ -1083,6 +1192,17 @@ impl Controller {
             }
             Action::Confirm => {
                 if let Some(operation) = self.view.review.take() {
+                    match operation {
+                        Operation::Enable => self.view.access_requested = Some(true),
+                        Operation::Disable => {
+                            self.view.access_requested = Some(false);
+                            self.automatic_requested = None;
+                            self.awaiting_account = false;
+                            self.startup_maintenance_pending = false;
+                            self.readiness_observation = None;
+                        }
+                        _ => {}
+                    }
                     self.start(operation, false, context);
                 }
             }
@@ -1299,12 +1419,17 @@ impl Controller {
                     self.pending = Some(pending);
                 }
                 self.view.busy = true;
+                context.request_repaint_after(std::time::Duration::from_millis(100));
             }
             Err(_) => self.view.failure = Some(Failure::Busy),
         }
     }
 
     fn cancel(&mut self, context: &egui::Context) {
+        self.automatic_requested = None;
+        self.startup_maintenance_pending = false;
+        self.awaiting_account = false;
+        self.readiness_observation = None;
         self.view.diagnostic = None;
         if self.view.cancelling {
             return;
@@ -1417,7 +1542,45 @@ impl Controller {
                         };
                     }
                     match result {
-                        Ok(report) => {
+                        Ok(mut report) => {
+                            if report.failure.is_none() {
+                                use festerm_host_setup::controller::RunState;
+                                if report.last_run == Some(RunState::Starting)
+                                    && self.readiness_observation.is_none()
+                                    && (pending.operation == Operation::ApplyAccess(true)
+                                        || self.startup_maintenance_pending)
+                                {
+                                    self.readiness_observation =
+                                        Some((12, std::time::Instant::now()));
+                                }
+                                if let Some((remaining, _)) = self.readiness_observation {
+                                    match report.last_run {
+                                        Some(RunState::Listening) => {
+                                            self.readiness_observation = None
+                                        }
+                                        Some(RunState::Stopped | RunState::Failed) => {
+                                            report.failure =
+                                                Some(Failure::NativeObservationUnqualified);
+                                            self.readiness_observation = None;
+                                        }
+                                        Some(RunState::Starting) | None => {
+                                            if remaining == 0 {
+                                                report.failure = Some(Failure::NativeTimeout);
+                                                self.readiness_observation = None;
+                                            } else {
+                                                self.readiness_observation = Some((
+                                                    remaining - 1,
+                                                    std::time::Instant::now()
+                                                        + std::time::Duration::from_secs(1),
+                                                ));
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                self.readiness_observation = None;
+                            }
+                            self.automatic_resume = report.automatic_desired;
                             if pending.operation == Operation::Refresh && !self.files_edited {
                                 if let Scope::Present(snapshot) = &report.scope {
                                     self.view.draft.files = FileAccessDraft::from_policy(
@@ -1494,6 +1657,7 @@ impl Controller {
                             // A failed mandatory observation cannot leave an
                             // obsolete pre-operation phase presented as current.
                             if pending.operation == Operation::Refresh
+                                || matches!(pending.operation, Operation::ApplyAccess(_))
                                 || matches!(error, Failure::Observation { .. })
                                 || pending.operation == Operation::Enable
                                     && matches!(
@@ -1531,6 +1695,100 @@ impl Controller {
             context.request_repaint_after(std::time::Duration::from_millis(100));
         } else {
             self.view.cancelling = false;
+            if let Some(mut expected) = self.off_after_drain.take() {
+                // An initially absent host can become bound only through the
+                // exact foreground worker's protected owned-scope checkpoint.
+                if let Some(owned) = self.owned.lock().expect("healthy owned scope").clone() {
+                    let same = match &expected {
+                        Scope::Absent => true,
+                        Scope::Present(snapshot) => {
+                            snapshot.installation == owned.installation
+                                && snapshot.origin == owned.origin
+                                && (snapshot.binding.is_none() || snapshot.binding == owned.binding)
+                        }
+                        Scope::Unobserved => false,
+                    };
+                    if same {
+                        expected = Scope::Present(Arc::new(owned));
+                    }
+                }
+                self.off_after_refresh = Some(expected);
+                self.view.failure = None;
+                self.start(Operation::Refresh, false, context);
+                return;
+            }
+            if let Some(expected) = self.off_after_refresh.take() {
+                let same = match (&expected, &self.view.scope) {
+                    (Scope::Absent, Scope::Absent) => true,
+                    (Scope::Present(expected), Scope::Present(current)) => {
+                        expected.installation == current.installation
+                            && expected.origin == current.origin
+                            && expected.binding == current.binding
+                    }
+                    _ => false,
+                };
+                if same
+                    && (self.view.failure.is_none()
+                        || matches!(
+                            self.view.failure,
+                            Some(
+                                Failure::Reconciliation
+                                    | Failure::Observation {
+                                        boundary: ObservationBoundary::RunHistory,
+                                        ..
+                                    }
+                            )
+                        ))
+                {
+                    self.view.failure = None;
+                    self.apply_access(false, context);
+                } else if !same {
+                    self.view.failure = Some(Failure::ScopeChanged);
+                }
+                return;
+            }
+            if self.view.failure.is_some() {
+                self.automatic_requested = None;
+                self.startup_maintenance_pending = false;
+                self.readiness_observation = None;
+            } else if let Some(desired) = self.automatic_requested.take() {
+                self.apply_access(desired, context);
+            } else if self.startup_maintenance_pending {
+                self.startup_maintenance_pending = false;
+                let desired = self.automatic_resume.or_else(|| match &self.view.scope {
+                    Scope::Present(snapshot) if snapshot.phase == Phase::Provisioned => Some(true),
+                    Scope::Present(snapshot) if snapshot.phase == Phase::Disabled => Some(false),
+                    _ => None,
+                });
+                let needs_update =
+                    self.view.release.as_ref().is_some_and(|release| {
+                        release.update_available(festerm_host_setup::VERSION)
+                    });
+                let needs_start = matches!(&self.view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Provisioned)
+                    && matches!(
+                        self.view.last_run,
+                        Some(
+                            festerm_host_setup::controller::RunState::Stopped
+                                | festerm_host_setup::controller::RunState::Failed
+                        )
+                    );
+                if let Some(desired) = desired
+                    .filter(|_| needs_update || needs_start || self.automatic_resume.is_some())
+                {
+                    self.apply_access(desired, context);
+                } else if matches!(&self.view.scope, Scope::Present(snapshot)
+                    if !matches!(snapshot.phase, Phase::Provisioned | Phase::Disabled | Phase::Removed))
+                {
+                    self.view.failure = Some(Failure::Reconciliation);
+                }
+            } else if let Some((_, due)) = self.readiness_observation {
+                let now = std::time::Instant::now();
+                if now >= due {
+                    self.start(Operation::Refresh, false, context);
+                } else {
+                    context.request_repaint_after(due - now);
+                }
+            }
         }
     }
 }
@@ -1543,8 +1801,11 @@ impl Drop for Controller {
 
 impl super::FesTermApp {
     pub(crate) fn dispatch_local_remote_access(&mut self, action: Action, context: &egui::Context) {
-        if matches!(&action, Action::Confirm)
-            && self.local_remote_access.view().review == Some(Operation::Disable)
+        if matches!(
+            &action,
+            Action::RequestAccess(false) | Action::AbandonMaintenance
+        ) || (matches!(&action, Action::Confirm)
+            && self.local_remote_access.view().review == Some(Operation::Disable))
         {
             self.suspend_profile_hosting();
         }

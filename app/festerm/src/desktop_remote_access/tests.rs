@@ -146,7 +146,7 @@ where
     }
 }
 
-fn fixture(backend: Arc<dyn Backend>) -> Controller {
+pub(super) fn fixture(backend: Arc<dyn Backend>) -> Controller {
     Controller::new(
         Some(PathBuf::from("unused-desktop-remote-access-fixture")),
         backend,
@@ -154,7 +154,7 @@ fn fixture(backend: Arc<dyn Backend>) -> Controller {
     )
 }
 
-fn drain(controller: &mut Controller, context: &egui::Context) {
+pub(super) fn drain(controller: &mut Controller, context: &egui::Context) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while controller.view.busy {
         controller.poll(context);
@@ -175,7 +175,7 @@ fn drain(controller: &mut Controller, context: &egui::Context) {
     }
 }
 
-fn provisioned_scope() -> Scope {
+pub(super) fn provisioned_scope() -> Scope {
     use festerm_host_setup::lifecycle::{Binding, Origin, Store};
     let root = festerm_sessiond::private_storage::private_test_directory();
     let store = Store::create(
@@ -257,14 +257,8 @@ fn desktop_remote_access_master_checkbox_keeps_account_controls_conditional_and_
         harness.state().1,
         Some(Action::RequestAccess(true))
     ));
-    let mut controller = fixture(Arc::new(Fake(|_: Request, _: &CancellationToken| {
-        panic!("checking intent cannot perform setup");
-    })));
-    controller.view = harness.state().0.clone();
-    controller.action(harness.state().1.clone().unwrap(), &harness.ctx);
-    assert_eq!(controller.view.review, None);
-    assert!(!controller.view.busy);
-    harness.state_mut().0 = controller.view();
+    harness.state_mut().0.access_requested = Some(true);
+    harness.state_mut().0.draft.account = "42".into();
     harness.run();
     assert_eq!(
         harness
@@ -276,7 +270,14 @@ fn desktop_remote_access_master_checkbox_keeps_account_controls_conditional_and_
             .toggled(),
         Some(egui::accesskit::Toggled::True)
     );
-    harness.get_by_label("GitHub account");
+    harness.get_by_label("Signed in as @verified-owner");
+    assert!(harness.query_by_label("GitHub account").is_none());
+    assert!(harness.query_by_label("Review Enable…").is_none());
+    assert!(harness
+        .query_by_label("Allow remote clients to create shell sessions")
+        .is_none());
+    harness.get_by_label("Remote permissions").click();
+    harness.run();
     harness.get_by_role_and_label(
         egui::accesskit::Role::CheckBox,
         "Allow remote clients to create shell sessions",
@@ -298,7 +299,7 @@ fn desktop_remote_access_master_checkbox_keeps_account_controls_conditional_and_
 }
 
 #[test]
-fn desktop_remote_access_disable_review_preserves_draft_and_exact_local_shell_target() {
+fn desktop_remote_access_automatic_off_preserves_draft_and_exact_local_shell_target() {
     let target = private_share_target();
     let expected = provisioned_scope();
     let recorded = Arc::new(Mutex::new(Vec::new()));
@@ -329,11 +330,9 @@ fn desktop_remote_access_disable_review_preserves_draft_and_exact_local_shell_ta
     controller.observe_share_targets(vec![target.clone()]);
     let context = egui::Context::default();
     controller.action(Action::RequestAccess(false), &context);
-    assert!(recorded.lock().unwrap().is_empty());
-    assert_eq!(controller.view.review, Some(Operation::Disable));
-    controller.action(Action::Confirm, &context);
+    assert_eq!(controller.view.review, None);
     drain(&mut controller, &context);
-    assert_eq!(*recorded.lock().unwrap(), [Operation::Disable]);
+    assert_eq!(*recorded.lock().unwrap(), [Operation::ApplyAccess(false)]);
     assert_eq!(*controller.share_targets.lock().unwrap(), [target]);
     assert_eq!(controller.view.draft.account, "42");
     assert!(controller.view.draft.allow_creation);
@@ -357,8 +356,8 @@ fn desktop_remote_access_public_account_selection_never_rebinds_existing_host() 
     creation.allow_creation = true;
     controller.action(Action::Edit(creation), &egui::Context::default());
     assert!(matches!(
-        sharing_button(&controller.view, "Review Disable to change host settings…"),
-        Action::Review(Operation::Disable)
+        sharing_button(&controller.view, "Apply settings"),
+        Action::ApplySettings
     ));
 }
 
@@ -555,10 +554,14 @@ fn desktop_remote_access_releases_admission_before_publishing_completion() {
     let (retire_tx, retire_rx) = mpsc::sync_channel(1);
     let retire_rx = Mutex::new(retire_rx);
     let first_repaint = std::sync::atomic::AtomicBool::new(true);
+    let test_thread = std::thread::current().id();
     // Pause in the real repaint callback after the result has been published,
     // without adding a production hook or relying on scheduler timing.
     context.set_request_repaint_callback(move |_| {
-        if first_repaint.swap(false, Ordering::AcqRel) {
+        // Foreground admission schedules a repaint before the worker completes.
+        // Only publication from the worker proves the permit-release ordering.
+        if std::thread::current().id() != test_thread && first_repaint.swap(false, Ordering::AcqRel)
+        {
             published_tx.send(()).unwrap();
             retire_rx
                 .lock()
@@ -670,8 +673,12 @@ fn sharing_button(view: &View, label: &str) -> Action {
             (view.clone(), None),
         );
     harness.run();
-    harness.get_by_label("Advanced / Recovery").click();
+    harness.get_by_label("Details").click();
     harness.run();
+    if let Some(disclosure) = harness.query_by_label("Remote permissions") {
+        disclosure.click();
+        harness.run();
+    }
     if let Some(disclosure) = harness.query_by_label("Session sharing / Recovery") {
         disclosure.click();
         harness.run();
@@ -1618,9 +1625,8 @@ fn desktop_remote_access_unobserved_setup_renders_unknown_instead_of_disabled() 
                 },
             );
         harness.run();
-        assert!(harness
-            .query_by_label("Remote access status is unavailable. Refresh local status.")
-            .is_some());
+        harness.get_by_label(harness.state().failure.unwrap().notice());
+        harness.get_by_label("Try again");
         assert!(harness
             .query_by_label("Setup pending. Remote access is not enabled yet.")
             .is_none());
@@ -1670,7 +1676,7 @@ fn desktop_remote_access_recovery_buttons_remain_readable_at_native_small_window
                 },
             );
         harness.run();
-        harness.get_by_label("Advanced / Recovery").click();
+        harness.get_by_label("Details").click();
         harness.run();
         for label in [
             "Refresh local status",
@@ -1831,11 +1837,15 @@ fn desktop_remote_access_normal_status_shows_recorded_state_and_checked_process_
             ),
         );
     harness.get_by_label("Remote access is enabled. Last reported: listening.");
-    harness.get_by_label("Recorded status, not a current connection test.");
+    assert!(harness.query_by_label("Check host process…").is_none());
+    assert!(harness.query_by_label("Update host…").is_none());
+    assert!(harness.query_by_label("Refresh local status").is_none());
     assert!(harness
         .query_by_label("Host configured. Connection status not checked.")
         .is_none());
-    harness.get_by_label("Check host process…").click();
+    harness.get_by_label("Details").click();
+    harness.run();
+    harness.get_by_label("Observe native process…").click();
     harness.run();
     assert!(matches!(
         harness.state().1,
@@ -2106,7 +2116,7 @@ fn desktop_remote_access_confirmation_keeps_bundle_mechanics_in_advanced() {
             ),
         );
     let scope = harness.state().0.scope.clone();
-    harness.get_by_label("Advanced / Recovery").click();
+    harness.get_by_label("Details").click();
     harness.run();
     harness.get_by_label("Acquire and authenticate this exact current-version native host bundle from the official release. Missing assets block setup; no older/latest retry.");
     assert!(
@@ -2272,13 +2282,16 @@ fn desktop_remote_access_update_view_shows_versions_blocked_state_and_confirmati
                 None,
             ),
         );
+    assert!(harness.query_by_label("Update host…").is_none());
+    harness.get_by_label("Details").click();
+    harness.run();
     harness.get_by_label(&format!(
         "Host components: 0.0.1 → {}",
         festerm_host_setup::VERSION
     ));
     let metadata_note =
         "Recorded host version is metadata; signed components are verified again when updating.";
-    assert!(harness.query_by_label(metadata_note).is_none());
+    harness.get_by_label(metadata_note);
     harness.get_by_label("Update host…").click();
     harness.run();
     assert!(matches!(
@@ -2296,8 +2309,6 @@ fn desktop_remote_access_update_view_shows_versions_blocked_state_and_confirmati
     harness.state_mut().0.scope = provisioned_scope();
     harness.run();
     harness.get_by_label("Disable remote access before updating the host.");
-    harness.get_by_label("Advanced / Recovery").click();
-    harness.run();
     harness.get_by_label(metadata_note);
     harness
         .state_mut()
@@ -2516,14 +2527,20 @@ fn desktop_remote_access_file_confirmation_captures_exact_scope_and_consent() {
 }
 
 #[test]
-fn desktop_remote_access_file_edits_need_disabled_scope_and_fresh_review() {
+fn desktop_remote_access_file_edits_are_inert_until_explicit_apply_and_invalidate_recovery_review()
+{
     let directory = festerm_sessiond::private_storage::private_test_directory();
     let context = egui::Context::default();
     for scope in [Scope::Unobserved, provisioned_scope()] {
         let mut controller = fixture(Arc::new(Fake(|_: Request, _: &CancellationToken| {
             panic!("no dispatch")
         })));
-        controller.view.scope = scope;
+        controller.view.scope = scope.clone();
+        // Model the observed bound account before editing an unrelated policy.
+        // Account rebinding remains independently refused by Action::Edit.
+        if let Some(account) = controller.view.bound_account().map(str::to_owned) {
+            controller.view.draft.account = account;
+        }
         let before = controller.view.draft.clone();
         let mut draft = before.clone();
         draft.files = FileAccessDraft {
@@ -2535,10 +2552,25 @@ fn desktop_remote_access_file_edits_need_disabled_scope_and_fresh_review() {
             root: directory.path().to_path_buf(),
             write: false,
         };
-        controller.action(Action::Edit(draft), &context);
-        assert_eq!(controller.view.draft, before);
-        assert_eq!(controller.view.failure, Some(Failure::FileAccessReview));
-        assert!(!controller.view.busy);
+        assert!(
+            draft.valid_files(),
+            "the fixture supplies a valid explicit allowed location"
+        );
+        controller.action(Action::Edit(draft.clone()), &context);
+        assert_eq!(controller.view.failure, None);
+        assert_eq!(controller.view.draft, draft);
+        assert_eq!(
+            controller.view.scope, scope,
+            "editing cannot mutate the host"
+        );
+        assert_eq!(controller.view.failure, None);
+        assert!(controller.files_edited);
+        assert!(controller.view.review.is_none());
+        controller.action(Action::Confirm, &context);
+        assert!(
+            !controller.view.busy,
+            "a draft edit alone authorizes no operation"
+        );
     }
     let mut controller = fixture(Arc::new(Fake(|_: Request, _: &CancellationToken| {
         panic!("no confirmation")
@@ -2736,6 +2768,8 @@ fn desktop_remote_access_editing_only_legacy_start_retains_singleton_read_contra
             view,
         );
     harness.run();
+    harness.get_by_label("Remote permissions").click();
+    harness.run();
     harness
         .get_by_role_and_label(egui::accesskit::Role::TextInput, "Start in (optional)")
         .click();
@@ -2829,8 +2863,8 @@ fn desktop_remote_access_enable_timeout_clears_stale_scope_without_replay_and_re
         harness.query_by_label(Failure::Timeout.message()).is_none(),
         "main view keeps detailed deadline guidance in Recovery"
     );
-    harness.get_by_label("Remote access status is unavailable. Refresh local status.");
-    harness.get_by_label("Advanced / Recovery").click();
+    harness.get_by_label("Try again");
+    harness.get_by_label("Details").click();
     harness.run();
     harness.get_by_label(Failure::Timeout.message());
     assert!(harness
@@ -2881,8 +2915,8 @@ fn desktop_remote_access_native_timeout_clears_stale_scope_without_replay_and_re
             .is_none(),
         "main view keeps detailed deadline guidance in Recovery"
     );
-    harness.get_by_label("Remote access status is unavailable. Refresh local status.");
-    harness.get_by_label("Advanced / Recovery").click();
+    harness.get_by_label("Try again");
+    harness.get_by_label("Details").click();
     harness.run();
     harness.get_by_label(Failure::NativeTimeout.message());
     assert!(harness
@@ -2927,9 +2961,9 @@ fn update_review_reveals_once_in_small_scroll_area(advanced_open: bool) {
             (controller, egui::Rect::NOTHING),
         );
     harness.run_steps(3);
+    harness.get_by_label("Details").click();
+    harness.run_steps(3);
     if advanced_open {
-        harness.get_by_label("Advanced / Recovery").click();
-        harness.run_steps(3);
         harness
             .get_by_label("Advanced · explicit signed local bundle")
             .scroll_to_me();
@@ -3051,11 +3085,11 @@ fn host_enable_long_files_review_reveals_footer_once_and_cancel_is_safe_default(
                 (controller, egui::Rect::NOTHING),
             );
         harness.run_steps(3);
-        harness
-            .get_by_label("Review Enable and start…")
-            .scroll_to_me();
+        harness.get_by_label("Details").click();
         harness.run_steps(3);
-        harness.get_by_label("Review Enable and start…").click();
+        harness.get_by_label("Review Enable…").scroll_to_me();
+        harness.run_steps(3);
+        harness.get_by_label("Review Enable…").click();
         harness.run_steps(10);
         assert_eq!(harness.state().0.view.review, Some(Operation::Enable));
         for label in ["Enable and start", "Not now"] {
@@ -3075,27 +3109,10 @@ fn host_enable_long_files_review_reveals_footer_once_and_cancel_is_safe_default(
         );
         assert_eq!(harness.state().0.view.scope, scope);
         assert_eq!(harness.state().0.view.draft, draft);
-        // Dismiss intentionally clears the requested-access draft. Reopen
-        // through the ordinary toggle rather than bypassing that safe reset.
-        harness
-            .get_by_role_and_label(
-                egui::accesskit::Role::CheckBox,
-                "Allow remote access to this computer",
-            )
-            .scroll_to_me();
+        // This is an explicit recovery review, independent of automatic setup.
+        harness.get_by_label("Review Enable…").scroll_to_me();
         harness.run_steps(3);
-        harness
-            .get_by_role_and_label(
-                egui::accesskit::Role::CheckBox,
-                "Allow remote access to this computer",
-            )
-            .click();
-        harness.run_steps(3);
-        harness
-            .get_by_label("Review Enable and start…")
-            .scroll_to_me();
-        harness.run_steps(3);
-        harness.get_by_label("Review Enable and start…").click();
+        harness.get_by_label("Review Enable…").click();
         harness.run_steps(10);
         assert!(harness
             .state()
@@ -3363,7 +3380,7 @@ fn desktop_remote_access_unqualified_disable_renders_status_guidance_without_rep
     assert!(harness
         .query_by_label(Failure::PrivateStorage.notice())
         .is_none());
-    harness.get_by_label("Advanced / Recovery").click();
+    harness.get_by_label("Details").click();
     harness.run();
     harness.get_by_label(Failure::NativeObservationUnqualified.message());
     assert!(harness

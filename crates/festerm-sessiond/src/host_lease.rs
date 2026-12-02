@@ -37,12 +37,18 @@ pub(crate) struct DaemonLease {
     pub connected: bool,
     pub stopped: bool,
     pub remote_revoked: bool,
+    #[serde(default, skip_serializing_if = "publication_not_paused")]
+    pub publication_paused: bool,
     pub pending: Option<PendingAttachment>,
     pub last_attachment: Option<OperationId>,
     #[serde(with = "grant_storage")]
     pub grant: SessionGrant,
     pub writer_epoch: Epoch,
     pub native_pid: Option<u32>,
+}
+
+fn publication_not_paused(value: &bool) -> bool {
+    !*value
 }
 
 mod grant_storage {
@@ -125,6 +131,11 @@ impl DaemonLease {
             || self.revision == 0
             || self.native_pid == Some(0)
             || festerm_ssh::PersistentSessionName::new(&self.name).is_err()
+        {
+            return Err(invalid());
+        }
+        if self.publication_paused
+            && (!self.remote_revoked || self.stopped || self.lifetime != (Lifetime::Persistent {}))
         {
             return Err(invalid());
         }
@@ -285,7 +296,11 @@ impl DaemonWatch {
         Ok(lease)
     }
     fn observe_binding_revocation(&self, lease: &DaemonLease) {
-        if self.preserve_on_fault && lease.remote_revoked && lease.grant.revision.get() > 1 {
+        if self.preserve_on_fault
+            && lease.remote_revoked
+            && !lease.publication_paused
+            && lease.grant.revision.get() > 1
+        {
             self.binding_revocation.set(true);
         }
     }
@@ -316,7 +331,8 @@ impl DaemonWatch {
         &self,
         binding: &crate::native_binding::Binding,
     ) -> io::Result<bool> {
-        Ok(!self.binding_lease(binding)?.remote_revoked && !self.binding_revocation.get())
+        let lease = self.binding_lease(binding)?;
+        Ok((!lease.remote_revoked || lease.publication_paused) && !self.binding_revocation.get())
     }
     pub(crate) fn binding_revoked(
         &self,
@@ -618,6 +634,7 @@ mod tests {
                 connected: false,
                 stopped: false,
                 remote_revoked: false,
+                publication_paused: false,
                 pending: None,
                 last_attachment: None,
                 grant: SessionGrant {
@@ -642,6 +659,60 @@ mod tests {
         fn drop(&mut self) {
             std::fs::remove_dir_all(&self.0).unwrap();
         }
+    }
+
+    #[test]
+    fn imported_profile_pause_denies_remote_then_resumes_without_sealing_source() {
+        let fixture = Fixture::new();
+        let generation = fixture.lease(1, now_ms() + 60_000);
+        let guard = LeaseGuard::acquire(&fixture.0, generation).unwrap();
+        let mut lease = guard.read().unwrap();
+        lease.lifetime = Lifetime::Persistent {};
+        lease.temporary = None;
+        lease.deadline_ms = None;
+        lease.grant.revision = Epoch::new(2).unwrap();
+        guard.replace(&mut lease).unwrap();
+        drop(guard);
+        let watch = DaemonWatch::open_binding(&fixture.0, "fixture", 1).unwrap();
+        let ticket = OperationId::new();
+        for paused in [true, false, true, false] {
+            let guard = LeaseGuard::acquire(&fixture.0, generation).unwrap();
+            let mut lease = guard.read().unwrap();
+            lease.remote_revoked = paused;
+            lease.publication_paused = paused;
+            lease.grant.remote_access = !paused;
+            lease.grant.state = if paused {
+                festerm_host_protocol::LogicalState::Revoked
+            } else {
+                festerm_host_protocol::LogicalState::Running(generation)
+            };
+            lease.grant.revision = lease.grant.revision.next().unwrap();
+            lease.pending = Some(PendingAttachment {
+                ticket: ticket.clone(),
+                writer_epoch: lease.writer_epoch,
+                previous: None,
+                attachment: AttachmentId::new(),
+                deadline_ms: now_ms() + 15_000,
+            });
+            guard.replace(&mut lease).unwrap();
+            drop(guard);
+            assert_eq!(watch.allows_attachment(Some(&ticket), true), !paused);
+            assert_eq!(watch.attachment_cancelled(Some(&ticket), true), paused);
+            assert!(watch.allows_attachment(None, false));
+            assert!(!watch.imported_remote_revoked());
+        }
+        let guard = LeaseGuard::acquire(&fixture.0, generation).unwrap();
+        let mut lease = guard.read().unwrap();
+        lease.remote_revoked = true;
+        lease.grant.remote_access = false;
+        lease.grant.state = festerm_host_protocol::LogicalState::Revoked;
+        guard.replace(&mut lease).unwrap();
+        drop(guard);
+        assert!(!watch.allows_attachment(Some(&ticket), true));
+        assert!(
+            watch.imported_remote_revoked(),
+            "permanent revocation must still seal the source"
+        );
     }
 
     #[test]

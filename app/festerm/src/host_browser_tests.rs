@@ -1404,7 +1404,7 @@ fn optional_created_shortcut_is_original_bound_single_use_and_uses_confirmed_tar
 
 #[test]
 fn host_session_table_deduplicates_logical_ids_keeps_unknown_and_creation_off_inert() {
-    use egui_kittest::kittest::{NodeT, Queryable};
+    use egui_kittest::kittest::{By, NodeT, Queryable};
     let mut app = FesTermApp::gallery_host_browser("sessions");
     let browser = app.host_browser.as_mut().unwrap();
     browser.workspace = true;
@@ -1445,12 +1445,79 @@ fn host_session_table_deduplicates_logical_ids_keeps_unknown_and_creation_off_in
     harness.get_by_label("Running");
     harness.get_by_label("GitHub account");
     harness.get_by_label("Refresh sessions");
+    harness.get_by_label("Running sessions");
+    assert_eq!(harness.query_all_by_label("Connect").count(), 2);
+    assert_eq!(
+        harness
+            .query_all(
+                By::new()
+                    .label("Connect")
+                    .predicate(|node| !node.is_disabled())
+            )
+            .count(),
+        1
+    );
+    assert_eq!(
+        harness
+            .query_all(
+                By::new()
+                    .label("Connect")
+                    .predicate(|node| node.is_disabled())
+            )
+            .count(),
+        1
+    );
+    let live_connect = harness.get(
+        By::new()
+            .label("Connect")
+            .predicate(|node| !node.is_disabled()),
+    );
+    let occupied_connect = harness.get(
+        By::new()
+            .label("Connect")
+            .predicate(|node| node.is_disabled()),
+    );
+    assert!(
+        live_connect.rect().top() < harness.get_by_label("Attached").rect().top(),
+        "the available exact generation owns the enabled Connect action"
+    );
+    assert!(
+        occupied_connect.rect().top() > harness.get_by_label("Running").rect().top(),
+        "the occupied generation keeps its own disabled Connect action"
+    );
+    assert_eq!(
+        harness
+            .state()
+            .host_browser
+            .as_ref()
+            .unwrap()
+            .inventory
+            .as_ref()
+            .unwrap()
+            .sessions[0]
+            .target,
+        session.target,
+        "the enabled row retains the original exact logical ID and generation"
+    );
+    assert!(harness.query_by_label("Save as profile…").is_none());
+    assert!(harness.query_by_label("Terminate…").is_none());
     assert!(harness.query_by_label("New host shell").is_none());
     let start = harness.get_by_label("Start & Connect");
     assert!(start.accesskit_node().is_disabled());
     assert!(
         harness.get_by_label("Unknown").rect().top() > harness.get_by_label("Running").rect().top(),
         "separate logical sessions occupy separate table rows"
+    );
+    harness
+        .query_all_by_label("Details")
+        .next()
+        .unwrap()
+        .click();
+    harness.run();
+    assert_eq!(
+        harness.query_all_by_label("Save as profile…").count(),
+        1,
+        "opening one session's Details must not open its sibling"
     );
     {
         let browser = harness.state_mut().host_browser.as_mut().unwrap();
@@ -1464,7 +1531,10 @@ fn host_session_table_deduplicates_logical_ids_keeps_unknown_and_creation_off_in
         .get_by_label("Start & Connect")
         .accesskit_node()
         .is_disabled());
-    harness.get_by_label("New host shell");
+    assert!(
+        harness.get_by_label("New host shell").rect().top()
+            > harness.get_by_label("Start & Connect").rect().bottom()
+    );
     assert!(harness
         .state()
         .host_browser
@@ -2669,4 +2739,38 @@ async fn remote_termination_reopens_unknown_original_and_ui_consumes_same_operat
     // The ordinary fixture refuses all transport; this is production UI/result
     // routing, not provider/native termination qualification.
     app.host_browser.take();
+}
+
+#[test]
+fn shared_profile_start_never_dispatches_for_a_listed_live_generation() {
+    let mut app = FesTermApp::gallery_host_browser("sessions");
+    let browser = app.host_browser.as_mut().unwrap();
+    browser.host_approved = true;
+    let inventory = browser.inventory.as_mut().unwrap();
+    inventory.capabilities.ensure_profile = true;
+    inventory.capabilities.creation_allowed = true;
+    inventory.capabilities.attach = true;
+    let session = inventory.sessions[0].clone();
+    let revision = festerm_host_protocol::Epoch::new(1).unwrap();
+    inventory
+        .profiles
+        .push(festerm_host_protocol::ProfileSummary {
+            logical: session.target.logical.clone(),
+            revision,
+            name: session.name.clone(),
+        });
+    app.apply_host_review_action(
+        Action::EnsureProfile {
+            logical: session.target.logical,
+            revision,
+            name: session.name,
+        },
+        &egui::Context::default(),
+    );
+    let browser = app.host_browser.as_ref().unwrap();
+    assert!(browser.worker.is_none());
+    assert!(
+        browser.feedback.is_none(),
+        "the live row owns exact attachment"
+    );
 }

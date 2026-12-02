@@ -13,6 +13,15 @@ pub(crate) fn show(app: &mut FesTermApp, context: &egui::Context, surface: &str)
     }
 }
 
+#[cfg(feature = "experimental-dev-tunnels")]
+pub(crate) fn show_in_ui(app: &mut FesTermApp, ui: &mut egui::Ui, surface: &str) {
+    if surface == "host" {
+        app.show_gallery_host_in_ui(ui);
+        return;
+    }
+    show(app, ui.ctx(), surface);
+}
+
 pub(crate) fn recording_status(ui: &mut egui::Ui, scene: &str) {
     let mut app = FesTermApp::for_test_with_configuration(festerm_config::Configuration::empty());
     app.recording_view.label = Some(

@@ -473,6 +473,7 @@ mod attach_diagnostic_tests {
             connected: temporary.is_some(),
             stopped: false,
             remote_revoked: false,
+            publication_paused: false,
             pending: Some(PendingLeaseAttachment {
                 ticket: ticket.clone(),
                 writer_epoch: Epoch::new(2).unwrap(),
@@ -707,6 +708,7 @@ pub struct LocalProfileRequest<'a> {
 pub struct LocalProfileTarget {
     pub summary: SessionSummary,
     pub identity: NativeSessionIdentity,
+    pub runtime_root: PathBuf,
 }
 
 #[derive(Clone, Copy)]
@@ -890,7 +892,9 @@ impl Record {
     // The old daemon schema already understands a revoked remote grant. The
     // catalog retains the distinction between unsharing and permanent revoke.
     fn known_publication_off(&self, lease: &DaemonLease) -> bool {
-        self.binding.is_none()
+        self.binding
+            .as_ref()
+            .is_none_or(|binding| binding.activated && !binding.released)
             && self.lifetime == (Lifetime::Persistent {})
             && self.profile_revision.is_some()
             && !self.profile_enabled
@@ -901,6 +905,7 @@ impl Record {
             && lease.remote_revoked
             && lease.grant.revision == self.epoch
             && same_grant(&lease.grant, &self.grant())
+            && (self.binding.is_none() || lease.publication_paused)
     }
 
     fn lease_matches(&self, lease: &DaemonLease) -> bool {
@@ -1099,6 +1104,7 @@ mod end_confirmation_tests {
             connected: false,
             stopped: true,
             remote_revoked: false,
+            publication_paused: false,
             pending: None,
             last_attachment: None,
             grant: record.grant(),
@@ -1616,6 +1622,7 @@ mod end_confirmation_tests {
         let mut lease = guard.read().unwrap();
         lease.stopped = false;
         lease.remote_revoked = true;
+        lease.publication_paused = false;
         lease.grant = record.grant();
         guard.replace(&mut lease).unwrap();
         tx.save().unwrap();
@@ -1646,6 +1653,7 @@ mod end_confirmation_tests {
                 let guard = LeaseGuard::acquire(&control.root, target.generation).unwrap();
                 let mut lease = guard.read().unwrap();
                 lease.stopped = true;
+                lease.publication_paused = false;
                 guard.replace(&mut lease).unwrap();
             }
             if mutation == 6 {
@@ -2098,6 +2106,7 @@ impl SessionControl {
                 }
                 if !lease.remote_revoked || lease.grant.revision.get() == 1 {
                     lease.remote_revoked = true;
+                    lease.publication_paused = false;
                     lease.pending = None;
                     lease.grant.remote_access = false;
                     lease.grant.state = LogicalState::Revoked;
@@ -2200,6 +2209,8 @@ impl SessionControl {
             }
             lease.grant = record.grant();
             lease.remote_revoked = record.revoked || !record.profile_enabled;
+            lease.publication_paused =
+                record.binding.is_some() && !record.revoked && !record.profile_enabled;
             guard.replace(&mut lease).map_err(storage_error)?;
         } else if !record.profile_enabled {
             guard.replace(&mut lease).map_err(storage_error)?;
@@ -2674,10 +2685,7 @@ impl SessionControl {
             return Err(ControlError::Stale);
         }
         if let Some(record) = tx.state.sessions.get_mut(request.logical) {
-            if &record.owner != owner
-                || record.binding.is_some()
-                || record.profile_revision != Some(request.revision)
-            {
+            if &record.owner != owner || record.profile_revision != Some(request.revision) {
                 return Err(ControlError::Denied);
             }
             self.reconcile(record)?;
@@ -2693,6 +2701,7 @@ impl SessionControl {
                 Ok(Some(LocalProfileTarget {
                     summary: self.summary(record)?,
                     identity: record.native().ok_or(ControlError::Unknown)?,
+                    runtime_root: record.root(&self.root).to_path_buf(),
                 }))
             }
             None => Ok(None),
@@ -2758,9 +2767,8 @@ impl SessionControl {
         effect: Effect,
         admit: &mut impl FnMut(&AdmissionState) -> Result<G, ControlError>,
     ) -> Result<NativeAdmission<G>, ControlError> {
-        if record.is_some_and(|record| {
-            &record.owner != owner || record.binding.is_some() || record.profile_revision.is_none()
-        }) {
+        if record.is_some_and(|record| &record.owner != owner || record.profile_revision.is_none())
+        {
             return Err(ControlError::Denied);
         }
         let grant = record.map(|record| {
@@ -2843,7 +2851,7 @@ impl SessionControl {
             .state
             .sessions
             .get(logical)
-            .is_some_and(|record| record.binding.is_some())
+            .is_some_and(|record| record.binding.is_some() && options.profile_revision.is_none())
         {
             return Err(ControlError::Denied);
         }
@@ -2979,6 +2987,16 @@ impl SessionControl {
                 return Err(ControlError::Busy);
             }
         }
+        // An imported profile is pinned to its authenticated source generation.
+        // Ending or losing that source never authorizes a replacement shell.
+        if tx
+            .state
+            .sessions
+            .get(logical)
+            .is_some_and(|record| record.binding.is_some())
+        {
+            return Err(ControlError::Ended);
+        }
         if tx
             .state
             .sessions
@@ -3109,6 +3127,7 @@ impl SessionControl {
             connected: false,
             stopped: false,
             remote_revoked: !record.profile_enabled,
+            publication_paused: false,
             pending: None,
             last_attachment: None,
             grant: record.grant(),
@@ -3187,7 +3206,8 @@ impl SessionControl {
             Phase::Launching | Phase::Ending => return Err(ControlError::Unknown),
             Phase::Running => {}
         }
-        let guard = LeaseGuard::acquire(&self.root, record.generation).map_err(storage_error)?;
+        let guard = LeaseGuard::acquire(record.root(&self.root), record.generation)
+            .map_err(storage_error)?;
         let lease = guard.read().map_err(storage_error)?;
         if lease.expired() {
             return Err(ControlError::Ended);
@@ -3779,6 +3799,7 @@ impl SessionControl {
                 match disconnect {
                     Some(DetachKind::Intentional) => {
                         lease.stopped = true;
+                        lease.publication_paused = false;
                         lease.connected = false;
                     }
                     // A missing bridge heartbeat already starts the same bounded grace.
@@ -3878,6 +3899,7 @@ impl SessionControl {
         };
         record.epoch = epoch.next().map_err(|_| ControlError::Storage)?;
         lease.stopped = true;
+        lease.publication_paused = false;
         lease.grant = record.grant();
         guard.replace(&mut lease).map_err(storage_error)?;
         tx.save()?;
@@ -4038,6 +4060,7 @@ impl SessionControl {
         record.phase = Phase::Ending;
         record.epoch = record.epoch.next().map_err(|_| ControlError::Storage)?;
         lease.stopped = true;
+        lease.publication_paused = false;
         lease.grant = record.grant();
         guard.replace(&mut lease).map_err(storage_error)?;
         tx.save()?;
@@ -4070,6 +4093,7 @@ impl SessionControl {
         let mut lease = guard.read().map_err(storage_error)?;
         lease.pending = None;
         lease.remote_revoked = true;
+        lease.publication_paused = false;
         let epoch = if record.epoch.get() > lease.grant.revision.get() {
             record.epoch
         } else {
@@ -4122,6 +4146,7 @@ impl SessionControl {
                         connected: false,
                         stopped: true,
                         remote_revoked: record.revoked || !record.profile_enabled,
+                        publication_paused: false,
                         pending: None,
                         last_attachment: None,
                         grant: record.grant(),
@@ -4148,6 +4173,7 @@ impl SessionControl {
                 return Err(ControlError::Revoked);
             }
             lease.stopped = true;
+            lease.publication_paused = false;
             lease.pending = None;
             native_pid = lease.native_pid.or(native_pid);
             guard.replace(&mut lease).map_err(storage_error)?;
@@ -4327,6 +4353,7 @@ impl SessionControl {
         };
         record.epoch = epoch.next().map_err(|_| ControlError::Storage)?;
         lease.stopped = true;
+        lease.publication_paused = false;
         lease.pending = None;
         lease.grant = record.grant();
         guard.replace(&mut lease).map_err(storage_error)?;

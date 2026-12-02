@@ -271,14 +271,17 @@ compilation/configuration. Independent combined review and native/cloud/vault/
 service/device gates remain open. Desktop first-connect/choice qualification and
 mobile UI remain separate work, not supplied by host-local key approval.
 Legacy Dev Tunnels behavior is unchanged.
-Desktop Settings now has a separate **Remote access · this device** workflow:
-explicit current-version official-bundle/account consent, native-vault-only owner approval,
-start/observation, revoke-and-drain disable, interrupted-setup recovery and
-typed manual cloud-cleanup guidance. Enable authenticates owned bundle bytes on
-the bounded worker before protected setup; no manifest/signature/archive paths
-are required. Missing release assets block without an older/latest fallback.
-Manual signed files remain an explicit Advanced choice, never error recovery.
-No installer script runs from the widget.
+Desktop Settings → Dev Tunnels → Remote access uses a single access switch.
+Normal setup, signed host updates and enable/disable compose automatically on
+a bounded worker, preserving an existing host's approved On/Off choice, identity,
+policies and live shells. Permission edits remain drafts until Apply settings;
+required account choice/sign-in stays foreground. Failures expose Retry and
+Details rather than requiring diagnostic steps during ordinary setup. An absent
+or removed host is never created at startup, and uncertain native mutations
+are not replayed. See [ADR 0091](docs/adr/0091-automatic-host-maintenance-and-live-profile-sharing.md)
+for the live-profile binding and interrupted-maintenance boundaries. Current
+source regressions and signed native qualification are tracked separately;
+prior campaigns do not qualify this new automatic composition.
 The default `local-host-settings` feature alone composes this local authority;
 `--no-default-features --features experimental-dev-tunnels` retains the
 client-safe metadata/fingerprint boundary. Signed-bundle usability and real

@@ -854,12 +854,14 @@ impl HostUi {
         {
             return Err("Session state is unknown. Refresh sessions before starting it.".into());
         }
-        if !inventory.capabilities.creation_allowed
-            && !inventory
-                .sessions
-                .iter()
-                .any(|session| session.target.logical == profile.logical)
+        if inventory
+            .sessions
+            .iter()
+            .any(|session| session.target.logical == profile.logical)
         {
+            return Err("This shell is already running. Connect to its listed session.".into());
+        }
+        if !inventory.capabilities.creation_allowed {
             return Err("This host has disabled new shell creation.".into());
         }
         Ok(host_client::Operation::EnsureProfile {

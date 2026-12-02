@@ -54,6 +54,82 @@ fn imported_record(binding: &Binding) -> Result<Record, ControlError> {
 }
 
 impl SessionControl {
+    /// Associate an authenticated source with its saved profile before exposure.
+    /// Prepared sources remain revoked until a separately guarded Switch. This
+    /// never launches a daemon or replaces a different logical record.
+    pub fn register_bound_profile<G>(
+        &self,
+        receipt: &Receipt,
+        consent: &str,
+        name: &str,
+        recipe: Recipe,
+        mut admit: impl FnMut(&Binding) -> Result<G, ControlError>,
+    ) -> Result<Epoch, ControlError> {
+        if receipt.version != 1
+            || !matches!(receipt.phase, BindingPhase::Prepared | BindingPhase::Active)
+            || receipt.binding.control_root != self.root
+            || !valid_profile_consent(consent)
+            || name.is_empty()
+            || name.len() > 128
+            || name.chars().any(char::is_control)
+            || recipe.validate().is_err()
+        {
+            return Err(ControlError::Invalid);
+        }
+        let binding = &receipt.binding;
+        let mut tx = self.transaction()?;
+        let _guard = admit(binding)?;
+        let record = tx
+            .state
+            .sessions
+            .get(&binding.logical)
+            .ok_or(ControlError::Unknown)?;
+        let imported = record.binding.as_ref().ok_or(ControlError::Denied)?;
+        let prepared = receipt.phase == BindingPhase::Prepared;
+        if imported.binding != *binding
+            || imported.released
+            || !imported.acknowledged
+            || prepared && (imported.activated || !record.revoked || record.epoch.get() != 1)
+            || !prepared && (!imported.activated || record.revoked)
+        {
+            return Err(ControlError::Denied);
+        }
+        let revision = if let Some(profile) = tx.state.profiles.get(&binding.logical) {
+            if profile.consent != consent || profile.name != name || profile.recipe != recipe {
+                return Err(ControlError::OperationConflict);
+            }
+            if !prepared || profile.enabled {
+                return Ok(profile.revision);
+            }
+            // Renew only a still-private preparation. No lease grant is
+            // changed here; the source stays revoked until guarded Switch.
+            profile.revision.next().map_err(|_| ControlError::Storage)?
+        } else {
+            Epoch::new(1).map_err(|_| ControlError::Invalid)?
+        };
+        tx.state.profiles.insert(
+            binding.logical.clone(),
+            ProfileRecord {
+                consent: consent.to_owned(),
+                revision,
+                name: name.to_owned(),
+                recipe: recipe.clone(),
+                enabled: true,
+            },
+        );
+        let record = tx
+            .state
+            .sessions
+            .get_mut(&binding.logical)
+            .ok_or(ControlError::Unknown)?;
+        record.display_name = name.to_owned();
+        record.recipe = recipe;
+        record.profile_revision = Some(revision);
+        record.profile_enabled = true;
+        tx.save()?;
+        Ok(revision)
+    }
+
     /// Read the original protected private-sharing operation, never infer it
     /// from a name, PID, native receipt or caller-supplied descriptor.
     pub fn private_binding(
@@ -227,6 +303,7 @@ impl SessionControl {
                             connected: false,
                             stopped: false,
                             remote_revoked: true,
+                            publication_paused: false,
                             pending: None,
                             last_attachment: None,
                             grant: record.grant(),
@@ -491,6 +568,7 @@ impl SessionControl {
                 record.revoked = true;
                 lease.pending = None;
                 lease.remote_revoked = true;
+                lease.publication_paused = false;
                 lease.grant = record.grant();
                 guard.replace(&mut lease).map_err(uncertain)?;
             } else {
@@ -608,6 +686,7 @@ mod tests {
                     connected: false,
                     stopped: false,
                     remote_revoked: !active,
+                    publication_paused: false,
                     pending: None,
                     last_attachment: None,
                     grant: record.grant(),
@@ -622,6 +701,166 @@ mod tests {
         tx.save().unwrap();
         drop(tx);
         (sessions, binding)
+    }
+
+    #[test]
+    fn bound_profile_export_off_on_preserves_exact_source_and_writer() {
+        let root = storage::private_test_directory();
+        let (sessions, binding) = release_fixture(root.path(), true, true);
+        let receipt = Receipt {
+            version: 1,
+            binding: binding.clone(),
+            phase: BindingPhase::Active,
+        };
+        let consent = "11111111-1111-4111-8111-111111111111";
+        let recipe = Recipe::default();
+        sessions
+            .register_bound_profile(&receipt, consent, "My shell", recipe.clone(), |_| Ok(()))
+            .unwrap();
+        let generation = GenerationId::new(binding.identity.created_at_unix_ms).unwrap();
+        let before = LeaseGuard::acquire(root.path(), generation)
+            .unwrap()
+            .read()
+            .unwrap();
+        for enabled in [false, true, false, true] {
+            sessions
+                .set_profile(
+                    binding.logical.clone(),
+                    consent,
+                    "My shell",
+                    recipe.clone(),
+                    enabled,
+                )
+                .unwrap();
+            // Reloading the protected journal must retain the same import,
+            // while the lease changes remote admission alone.
+            let tx = sessions.transaction().unwrap();
+            let record = &tx.state.sessions[&binding.logical];
+            assert_eq!(record.native().unwrap(), binding.identity);
+            assert_eq!(record.root(&sessions.root), root.path());
+            assert!(!record.revoked);
+            assert_eq!(record.profile_enabled, enabled);
+            assert!(!record.binding.as_ref().unwrap().released);
+            let lease = LeaseGuard::acquire(root.path(), generation)
+                .unwrap()
+                .read()
+                .unwrap();
+            assert_eq!(lease.remote_revoked, !enabled);
+            assert_eq!(lease.grant.remote_access, enabled);
+            assert_eq!(lease.native_pid, before.native_pid);
+            assert_eq!(lease.writer_epoch, before.writer_epoch);
+            assert_eq!(lease.connected, before.connected);
+            assert_eq!(lease.stopped, before.stopped);
+        }
+    }
+
+    #[test]
+    fn prepared_profile_registration_and_cancelled_switch_never_publish_a_grant() {
+        let root = storage::private_test_directory();
+        let (sessions, binding) = release_fixture(root.path(), false, true);
+        let receipt = Receipt {
+            version: 1,
+            binding: binding.clone(),
+            phase: BindingPhase::Prepared,
+        };
+        let consent = "11111111-1111-4111-8111-111111111111";
+        let generation = GenerationId::new(binding.identity.created_at_unix_ms).unwrap();
+        let before = LeaseGuard::acquire(root.path(), generation)
+            .unwrap()
+            .read()
+            .unwrap();
+        for _ in 0..2 {
+            sessions
+                .register_bound_profile(
+                    &receipt,
+                    consent,
+                    "My shell",
+                    Recipe::default(),
+                    |_| Ok(()),
+                )
+                .unwrap();
+            assert_eq!(
+                sessions.switch_binding(&binding, |_| Err::<(), _>(ControlError::Cancelled)),
+                Err(ControlError::Cancelled)
+            );
+            sessions
+                .set_profile(
+                    binding.logical.clone(),
+                    consent,
+                    "My shell",
+                    Recipe::default(),
+                    false,
+                )
+                .unwrap();
+            let tx = sessions.transaction().unwrap();
+            let record = &tx.state.sessions[&binding.logical];
+            assert!(record.revoked);
+            assert!(!record.binding.as_ref().unwrap().activated);
+            assert!(!record.binding.as_ref().unwrap().released);
+            assert!(!record.profile_enabled);
+            let after = LeaseGuard::acquire(root.path(), generation)
+                .unwrap()
+                .read()
+                .unwrap();
+            assert!(after.remote_revoked);
+            assert!(!after.grant.remote_access);
+            assert_eq!(after.native_pid, before.native_pid);
+            assert_eq!(after.writer_epoch, before.writer_epoch);
+            assert_eq!(after.grant.revision, before.grant.revision);
+        }
+        let before = std::fs::read(sessions.root.join(STATE_FILE)).unwrap();
+        assert_eq!(
+            sessions.register_bound_profile(
+                &receipt,
+                consent,
+                "Different profile",
+                Recipe::default(),
+                |_| Ok(())
+            ),
+            Err(ControlError::OperationConflict)
+        );
+        assert_eq!(
+            std::fs::read(sessions.root.join(STATE_FILE)).unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn bound_profile_registration_refuses_foreign_source_or_missing_authority() {
+        let root = storage::private_test_directory();
+        let (sessions, binding) = release_fixture(root.path(), true, true);
+        let before = std::fs::read(sessions.root.join(STATE_FILE)).unwrap();
+        let mut receipt = Receipt {
+            version: 1,
+            binding,
+            phase: BindingPhase::Active,
+        };
+        let consent = "11111111-1111-4111-8111-111111111111";
+        assert_eq!(
+            sessions.register_bound_profile(
+                &receipt,
+                consent,
+                "My shell",
+                Recipe::default(),
+                |_| Err::<(), _>(ControlError::Denied)
+            ),
+            Err(ControlError::Denied)
+        );
+        receipt.binding.identity.pid += 1;
+        assert_eq!(
+            sessions.register_bound_profile(
+                &receipt,
+                consent,
+                "My shell",
+                Recipe::default(),
+                |_| Ok(())
+            ),
+            Err(ControlError::Denied)
+        );
+        assert_eq!(
+            std::fs::read(sessions.root.join(STATE_FILE)).unwrap(),
+            before
+        );
     }
 
     #[test]
@@ -978,6 +1217,7 @@ mod tests {
                 connected: false,
                 stopped: false,
                 remote_revoked: false,
+                publication_paused: false,
                 pending: None,
                 last_attachment: None,
                 grant: healthy.grant(),
