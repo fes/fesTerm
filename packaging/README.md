@@ -32,7 +32,9 @@ handler, not a default-owner claim, and it must never register every text file:
   and the focused diff against the pinned upstream template when updating it.
 - Linux uses a custom desktop-entry template so both Debian and AppImage
   generation advertise `MimeType=text/markdown` and invoke
-  `festerm --open -- %F`. AppImages appear in Open With only after the user's
+  `festerm --desktop-open -- %F`. This desktop-entry mode starts the normal
+  application when no file is supplied and uses ordinary document activation
+  otherwise; explicit `--open` still requires a path. AppImages appear in Open With only after the user's
   desktop environment integrates the AppImage desktop entry.
 
 Application/native launch handling consumes the corresponding platform file

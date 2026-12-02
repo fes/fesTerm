@@ -334,7 +334,7 @@ impl QueueShared {
 }
 
 pub fn help_text() -> &'static str {
-    "Usage: festerm [--safe-mode] [--open [--] paths...] [--help] [--version]\n\n--safe-mode disables MCP, JavaScript execution and workflow registry activation without changing saved settings. Paths passed positionally by the operating system are opened as documents. Use -- to open a filename that begins with '-'."
+    "Usage: festerm [--safe-mode] [--open [--] paths... | --desktop-open [--] [paths...]] [--help] [--version]\n\n--safe-mode disables MCP, JavaScript execution and workflow registry activation without changing saved settings. --open requires at least one path. --desktop-open accepts an optional desktop file list; an empty list starts the application normally. Paths passed positionally by the operating system are opened as documents. Use -- to open a filename that begins with '-'."
 }
 
 pub fn parse_activation_args<I, S>(
@@ -346,6 +346,7 @@ where
     S: Into<OsString>,
 {
     let mut saw_open = false;
+    let mut allow_empty_paths = false;
     let mut collecting_after_dashdash = false;
     let mut paths = Vec::new();
     for arg in args.into_iter().map(Into::into) {
@@ -368,11 +369,12 @@ where
                 }
                 return Ok(CliActivation::Version);
             }
-            if arg == OsStr::new("--open") {
+            if arg == OsStr::new("--open") || arg == OsStr::new("--desktop-open") {
                 if saw_open || !paths.is_empty() {
                     return Err(ActivationError::UnsupportedFlag(arg));
                 }
                 saw_open = true;
+                allow_empty_paths = arg == OsStr::new("--desktop-open");
                 continue;
             }
             if arg == OsStr::new("--") {
@@ -387,7 +389,9 @@ where
     }
 
     if paths.is_empty() {
-        if saw_open || collecting_after_dashdash {
+        if allow_empty_paths {
+            Ok(CliActivation::None)
+        } else if saw_open || collecting_after_dashdash {
             Err(ActivationError::MissingOpenPath)
         } else {
             Ok(CliActivation::None)
@@ -1132,6 +1136,157 @@ fn path_from_os_bytes(bytes: &[u8]) -> io::Result<PathBuf> {
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn shipped_desktop_exec_handles_empty_and_multiple_file_expansions() {
+        let template = include_str!("../../../packaging/linux-desktop-entry.desktop");
+        let commands: Vec<_> = template
+            .lines()
+            .filter_map(|line| line.strip_prefix("Exec="))
+            .collect();
+        assert_eq!(commands.len(), 1);
+        // This fixture expands only the shipped simple command: one executable
+        // placeholder, two unquoted control arguments and a final %F file list.
+        let control = commands[0]
+            .strip_prefix("{{exec}} ")
+            .unwrap()
+            .strip_suffix(" %F")
+            .unwrap();
+        let control: Vec<_> = control.split_ascii_whitespace().collect();
+        assert_eq!(control.len(), 2);
+        assert!(control.iter().all(|arg| {
+            arg.starts_with("--") && !arg.contains(['\'', '"', '%', '{', '}', '\\'])
+        }));
+        let cwd = Path::new("/desktop origin");
+        for files in [vec![], vec!["notes with spaces.md", "-dash-prefixed.txt"]] {
+            // %F contributes separate arguments, preserving spaces within each
+            // path; an empty expansion contributes no argument at all.
+            let argv = control.iter().copied().chain(files.iter().copied());
+            let expected = if files.is_empty() {
+                CliActivation::None
+            } else {
+                CliActivation::Open {
+                    paths: files.iter().map(|path| cwd.join(path)).collect(),
+                }
+            };
+            assert_eq!(parse_activation_args(argv, cwd).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn desktop_open_empty_file_list_starts_without_document_activation() {
+        for args in [
+            vec!["--desktop-open"],
+            vec!["--desktop-open", "--"],
+            vec!["--safe-mode", "--desktop-open", "--"],
+        ] {
+            assert_eq!(
+                parse_activation_args(args, Path::new("/origin")).unwrap(),
+                CliActivation::None
+            );
+        }
+        for args in [vec!["--open"], vec!["--open", "--"], vec!["--"]] {
+            assert_eq!(
+                parse_activation_args(args, Path::new("/origin")),
+                Err(ActivationError::MissingOpenPath)
+            );
+        }
+    }
+
+    #[test]
+    fn desktop_open_paths_use_the_existing_document_resolver() {
+        let cwd = Path::new("/origin with spaces");
+        for paths in [
+            vec!["one file.md"],
+            vec!["one file.md", "sub/two files.txt"],
+        ] {
+            let strict = parse_activation_args(
+                ["--open", "--"].into_iter().chain(paths.iter().copied()),
+                cwd,
+            )
+            .unwrap();
+            let desktop = parse_activation_args(
+                ["--desktop-open", "--"]
+                    .into_iter()
+                    .chain(paths.iter().copied()),
+                cwd,
+            )
+            .unwrap();
+            assert_eq!(desktop, strict);
+            assert_eq!(
+                desktop,
+                CliActivation::Open {
+                    paths: paths.iter().map(|path| cwd.join(path)).collect()
+                }
+            );
+        }
+        assert_eq!(
+            parse_activation_args(["--desktop-open", "note.md"], cwd).unwrap(),
+            CliActivation::Open {
+                paths: vec![cwd.join("note.md")]
+            }
+        );
+    }
+
+    #[test]
+    fn desktop_open_delimiter_keeps_option_shaped_paths_literal() {
+        let cwd = Path::new("/origin");
+        let names = ["-file.md", "--open", "--desktop-open", "--help", "--"];
+        assert_eq!(
+            parse_activation_args(["--desktop-open", "--"].into_iter().chain(names), cwd).unwrap(),
+            CliActivation::Open {
+                paths: names.into_iter().map(|name| cwd.join(name)).collect()
+            }
+        );
+    }
+
+    #[test]
+    fn desktop_open_rejects_duplicate_conflicting_and_unknown_options() {
+        for args in [
+            vec!["--desktop-open", "--desktop-open"],
+            vec!["--desktop-open", "--open"],
+            vec!["--open", "--desktop-open"],
+            vec!["note.md", "--desktop-open"],
+            vec!["--desktop-open", "note.md", "--open"],
+            vec!["--desktop-open", "--unknown"],
+            vec!["--desktop-open", "-file.md"],
+            vec!["--desktop-open", "--help"],
+            vec!["--desktop-open", "--version"],
+            vec!["--desktop-open=note.md"],
+        ] {
+            assert!(matches!(
+                parse_activation_args(args, Path::new("/origin")),
+                Err(ActivationError::UnsupportedFlag(_))
+            ));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn desktop_open_preserves_non_unicode_path_bytes() {
+        let cwd = Path::new("/origin");
+        let name = OsString::from(OsStr::from_bytes(b"-non-utf8-\xff.md"));
+        assert_eq!(
+            parse_activation_args(
+                [
+                    OsString::from("--desktop-open"),
+                    OsString::from("--"),
+                    name.clone()
+                ],
+                cwd
+            )
+            .unwrap(),
+            CliActivation::Open {
+                paths: vec![cwd.join(name)]
+            }
+        );
+    }
+
+    #[test]
+    fn activation_help_distinguishes_required_and_optional_open_paths() {
+        assert!(help_text().contains("--open requires at least one path"));
+        assert!(help_text().contains("--desktop-open accepts an optional desktop file list"));
+    }
 
     #[test]
     fn parses_open_and_dash_prefixed_paths_without_utf8_loss() {

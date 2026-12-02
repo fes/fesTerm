@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "10486b4aca4f0f2ad68635d9cb930913ed1f1020f2571bd4d04908ef06cc2230"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "04d9a5becf5e54f2011216c3a806d9e4cc50536a45efa46f16963464c1160d44"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop build integration for packaged self-update gating, native-window and Finder/menu bridges, and resume wake monitors.
+This domain owns the packaged-app update gate, native desktop bridges, and OS wake/smoke hooks that decide how desktop builds integrate with the runtime.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,26 +12,24 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build can self-update and what install gate does it enforce?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker gates developer, managed, and self-updating installs.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns verification-key gating, scheduling, and install-worker flow.
-- [`packaging/README.md`](../../packaging/README.md) — Release packaging requires the installation marker and updater public key.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that distinguishes developer, managed, and self-updating installs.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns update verification gating, scheduling, and install-worker flow.
 
 Evidence:
-- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Rejects packaged builds missing the update verification key.
-- [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only app, appimage, and nsis installs self-update.
+- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Rejects packaged builds missing the verifier key.
 - [`packaging/README.md`](../../packaging/README.md) — Packaged releases require FESTERM_INSTALLATION_KIND and FESTERM_UPDATE_PUBLIC_KEY.
 
 Caveats:
 - Developer builds disable update checks by design.
-- Package-managed installs may check but cannot install.
+- Package-managed installs can check but cannot install.
 - Installability is keyed by build marker, not runtime state.
 
 ## Native smoke
 
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
-- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Real-window smoke driver used only in scheduled CI or explicit smoke runs.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Reads one smoke env and resolves the required child path and result file.
+- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Real-window PTY smoke driver used in scheduled CI or explicit smoke runs.
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Reads one smoke mode, resolves the child path, and requires a result file.
 
 Evidence:
 - [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — Startup output alone does not count as OS-input pass.
@@ -40,13 +38,13 @@ Evidence:
 Caveats:
 - Exactly one smoke kind and result path may be active.
 - This exercises the live PTY and window, not mocks.
-- The smoke child path must already exist before launch.
+- The smoke child path must exist before launch.
 
 ## macOS bridge
 
 Use for: How do Finder opens and menu actions cross into the app?
 
-- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — AppKit menu actions map to shared app commands; policy stays outside the crate.
+- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — AppKit menu actions map to shared app commands; policy stays outside this crate.
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open-document AppleEvents until app callbacks attach.
 
 Evidence:

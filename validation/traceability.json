@@ -5825,7 +5825,14 @@
         "an_inline_code_span_does_not_tighten_the_row_it_sits_on",
         "ctrl_o_inside_a_viewer_gives_the_tab_over_to_the_editor",
         "opening_a_second_markdown_file_opens_a_second_editor_tab",
-        "opening_a_markdown_file_still_opens_it_when_the_replacement_target_is_gone"
+        "opening_a_markdown_file_still_opens_it_when_the_replacement_target_is_gone",
+        "desktop_open_empty_file_list_starts_without_document_activation",
+        "desktop_open_paths_use_the_existing_document_resolver",
+        "desktop_open_delimiter_keeps_option_shaped_paths_literal",
+        "desktop_open_rejects_duplicate_conflicting_and_unknown_options",
+        "desktop_open_preserves_non_unicode_path_bytes",
+        "activation_help_distinguishes_required_and_optional_open_paths",
+        "shipped_desktop_exec_handles_empty_and_multiple_file_expansions"
       ],
       "manual_scenarios": [
         "CP-06",

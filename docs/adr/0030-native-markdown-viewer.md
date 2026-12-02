@@ -440,6 +440,12 @@ previously valid snapshot.
 
 ## Validation impact
 
+- **Desktop activation regression:** `MD-07`/`CP-19` cover Linux desktop-entry
+  startup with an optional file list. No files must select ordinary startup;
+  supplied paths retain the existing document resolver and delimiter safety.
+  Empty explicit `--open` and bare `--` remain malformed requests. Parser
+  fixtures and generated AppImage/Debian metadata checks complement native
+  desktop launch and Open With qualification.
 - **Invariants introduced or changed:** Markdown viewers are runtime-only
   `TabContent` surfaces, not `ApplicationSession`s; remote snapshots and remote
   resources use only the existing SFTP transport boundary; viewer diagnostics
