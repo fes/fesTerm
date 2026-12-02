@@ -15,7 +15,13 @@ $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.Wind
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Native volume qualification requires runner administrator privileges; this is not a skip.'
 }
-$temp = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd([char]92)
+# New hosted images place RUNNER_TEMP on a ReFS Dev Drive. This fixture's
+# ordinary-root control requires NTFS, so use the OS-owned system temp parent;
+# only the fresh GUID child is ever changed, and its filesystem/capacity are
+# still checked before any image is created.
+$windows = [Environment]::GetFolderPath([Environment+SpecialFolder]::Windows)
+if ([string]::IsNullOrWhiteSpace($windows)) { throw 'Windows system directory is unavailable.' }
+$temp = [IO.Path]::GetFullPath((Join-Path $windows 'Temp')).TrimEnd([char]92)
 if ($temp -notmatch '^[A-Za-z]:\\' -or $temp.Contains('"') -or $temp.Contains("`n") -or
     (Get-Item -LiteralPath $temp).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
     throw 'Unexpected runner temporary parent.'
