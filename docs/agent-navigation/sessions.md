@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "a39d4f2edd7dda79db2cd6fbc2ac9ab3e7e5ecf7a58a312057da049c4c9f3b06"} -->
+<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "60e6d0f8d9cbec891578680dd36ae91876d8bfa0a45412ad6e70114610434d00"} -->
 # Sessions, PTY, serial, and persistence daemon
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns runtime session lifecycle, PTY startup, daemon-backed persistence, and terminal event pumping across local and durable backends.
+Owns runtime session lifecycles, PTY-backed local and daemon-backed persistent sessions, and host-scoped admission and lease coordination across terminal, serial, and reconnect flows.
 
 Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
@@ -12,9 +12,8 @@ Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
 Use for: Which lifecycle, queue, and reply rules apply to every session backend?
 
-- [`Session`](../../crates/festerm-session/src/lib.rs) — Runtime-neutral backend API and reply ownership contract.
 - [`SessionEvent`](../../crates/festerm-session/src/lib.rs) — Lifecycle, output, resize, recovery, and control events in app order.
-- [`terminal_replies_owned_by_backend`](../../crates/festerm-session/src/lib.rs) — Backend owns replies when recovery mirror handles terminal protocol output.
+- [`Session`](../../crates/festerm-session/src/lib.rs) — Runtime-neutral backend API and reply ownership contract.
 
 Evidence:
 - [`automation_epoch_transitions_serialize_with_admission`](../../crates/festerm-session/src/lib.rs) — Proves lifecycle and admission epochs stay ordered across transitions.
@@ -23,21 +22,6 @@ Caveats:
 - Events never mutate Terminal directly.
 - SessionLifecycle::Disconnected is not terminal.
 - Backend-owned replies are suppressed when terminal replies are mirrored.
-
-## Local PTY
-
-Use for: How is a local shell started, resized, and shut down safely?
-
-- [`LocalProfile`](../../crates/festerm-pty/src/lib.rs) — Explicit shell command, cwd, env, and validation policy.
-- [`LocalPtySession`](../../crates/festerm-pty/src/lib.rs) — Bounded PTY worker with process-tree cleanup and queue bounds.
-
-Evidence:
-- [`child_acknowledgment_requires_completed_controlled_input`](../../crates/festerm-pty-test-child/tests/input_acknowledgment.rs) — Validates PTY-controlled input sequencing and completion.
-
-Caveats:
-- Local shell startup is validated before spawn.
-- Resize and shutdown must preserve queue ordering and bounds.
-- Process-tree cleanup differs by OS.
 
 ## Persistent daemon
 
@@ -54,6 +38,36 @@ Caveats:
 - Reconnects intentionally keep same-generation takeover policy.
 - RecoverySync is session-ordered and not shell-controlled output.
 
+## Host binding
+
+Use for: How are authenticated native bindings stored, imported, and published?
+
+- [`Binding`](../../crates/festerm-sessiond/src/native_binding.rs) — Generation-scoped native binding identity and source authority.
+- [`ImportedBinding`](../../crates/festerm-sessiond/src/host_binding.rs) — Protected host-side import state for a bound session record.
+
+Evidence:
+- [`bound_profile_export_off_on_preserves_exact_source_and_writer`](../../crates/festerm-sessiond/src/host_binding.rs) — Validates that a prepared profile remains bound to the exact source and writer.
+
+Caveats:
+- Record and source identity must match the current private-root authority.
+- Switch and release are idempotent only under exact generation state.
+- Native and host admission must preserve the original binding namespace.
+
+## Lease attachment
+
+Use for: How are attachment, lease renewal, and stop states coordinated for a generation?
+
+- [`SessionControl`](../../crates/festerm-sessiond/src/host_control.rs) — Protected host catalog and attachment admission state machine.
+- [`DaemonLease`](../../crates/festerm-sessiond/src/host_lease.rs) — Persisted generation lease, attachment ticket, and revoke state.
+
+Evidence:
+- [`lease_supervisor_restart_and_busy_storage_cannot_restart_expired_grace`](../../crates/festerm-sessiond/src/host_lease.rs) — Proves restart-safe lease supervision and contention handling.
+
+Caveats:
+- Per-generation grant and lease states must stay in sync under lock.
+- Attachment cancellation and commit outcomes must not race past deadline.
+- Stop and revoke paths require exact generation and fresh authorization.
+
 ## Terminal flow
 
 Use for: How does the app apply output, resize, and recovery events in wire order?
@@ -68,19 +82,3 @@ Caveats:
 - terminal_replies_owned_by_backend blocks duplicate forwarding.
 - pump_session_events respects MAX_INGEST_BYTES_PER_SESSION_SLICE.
 - Output and resize events are applied in session wire order.
-
-## JavaScript runtime
-
-Use for: Which boundary adds a JavaScript worker behind the common session API?
-
-- [`JavaScriptRuntime`](../../crates/festerm-javascript-session/src/lib.rs) — Injected runtime contract for start, input, resize, and shutdown.
-- [`JavaScriptSession`](../../crates/festerm-javascript-session/src/lib.rs) — Bounded session adapter with queueing, fencing, and lifecycle tracking.
-
-Evidence:
-- [`stale_launch_is_refused_before_runtime_start`](../../crates/festerm-javascript-session/src/lib.rs) — Ensures stale launch fences are rejected before runtime start.
-- [`privacy_revocation_suppresses_output_already_queued_for_delivery`](../../crates/festerm-javascript-session/src/lib.rs) — Proves revocation suppresses queued output before delivery.
-
-Caveats:
-- No automation epoch or backend-owned terminal replies.
-- Control delivery fences stop stale workers from leaking output.
-- Runtime shutdown and queue limits must remain cooperative.

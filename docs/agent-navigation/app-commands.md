@@ -1,23 +1,23 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "2b1597ad0d5b7cc3fd04b470f7be2b125c8b1ace3663dd6ad618908d2a7c60a8"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "bb65ede241a62ae06292cfe1d4a0f54eac25df882777adc0ff246c9839e54b59"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Routes app intent, tab lifecycle, keyboard scope gates, and editor command parsing through canonical state mutations and behavior tests.
+Routes application actions, tab focus fallback, keyboard scope gating, and editor command parsing through canonical state mutations and safety tests.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
 ## Command route
 
-Use for: A widget or menu emits an app action and it must be routed through the canonical state mutation path.
+Use for: A widget or menu emits an app action and it must reach the canonical state mutation path.
 
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — Canonical app intent emitted from UI surfaces.
-- [`dispatch`](../../app/festerm/src/tabs.rs) — Single state-mutation handoff from command to tab state.
+- [`dispatch`](../../app/festerm/src/tabs.rs) — Single state mutation handoff from commands to tab state.
 - [`AppState`](../../app/festerm/src/tabs.rs) — Window tab stack and active history behind actions.
 
 Evidence:
-- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close returns to the opener rather than the next neighbor.
+- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close returns to the opener instead of the next neighbor.
 - [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — Singleton surfaces are skipped in fallback routing.
 
 Caveats:
@@ -66,6 +66,7 @@ Use for: A user types a Vim-style command and it must map to existing safe app o
 
 - [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command mapped to Save, Close, and Refresh actions.
 - [`parse`](../../app/festerm/src/vi_command.rs) — Parses a single command line into a supported action or refusal.
+- [`normal_mode_command`](../../app/festerm/src/vi_command.rs) — Resolves ZZ and ZQ to the same command semantics as :x and :q!.
 
 Evidence:
 - [`write_without_a_destination_is_the_ordinary_save`](../../app/festerm/src/vi_command.rs) — Plain save resolves through ordinary save logic.
@@ -73,5 +74,5 @@ Evidence:
 
 Caveats:
 - Unsupported commands are refused with no side effects.
-- Substitution parsing reuses the shared find-bar engine.
+- Substitution parsing reuses the shared Find bar engine.
 - Completion offers only commands that actually parse.

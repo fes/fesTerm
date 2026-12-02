@@ -56,6 +56,20 @@ Save/Terminate under Details and offer New host shell separately when permitted.
 Both client dispatchers refuse recipe Ensure for an already-listed live logical
 identity, independent of the UI label.
 
+Native registry snapshot observation may reopen at most four times after
+proving that its retained regular-file descriptor was unlinked and the current
+non-followed name identifies a different regular inode. Each new descriptor
+must pass all existing private owner, mode, ACL and single-link checks before
+any bytes are read. Missing, symlinked, unsafe or unchanged entries fail closed.
+This registry-only POSIX observation handles concurrent atomic checkpoints;
+it never retries Ensure or launch, accepts an unlinked file, repairs permissions,
+or changes vault readers. Windows keeps its original read path.
+
+An already-started readiness watch also tolerates a missing fresh report within
+its original twelve-observation budget. Listening completes it; a stopped,
+failed or exhausted observation exposes an actionable failure. Cached absence
+never starts a new watch or a native mutation.
+
 ## Alternatives considered
 
 - Hiding manual controls alone leaves the duplicate-shell and lifecycle defects.

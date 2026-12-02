@@ -227,7 +227,83 @@ pub fn open_private_file(directory: &File, name: &Path, create_new: bool) -> io:
 }
 
 pub fn read_private(directory: &File, name: &Path, max: usize) -> io::Result<Zeroizing<Vec<u8>>> {
-    let mut file = open_private_file(directory, name, false)?;
+    read_open_private(open_private_file(directory, name, false)?, max)
+}
+
+/// Read the native registry's atomically published private snapshot. Only a
+/// positively replaced POSIX inode may be reopened; unsafe current entries are
+/// still refused by the ordinary private-file checks. Other private state and
+/// vault readers deliberately retain their existing strict behavior.
+pub fn read_private_registry_snapshot(
+    directory: &File,
+    max: usize,
+) -> io::Result<Zeroizing<Vec<u8>>> {
+    #[cfg(unix)]
+    {
+        read_private_registry_snapshot_with(directory, max, |_, _| Ok(()))
+    }
+    #[cfg(not(unix))]
+    {
+        read_private(directory, Path::new("registry.json"), max)
+    }
+}
+
+#[cfg(unix)]
+fn read_private_registry_snapshot_with(
+    directory: &File,
+    max: usize,
+    mut after_open: impl FnMut(usize, &File) -> io::Result<()>,
+) -> io::Result<Zeroizing<Vec<u8>>> {
+    const ATTEMPTS: usize = 4;
+    let name = Path::new("registry.json");
+    for attempt in 0..ATTEMPTS {
+        private(directory, true)?;
+        let file = festerm_unix_security::open_private_file(directory, name, false)?;
+        after_open(attempt, &file)?;
+        match private(&file, false) {
+            Ok(()) => return read_open_private(file, max),
+            Err(error)
+                if error.kind() == io::ErrorKind::PermissionDenied
+                    && error.raw_os_error().is_none()
+                    && registry_snapshot_was_replaced(directory, name, &file)? =>
+            {
+                // The opened snapshot was unlinked before validation. Discard
+                // it, never read its bytes or accept a zero-link private file.
+                // The next iteration independently qualifies the current name.
+                if attempt + 1 == ATTEMPTS {
+                    return Err(io::Error::new(
+                        io::ErrorKind::WouldBlock,
+                        "native registry snapshot replaced during validation",
+                    ));
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    unreachable!("the bounded registry snapshot read always returns")
+}
+
+#[cfg(unix)]
+fn registry_snapshot_was_replaced(
+    directory: &File,
+    name: &Path,
+    opened: &File,
+) -> io::Result<bool> {
+    let old = nix::sys::stat::fstat(opened).map_err(io::Error::from)?;
+    if old.st_mode & nix::libc::S_IFMT != nix::libc::S_IFREG || old.st_nlink != 0 {
+        return Ok(false);
+    }
+    let current =
+        match nix::sys::stat::fstatat(directory, name, nix::fcntl::AtFlags::AT_SYMLINK_NOFOLLOW) {
+            Ok(current) => current,
+            Err(nix::errno::Errno::ENOENT) => return Ok(false),
+            Err(error) => return Err(io::Error::from(error)),
+        };
+    Ok(current.st_mode & nix::libc::S_IFMT == nix::libc::S_IFREG
+        && (current.st_dev != old.st_dev || current.st_ino != old.st_ino))
+}
+
+fn read_open_private(mut file: File, max: usize) -> io::Result<Zeroizing<Vec<u8>>> {
     if file.metadata()?.len() > max as u64 {
         return Err(invalid());
     }
@@ -572,6 +648,132 @@ mod tests {
         );
         drop(open_trusted_lock(&directory, name).unwrap());
         assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn registry_snapshot_reopens_only_proven_atomic_replacement_before_validation() {
+        let fixture = private_test_directory();
+        let directory = private_directory(fixture.path(), false).unwrap();
+        let name = Path::new("registry.json");
+        write_new_private(&directory, name, b"old").unwrap();
+        let mut attempts = 0;
+        let bytes = read_private_registry_snapshot_with(&directory, 8, |attempt, opened| {
+            attempts += 1;
+            if attempt == 0 {
+                replace_private(&directory, name, b"current")?;
+                let old = nix::sys::stat::fstat(opened).unwrap();
+                assert_eq!(old.st_nlink, 0);
+                assert_eq!(
+                    private(opened, false).unwrap_err().kind(),
+                    io::ErrorKind::PermissionDenied,
+                    "an unlinked snapshot is still refused by the ordinary private policy"
+                );
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(&**bytes, b"current");
+        assert_eq!(attempts, 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn registry_snapshot_reopen_refuses_unsafe_current_permissions_and_hardlinks() {
+        use std::os::unix::fs::PermissionsExt;
+        for hardlink in [false, true] {
+            let fixture = private_test_directory();
+            let directory = private_directory(fixture.path(), false).unwrap();
+            let name = Path::new("registry.json");
+            write_new_private(&directory, name, b"old").unwrap();
+            let mut attempts = 0;
+            let error = read_private_registry_snapshot_with(&directory, 16, |attempt, _| {
+                attempts += 1;
+                if attempt == 0 {
+                    replace_private(&directory, name, b"unsafe current")?;
+                    if hardlink {
+                        std::fs::hard_link(
+                            fixture.path().join(name),
+                            fixture.path().join("alias"),
+                        )?;
+                    } else {
+                        std::fs::set_permissions(
+                            fixture.path().join(name),
+                            std::fs::Permissions::from_mode(0o644),
+                        )?;
+                    }
+                }
+                Ok(())
+            })
+            .unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+            assert_eq!(
+                attempts, 2,
+                "the current entry is independently validated exactly once"
+            );
+            assert_eq!(
+                std::fs::read(fixture.path().join(name)).unwrap(),
+                b"unsafe current"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn registry_snapshot_missing_symlink_or_same_inode_failure_never_reopens() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        for replacement in ["missing", "symlink", "same-inode-unsafe"] {
+            let fixture = private_test_directory();
+            let directory = private_directory(fixture.path(), false).unwrap();
+            let name = Path::new("registry.json");
+            write_new_private(&directory, name, b"old").unwrap();
+            write_new_private(&directory, Path::new("other.json"), b"untouched").unwrap();
+            let mut attempts = 0;
+            let error = read_private_registry_snapshot_with(&directory, 16, |_, _| {
+                attempts += 1;
+                if replacement == "same-inode-unsafe" {
+                    std::fs::set_permissions(
+                        fixture.path().join(name),
+                        std::fs::Permissions::from_mode(0o644),
+                    )?;
+                } else {
+                    std::fs::remove_file(fixture.path().join(name))?;
+                    if replacement == "symlink" {
+                        symlink(fixture.path().join("other.json"), fixture.path().join(name))?;
+                    }
+                }
+                Ok(())
+            })
+            .unwrap_err();
+            assert_eq!(
+                error.kind(),
+                io::ErrorKind::PermissionDenied,
+                "{replacement}"
+            );
+            assert_eq!(attempts, 1, "{replacement}");
+            assert_eq!(
+                &**read_private(&directory, Path::new("other.json"), 16).unwrap(),
+                b"untouched"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn registry_snapshot_replacement_exhaustion_is_bounded_to_four_opens() {
+        let fixture = private_test_directory();
+        let directory = private_directory(fixture.path(), false).unwrap();
+        let name = Path::new("registry.json");
+        write_new_private(&directory, name, b"old").unwrap();
+        let mut attempts = 0;
+        let error = read_private_registry_snapshot_with(&directory, 8, |_, _| {
+            attempts += 1;
+            replace_private(&directory, name, b"current")
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+        assert_eq!(attempts, 4);
+        assert_eq!(&**read_private(&directory, name, 8).unwrap(), b"current");
     }
 
     #[test]

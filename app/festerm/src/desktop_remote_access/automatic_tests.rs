@@ -117,20 +117,44 @@ fn automatic_off_dominates_pending_on_failure_and_waits_for_admission_to_drain()
 #[test]
 fn automatic_readiness_only_observes_and_stops_at_listening_or_twelve_refreshes() {
     use festerm_host_setup::controller::RunState;
-    for listening in [false, true] {
+    for (observations, refreshes, failure) in [
+        (vec![Some(RunState::Listening)], 1, None),
+        (
+            vec![Some(RunState::Starting)],
+            12,
+            Some(Failure::NativeTimeout),
+        ),
+        (vec![None, Some(RunState::Listening)], 2, None),
+        (vec![None], 12, Some(Failure::NativeTimeout)),
+        (
+            vec![Some(RunState::Stopped)],
+            1,
+            Some(Failure::NativeObservationUnqualified),
+        ),
+        (
+            vec![Some(RunState::Failed)],
+            1,
+            Some(Failure::NativeObservationUnqualified),
+        ),
+    ] {
         let initial = provisioned_scope();
         let observed = initial.clone();
         let calls = Arc::new(Mutex::new(Vec::new()));
         let recorded = calls.clone();
         let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
-            recorded.lock().unwrap().push(request.operation);
+            let mut calls = recorded.lock().unwrap();
+            let refresh_index = calls
+                .iter()
+                .filter(|operation| **operation == Operation::Refresh)
+                .count();
+            calls.push(request.operation);
             Ok(Report {
                 scope: observed.clone(),
-                last_run: Some(if listening && request.operation == Operation::Refresh {
-                    RunState::Listening
+                last_run: if request.operation == Operation::Refresh {
+                    observations[refresh_index.min(observations.len() - 1)]
                 } else {
-                    RunState::Starting
-                }),
+                    Some(RunState::Starting)
+                },
                 ..Report::default()
             })
         })));
@@ -147,10 +171,7 @@ fn automatic_readiness_only_observes_and_stops_at_listening_or_twelve_refreshes(
             drain(&mut controller, &context);
         }
         assert!(controller.readiness_observation.is_none());
-        assert_eq!(
-            controller.view.failure,
-            (!listening).then_some(Failure::NativeTimeout)
-        );
+        assert_eq!(controller.view.failure, failure);
         let before = calls.lock().unwrap().clone();
         for _ in 0..20 {
             controller.poll(&context);
@@ -168,13 +189,84 @@ fn automatic_readiness_only_observes_and_stops_at_listening_or_twelve_refreshes(
                 .iter()
                 .filter(|operation| **operation == Operation::Refresh)
                 .count(),
-            if listening { 1 } else { 12 }
+            refreshes
         );
         assert!(
             !before.contains(&Operation::Start),
             "readiness must not issue another service start"
         );
     }
+}
+
+#[test]
+fn automatic_readiness_missing_cached_report_does_not_start_a_watch() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let recorded = calls.clone();
+    let initial = provisioned_scope();
+    let observed = initial.clone();
+    let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+        recorded.lock().unwrap().push(request.operation);
+        Ok(Report {
+            scope: observed.clone(),
+            last_run: None,
+            ..Report::default()
+        })
+    })));
+    controller.view.scope = initial;
+    let context = egui::Context::default();
+    controller.action(Action::Refresh, &context);
+    drain(&mut controller, &context);
+    for _ in 0..20 {
+        controller.poll(&context);
+    }
+    assert!(controller.readiness_observation.is_none());
+    assert_eq!(*calls.lock().unwrap(), vec![Operation::Refresh]);
+    assert!(controller.view.failure.is_none());
+}
+
+#[test]
+fn automatic_off_retires_readiness_before_a_successful_stop_report() {
+    use festerm_host_setup::controller::RunState;
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let recorded = calls.clone();
+    let initial = provisioned_scope();
+    let observed = initial.clone();
+    let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+        recorded.lock().unwrap().push(request.operation);
+        let mut scope = observed.clone();
+        if request.operation == Operation::ApplyAccess(false) {
+            let Scope::Present(snapshot) = &mut scope else {
+                unreachable!()
+            };
+            Arc::make_mut(snapshot).phase = Phase::Disabled;
+        }
+        Ok(Report {
+            scope,
+            last_run: Some(if request.operation == Operation::ApplyAccess(false) {
+                RunState::Stopped
+            } else {
+                RunState::Starting
+            }),
+            ..Report::default()
+        })
+    })));
+    controller.view.scope = initial;
+    let context = egui::Context::default();
+    controller.action(Action::RequestAccess(true), &context);
+    drain(&mut controller, &context);
+    assert!(controller.readiness_observation.is_some());
+    controller.action(Action::RequestAccess(false), &context);
+    assert!(controller.readiness_observation.is_none());
+    drain(&mut controller, &context);
+    for _ in 0..20 {
+        controller.poll(&context);
+    }
+    assert_eq!(
+        *calls.lock().unwrap(),
+        vec![Operation::ApplyAccess(true), Operation::ApplyAccess(false)]
+    );
+    assert_eq!(controller.view.access_status(), Some(false));
+    assert!(controller.view.failure.is_none());
 }
 
 #[test]

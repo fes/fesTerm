@@ -7025,7 +7025,13 @@
         "corrupt_maintenance_preserves_scope_and_cannot_block_exact_off_revocation",
         "reviewed_enable_after_automatic_off_restores_profile_publication_intent",
         "explicit_off_recovery_retires_pending_sign_in_instead_of_reenabling",
-        "explicit_off_with_unknown_scope_retires_pending_sign_in_before_refresh"
+        "explicit_off_with_unknown_scope_retires_pending_sign_in_before_refresh",
+        "automatic_readiness_missing_cached_report_does_not_start_a_watch",
+        "automatic_off_retires_readiness_before_a_successful_stop_report",
+        "registry_snapshot_reopens_only_proven_atomic_replacement_before_validation",
+        "registry_snapshot_reopen_refuses_unsafe_current_permissions_and_hardlinks",
+        "registry_snapshot_missing_symlink_or_same_inode_failure_never_reopens",
+        "registry_snapshot_replacement_exhaustion_is_bounded_to_four_opens"
       ],
       "manual_scenarios": [
         "DT-05",
@@ -7579,7 +7585,13 @@
         "corrupt_maintenance_preserves_scope_and_cannot_block_exact_off_revocation",
         "reviewed_enable_after_automatic_off_restores_profile_publication_intent",
         "explicit_off_recovery_retires_pending_sign_in_instead_of_reenabling",
-        "explicit_off_with_unknown_scope_retires_pending_sign_in_before_refresh"
+        "explicit_off_with_unknown_scope_retires_pending_sign_in_before_refresh",
+        "automatic_readiness_missing_cached_report_does_not_start_a_watch",
+        "automatic_off_retires_readiness_before_a_successful_stop_report",
+        "registry_snapshot_reopens_only_proven_atomic_replacement_before_validation",
+        "registry_snapshot_reopen_refuses_unsafe_current_permissions_and_hardlinks",
+        "registry_snapshot_missing_symlink_or_same_inode_failure_never_reopens",
+        "registry_snapshot_replacement_exhaustion_is_bounded_to_four_opens"
       ],
       "manual_scenarios": [
         "HOSTSETUP-01"
@@ -7767,7 +7779,13 @@
         "corrupt_maintenance_preserves_scope_and_cannot_block_exact_off_revocation",
         "reviewed_enable_after_automatic_off_restores_profile_publication_intent",
         "explicit_off_recovery_retires_pending_sign_in_instead_of_reenabling",
-        "explicit_off_with_unknown_scope_retires_pending_sign_in_before_refresh"
+        "explicit_off_with_unknown_scope_retires_pending_sign_in_before_refresh",
+        "automatic_readiness_missing_cached_report_does_not_start_a_watch",
+        "automatic_off_retires_readiness_before_a_successful_stop_report",
+        "registry_snapshot_reopens_only_proven_atomic_replacement_before_validation",
+        "registry_snapshot_reopen_refuses_unsafe_current_permissions_and_hardlinks",
+        "registry_snapshot_missing_symlink_or_same_inode_failure_never_reopens",
+        "registry_snapshot_replacement_exhaustion_is_bounded_to_four_opens"
       ],
       "manual_scenarios": [
         "DT-05",

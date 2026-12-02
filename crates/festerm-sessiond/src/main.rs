@@ -4781,9 +4781,8 @@ struct RegistryAccess {
 impl RegistryAccess {
     fn read(&self) -> Result<SessionRegistry, Box<dyn std::error::Error>> {
         if let Some(directory) = &self.directory {
-            return match festerm_sessiond::private_storage::read_private(
+            return match festerm_sessiond::private_storage::read_private_registry_snapshot(
                 directory,
-                Path::new("registry.json"),
                 4 * 1024 * 1024,
             ) {
                 Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),

@@ -1078,29 +1078,53 @@ pub(crate) mod tests {
 
     #[test]
     fn profile_publication_requires_v3_capability_while_v2_private_proof_stays_supported() {
-        let root = storage::private_test_directory();
-        let binding = descriptor(root.path());
-        let (daemon, _owner) = DaemonBinding::create(
-            root.path(),
-            binding.identity.clone(),
-            binding.spawn_fingerprint.clone(),
+        let current_root = storage::private_test_directory();
+        let current = descriptor(current_root.path());
+        let (_daemon, _current_owner) = DaemonBinding::create(
+            current_root.path(),
+            current.identity.clone(),
+            current.spawn_fingerprint.clone(),
         )
         .unwrap();
         assert!(require_profile_capability(
-            root.path(),
-            &binding.identity,
-            &binding.spawn_fingerprint
+            current_root.path(),
+            &current.identity,
+            &current.spawn_fingerprint
         )
         .is_ok());
-        let mut capability = daemon.capability;
-        capability.version = 2;
+        // Publish a genuine older source in its own namespace through the
+        // exclusive capability-owner seam. A live capability is never replaced.
+        let root = storage::private_test_directory();
+        let binding = descriptor(root.path());
+        let capability = Capability {
+            version: 2,
+            identity: binding.identity.clone(),
+            fingerprint: binding.spawn_fingerprint.clone(),
+            key: random(),
+        };
         let directory = storage::private_directory(root.path(), false).unwrap();
-        storage::replace_private(
-            &directory,
-            Path::new(&capability_name(&binding.identity)),
-            &serde_json::to_vec(&capability).unwrap(),
-        )
+        let name = PathBuf::from(capability_name(&binding.identity));
+        let bytes = Zeroizing::new(serde_json::to_vec(&capability).unwrap());
+        let _legacy_owner = CapabilityOwner {
+            directory: directory.try_clone().unwrap(),
+            file: storage::open_private_file(&directory, &name, true).unwrap(),
+            name,
+        }
+        .publish(|file| file.write_all(&bytes))
         .unwrap();
+        let mut legacy_daemon = DaemonBinding {
+            directory: directory.try_clone().unwrap(),
+            root: root.path().into(),
+            capability,
+            receipt: None,
+        };
+        assert!(
+            legacy_daemon
+                .apply(Request::ProbePrivate {}, &mut None)
+                .unwrap()
+                .supports_binding,
+            "v2 ordinary private-source probing must remain supported"
+        );
         let before = storage::read_private(
             &directory,
             Path::new(&capability_name(&binding.identity)),

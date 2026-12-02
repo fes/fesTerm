@@ -993,6 +993,7 @@ impl Controller {
         self.automatic_requested = None;
         self.startup_maintenance_pending = false;
         self.awaiting_account = false;
+        self.readiness_observation = None;
         if matches!(self.view.scope, Scope::Unobserved) {
             self.automatic_requested = Some(desired);
             self.start(Operation::Refresh, false, context);
@@ -1542,26 +1543,38 @@ impl Controller {
                     }
                     match result {
                         Ok(mut report) => {
-                            if report.failure.is_none()
-                                && report.last_run
-                                    == Some(festerm_host_setup::controller::RunState::Starting)
-                            {
-                                if pending.operation == Operation::ApplyAccess(true)
-                                    || self.startup_maintenance_pending
+                            if report.failure.is_none() {
+                                use festerm_host_setup::controller::RunState;
+                                if report.last_run == Some(RunState::Starting)
+                                    && self.readiness_observation.is_none()
+                                    && (pending.operation == Operation::ApplyAccess(true)
+                                        || self.startup_maintenance_pending)
                                 {
                                     self.readiness_observation =
                                         Some((12, std::time::Instant::now()));
                                 }
                                 if let Some((remaining, _)) = self.readiness_observation {
-                                    if remaining == 0 {
-                                        report.failure = Some(Failure::NativeTimeout);
-                                        self.readiness_observation = None;
-                                    } else {
-                                        self.readiness_observation = Some((
-                                            remaining - 1,
-                                            std::time::Instant::now()
-                                                + std::time::Duration::from_secs(1),
-                                        ));
+                                    match report.last_run {
+                                        Some(RunState::Listening) => {
+                                            self.readiness_observation = None
+                                        }
+                                        Some(RunState::Stopped | RunState::Failed) => {
+                                            report.failure =
+                                                Some(Failure::NativeObservationUnqualified);
+                                            self.readiness_observation = None;
+                                        }
+                                        Some(RunState::Starting) | None => {
+                                            if remaining == 0 {
+                                                report.failure = Some(Failure::NativeTimeout);
+                                                self.readiness_observation = None;
+                                            } else {
+                                                self.readiness_observation = Some((
+                                                    remaining - 1,
+                                                    std::time::Instant::now()
+                                                        + std::time::Duration::from_secs(1),
+                                                ));
+                                            }
+                                        }
                                     }
                                 }
                             } else {
