@@ -136,7 +136,13 @@ async fn frontend_adoption_waits_for_confirmed_attachment_then_full_duplex_never
         .row_text(0)
         .unwrap()
         .contains("owned recovery"));
-    let mut terminal = pending.adopt(&cancel).await.unwrap().spawn().unwrap();
+    let mut live = pending.adopt(&cancel).await.unwrap();
+    assert_eq!(
+        live.resize(festerm_session::TerminalSize::new(292, 64).unwrap())
+            .await,
+        Err(Error::Contract(ContractError::Limit))
+    );
+    let mut terminal = live.spawn().unwrap();
     terminal.input(b"one input").unwrap();
     let frame = terminal.next_event().await.unwrap();
     assert_eq!(
@@ -626,6 +632,119 @@ mod native_routes {
         })
         .await
         .expect("control must progress independently of terminal traffic")
+    }
+
+    #[tokio::test]
+    #[ignore = "requires explicitly built owned native helper and fixture child"]
+    async fn native_adopted_terminal_rejects_oversized_history_sync_without_disconnect() {
+        let mut fixture = NativeFixture::new(true);
+        fixture.policy.capabilities.detach = true;
+        let (backend, source) = fixture.backend();
+        let budgets = Budgets::default();
+        let scheduler = OutputScheduler::default();
+        let (mut control, control_server) =
+            fixture.connect(backend, source.clone(), &budgets).await;
+        let target = create(&fixture, &mut control, fixture.creation()).await;
+        let (mut terminal, server, _) =
+            live(&fixture, source, target, false, &budgets, &scheduler).await;
+        let history_limit = 1024 * 1024;
+        assert!(history_limit > MAX_BYTES_PER_CLIENT);
+        assert!(history_limit <= HOST_SNAPSHOT_LIMIT);
+        assert!(history_limit <= HOST_DECLARED_HISTORY_LIMIT);
+        // ADR 0084 keeps live SyncScrollback at 512KiB independently of the
+        // larger recovery snapshot/declaration limits. Refuse locally without
+        // enqueueing a frame that would make the server close the attachment.
+        let sync_result = terminal.sync(&Sync::Scrollback(history_limit));
+        let size = festerm_session::TerminalSize::with_pixels(91, 27, 0, 0).unwrap();
+        terminal.resize(size).unwrap();
+        // No INPUT is sent. A later resize receipt proves that the same
+        // adopted connection survived synchronization and remained usable.
+        let resized = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let frame = terminal.next_event().await?;
+                if frame.kind == RESIZED && crate::wire::decode_size(&frame.bytes)? == size {
+                    return Ok::<(), Error>(());
+                }
+            }
+        })
+        .await;
+        if matches!(resized, Ok(Ok(()))) {
+            detached(&mut terminal).await;
+        }
+        let server_result = tokio::time::timeout(Duration::from_secs(2), server).await;
+        let surviving_daemons = festerm_sessiond::list_running_sessions_in(&fixture.root)
+            .ok()
+            .map(|sessions| sessions.len());
+        drop(terminal);
+        drop(control);
+        assert!(control_server.await.unwrap().is_err());
+        let root = fixture.root.clone();
+        drop(fixture);
+        assert!(!root.exists(), "owned native fixture cleanup must complete");
+        assert!(
+            matches!(sync_result, Err(Error::Contract(ContractError::Limit))),
+            "oversized live history change must be refused before enqueue: sync={sync_result:?}; client={resized:?}; server={server_result:?}; surviving_daemons={surviving_daemons:?}; owned_cleanup=confirmed"
+        );
+        assert!(
+            matches!(resized, Ok(Ok(()))),
+            "refused history change must preserve adopted transport without input: client={resized:?}; server={server_result:?}; surviving_daemons={surviving_daemons:?}; owned_cleanup=confirmed"
+        );
+        assert!(matches!(server_result, Ok(Ok(Ok(())))));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires explicitly built owned native helper and fixture child"]
+    async fn native_adopted_terminal_rejects_oversized_resize_without_disconnect() {
+        let mut fixture = NativeFixture::new(true);
+        fixture.policy.capabilities.detach = true;
+        let (backend, source) = fixture.backend();
+        let budgets = Budgets::default();
+        let scheduler = OutputScheduler::default();
+        let (mut control, control_server) =
+            fixture.connect(backend, source.clone(), &budgets).await;
+        let target = create(&fixture, &mut control, fixture.creation()).await;
+        let (mut terminal, server, _) =
+            live(&fixture, source, target, false, &budgets, &scheduler).await;
+        // This public TerminalSize is valid for local terminals but exceeds
+        // the HOST wire decoder's 256-column bound. Refuse before enqueueing
+        // instead of allowing the peer to close the adopted attachment.
+        let oversized = festerm_session::TerminalSize::with_pixels(292, 64, 0, 0).unwrap();
+        let resize_result = terminal.resize(oversized);
+        let size = festerm_session::TerminalSize::with_pixels(91, 27, 0, 0).unwrap();
+        terminal.resize(size).unwrap();
+        // No INPUT is sent. A later resize receipt proves that the same
+        // adopted connection survived the refused resize and remained usable.
+        let resized = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let frame = terminal.next_event().await?;
+                if frame.kind == RESIZED && crate::wire::decode_size(&frame.bytes)? == size {
+                    return Ok::<(), Error>(());
+                }
+            }
+        })
+        .await;
+        if matches!(resized, Ok(Ok(()))) {
+            detached(&mut terminal).await;
+        }
+        let server_result = tokio::time::timeout(Duration::from_secs(2), server).await;
+        let surviving_daemons = festerm_sessiond::list_running_sessions_in(&fixture.root)
+            .ok()
+            .map(|sessions| sessions.len());
+        drop(terminal);
+        drop(control);
+        assert!(control_server.await.unwrap().is_err());
+        let root = fixture.root.clone();
+        drop(fixture);
+        assert!(!root.exists(), "owned native fixture cleanup must complete");
+        assert!(
+            resize_result.is_err(),
+            "oversized resize must be refused before enqueue: resize={resize_result:?}; client={resized:?}; server={server_result:?}; surviving_daemons={surviving_daemons:?}; owned_cleanup=confirmed"
+        );
+        assert!(
+            matches!(resized, Ok(Ok(()))),
+            "refused resize must preserve adopted transport without input: client={resized:?}; server={server_result:?}; surviving_daemons={surviving_daemons:?}; owned_cleanup=confirmed"
+        );
+        assert!(matches!(server_result, Ok(Ok(Ok(())))));
     }
 
     #[tokio::test]

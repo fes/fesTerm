@@ -8767,6 +8767,29 @@ prefixes remain inaccessible through both relative and absolute aliases.
 
 ### Automatic host maintenance and live export (ADR 0091)
 
+Start completion component coverage uses
+`desktop_remote_access_start_post_effect_history_contention_resolves_without_replay`
+and `desktop_remote_access_start_completion_retains_absolute_bound_and_strict_failures`.
+They exercise real history-lock contention and strict deadline/scope/cancellation
+cases through the production completion helper. These are not attribution of an
+earlier installed checkpoint failure; native update, final journal settlement
+and next-launch recovery remain separate checks.
+
+HOST-03 synchronization component coverage:
+`native_adopted_terminal_rejects_oversized_history_sync_without_disconnect`
+uses an owned daemon to verify local refusal above the 512 KiB live history
+limit and a later resize receipt on the same connection, without shell input.
+The opt-in regression does not qualify an installed relay/GUI stream or explain
+a native EOF; those remain separate DT-05 checks.
+`native_adopted_terminal_rejects_oversized_resize_without_disconnect` covers
+local rejection of a 292×64 SDK resize and a later supported resize on the same
+connection. The headless `maximum_dimensions_caps_backend_resize_and_preserves_unconstrained_viewport`
+test checks a large viewport, no repeat resize after acknowledgement, and an
+unconstrained control. Native DT-05: at a wide desktop or tablet viewport,
+connect, type, zoom and resize without disconnecting; verify the reported
+tunnel grid remains within 256×128. An already oversized local source's initial
+snapshot refusal is a separate boundary, not a passing remote attachment.
+
 DT-05 / DT-08: qualify the simplified Settings and running-session-first client
 on an isolated current signed installation. Existing historical lifecycle
 results above do not qualify this new composition. Native evidence is pending.

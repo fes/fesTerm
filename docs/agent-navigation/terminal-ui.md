@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "cb8083399a3d3f5cb18eac927192a669d07b00de1f824470d6bf7539231ee003"} -->
+<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9ee59a0a4fb06934b640dfa50b6373503a22858df7efa1c289cbc89cd5779ffe"} -->
 # Terminal presentation and rendering
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Terminal viewport state, app-owned input flow, and native or software rendering without backend session I/O.
+Terminal presentation owns viewport state, app-owned input flow, and native or software redraw paths without session I/O.
 
 Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-design.md](../../docs/gui-design.md)
 
@@ -27,8 +27,8 @@ Caveats:
 
 Use for: When terminal output changes or viewport geometry shifts and visible rows must repaint without stale artifacts.
 
-- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Viewport state, repaint policy, and selection/scroll ownership for terminal content.
 - [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Caches visible row snapshots and invalidates stale rows on resize or redraw.
+- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Viewport state, repaint policy, and selection and scroll ownership for terminal content.
 
 Evidence:
 - [`full_redraw_rebuilds_unchanged_rows_and_preserves_terminal_and_view_state`](../../crates/festerm-ui-egui/src/view.rs) — Full redraws rebuild stale rows without altering terminal or view state.

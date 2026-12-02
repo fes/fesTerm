@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "04d9a5becf5e54f2011216c3a806d9e4cc50536a45efa46f16963464c1160d44"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "0c56cbc58c9b8f2881d0ad588979039e66ab8f070887c08353c155fa9da1363d"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the packaged-app update gate, native desktop bridges, and OS wake/smoke hooks that decide how desktop builds integrate with the runtime.
+Desktop platform integration owns the packaged updater gate, native app bridges, and OS wake hooks that connect desktop builds to the runtime.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,8 +12,8 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build can self-update and what install gate does it enforce?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that distinguishes developer, managed, and self-updating installs.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns update verification gating, scheduling, and install-worker flow.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker for developer, managed, and self-updating installs.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Owns update verification, scheduling, and install-worker flow.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Rejects packaged builds missing the verifier key.
@@ -28,7 +28,7 @@ Caveats:
 
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
-- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Real-window PTY smoke driver used in scheduled CI or explicit smoke runs.
+- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Real-window PTY smoke driver used in CI or explicit smoke runs.
 - [`from_environment`](../../app/festerm/src/native_smoke.rs) — Reads one smoke mode, resolves the child path, and requires a result file.
 
 Evidence:

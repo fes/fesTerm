@@ -2260,6 +2260,38 @@ impl MobileApp {
         }
     }
 
+    fn maximum_terminal_dimensions(&self) -> Option<Dimensions> {
+        #[cfg(feature = "live-ssh")]
+        {
+            // The tab describes the destination before a reconnect produces a
+            // live connection. Bound its first frame as well as later frames.
+            #[cfg(feature = "host-clients")]
+            let host = self.active_is_host();
+            #[cfg(not(feature = "host-clients"))]
+            let host = false;
+            let tunnel = host
+                || self.active_tunnel().is_some()
+                || self
+                    .sink
+                    .live
+                    .connection
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(live_ssh::LiveSsh::backend_recovery);
+            tunnel.then(|| {
+                Dimensions::new(
+                    usize::from(festerm_mobile_tunnels::MAX_TERMINAL_COLUMNS),
+                    usize::from(festerm_mobile_tunnels::MAX_TERMINAL_ROWS),
+                )
+                .expect("tunnel terminal bounds are valid dimensions")
+            })
+        }
+        #[cfg(not(feature = "live-ssh"))]
+        {
+            None
+        }
+    }
+
     #[cfg(feature = "live-ssh")]
     fn live_view(&self) -> Option<LiveView> {
         self.sink
@@ -4203,12 +4235,14 @@ impl MobileApp {
         terminal_ui.set_clip_rect(terminal_rect);
         #[cfg(feature = "live-ssh")]
         let dimensions_before = self.terminal.dimensions();
+        let maximum_dimensions = self.maximum_terminal_dimensions();
         let mut input_batch = self.sink.input_batch();
         self.view.show_with_options(
             &mut terminal_ui,
             &mut self.terminal,
             &mut input_batch,
             TerminalViewOptions {
+                maximum_dimensions,
                 paste_available: false,
                 terminal_input_enabled: history_ready && !self.menu_open && !gesture.block_pointer,
                 keyboard_input_enabled: input_ready && !self.menu_open,
@@ -4681,6 +4715,67 @@ mod tests {
                 );
                 assert!(!app.shift && !app.control);
             }
+        }
+    }
+
+    #[cfg(feature = "live-ssh")]
+    #[test]
+    fn tunnel_grid_bound_precedes_connection_and_survives_live_installation() {
+        use festerm_mobile_profiles::{ProfileId, SshProfile};
+        let mut app = MobileApp::new_terminal(Rc::new(Cell::new(Lifecycle::default())));
+        let expected = Some(
+            Dimensions::new(
+                usize::from(festerm_mobile_tunnels::MAX_TERMINAL_COLUMNS),
+                usize::from(festerm_mobile_tunnels::MAX_TERMINAL_ROWS),
+            )
+            .unwrap(),
+        );
+        assert_eq!(app.maximum_terminal_dimensions(), None, "offline demo");
+        let id = app.active_tab.unwrap();
+        app.tabs.iter_mut().find(|tab| tab.id == id).unwrap().spec = Some(profiles::SessionSpec {
+            profile: None,
+            name: "SSH control".into(),
+            ssh: SshProfile::new("example.invalid", "user"),
+        });
+        assert_eq!(app.maximum_terminal_dimensions(), None, "pending SSH");
+        *app.sink.live.connection.borrow_mut() = Some(live_ssh::disconnected_fixture());
+        assert_eq!(app.maximum_terminal_dimensions(), None, "installed SSH");
+        app.sink.live.connection.borrow_mut().take();
+        let tab = app.tabs.iter_mut().find(|tab| tab.id == id).unwrap();
+        tab.spec = None;
+        tab.tunnel = Some(profiles::TunnelSpec {
+            profile: ProfileId::generate(),
+            name: "Tunnel".into(),
+            account: None,
+            tunnel: "fixture".into(),
+            session: None,
+            take_over: false,
+            auto_reconnect: false,
+        });
+        assert_eq!(
+            app.maximum_terminal_dimensions(),
+            expected,
+            "pending legacy tunnel"
+        );
+        *app.sink.live.connection.borrow_mut() = Some(live_ssh::disconnected_fixture());
+        assert_eq!(
+            app.maximum_terminal_dimensions(),
+            expected,
+            "installed legacy tab"
+        );
+        app.sink.live.connection.borrow_mut().take();
+        #[cfg(feature = "host-clients")]
+        {
+            let tab = app.tabs.iter_mut().find(|tab| tab.id == id).unwrap();
+            tab.tunnel = None;
+            tab.host = true;
+            assert_eq!(app.maximum_terminal_dimensions(), expected, "pending HOST");
+            *app.sink.live.connection.borrow_mut() = Some(live_ssh::disconnected_fixture());
+            assert_eq!(
+                app.maximum_terminal_dimensions(),
+                expected,
+                "installed HOST tab"
+            );
         }
     }
 

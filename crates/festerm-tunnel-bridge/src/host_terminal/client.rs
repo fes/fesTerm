@@ -215,6 +215,9 @@ impl TerminalHandle {
         if detach.is_some() {
             return Err(Error::Closed);
         }
+        if size.columns() > MAX_TERMINAL_COLUMNS || size.rows() > MAX_TERMINAL_ROWS {
+            return Err(festerm_host_protocol::ContractError::Limit.into());
+        }
         let charge = self.state.permit.reserve_terminal_bytes(8)?;
         self.enqueue(Outgoing {
             kind: RESIZE,
@@ -230,7 +233,9 @@ impl TerminalHandle {
             return Err(Error::Closed);
         }
         match sync {
-            Sync::Scrollback(limit) if *limit > HOST_SNAPSHOT_LIMIT => {
+            // A history declaration is not a snapshot payload. Refuse a live
+            // change outside the server's policy before queuing any frame.
+            Sync::Scrollback(limit) if *limit > HOST_SCROLLBACK_SYNC_LIMIT => {
                 return Err(festerm_host_protocol::ContractError::Limit.into())
             }
             Sync::Bytes(bytes) if bytes.len() > CHUNK_LIMIT => {

@@ -67,7 +67,7 @@ russh-sftp = { path = "vendor/russh-sftp" }
 winit = { path = "vendor/winit" }
 
 [workspace.package]
-version = "0.17.34"
+version = "0.17.35"
 edition = "2021"
 license = "MIT"
 authors = ["fes"]
