@@ -249,10 +249,10 @@ impl ConfigurationStartupStatus {
                 "No configuration file was found at startup. fesTerm is using its defaults and will not create one automatically."
             }
             Self::InitialFailure(ConfigurationLoadFailure::Invalid) => {
-                "Configuration was ignored at startup because it is invalid. Fix it, then restart fesTerm."
+                "Configuration was ignored at startup because it is invalid. Saving is disabled to preserve the existing file. Fix it, then restart fesTerm."
             }
             Self::InitialFailure(ConfigurationLoadFailure::Unreadable) => {
-                "Configuration could not be read at startup. Check that it is readable, then restart fesTerm."
+                "Configuration could not be read at startup. Saving is disabled to preserve the existing file. Check that it is readable, then restart fesTerm."
             }
             Self::InitialFailure(ConfigurationLoadFailure::OverrideUnavailable) => {
                 "FESTERM_CONFIG_PATH could not be used. Set it to a non-empty Unicode file path, then restart fesTerm."
@@ -609,7 +609,7 @@ impl ConfigurationReloader {
         std::path::absolute(directory).map_err(|_| ConfigurationLoadFailure::Unreadable)
     }
 
-    fn initial_load(&self) -> (Configuration, ConfigurationStartupStatus) {
+    fn initial_load(&mut self) -> (Configuration, ConfigurationStartupStatus) {
         let path = match &self.selected_path {
             Ok(selected) => &selected.path,
             Err(failure) => {
@@ -625,10 +625,18 @@ impl ConfigurationReloader {
                 ConfigurationFileErrorKind::MissingFile => {
                     (Configuration::empty(), ConfigurationStartupStatus::Missing)
                 }
-                kind => (
-                    Configuration::empty(),
-                    ConfigurationStartupStatus::InitialFailure(failure_from_file_error(kind)),
-                ),
+                kind => {
+                    let failure = failure_from_file_error(kind);
+                    // Defaults are safe for presentation, never a replacement
+                    // for an existing source that could not be loaded. Retire
+                    // this writer and all subsequent clones until startup
+                    // selects and loads the repaired source again.
+                    self.selected_path = Err(failure);
+                    (
+                        Configuration::empty(),
+                        ConfigurationStartupStatus::InitialFailure(failure),
+                    )
+                }
             },
         }
     }
@@ -958,7 +966,7 @@ fn select_configuration_source(
 
 #[cfg(test)]
 fn load_from_path(path: &std::path::Path) -> StartupConfiguration {
-    let reloader = ConfigurationReloader::from_selection(Ok(path.to_path_buf()));
+    let mut reloader = ConfigurationReloader::from_selection(Ok(path.to_path_buf()));
     let (configuration, status) = reloader.initial_load();
     StartupConfiguration {
         configuration,
@@ -1262,6 +1270,123 @@ mod tests {
 
         assert_eq!(status, ConfigurationStartupStatus::Loaded);
         assert_eq!(configuration.profiles().len(), 1);
+    }
+
+    #[test]
+    fn rejected_startup_configuration_blocks_automatic_saves_until_restart() {
+        for malformed in [false, true] {
+            let directory = TestDirectory::new();
+            let path = directory.file("configuration.toml");
+            let workspace = festerm_config::WorkspaceConfiguration::new(
+                vec![festerm_config::WorkspaceTab::launcher("tab-1").unwrap()],
+                Some("tab-1".to_owned()),
+            )
+            .unwrap();
+            let original = Configuration::new(vec![festerm_config::Profile::local(
+                "retained-profile",
+                "sh",
+                vec![],
+                None,
+            )
+            .unwrap()])
+            .unwrap()
+            .with_workspace(workspace)
+            .unwrap();
+            let rejected = if malformed {
+                b"schema_version = [invalid TOML".to_vec()
+            } else {
+                original
+                    .to_toml()
+                    .unwrap()
+                    .replace("workspace_enabled = true", "workspace_enabled = false")
+                    .into_bytes()
+            };
+            fs::write(&path, &rejected).unwrap();
+            let (defaults, status, reloader) = load_from_path(&path).into_parts();
+            assert_eq!(
+                status,
+                ConfigurationStartupStatus::InitialFailure(ConfigurationLoadFailure::Invalid)
+            );
+            assert_eq!(defaults, Configuration::empty());
+            let sibling = reloader.clone();
+            // A completed background update check saves a full replacement,
+            // even when its only change is the last-check timestamp.
+            let update = defaults.with_update_check(42, None).unwrap();
+            assert!(matches!(
+                reloader.save_configuration(&update),
+                Err(ConfigurationLoadFailure::Invalid)
+            ));
+            assert_eq!(fs::read(&path).unwrap(), rejected);
+            let workspace_candidate = defaults
+                .with_workspace(original.workspace().unwrap().clone())
+                .unwrap();
+            assert_eq!(
+                sibling.save_workspace(&workspace_candidate),
+                (
+                    ConfigurationStartupStatus::WorkspaceSaveFailure(
+                        ConfigurationLoadFailure::Invalid
+                    ),
+                    None
+                )
+            );
+            assert_eq!(fs::read(&path).unwrap(), rejected);
+            let repaired = original.without_workspace();
+            repaired.save_to_path(&path).unwrap();
+            assert!(
+                matches!(
+                    sibling.save_configuration(&update),
+                    Err(ConfigurationLoadFailure::Invalid)
+                ),
+                "repairing the file cannot authorize a stale defaults-based writer"
+            );
+            assert_eq!(Configuration::load_from_path(&path).unwrap(), repaired);
+            let (loaded, status, fresh) = load_from_path(&path).into_parts();
+            assert_eq!(status, ConfigurationStartupStatus::Loaded);
+            assert_eq!(loaded, repaired);
+            let update = loaded.with_update_check(43, None).unwrap();
+            assert_eq!(fresh.save_configuration(&update).unwrap(), update);
+            assert_eq!(
+                Configuration::load_from_path(&path)
+                    .unwrap()
+                    .profiles()
+                    .len(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn unreadable_startup_configuration_remains_unwritable_after_access_recovers() {
+        let directory = TestDirectory::new();
+        let path = directory.file("configuration.toml");
+        fs::create_dir(&path).unwrap();
+        let (defaults, status, reloader) = load_from_path(&path).into_parts();
+        assert_eq!(
+            status,
+            ConfigurationStartupStatus::InitialFailure(ConfigurationLoadFailure::Unreadable)
+        );
+        let update = defaults.with_update_check(42, None).unwrap();
+        assert!(matches!(
+            reloader.save_configuration(&update),
+            Err(ConfigurationLoadFailure::Unreadable)
+        ));
+        assert!(path.is_dir());
+        fs::remove_dir(&path).unwrap();
+        let restored = Configuration::new(vec![festerm_config::Profile::local(
+            "restored-profile",
+            "sh",
+            vec![],
+            None,
+        )
+        .unwrap()])
+        .unwrap();
+        restored.save_to_path(&path).unwrap();
+        assert!(matches!(
+            reloader.clone().save_configuration(&update),
+            Err(ConfigurationLoadFailure::Unreadable)
+        ));
+        assert_eq!(Configuration::load_from_path(&path).unwrap(), restored);
+        assert_eq!(load_from_path(&path).into_parts().0, restored);
     }
 
     #[test]

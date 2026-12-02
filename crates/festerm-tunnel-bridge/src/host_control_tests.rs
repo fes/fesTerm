@@ -1570,6 +1570,10 @@ pub(crate) mod native_routes {
             } else {
                 None
             };
+            let mut readiness_target = initial_identity.map(|(generation, _)| Target {
+                logical: creation.logical.clone(),
+                generation,
+            });
             let deadline = Instant::now() + Duration::from_secs(8);
             loop {
                 // Reconcile a still-launching committed generation before replaying
@@ -1579,19 +1583,47 @@ pub(crate) mod native_routes {
                         .request(OperationId::new(), Request::List { cursor: None }, &cancel)
                         .await
                         .unwrap();
-                    if matches!(response.body, Response::Inventory { .. }) {
-                        break;
-                    }
                     let (variant, refusal_code) = public_response_kind(&response.body);
-                    assert!(
-                        matches!(
-                            response.body,
-                            Response::Refused {
-                                reason: Refusal::Busy | Refusal::Unknown | Refusal::Stale
+                    if let Response::Inventory { page } = &response.body {
+                        assert!(page.next.is_none(), "one owned creation cannot fill a page");
+                        assert!(page.sessions.len() + page.unknown.len() <= 1);
+                        if let Some(target) = page.unknown.first() {
+                            assert_eq!(target.logical, creation.logical);
+                            if let Some(expected) = &readiness_target {
+                                assert_eq!(target, expected);
+                            } else {
+                                readiness_target = Some(target.clone());
                             }
-                        ),
-                        "creation readiness response variant={variant}, refusal_code={refusal_code:?}"
-                    );
+                            // A successful inventory can still report this exact
+                            // committed generation as unknown. It is not ready
+                            // for Ensure authorization and never establishes absence.
+                        } else if let Some(session) = page.sessions.first() {
+                            assert_eq!(session.target.logical, creation.logical);
+                            if let Some(expected) = &readiness_target {
+                                assert_eq!(&session.target, expected);
+                            } else {
+                                readiness_target = Some(session.target.clone());
+                            }
+                            break;
+                        } else {
+                            assert!(
+                                readiness_target.is_none(),
+                                "inventory omitted the already committed generation"
+                            );
+                            // Only the first, not-yet-created fixture may be empty.
+                            break;
+                        }
+                    } else {
+                        assert!(
+                            matches!(
+                                response.body,
+                                Response::Refused {
+                                    reason: Refusal::Busy | Refusal::Unknown | Refusal::Stale
+                                }
+                            ),
+                            "creation readiness response variant={variant}, refusal_code={refusal_code:?}"
+                        );
+                    }
                     assert!(
                         Instant::now() < deadline,
                         "creation readiness response variant={variant}, refusal_code={refusal_code:?}"
@@ -1631,6 +1663,9 @@ pub(crate) mod native_routes {
                 journal["sessions"][creation.logical.as_str()]["generation"].clone(),
             )
             .unwrap();
+            if let Some(expected) = &readiness_target {
+                assert_eq!(generation, expected.generation);
+            }
             let directory = private_storage::private_directory(&fixture.root, false).unwrap();
             let held_lease = private_storage::open_private_file(
                 &directory,

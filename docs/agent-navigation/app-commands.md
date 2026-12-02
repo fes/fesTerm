@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "6e3909a50102778c9b7f800103028921aa8c1b787be68cdbb7582899bb8a2c0f"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ca71e4de3ed1d0864e582ecc781e674255dd20a6f67e2e06b31e4f3dea3f4208"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-App commands, tab lifecycle, and key routing are owned by app-level state and validated through tab activation, close fallbacks, and parsing safety tests.
+Application commands, tab lifecycle, and input routing are owned by app-level state and validated through centralized dispatch, close fallback rules, and parsing safety checks.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -30,7 +30,7 @@ Caveats:
 Use for: A tab closes and the next focus target must preserve history and singleton rules
 
 - [`AppState`](../../app/festerm/src/tabs.rs) — Owns activation history and fallback selection rules
-- [`remember_departing_tab`](../../app/festerm/src/tabs.rs) — Records the most recent content tab left, deduplicated
+- [`remember_departing_tab`](../../app/festerm/src/tabs.rs) — Records the most recent content tab left
 - [`close`](../../app/festerm/src/tabs.rs) — Removes the tab and resolves next active target
 
 Evidence:
@@ -64,7 +64,7 @@ Caveats:
 
 Use for: A user types a Vim-style command and it must map to existing safe app operations
 
-- [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command mapped to save, close, refresh, and search actions
+- [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command mapped to save, close, refresh, and substitution actions
 - [`parse`](../../app/festerm/src/vi_command.rs) — Parses a single command line into a supported action or refusal
 - [`normal_mode_command`](../../app/festerm/src/vi_command.rs) — Resolves ZZ and ZQ as the same semantics as :x and :q!
 

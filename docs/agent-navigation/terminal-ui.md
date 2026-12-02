@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "d61262ab900e24c4621763fbf8d725383230948eb4fcbd8765fa58382de96376"} -->
+<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "cb8083399a3d3f5cb18eac927192a669d07b00de1f824470d6bf7539231ee003"} -->
 # Terminal presentation and rendering
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -13,7 +13,7 @@ Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-de
 Use for: When key, paste, focus, or mouse events must reach the terminal core without UI session I/O.
 
 - [`EncodedInputSink`](../../crates/festerm-ui-egui/src/input.rs) — App-owned sink for encoded terminal bytes; UI never opens PTYs or session transports.
-- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware event routing that drains core output into the app sink without backend I/O.
+- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware routing that drains encoded bytes into the app sink without backend I/O.
 
 Evidence:
 - [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Hot-path input routing emits bytes to the sink without core or view reallocations.
@@ -27,8 +27,8 @@ Caveats:
 
 Use for: When terminal output changes or viewport geometry shifts and visible rows must repaint without stale artifacts.
 
-- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Viewport state and repaint policy for the terminal surface.
-- [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Row snapshot cache that invalidates and rebuilds stale visible rows.
+- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Viewport state, repaint policy, and selection/scroll ownership for terminal content.
+- [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Caches visible row snapshots and invalidates stale rows on resize or redraw.
 
 Evidence:
 - [`full_redraw_rebuilds_unchanged_rows_and_preserves_terminal_and_view_state`](../../crates/festerm-ui-egui/src/view.rs) — Full redraws rebuild stale rows without altering terminal or view state.
@@ -42,11 +42,11 @@ Caveats:
 
 Use for: When the app chooses the Windows Direct2D path instead of ordinary egui painting for terminal frames.
 
-- [`install_from_environment`](../../app/festerm/src/direct2d.rs) — Gates native rendering by adapter, backend, and framebuffer eligibility before activation.
-- [`Renderer`](../../crates/festerm-windows-direct2d/src/renderer.rs) — Native Windows painter used when eligible and supported by the framebuffer.
+- [`install_from_environment`](../../app/festerm/src/direct2d.rs) — Chooses the native Direct2D path only for eligible adapters and frame formats.
+- [`Renderer`](../../crates/festerm-windows-direct2d/src/renderer.rs) — Native Windows painter used when the framebuffer qualifies for Direct2D.
 
 Evidence:
-- [`integrated_direct2d_matches_terminal_pixels_and_translucent_fallback`](../../app/festerm/src/direct2d.rs) — Native Direct2D matches ordinary renderer output and fallback behavior.
+- [`integrated_direct2d_matches_terminal_pixels_and_translucent_fallback`](../../app/festerm/src/direct2d.rs) — Native output matches ordinary renderer pixels and fallback behavior.
 
 Caveats:
 - Unsupported frames and device failures must fall back to ordinary egui painting.
@@ -71,8 +71,8 @@ Caveats:
 
 Use for: When window-edge cursor feedback and resize gestures must respect native decoration and click ownership.
 
-- [`handle_resize_border`](../../crates/festerm-ui-egui/src/chrome.rs) — Starts native or decorated resize gestures only on owned edge regions.
-- [`set_resize_border_cursor`](../../crates/festerm-ui-egui/src/chrome.rs) — Applies final hover feedback without stealing cursor ownership from real controls.
+- [`handle_resize_border`](../../crates/festerm-ui-egui/src/chrome.rs) — Starts native or undecorated resize drags only on owned edge regions.
+- [`set_resize_border_cursor`](../../crates/festerm-ui-egui/src/chrome.rs) — Applies hover feedback without stealing cursor ownership from real controls.
 
 Evidence:
 - [`window_resize_cursor_preserves_overlapping_real_close_control_ownership`](../../crates/festerm-ui-egui/src/chrome.rs) — A real control keeps its cursor and click ownership while resize feedback remains correct.

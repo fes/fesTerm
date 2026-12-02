@@ -28,7 +28,10 @@ configuration only changes through fesTerm's own writes (see below).
 Every candidate document is parsed and validated in full before it replaces
 the active configuration. A missing file is normal at startup and selects
 defaults. Initial invalid or unreadable configuration starts with safe
-defaults and reports the problem.
+defaults and reports the problem. That loaded run cannot save over the rejected
+source, including through automatic update-check or workspace persistence.
+Repairing the file externally does not enable a stale defaults-based writer;
+a fresh launch must successfully load the repaired source first.
 
 Configuration changes apply prospectively unless a separately documented
 action explicitly recreates live state. Writes fesTerm makes to its own
@@ -61,3 +64,11 @@ passwords, private keys, tokens, and other secret values.
   is still not part of the configuration architecture. A future proposal to
   add that would require a new ADR with equally explicit lifecycle and
   failure semantics.
+
+## Validation impact
+
+`CONF-01`/`CONF-02` and `CP-01` retain the original rejected source through
+automatic saves, cloned writers and later external repair. The configuration
+startup regressions exercise malformed, semantically invalid and unreadable
+sources, then verify that a fresh startup can load and save repaired profiles.
+These deterministic checks do not establish signed native upgrade acceptance.

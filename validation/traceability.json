@@ -4975,6 +4975,8 @@
         "ADR-0015"
       ],
       "automated_tests": [
+        "rejected_startup_configuration_blocks_automatic_saves_until_restart",
+        "unreadable_startup_configuration_remains_unwritable_after_access_recovers",
         "invalid_workspace_reload_retains_the_previous_workspace",
         "failed_workspace_save_is_content_free",
         "ambiguous_replacement_does_not_restore_over_installed_configuration",
