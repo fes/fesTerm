@@ -963,6 +963,17 @@ changes are introduced by the contract or client-local metadata foundations.
 
 ## Validation impact
 
+HOST-03's opt-in owned-native terminal regression verifies that an oversized
+live history change is rejected by the client before queueing, followed by a
+successful resize on the same adopted connection without shell input. It keeps
+the reviewed 512 KiB live SYNC policy and separate snapshot limits unchanged.
+This does not identify the cause of an installed client/server EOF report.
+The matching oversized-resize regression and backend-neutral viewport-bound
+test retain the existing 256×128 grid limit. Desktop/mobile composition supplies
+that limit only for tunnel views; the presentation crate gains no transport
+dependency. Installed wide-window qualification remains separate from the
+component regression and geometry-only reproduction.
+
 HOST-04 interrupted bound setup discard has portable protected-file CAS,
 one-use review, cancellation/busy/uncertain-publication, malformed/foreign
 receipt and no-provider/credential/helper-effect coverage. Separate fixtures

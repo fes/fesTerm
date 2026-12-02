@@ -1820,6 +1820,17 @@ original generation intact; cancellation retains late reader/frame/adoption
 ownership until buffers are released. Native/mobile acceptance for the corrected
 signed route remains separate from portable codec/budget tests.
 
+HOST-03 live history changes above 512 KiB are refused locally before queuing;
+the current attachment remains usable. The server's malformed/over-limit wire
+refusal and the separate recovery snapshot budgets remain unchanged.
+Tunnel views constrain their calculated grid before resize dispatch to the
+existing 256×128 wire bound; SDK requests outside it fail locally without
+retiring the current attachment. Local/SSH view sizing is unchanged.
+
+HOST-02 Start completion may reobserve only ancillary RunHistory/WouldBlock
+under the original native-operation deadline, with full scope and cancellation
+checks. It neither repeats Start nor settles an earlier uncertain checkpoint.
+
 The mobile HOST-03 viewer shows **Connection closed** with plain guidance to
 reconnect to the same session, input paused, and bottom **Reconnect** and
 **Close** actions. Ordinary previously adopted live HOST tabs arm one automatic

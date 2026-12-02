@@ -1905,6 +1905,273 @@ fn desktop_remote_access_final_scope_bounds_busy_cancel_and_fatal_reads() {
     }
 }
 
+// The production Start completion helper observes a real runtime record. Only
+// its ancillary history read contends after the one simulated Start effect.
+#[test]
+fn desktop_remote_access_start_post_effect_history_contention_resolves_without_replay() {
+    use std::cell::Cell;
+    let root = storage::private_test_directory();
+    let path = root.path().join("desktop");
+    let store =
+        Store::create(&path, Origin::Desktop, Draft::default().settings().unwrap()).unwrap();
+    let ticket = store
+        .request_enable(&Draft::default().settings().unwrap())
+        .unwrap();
+    store
+        .record_provisioned(
+            &ticket,
+            festerm_host_setup::lifecycle::Binding {
+                host_id: "11111111-1111-4111-8111-111111111111".into(),
+                account: "github:42".into(),
+                qualified_tunnel: "synthetic-cluster/synthetic-tunnel".into(),
+                cloud_incarnation: "synthetic-incarnation".into(),
+                host_key_fingerprint: "synthetic-public-pin".into(),
+            },
+        )
+        .unwrap();
+    let expected = store.snapshot().unwrap();
+    let work = request(
+        &path,
+        Operation::Start,
+        Scope::Present(expected.clone().into()),
+    );
+    let directory = storage::private_directory(&path, false).unwrap();
+    let lifecycle_before = std::fs::read(path.join("host-lifecycle.json")).unwrap();
+    let starts = Cell::new(0);
+    let history_reads = Cell::new(0);
+    let original_until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let result = complete_operation_report(&store, &work, &CancellationToken::new(), || {
+        starts.set(starts.get() + 1);
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "version":1,"installation":expected.installation,"epoch":expected.epoch,
+            "run_id":"11111111-1111-4111-8111-111111111111","state":"listening","failure":null
+        }))
+        .unwrap();
+        storage::replace_private(&directory, Path::new("host-runtime.json"), &bytes).unwrap();
+        let runtime_before = std::fs::read(path.join("host-runtime.json")).unwrap();
+        let mut result = start_completion_report_with(
+            &expected,
+            &CancellationToken::new(),
+            original_until,
+            || {
+                report_with_run_history(Some(&store), &path, |store| {
+                    assert_eq!(starts.get(), 1, "contention only AFTER the Start effect");
+                    history_reads.set(history_reads.get() + 1);
+                    if history_reads.get() > 1 {
+                        return controller::last_run(store);
+                    }
+                    let lease = storage::open_private_file(
+                        &directory,
+                        Path::new("host-lifecycle.lock"),
+                        false,
+                    )?;
+                    fs2::FileExt::try_lock_exclusive(&lease)?;
+                    let busy = controller::last_run(store);
+                    assert!(busy
+                        .as_ref()
+                        .is_err_and(|e| e.kind() == io::ErrorKind::WouldBlock));
+                    drop(lease);
+                    busy
+                })
+            },
+            || store.snapshot(),
+            std::time::Instant::now,
+            std::thread::sleep,
+        )?;
+        assert_eq!(
+            std::fs::read(path.join("host-runtime.json")).unwrap(),
+            runtime_before
+        );
+        // Same callback shape as the production Start route.
+        assert_eq!(result.scope, work.expected);
+        result.process = Some("Running".into());
+        Ok(result)
+    })
+    .unwrap();
+    assert_eq!(starts.get(), 1);
+    assert_eq!(result.process.as_deref(), Some("Running"));
+    assert!(result.failure.is_none());
+    assert_eq!(result.last_run, Some(controller::RunState::Listening));
+    assert_eq!(result.scope, work.expected);
+    assert_eq!(starts.get(), 1, "fresh observation never replays Start");
+    assert_eq!(history_reads.get(), 2);
+    assert_eq!(
+        std::fs::read(path.join("host-lifecycle.json")).unwrap(),
+        lifecycle_before
+    );
+}
+
+#[test]
+fn desktop_remote_access_start_completion_retains_absolute_bound_and_strict_failures() {
+    use std::{cell::Cell, time::Duration};
+    for case in [
+        "busy",
+        "expired",
+        "late_success",
+        "late_busy",
+        "cancel_before",
+        "cancel_read",
+        "cancel_wait",
+        "scope_before",
+        "scope_after",
+        "scope_report",
+        "scope_busy",
+        "other_history",
+        "other_boundary",
+        "fatal",
+        "late_before",
+        "late_after",
+    ] {
+        let root = storage::private_test_directory();
+        let store = Store::create(
+            &root.path().join("desktop"),
+            Origin::Desktop,
+            Draft::default().settings().unwrap(),
+        )
+        .unwrap();
+        let expected = store.snapshot().unwrap();
+        let mut changed = expected.clone();
+        changed.settings.friendly_name = "Changed at same epoch".into();
+        let start = std::time::Instant::now();
+        let until = start + Duration::from_millis(60);
+        let now = Cell::new(if case == "expired" { until } else { start });
+        let reads = Cell::new(0);
+        let scopes = Cell::new(0);
+        let waits = Cell::new(0);
+        let starts = Cell::new(0);
+        let cancel = CancellationToken::new();
+        // A successful native Start invokes this production completion helper
+        // once. Its read-only retry seam receives no Start/mutation callback.
+        let complete_once = || {
+            starts.set(starts.get() + 1);
+            if case == "cancel_before" {
+                cancel.cancel();
+            }
+            start_completion_report_with(
+                &expected,
+                &cancel,
+                until,
+                || {
+                    reads.set(reads.get() + 1);
+                    if case == "cancel_read" {
+                        cancel.cancel();
+                    }
+                    if matches!(case, "late_success" | "late_busy") {
+                        now.set(until);
+                    }
+                    if case == "fatal" {
+                        return Err(Failure::PrivateStorage);
+                    }
+                    Ok(Report {
+                        scope: Scope::Present(if case == "scope_report" {
+                            changed.clone().into()
+                        } else {
+                            expected.clone().into()
+                        }),
+                        last_run: Some(controller::RunState::Listening),
+                        failure: match case {
+                            "late_success" => None,
+                            "other_history" => Some(Failure::Observation {
+                                boundary: ObservationBoundary::RunHistory,
+                                kind: io::ErrorKind::PermissionDenied,
+                            }),
+                            "other_boundary" => Some(Failure::Observation {
+                                boundary: ObservationBoundary::Scope,
+                                kind: io::ErrorKind::WouldBlock,
+                            }),
+                            _ => Some(Failure::Observation {
+                                boundary: ObservationBoundary::RunHistory,
+                                kind: io::ErrorKind::WouldBlock,
+                            }),
+                        },
+                        ..Report::default()
+                    })
+                },
+                || {
+                    scopes.set(scopes.get() + 1);
+                    if case == "scope_busy" {
+                        return Err(io::Error::from(io::ErrorKind::WouldBlock));
+                    }
+                    if case == "late_before" || case == "late_after" && scopes.get() == 2 {
+                        now.set(until);
+                    }
+                    Ok(
+                        if case == "scope_before" || case == "scope_after" && scopes.get() == 2 {
+                            changed.clone()
+                        } else {
+                            expected.clone()
+                        },
+                    )
+                },
+                || now.get(),
+                |duration| {
+                    waits.set(waits.get() + 1);
+                    assert!(!duration.is_zero() && duration <= Duration::from_millis(25));
+                    assert!(now.get() + duration <= until, "original cap never renews");
+                    now.set(now.get() + duration);
+                    if case == "cancel_wait" {
+                        cancel.cancel();
+                    }
+                },
+            )
+        };
+        let result = complete_once();
+        assert_eq!(starts.get(), 1, "{case}: no effect replay");
+        let expected_failure = match case {
+            "busy" | "other_history" | "other_boundary" => {
+                let report = result.unwrap();
+                assert_eq!(report.scope, Scope::Present(expected.clone().into()));
+                report.failure
+            }
+            _ => Some(result.err().unwrap()),
+        };
+        assert_eq!(
+            expected_failure,
+            Some(match case {
+                "cancel_before" | "cancel_read" | "cancel_wait" => Failure::Cancelled,
+                "scope_before" | "scope_after" | "scope_report" => Failure::ScopeChanged,
+                "fatal" => Failure::PrivateStorage,
+                "scope_busy" => Failure::Observation {
+                    boundary: ObservationBoundary::FinalScope,
+                    kind: io::ErrorKind::WouldBlock,
+                },
+                "busy" => Failure::Observation {
+                    boundary: ObservationBoundary::RunHistory,
+                    kind: io::ErrorKind::WouldBlock,
+                },
+                "other_history" => Failure::Observation {
+                    boundary: ObservationBoundary::RunHistory,
+                    kind: io::ErrorKind::PermissionDenied,
+                },
+                "other_boundary" => Failure::Observation {
+                    boundary: ObservationBoundary::Scope,
+                    kind: io::ErrorKind::WouldBlock,
+                },
+                _ => Failure::NativeTimeout,
+            }),
+            "{case}"
+        );
+        assert_eq!(
+            reads.get(),
+            match case {
+                "busy" => 3,
+                "expired" | "cancel_before" | "scope_before" | "scope_busy" | "late_before" => 0,
+                _ => 1,
+            },
+            "{case}: no non-history retry"
+        );
+        assert_eq!(
+            waits.get(),
+            if case == "busy" {
+                3
+            } else {
+                usize::from(case == "cancel_wait")
+            }
+        );
+        assert_eq!(store.snapshot().unwrap(), expected, "{case}: no mutation");
+    }
+}
+
 #[test]
 fn desktop_remote_access_enable_completion_reads_history_after_operation_once() {
     use std::cell::Cell;

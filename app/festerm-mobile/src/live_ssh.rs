@@ -171,7 +171,7 @@ impl LiveSsh {
         }
     }
 
-    fn backend_recovery(&self) -> bool {
+    pub(super) fn backend_recovery(&self) -> bool {
         #[cfg(feature = "host-clients")]
         if self.host.is_some() {
             return true;

@@ -8299,6 +8299,21 @@ impl FesTermApp {
                                 screens::show_ssh_live_password_prompt(ui, active_tab_id, prompt);
                         } else {
                             let options = festerm_ui_egui::TerminalViewOptions {
+                                maximum_dimensions: matches!(
+                                    session.inspector_transport,
+                                    InspectorTransport::DevTunnel { .. }
+                                )
+                                .then(|| {
+                                    festerm_core::Dimensions::new(
+                                        usize::from(
+                                            festerm_tunnel_bridge::protocol::MAX_TERMINAL_COLUMNS,
+                                        ),
+                                        usize::from(
+                                            festerm_tunnel_bridge::protocol::MAX_TERMINAL_ROWS,
+                                        ),
+                                    )
+                                    .expect("HOST terminal bounds are valid dimensions")
+                                }),
                                 paste_available: session.accepts_input(),
                                 terminal_input_enabled: terminal_input_target
                                     == Some(active_tab_id)

@@ -218,6 +218,22 @@ pub fn start(
     expected: &Snapshot,
     cancel: &CancellationToken,
 ) -> io::Result<Observation> {
+    start_with_completion(store, state, stage, expected, cancel, |observation, _| {
+        observation
+    })
+}
+
+/// Complete a successful desktop Start using the parent's original absolute
+/// deadline. The authenticated child has already exited and drained its lease;
+/// this callback has only read-only completion authority, never a new Start.
+pub fn start_with_completion<T>(
+    store: &Store,
+    state: &Path,
+    stage: &TrustedStage,
+    expected: &Snapshot,
+    cancel: &CancellationToken,
+    complete: impl FnOnce(Observation, Instant) -> T,
+) -> io::Result<T> {
     stage.require_mac_host_access()?;
     let scope = scope_digest(expected)?;
     current(store, &expected.installation, expected.epoch, &scope)?;
@@ -262,12 +278,15 @@ pub fn start(
     parent_current(state, until, cancel, || {
         current(store, &expected.installation, expected.epoch, &scope).map(drop)
     })?;
-    Ok(Observation {
-        process,
-        installation: expected.installation.clone(),
-        origin: Origin::Desktop,
-        epoch: expected.epoch,
-    })
+    Ok(complete(
+        Observation {
+            process,
+            installation: expected.installation.clone(),
+            origin: Origin::Desktop,
+            epoch: expected.epoch,
+        },
+        until,
+    ))
 }
 
 fn child(

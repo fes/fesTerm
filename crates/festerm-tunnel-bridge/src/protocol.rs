@@ -17,6 +17,9 @@ pub const HELLO_SNAPSHOT_SCHEMAS: [u16; 2] =
     [SNAPSHOT_SCHEMA_VERSION, PREVIOUS_SNAPSHOT_SCHEMA_VERSION];
 pub const SNAPSHOT_LIMIT: usize = 8 * 1024 * 1024;
 pub const CHUNK_LIMIT: usize = 64 * 1024;
+/// Maximum terminal grid represented by the bounded remote wire protocol.
+pub const MAX_TERMINAL_COLUMNS: u16 = 256;
+pub const MAX_TERMINAL_ROWS: u16 = 128;
 pub const HELLO: u8 = 1;
 pub const SNAPSHOT: u8 = 2;
 pub const ADOPTED: u8 = 3;
@@ -279,8 +282,8 @@ pub(crate) fn decode_snapshot_with_history_limit(
         .validate_recovery_snapshot()
         .map_err(|_| invalid())?;
     let size = terminal.dimensions();
-    if size.columns() > 256
-        || size.rows() > 128
+    if size.columns() > usize::from(MAX_TERMINAL_COLUMNS)
+        || size.rows() > usize::from(MAX_TERMINAL_ROWS)
         || terminal.scrollback_stats().limit_bytes() > history_limit
         || terminal.scrollback_stats().charged_bytes() > SNAPSHOT_LIMIT
         || !terminal.queued_input().is_empty()

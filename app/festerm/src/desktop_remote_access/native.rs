@@ -608,6 +608,96 @@ fn report(store: Option<&Store>, root: &Path) -> Result<Report, Failure> {
     report_with_run_history(store, root, controller::last_run)
 }
 
+// Start has already succeeded. Only the ancillary history read may wait, under
+// that same native operation's original deadline; never replay an operation or
+// infer completion of a previously retained maintenance intent here.
+fn start_completion_report(
+    store: &Store,
+    root: &Path,
+    expected: &Snapshot,
+    cancel: &CancellationToken,
+    until: std::time::Instant,
+) -> Result<Report, Failure> {
+    start_completion_report_with(
+        expected,
+        cancel,
+        until,
+        || report(Some(store), root),
+        || store.snapshot(),
+        std::time::Instant::now,
+        std::thread::sleep,
+    )
+}
+
+fn start_completion_report_with(
+    expected: &Snapshot,
+    cancel: &CancellationToken,
+    until: std::time::Instant,
+    mut read: impl FnMut() -> Result<Report, Failure>,
+    mut scope: impl FnMut() -> io::Result<Snapshot>,
+    mut now: impl FnMut() -> std::time::Instant,
+    mut wait: impl FnMut(std::time::Duration),
+) -> Result<Report, Failure> {
+    let mut last_busy = None;
+    loop {
+        if cancel.is_cancelled() {
+            return Err(Failure::Cancelled);
+        }
+        if now() >= until {
+            return last_busy.ok_or(Failure::NativeTimeout);
+        }
+        let before = scope();
+        if cancel.is_cancelled() {
+            return Err(Failure::Cancelled);
+        }
+        if now() >= until {
+            return Err(Failure::NativeTimeout);
+        }
+        if before.map_err(|error| observation_failure(error, ObservationBoundary::FinalScope))?
+            != *expected
+        {
+            return Err(Failure::ScopeChanged);
+        }
+        let current = read();
+        if cancel.is_cancelled() {
+            return Err(Failure::Cancelled);
+        }
+        if now() >= until {
+            return Err(Failure::NativeTimeout);
+        }
+        let current = current?;
+        if current.scope != Scope::Present(expected.clone().into()) {
+            return Err(Failure::ScopeChanged);
+        }
+        let after = scope();
+        if cancel.is_cancelled() {
+            return Err(Failure::Cancelled);
+        }
+        if now() >= until {
+            return Err(Failure::NativeTimeout);
+        }
+        if after.map_err(|error| observation_failure(error, ObservationBoundary::FinalScope))?
+            != *expected
+        {
+            return Err(Failure::ScopeChanged);
+        }
+        if current.failure
+            != Some(Failure::Observation {
+                boundary: ObservationBoundary::RunHistory,
+                kind: io::ErrorKind::WouldBlock,
+            })
+        {
+            return Ok(current);
+        }
+        last_busy = Some(current);
+        wait(
+            until
+                .saturating_duration_since(now())
+                .min(std::time::Duration::from_millis(25)),
+        );
+    }
+}
+
 fn report_with_run_history(
     store: Option<&Store>,
     root: &Path,
@@ -1343,28 +1433,31 @@ impl Native {
                 verify(Some(store), &request.expected)?;
                 let services = Services::current_user(store, &request.root).map_err(failure)?;
                 let stage = services.reopen_stage(expected.epoch).map_err(failure)?;
-                let observation = {
+                let complete = |observation: festerm_host_setup::services::Observation, until| {
+                    start_completion_report(store, &request.root, expected.as_ref(), cancel, until)
+                        .map(|mut result| {
+                            result.process = Some(format!("{:?}", observation.process));
+                            result
+                        })
+                };
+                let mut result = {
                     #[cfg(target_os = "macos")]
                     {
-                        festerm_host_setup::desktop_start::start(
+                        festerm_host_setup::desktop_start::start_with_completion(
                             store,
                             &request.root,
                             &stage,
                             expected.as_ref(),
                             cancel,
+                            complete,
                         )
                     }
                     #[cfg(not(target_os = "macos"))]
                     {
-                        services.start(&stage, expected.epoch)
+                        services.start_with_completion(&stage, expected.epoch, complete)
                     }
                 }
-                .map_err(failure)?;
-                let mut result = report(Some(store), &request.root)?;
-                if result.scope != request.expected {
-                    return Err(Failure::ScopeChanged);
-                }
-                result.process = Some(format!("{:?}", observation.process));
+                .map_err(failure)??;
                 public_owner(&mut result, owner)?;
                 Ok(result)
             }

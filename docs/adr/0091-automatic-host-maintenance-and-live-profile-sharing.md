@@ -70,6 +70,13 @@ its original twelve-observation budget. Listening completes it; a stopped,
 failed or exhausted observation exposes an actionable failure. Cached absence
 never starts a new watch or a native mutation.
 
+After a successful native Start, ancillary run-history contention may be
+reobserved within that same operation's original absolute deadline. Only
+`RunHistory/WouldBlock` is retried; the full protected snapshot and cancellation
+are checked before and after each read. No native operation is repeated, and
+other refusals or expiry remain failures. This completion read does not settle
+or replay an earlier uncertain maintenance checkpoint.
+
 ## Alternatives considered
 
 - Hiding manual controls alone leaves the duplicate-shell and lifecycle defects.
@@ -97,6 +104,10 @@ and may report that in-place profile sharing is unsupported.
   explicit Off after failure, checkpoint/scope mismatch refusal, same-source
   Off/On and old-capability refusal, and Desktop/mobile live-profile dispatch
   and layout regressions. See the traceability registry for exact test names.
+  Start completion additionally covers real history-lock contention, unchanged
+  scope, the original deadline, cancellation and non-contention refusals without
+  replaying the effect. Component coverage does not attribute an earlier native
+  checkpoint failure.
 - **Native/manual evidence required:** `DT-05` and `DT-08`: isolated signed host
   setup/update/failure recovery and live profile toggle with unchanged shell
   identity. New evidence must retain platform/build attribution.

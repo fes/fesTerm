@@ -49,6 +49,9 @@ const TERMINAL_CONTENT_MARGIN: egui::Margin =
 /// commands without exposing a session backend to the presentation crate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TerminalViewOptions {
+    /// Optional application-owned grid bound for the current session. The
+    /// pixel viewport stays unchanged; unused space retains its background.
+    pub maximum_dimensions: Option<Dimensions>,
     /// The current session can accept a paste through its ordered input path.
     pub paste_available: bool,
     /// Application-owned foreground UI permits terminal keyboard and pointer
@@ -97,6 +100,7 @@ pub struct TerminalViewOptions {
 impl Default for TerminalViewOptions {
     fn default() -> Self {
         Self {
+            maximum_dimensions: None,
             paste_available: true,
             terminal_input_enabled: true,
             keyboard_input_enabled: true,
@@ -1250,7 +1254,15 @@ impl TerminalView {
             width: available.x,
             height: available.y,
         };
-        let calculated = dimensions_from_viewport(viewport, metrics);
+        let calculated = dimensions_from_viewport(viewport, metrics).map(|dimensions| {
+            options.maximum_dimensions.map_or(dimensions, |maximum| {
+                Dimensions::new(
+                    dimensions.columns().min(maximum.columns()),
+                    dimensions.rows().min(maximum.rows()),
+                )
+                .expect("clamping valid dimensions preserves validity")
+            })
+        });
         self.diagnostics.calculated_dimensions = calculated;
         if let Some(dimensions) = calculated {
             let requested = if sink.terminal_resizes_owned_by_backend() {
@@ -5781,6 +5793,73 @@ mod tests {
     }
 
     #[test]
+    fn maximum_dimensions_caps_backend_resize_and_preserves_unconstrained_viewport() {
+        #[derive(Default)]
+        struct BackendSink(Vec<Dimensions>);
+        impl EncodedInputSink for BackendSink {
+            fn record_encoded_input(&mut self, _: &[u8]) {}
+            fn terminal_resizes_owned_by_backend(&self) -> bool {
+                true
+            }
+            fn record_terminal_resize(&mut self, dimensions: Dimensions) {
+                self.0.push(dimensions);
+            }
+        }
+        let maximum = Dimensions::new(256, 128).unwrap();
+        let mut calculated = Vec::new();
+        let mut grids = Vec::new();
+        for limit in [Some(maximum), None] {
+            let mut harness = Harness::builder()
+                .with_size(Vec2::new(4000.0, 3000.0))
+                .build_ui_state(
+                move |ui, (view, terminal, sink): &mut (TerminalView, Terminal, BackendSink)| {
+                    view.show_with_options(
+                        ui,
+                        terminal,
+                        sink,
+                        TerminalViewOptions {
+                            maximum_dimensions: limit,
+                            ..Default::default()
+                        },
+                    );
+                },
+                (
+                    TerminalView::default(),
+                    terminal(20, 6),
+                    BackendSink::default(),
+                ),
+            );
+            harness.run();
+            let (view, terminal, sink) = harness.state_mut();
+            assert_eq!(sink.0.len(), 1);
+            let requested = sink.0[0];
+            assert_eq!(view.diagnostics().calculated_dimensions, Some(requested));
+            if let Some(maximum) = limit {
+                assert_eq!(requested, maximum);
+            } else {
+                assert!(requested.columns() > maximum.columns());
+                assert!(requested.rows() > maximum.rows());
+            }
+            assert_eq!(terminal.dimensions(), Dimensions::new(20, 6).unwrap());
+            view.apply_terminal_resize(terminal, requested);
+            harness.run();
+            harness.run();
+            let (view, terminal, sink) = harness.state();
+            assert_eq!(terminal.dimensions(), requested);
+            assert_eq!(
+                sink.0,
+                vec![requested],
+                "acknowledged resize must not repeat"
+            );
+            calculated.push(requested);
+            grids.push(view.diagnostics().grid_rect.unwrap());
+        }
+        assert!(calculated[0].columns() < calculated[1].columns());
+        assert!(grids[0].width() < grids[1].width());
+        assert!(grids[0].height() < grids[1].height());
+    }
+
+    #[test]
     fn terminal_shift_tab_routes_backtab_presses_repeats_and_not_releases() {
         for alternate in [false, true] {
             for application_modes in [false, true] {
@@ -7103,6 +7182,7 @@ mod tests {
                         &mut state.terminal,
                         &mut state.sink,
                         TerminalViewOptions {
+                            maximum_dimensions: None,
                             paste_available: false,
                             terminal_input_enabled: true,
                             keyboard_input_enabled: true,
@@ -7148,6 +7228,7 @@ mod tests {
                         &mut state.terminal,
                         &mut state.sink,
                         TerminalViewOptions {
+                            maximum_dimensions: None,
                             paste_available: false,
                             terminal_input_enabled: true,
                             keyboard_input_enabled: false,

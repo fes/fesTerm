@@ -129,7 +129,7 @@ pub(crate) fn decode_size(bytes: &[u8]) -> io::Result<TerminalSize> {
         .iter()
         .map(|p| u16::from_be_bytes([p[0], p[1]]))
         .collect();
-    if values[0] > 256 || values[1] > 128 {
+    if values[0] > MAX_TERMINAL_COLUMNS || values[1] > MAX_TERMINAL_ROWS {
         return Err(invalid());
     }
     TerminalSize::with_pixels(values[0], values[1], values[2], values[3]).map_err(|_| invalid())

@@ -997,6 +997,14 @@ reserved attachment ticket/lease outcome. Pending recovery is never success.
 Initial snapshots use the existing 8 MiB codec ceiling and a separate single
 transaction slot; terminal chunks remain 64 KiB and live queued bytes remain
 512 KiB/client and 2 MiB aggregate. SyncScrollback remains capped at 512 KiB.
+The client rejects larger live history changes before queuing a frame, so a
+caller can handle that refusal without losing the existing attachment. The
+separate snapshot and declared-history limits do not enlarge this live limit.
+Remote terminal grids remain bounded to 256 columns by 128 rows. Desktop and
+mobile tunnel views constrain their resize requests to that grid before
+dispatch; ordinary local and SSH views retain their normal viewport sizing.
+Both asynchronous and queued HOST clients refuse larger SDK resize requests
+locally, leaving the adopted stream usable for a later supported request.
 The transaction slot follows actual native reader work through recovered-model,
 frame and pending-adoption ownership, including cancellation and late completion;
 all copies release before Live. The negotiated native payload/decode limit and

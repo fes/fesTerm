@@ -474,6 +474,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> LiveTerminal<S> {
         if !self.usable {
             return Err(Error::Closed);
         }
+        if size.columns() > MAX_TERMINAL_COLUMNS || size.rows() > MAX_TERMINAL_ROWS {
+            return Err(festerm_host_protocol::ContractError::Limit.into());
+        }
         let _bytes = self.permit.reserve_terminal_bytes(8)?;
         self.usable = false;
         write(&mut self.stream, RESIZE, &crate::wire::encode_size(size)).await?;
