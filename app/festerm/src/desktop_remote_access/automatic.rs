@@ -632,6 +632,217 @@ mod tests {
     }
 
     #[test]
+    fn automatic_step_failures_reopen_original_journal_without_replay_or_restore() {
+        for failed in [Operation::Disable, Operation::Update, Operation::Enable] {
+            for report_failure in [false, true] {
+                for effect_committed in [false, true] {
+                    let directory = storage::private_test_directory();
+                    let (request, mut state) = fixture(directory.path(), true, "0.0.1");
+                    let mut calls = Vec::new();
+                    let (progress, _) = mpsc::sync_channel(8);
+                    let outcome = execute_with(
+                        request.clone(),
+                        &CancellationToken::new(),
+                        progress,
+                        |step, _, _| {
+                            calls.push(step.operation);
+                            assert_eq!(step.expected, state.scope);
+                            if step.operation == Operation::Refresh {
+                                return Ok(report_copy(&state));
+                            }
+                            // Read the actual durable checkpoint without trying
+                            // to acquire its already-held maintenance lock.
+                            let private =
+                                storage::private_directory(directory.path(), false).unwrap();
+                            let bytes =
+                                storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap();
+                            let intent: Intent = serde_json::from_slice(&bytes).unwrap();
+                            assert!(intent.in_flight);
+                            assert!(intent.desired);
+                            assert_eq!(Scope::Present(Arc::new(intent.expected)), state.scope);
+                            if step.operation != failed || effect_committed {
+                                let Scope::Present(snapshot) = &mut state.scope else {
+                                    panic!("snapshot");
+                                };
+                                let snapshot = Arc::make_mut(snapshot);
+                                match step.operation {
+                                    Operation::Disable => {
+                                        snapshot.phase = Phase::Disabled;
+                                        snapshot.epoch += 1;
+                                    }
+                                    Operation::Update => {
+                                        state.release.as_mut().unwrap().recorded_version =
+                                            festerm_host_setup::VERSION.into();
+                                    }
+                                    Operation::Enable => {
+                                        snapshot.phase = Phase::Provisioned;
+                                        snapshot.epoch += 1;
+                                        snapshot.settings = step.draft.settings().unwrap();
+                                    }
+                                    _ => panic!("unexpected mutation"),
+                                }
+                            }
+                            if step.operation == failed {
+                                if !report_failure {
+                                    return Err(Failure::SignedBundle);
+                                }
+                                let mut result = report_copy(&state);
+                                result.failure = Some(Failure::SignedBundle);
+                                return Ok(result);
+                            }
+                            Ok(report_copy(&state))
+                        },
+                    );
+                    match outcome {
+                        Ok(report) => {
+                            assert!(report_failure);
+                            assert_eq!(report.failure, Some(Failure::SignedBundle));
+                        }
+                        Err(error) => {
+                            assert!(!report_failure);
+                            assert_eq!(error, Failure::SignedBundle);
+                        }
+                    }
+                    let expected = [
+                        Operation::Refresh,
+                        Operation::Disable,
+                        Operation::Update,
+                        Operation::Enable,
+                    ];
+                    let failed_index = expected.iter().position(|step| *step == failed).unwrap();
+                    assert_eq!(calls, expected[..=failed_index]);
+                    let private = storage::private_directory(directory.path(), false).unwrap();
+                    let checkpoint =
+                        storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap();
+                    // Reopen after execute_with releases its journal owner.
+                    {
+                        let journal = Journal::open(directory.path()).unwrap().unwrap();
+                        let intent = journal.read().unwrap().unwrap();
+                        assert!(intent.in_flight);
+                        assert!(intent.desired);
+                    }
+                    let refreshed = refresh_report(directory.path(), report_copy(&state)).unwrap();
+                    assert_eq!(refreshed.failure, Some(Failure::Reconciliation));
+                    assert_eq!(refreshed.automatic_desired, None);
+                    let mut restart = request;
+                    restart.expected = state.scope.clone();
+                    restart.release = state.release.clone();
+                    let (progress, _) = mpsc::sync_channel(8);
+                    let mut restart_calls = Vec::new();
+                    let reopened = execute_with(
+                        restart,
+                        &CancellationToken::new(),
+                        progress,
+                        |step, _, _| {
+                            restart_calls.push(step.operation);
+                            Ok(report_copy(&state))
+                        },
+                    )
+                    .unwrap();
+                    assert_eq!(restart_calls, [Operation::Refresh]);
+                    assert_eq!(reopened.failure, Some(Failure::Reconciliation));
+                    assert_eq!(reopened.automatic_desired, None);
+                    assert_eq!(
+                        storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap(),
+                        checkpoint,
+                        "uncertain {failed:?} must retain its original checkpoint"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn automatic_retained_intent_rejects_foreign_identity_release_and_target_version() {
+        for changed in [
+            "installation",
+            "host",
+            "account",
+            "tunnel",
+            "incarnation",
+            "key",
+            "origin",
+            "release",
+            "target_version",
+        ] {
+            let directory = storage::private_test_directory();
+            let (request, state) = fixture(directory.path(), true, "0.0.1");
+            let Scope::Present(snapshot) = &state.scope else {
+                panic!("snapshot");
+            };
+            let mut intent = Intent {
+                schema: 1,
+                desired: true,
+                expected: (**snapshot).clone(),
+                approved: snapshot.settings.clone(),
+                release: release_identity(&state),
+                target_version: festerm_host_setup::VERSION.into(),
+                in_flight: false,
+            };
+            let binding = intent.expected.binding.as_mut().unwrap();
+            match changed {
+                "installation" => intent.expected.installation = uuid::Uuid::new_v4().to_string(),
+                "host" => binding.host_id = uuid::Uuid::new_v4().to_string(),
+                "account" => binding.account = "github:43".into(),
+                "tunnel" => binding.qualified_tunnel = "other/tunnel".into(),
+                "incarnation" => binding.cloud_incarnation = "other-incarnation".into(),
+                "key" => binding.host_key_fingerprint = "other-fingerprint".into(),
+                "origin" => intent.expected.origin = Origin::Headless,
+                "release" => intent.release.push_str("changed-release"),
+                "target_version" => intent.target_version = "99.0.0".into(),
+                _ => unreachable!(),
+            }
+            {
+                let journal = Journal::open(directory.path()).unwrap().unwrap();
+                journal.write(&intent).unwrap();
+            }
+            let private = storage::private_directory(directory.path(), false).unwrap();
+            let checkpoint = storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap();
+            let refreshed = refresh_report(directory.path(), report_copy(&state)).unwrap();
+            assert_eq!(refreshed.scope, state.scope, "{changed}");
+            assert_eq!(
+                refreshed.failure,
+                Some(Failure::Reconciliation),
+                "{changed}"
+            );
+            assert_eq!(refreshed.automatic_desired, None, "{changed}");
+            for desired in [true, false] {
+                // Explicit Off may ignore obsolete release/version metadata for
+                // the SAME host; a foreign identity can never authorize it.
+                if !desired && matches!(changed, "release" | "target_version") {
+                    continue;
+                }
+                let mut request = request.clone();
+                request.operation = Operation::ApplyAccess(desired);
+                let (progress, _) = mpsc::sync_channel(8);
+                let mut calls = Vec::new();
+                let result = execute_with(
+                    request,
+                    &CancellationToken::new(),
+                    progress,
+                    |step, _, _| {
+                        calls.push(step.operation);
+                        Ok(report_copy(&state))
+                    },
+                );
+                assert_eq!(calls, [Operation::Refresh], "{changed}");
+                if desired {
+                    let result = result.unwrap();
+                    assert_eq!(result.failure, Some(Failure::Reconciliation), "{changed}");
+                    assert_eq!(result.automatic_desired, None, "{changed}");
+                } else {
+                    assert!(matches!(result, Err(Failure::ScopeChanged)), "{changed}");
+                }
+            }
+            assert_eq!(
+                storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap(),
+                checkpoint,
+                "{changed} must not retarget or discard the original journal"
+            );
+        }
+    }
+
+    #[test]
     fn automatic_updates_disabled_host_without_enabling_or_persisting_on() {
         let directory = storage::private_test_directory();
         let (request, mut state) = fixture(directory.path(), false, "0.0.1");

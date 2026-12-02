@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "d42f6f0ceebb37199ef8042e903adddf41e66c7462a1cd135b230eff2ac963d8"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "1855ba5f410ec3f6846e1b2e75c0bb9e3f91dd46d8759600e12ff381a9eb9d10"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns packaged desktop update gating, native-window and Finder/menu bridges, and OS-specific wake monitoring for desktop builds.
+This domain owns packaged desktop update gating, native-window and Finder/menu bridges, and platform wake monitoring for desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -14,10 +14,12 @@ Use for: Which packaged build can self-update and what install gate does it enfo
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker selects developer, managed, or self-updating gate.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Owns verification-key gating, scheduling, and install-worker flow.
+- [`packaging/README.md`](../../packaging/README.md) — Release packaging requires the installation marker and updater public key.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packages reject missing verification keys.
 - [`known_self_update_formats_are_installable`](../../app/festerm/src/updates.rs) — Only app, appimage, and nsis installs self-update.
+- [`packaging/README.md`](../../packaging/README.md) — Packaged releases require FESTERM_INSTALLATION_KIND and FESTERM_UPDATE_PUBLIC_KEY.
 
 Caveats:
 - Developer builds disable update checks by design.
