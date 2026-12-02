@@ -80,6 +80,7 @@ try {
         $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
     Set-Acl -LiteralPath $root -AclObject $acl
     $parentVolume = @(Get-Volume -FilePath $root)
+    Record 'parent-volume-capacity' @{ count = $parentVolume.Count; volumes = @($parentVolume | ForEach-Object { @{ filesystem = [string]$_.FileSystemType; freeBytes = $_.SizeRemaining } }); requiredFreeBytes = 12GB }
     if ($parentVolume.Count -ne 1 -or $parentVolume[0].FileSystemType -ne 'NTFS' -or
         $parentVolume[0].SizeRemaining -lt 12GB) { throw 'Need NTFS parent and 12 GiB free for bounded images.' }
     $ntfsRoot = Join-Path $root 'allowed'
