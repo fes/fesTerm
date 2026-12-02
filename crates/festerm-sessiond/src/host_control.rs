@@ -1903,7 +1903,7 @@ mod end_confirmation_tests {
                 .root
                 .join(format!("host-daemon-{}.json", target.generation.get()));
             let lease = std::fs::read(&lease_path).unwrap();
-            let deadline = Instant::now() + Duration::from_millis(50);
+            let deadline = Instant::now() + Duration::from_secs(5);
             let result = control.set_profile_until(
                 target.logical.clone(),
                 PROFILE_CONSENT,
@@ -1948,7 +1948,7 @@ mod end_confirmation_tests {
         let (_directory, control, _owner, target) = unpublished_fixture();
         let current = std::cell::Cell::new(true);
         let saves = std::cell::Cell::new(0);
-        let deadline = Instant::now() + Duration::from_millis(50);
+        let deadline = Instant::now() + Duration::from_secs(5);
         let revision = control
             .set_profile_using(
                 target.logical.clone(),

@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "6a8569f4ad561659225f7340d4d1c941698333a906dc5121d95471abd41cdd3c"} -->
+<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "80858253b242edffbce13c5a50bc933d6d7683e5b925e3f934f66ac6fa6b88f8"} -->
 # Sessions, PTY, serial, and persistence daemon
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,11 +12,12 @@ Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
 Use for: Which lifecycle, queue, and reply rules apply to every session backend?
 
-- [`SessionEvent`](../../crates/festerm-session/src/lib.rs) — Lifecycle, output, resize, recovery, and control events in app order.
-- [`Session`](../../crates/festerm-session/src/lib.rs) — Runtime-neutral backend API and reply-ownership contract.
+- [`SessionEvent`](../../crates/festerm-session/src/lib.rs) — Lifecycle, output, resize, recovery, and control ordering
+- [`SessionLifecycle`](../../crates/festerm-session/src/lib.rs) — Terminal and reconnect state transitions
+- [`Session`](../../crates/festerm-session/src/lib.rs) — Runtime-neutral backend contract and reply ownership
 
 Evidence:
-- [`automation_epoch_transitions_serialize_with_admission`](../../crates/festerm-session/src/lib.rs) — Proves lifecycle and admission epochs stay ordered across transitions.
+- [`automation_epoch_transitions_serialize_with_admission`](../../crates/festerm-session/src/lib.rs) — Lifecycle and admission epochs stay ordered across transitions
 
 Caveats:
 - Events never mutate Terminal directly.
@@ -27,11 +28,11 @@ Caveats:
 
 Use for: How does the daemon persist, reconnect, and recover named sessions?
 
-- [`PersistentSession`](../../crates/festerm-sessiond/src/lib.rs) — Daemon-backed client for resume, reconnect, and recovery sync.
-- [`mirror_terminal_output`](../../crates/festerm-sessiond/src/main.rs) — Backend-owned mirror drains replies while ingesting terminal bytes.
+- [`PersistentSession`](../../crates/festerm-sessiond/src/lib.rs) — Daemon-backed client for resume, reconnect, and recovery sync
+- [`mirror_terminal_output`](../../crates/festerm-sessiond/src/main.rs) — Backend-owned mirror drains replies while ingesting terminal bytes
 
 Evidence:
-- [`native_discovery_churn_reconnect_pins_generation_and_explicit_registry`](../../crates/festerm-sessiond/tests/native_daemon.rs) — Proves generation pinning and reconnect semantics.
+- [`native_discovery_churn_reconnect_pins_generation_and_explicit_registry`](../../crates/festerm-sessiond/tests/native_daemon.rs) — Generation pinning and reconnect semantics
 
 Caveats:
 - Daemon protocol and recovery schema versions must remain compatible.
@@ -42,11 +43,12 @@ Caveats:
 
 Use for: How are authenticated native bindings stored, imported, and published?
 
-- [`Binding`](../../crates/festerm-sessiond/src/native_binding.rs) — Generation-scoped native binding identity and source authority.
-- [`ImportedBinding`](../../crates/festerm-sessiond/src/host_binding.rs) — Protected host-side import state for a bound session record.
+- [`Binding`](../../crates/festerm-sessiond/src/native_binding.rs) — Generation-scoped native binding identity and source authority
+- [`ImportedBinding`](../../crates/festerm-sessiond/src/host_binding.rs) — Protected host-side import state for a bound session record
+- [`register_bound_profile`](../../crates/festerm-sessiond/src/host_binding.rs) — Associates an authenticated source with a saved profile before publish
 
 Evidence:
-- [`bound_profile_export_off_on_preserves_exact_source_and_writer`](../../crates/festerm-sessiond/src/host_binding.rs) — Validates that a prepared profile remains bound to the exact source and writer.
+- [`bound_profile_export_off_on_preserves_exact_source_and_writer`](../../crates/festerm-sessiond/src/host_binding.rs) — Prepared profile remains bound to the exact source and writer
 
 Caveats:
 - Record and source identity must match the current private-root authority.
@@ -57,11 +59,12 @@ Caveats:
 
 Use for: How are attachment, lease renewal, and stop states coordinated for a generation?
 
-- [`SessionControl`](../../crates/festerm-sessiond/src/host_control.rs) — Protected host catalog and attachment admission state machine.
-- [`DaemonLease`](../../crates/festerm-sessiond/src/host_lease.rs) — Persisted generation lease, attachment ticket, and revoke state.
+- [`SessionControl`](../../crates/festerm-sessiond/src/host_control.rs) — Protected host catalog and attachment admission state machine
+- [`DaemonLease`](../../crates/festerm-sessiond/src/host_lease.rs) — Persisted generation lease, attachment ticket, and revoke state
+- [`DaemonWatch`](../../crates/festerm-sessiond/src/host_lease.rs) — Supervisor guarding deadlines and restart-safe stop decisions
 
 Evidence:
-- [`lease_supervisor_restart_and_busy_storage_cannot_restart_expired_grace`](../../crates/festerm-sessiond/src/host_lease.rs) — Proves restart-safe lease supervision and contention handling.
+- [`lease_supervisor_restart_and_busy_storage_cannot_restart_expired_grace`](../../crates/festerm-sessiond/src/host_lease.rs) — Restart-safe lease supervision and contention handling
 
 Caveats:
 - Per-generation grant and lease states must stay in sync under lock.
@@ -72,11 +75,11 @@ Caveats:
 
 Use for: How does the app apply output, resize, and recovery events in wire order?
 
-- [`SessionController`](../../app/festerm/src/session_controller.rs) — App-owned terminal writer with pending input and generation tracking.
-- [`pump_session_events`](../../app/festerm/src/session_controller.rs) — Applies output, resize, recovery, and lifecycle events in order.
+- [`SessionController`](../../app/festerm/src/session_controller.rs) — App-owned terminal writer with pending input and generation tracking
+- [`pump_session_events`](../../app/festerm/src/session_controller.rs) — Applies output, resize, recovery, and lifecycle events in order
 
 Evidence:
-- [`authoritative_resize_and_output_are_applied_in_wire_order_without_duplicate_replies`](../../app/festerm/src/session_controller.rs) — Proves output and resize ordering while suppressing duplicate backend replies.
+- [`authoritative_resize_and_output_are_applied_in_wire_order_without_duplicate_replies`](../../app/festerm/src/session_controller.rs) — Output and resize ordering while suppressing duplicate backend replies
 
 Caveats:
 - terminal_replies_owned_by_backend blocks duplicate forwarding.
