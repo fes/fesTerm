@@ -1009,15 +1009,57 @@ mod native_routes {
                 takeover: false,
             },
         );
-        let (pending, server) = pending_once_with_backend(
-            &fixture,
-            &request,
-            &budgets,
-            &scheduler,
-            Arc::new(terminal_backend),
+        // Ensure does not promise a quiescent daemon lease. Force one refusal
+        // before reservation, then reuse this exact request and observer backend
+        // for the same bounded readiness wait used by the other native fixtures.
+        let directory = storage::private_directory(&fixture.root, false).unwrap();
+        let file = storage::open_private_file(
+            &directory,
+            std::path::Path::new(&format!("host-daemon-{}.lock", target.generation.get())),
+            false,
         )
-        .await;
-        let mut pending = pending.unwrap();
+        .unwrap();
+        let lock_deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            match fs2::FileExt::try_lock_exclusive(&file) {
+                Ok(()) => break,
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::WouldBlock
+                        && Instant::now() < lock_deadline =>
+                {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                Err(error) => panic!("owned initial admission lock: {error:?}"),
+            }
+        }
+        let mut initial_busy = Some(file);
+        let terminal_backend = Arc::new(terminal_backend);
+        let deadline = Instant::now() + Duration::from_secs(8);
+        let (mut pending, server) = loop {
+            let (pending, server) = pending_once_with_backend(
+                &fixture,
+                &request,
+                &budgets,
+                &scheduler,
+                terminal_backend.clone(),
+            )
+            .await;
+            if matches!(pending, Err(Error::Refused(Refusal::Busy))) && Instant::now() < deadline {
+                assert!(server.await.unwrap().is_err());
+                if let Some(file) = initial_busy.take() {
+                    assert_eq!(reads.load(Ordering::SeqCst), 0);
+                    assert_eq!(forced_busy.load(Ordering::SeqCst), 0);
+                    let unreserved = fixture.checkpoint(&lease_name, 4096);
+                    assert!(unreserved["pending"].is_null());
+                    assert_eq!(unreserved["writer_epoch"].as_u64().unwrap(), original_epoch);
+                    drop(file);
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            } else {
+                break (pending.unwrap(), server);
+            }
+        };
+        assert!(initial_busy.is_none(), "initial contention was exercised");
         pending.take_snapshot().unwrap();
         let adopted = pending.adopt(&CancellationToken::new()).await;
         let mut terminal = match adopted {
