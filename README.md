@@ -292,8 +292,12 @@ prior campaigns do not qualify this new automatic composition.
 The [signed 0.17.35 native component record](validation/dev-tunnels/host-upgrade-0.17.35-components.json)
 records Linux Off cases, Windows corrupt-record refusal and Off upgrade, and
 Mac On upgrade plus wide attachment to an original Windows shell. It retains
-the first Windows ON Busy failure and Mac export re-enable refusal; signed
-0.17.36 Windows fix qualification and wider native acceptance remain pending.
+the first Windows ON Busy failure and Mac export re-enable refusal.
+The [signed 0.17.36 component record](validation/dev-tunnels/host-upgrade-0.17.36-components.json)
+qualifies the Windows automatic On upgrade and Off/On fix, Mac Off-preserving
+upgrade, and a fresh Mac client attachment to the original Windows shell.
+The Mac profile re-enable correction still requires signed 0.17.37 native
+qualification; broader pathological-upgrade acceptance remains separate.
 The default `local-host-settings` feature alone composes this local authority;
 `--no-default-features --features experimental-dev-tunnels` retains the
 client-safe metadata/fingerprint boundary. Signed-bundle usability and real
