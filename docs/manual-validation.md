@@ -8787,5 +8787,9 @@ routing changes or publishing a replacement launch recipe. When no shell
 exists, verify explicit Start & Connect; an already-listed logical live shell
 must offer only Connect. New host shell stays separate and capability-gated.
 Automated tests cover deterministic controller, journal, daemon and dispatch
-boundaries; signed native lifecycle, visual/usability and actual service
-acceptance remain distinct pending evidence.
+boundaries, including step failures across Disable/Update/restore Enable and
+reopened records with changed host, account, origin, release or target version.
+These modeled faults do not prove native process-crash recovery. Fresh installed
+upgrade and pathological recovery qualification is tracked in [#1000](https://github.com/fes/fesTerm/issues/1000);
+signed native lifecycle, visual/usability and actual service acceptance remain
+distinct pending evidence.
