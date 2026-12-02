@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c72bf122735f0c9ed3dacf5097ef24770ba0b3c095d453614c0c9a6809d3114f"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "a5d8af768ced0714b56ccd804cf73f1d80697b9112696e98d6636c67eeccd325"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns packaged desktop update gating, live native-window smoke validation, macOS Finder/menu bridges, and OS-specific wake logic for desktop builds.
+Owns packaged desktop update gating, live native-window validation, macOS Finder/menu bridges, and OS-specific wake logic for desktop builds.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 

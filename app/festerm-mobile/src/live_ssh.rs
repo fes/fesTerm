@@ -326,11 +326,9 @@ impl LiveSsh {
 
     pub(super) fn input_enabled(&self) -> bool {
         #[cfg(feature = "host-clients")]
-        if self
-            .host
-            .as_ref()
-            .is_some_and(|host| host.lifecycle() != SessionLifecycle::Running)
-        {
+        if self.host.as_ref().is_some_and(|host| {
+            host.lifecycle() != SessionLifecycle::Running || host.background_paused()
+        }) {
             return false;
         }
         self.running
@@ -408,6 +406,20 @@ impl LiveSsh {
         self.pending_resize = None;
         self.status = "HOST attachment retiring; no End session was issued";
         Some((host, self.context.clone()))
+    }
+
+    #[cfg(feature = "host-clients")]
+    pub(super) fn suspend_preserving_host(&mut self, privacy: &super::host_clients::Privacy) {
+        self.pending_resize = None;
+        if self
+            .host
+            .as_ref()
+            .is_some_and(|host| privacy.retains_shell(host))
+        {
+            self.probe = None;
+            return;
+        }
+        self.suspend();
     }
 
     /// Native callback: retain established tunnels, cancel any old check and gate input.

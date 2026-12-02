@@ -1,8 +1,9 @@
 # Bounded background shell continuity investigation
 
-Item 27 of [the work queue](https://github.com/fes/fesTerm/issues/778) is an
-investigation, not authorization to change shell execution. It follows item 26
-background transfers and their accepted native components.
+Item 27 of [the work queue](https://github.com/fes/fesTerm/issues/778) originally
+completed as an investigation. The owner subsequently authorized the bounded
+30-second prototype in [ADR0092](adr/0092-bounded-mobile-shell-background-grace.md).
+It follows item26 background transfers and retains their separate ownership.
 
 ## Recommendation
 
@@ -13,8 +14,9 @@ connections. Plain SSH reconnects as a new connection; preserving shell state
 requires an independently configured server-side multiplexer or equivalent.
 
 The legacy parked tunnel route might retain its socket briefly, but background
-socket survival has not been measured here. Ordinary HOST and plain SSH retire
-on native suspension even when a real transfer keeps the process running.
+socket survival has not been measured here. Ordinary plain SSH retires on native suspension even when a real transfer keeps the
+process running. Ordinary HOST may use only its separately granted finite grace
+under ADR0092.
 Legacy parking is best-effort transport behavior, not a background-runtime
 entitlement or permission to send shell input. Preserve the current native
 privacy cuts, account checks, and explicit session binding.
@@ -26,7 +28,9 @@ app is foregrounded, with real progress, cancellation and completion. A finite
 UIKit assertion allows critical work already in progress to finish. Neither
 documents an idle interactive socket as an eligible ongoing task. App Review
 Guidelines section 2.5.4 also requires background services to serve their intended
-purpose. These APIs do not justify a background-shell feature.
+purpose. These APIs do not establish eligibility for idle or indefinite background
+shells. ADR0092 separately authorizes only a bounded prototype, with native and
+platform-policy acceptance still open.
 
 Sources: [Apple continued processing](https://developer.apple.com/documentation/BackgroundTasks/performing-long-running-tasks-on-ios-and-ipados),
 [finite background time](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time),
@@ -61,15 +65,20 @@ transport continuity. The owner-confirmed physical iPhone
 qualifies file recovery only. No new physical shell or battery observations
 were collected for this investigation.
 
-The current mobile shell path cancels ordinary HOST connections and stops plain
-SSH on native suspension. Legacy tunnel parking uses a foreground liveness check.
+The baseline mobile shell path cancels ordinary HOST connections and stops plain
+SSH on native suspension; ADR0092 adds only the explicitly bounded exception. Legacy tunnel parking uses a foreground liveness check.
 HOST recovery checks current foreground/unlock and exact target/binding, attaches
 only to the original session, and does not carry pending input or resize across
 connections. Existing native observations support preserving this behavior.
 
 ## Disposition and any future prototype
 
-The investigation is complete with no new background-shell runtime enabled.
+The investigation is complete. The subsequently authorized iOS prototype may
+request one separate finite UIKit assertion for an existing adopted HOST shell,
+capped at 30 seconds and earlier system expiry. Foreground work/input still
+retires immediately. Unsupported platforms retain immediate retirement. Native
+MOB-15 qualification and platform eligibility remain open; no physical result
+or general idle-socket entitlement is inferred from implementation.
 A future Android specialUse prototype needs a separate product decision and
 platform eligibility review. It is not an unfinished item 26 implementation.
 

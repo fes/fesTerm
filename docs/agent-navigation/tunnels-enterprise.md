@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8724680dc6e7a93f6158098d3b24c022b2e548f6d273b65da7a9d8d67b439bbb"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "33cc242562776b200756b37f8cae0b64f586bcf0f8fbcc8780795698bfc4b922"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -13,7 +13,7 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 Use for: A desktop host must approve settings before serving ordinary or file-access clients.
 
 - [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Approved host settings and filesystem policy before enable.
-- [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — Fresh ordinary policy and readiness checks for remote access.
+- [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — Provider-authenticated ordinary policy and readiness checks.
 
 Evidence:
 - [`host_desktop_consent_atomically_binds_settings_and_exact_snapshot`](../../crates/festerm-host-setup/src/lifecycle.rs) — Binds approval to the exact snapshot and rejects drift.
@@ -28,8 +28,8 @@ Caveats:
 
 Use for: A UI resolves a selected hosted session and the exact host binding behind it.
 
-- [`HostBinding`](../../crates/festerm-tunnel-client/src/service.rs) — Exact selected tunnel host identity and public key.
-- [`Inventory`](../../app/festerm/src/discovery.rs) — Native, tmux, screen, and hosted runtime inventory with periodic refresh.
+- [`HostBinding`](../../crates/festerm-tunnel-client/src/service.rs) — Exact selected tunnel identity and public key.
+- [`Inventory`](../../app/festerm/src/discovery.rs) — Native, tmux, screen, and hosted runtime inventory with refresh.
 
 Evidence:
 - [`changed_inventory_is_published_and_periodic_discovery_continues`](../../app/festerm/src/discovery.rs) — Publishes change and keeps polling alive.
@@ -43,7 +43,7 @@ Caveats:
 
 Use for: A client browses or transfers files through an authorized host boundary.
 
-- [`Policy`](../../crates/festerm-tunnel-bridge/src/file_protocol.rs) — Rooted file policy with allowed locations and write/delete constraints.
+- [`Policy`](../../crates/festerm-tunnel-bridge/src/file_protocol.rs) — Rooted file policy with allowed directories and mutation rules.
 - [`Filesystem`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Validated root traversal and file operations behind the host boundary.
 
 Evidence:

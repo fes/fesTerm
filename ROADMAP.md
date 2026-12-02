@@ -20,6 +20,14 @@ See [the implementation and prerequisite guide](docs/powershell-enterprise.md).
 
 ## Milestone Issue Review
 
+Owner-authorized [#998](https://github.com/fes/fesTerm/issues/998) follows the
+completed item27 investigation with a bounded mobile shell-grace prototype
+([ADR0092](docs/adr/0092-bounded-mobile-shell-background-grace.md)). A separate
+finite iOS grant may retain an already-adopted HOST transport for at most30seconds;
+foreground input/admission still stops. Implementation, fresh CI and physical
+MOB-15 channel/runtime/resource qualification remain separate gates. No Android
+background-service scope or transfer entitlement is added.
+
 Owner-authorized backlog item 26 is tracked by [#991](https://github.com/fes/fesTerm/issues/991)
 and [ADR 0090](docs/adr/0090-mobile-background-transfer-jobs.md). Mobile background
 file jobs, durable recovery and automatic Files view reconnect are implemented

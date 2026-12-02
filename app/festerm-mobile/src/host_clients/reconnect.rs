@@ -413,6 +413,10 @@ impl MobileApp {
                     pending.seed.session = ready.session.id();
                     owner.session = Arc::downgrade(&ready.session);
                     owner.ordinary_lifetime = Some(pending.lifetime.clone());
+                    self.sink
+                        .live
+                        .host
+                        .shell_lifetime(&ready.session, Some(&pending.lifetime));
                     owner.reconnect = Some(pending.seed.clone());
                     let mut replacement = live_ssh::LiveSsh::from_host(ready.session, ctx);
                     if let Some(previous) = self.sink.live.connection.borrow().as_ref() {

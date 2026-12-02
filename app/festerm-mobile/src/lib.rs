@@ -893,9 +893,15 @@ impl SuspensionHandle {
         }
         self.stop_recording();
         if let Some(live) = self.connection.borrow_mut().as_mut() {
+            #[cfg(feature = "host-clients")]
+            live.suspend_preserving_host(&self.host);
+            #[cfg(not(feature = "host-clients"))]
             live.suspend();
         }
         for (_, live) in self.background.borrow_mut().iter_mut() {
+            #[cfg(feature = "host-clients")]
+            live.suspend_preserving_host(&self.host);
+            #[cfg(not(feature = "host-clients"))]
             live.suspend();
         }
     }

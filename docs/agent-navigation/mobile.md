@@ -1,18 +1,18 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "f869fb5fb7ac0c67f9579d8488caabdb19aafd3947e4d29fa4f356039073bd02"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "92d4bd862360f09220927cc907d93609f9540dfd404e1fffae02a50cd60ac303"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Shared mobile runtime for iOS/Android hosts, saved host continuity, and native safety gates for lock, privacy, and JNI ownership transitions.
+Shared mobile runtime for iOS/Android hosts, saved host continuity, and native safety gates around lock, privacy, and ownership transitions.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
 ## Runtime shell
 
-Use for: When the app boots or reattaches after lock/home, trace the native loop and shell bridge setup.
+Use for: When the app boots or reattaches after lock/home and the shell is about to draw.
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — native loop boots and installs lock, window, and keyboard bridges
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — boots the native loop and installs lock, window, and keyboard bridges
 - [`show_tabs`](../../app/festerm-mobile/src/shell.rs) — renders the tab shell only after native bridges exist
 
 Evidence:
@@ -45,11 +45,11 @@ Caveats:
 Use for: When a saved host profile resumes, attaches, or chooses create/attach/review behavior, inspect continuity rules.
 
 - [`connect_saved_host_profile`](../../app/festerm-mobile/src/host_clients.rs) — loads a saved recipe and continues offline host flow without minting authority
-- [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — resolves attach/recover/create policy using exact logical session and generation
+- [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — resolves attach/recover/create policy using the exact logical session and generation
 
 Evidence:
 - [`mobile_host_resume_only_accepts_new_authorized_generation_of_same_logical_never_creates`](../../app/festerm-mobile/src/host_clients_tests.rs) — resume-only accepts only the same logical target with a fresh authorized generation
-- [`mobile_host_saved_connect_loaded_receipt_continues_without_asserting_host_enrollment`](../../app/festerm-mobile/src/host_clients_tests.rs) — saved receipt continuation never asserts host enrollment while it still resolves context
+- [`mobile_host_saved_connect_loaded_receipt_continues_without_asserting_host_enrollment`](../../app/festerm-mobile/src/host_clients_tests.rs) — saved receipt continuation never asserts host enrollment while context is still resolving
 
 Caveats:
 - Resume and attach compare exact logical generation and authority.
@@ -58,7 +58,7 @@ Caveats:
 
 ## Native trust
 
-Use for: When live SSH suspension or Android secure-input/JNI ownership transitions are in play, inspect the native gates.
+Use for: When live SSH suspension or Android secure-input and JNI ownership transitions are in play, inspect the native gates.
 
 - [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — manages SSH terminal ownership, suspended state, and host session retirement
 - [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — lifecycle, keyboard mode, secure window, and IME/JNI ownership gates live here
