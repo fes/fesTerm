@@ -211,6 +211,17 @@ config/data/cache/state/runtime/temp directories, separate `sessiond` state,
 with revision/dirty status, exact owned PID, native identity and shutdown result.
 The application receives an allowlisted environment, not the user's SSH agent,
 cloud credentials, shell startup environment or injected-library settings.
+The launcher-built macOS development binary checks its private launch context before normal
+startup (after the existing confined stdio worker dispatches): an ephemeral root
+marker and all fixed HOME, XDG, config, sessiond,
+temp, ZDOTDIR, PATH and locale values must match the canonical launcher. Missing
+or mismatched context exits with instructions to use
+`scripts/run-macos-development.py`. Finder, `open`, and direct CLI relaunches
+without that context are unsupported and refused. The marker is not persisted
+in the bundle or build environment. This guards accidental relaunch; it does
+not prove supervisor liveness. Keep the canonical supervisor running for tests.
+Production builds and other platforms do not apply this development-only guard.
+
 This is **data isolation, not an OS sandbox**: Keychain, network, OS services,
 system shell startup files, and explicit file/device actions remain real.
 Use disposable credentials and test resources.

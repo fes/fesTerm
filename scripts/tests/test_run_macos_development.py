@@ -59,6 +59,7 @@ class MacOSDevelopmentTests(unittest.TestCase):
         inherited = {
             "PATH": "/tools", "HOME": "/user", "FESTERM_INSTALLATION_KIND": "app",
             "FESTERM_UPDATE_PUBLIC_KEY": "public", "APPLE_ID": "account",
+            "FESTERM_DEVELOPMENT_ROOT": "/stale/root",
             "APPLE_API_KEY_PATH": "/private/key",
             "CARGO_PACKAGER_SIGN_PRIVATE_KEY": "private",
             "CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD": "password",
@@ -82,18 +83,20 @@ class MacOSDevelopmentTests(unittest.TestCase):
         )
 
     def test_application_environment_is_private_and_does_not_inherit_credentials(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(prefix="development 🚀 ") as temporary:
             root = Path(temporary)
             with patch.dict(os.environ, {
                 "SSH_AUTH_SOCK": "/real/agent", "AWS_SECRET_ACCESS_KEY": "secret",
                 "DYLD_INSERT_LIBRARIES": "/inject", "SHELL": "/custom/shell",
                 "FESTERM_CONFIG_PATH": "/real/config",
+                "FESTERM_DEVELOPMENT_ROOT": "/stale/root",
             }):
                 environment = launcher.application_environment(root)
             self.assertEqual(environment["PATH"], "/usr/bin:/bin:/usr/sbin:/sbin")
             for key in ("SSH_AUTH_SOCK", "AWS_SECRET_ACCESS_KEY", "DYLD_INSERT_LIBRARIES",
                         "SHELL", "FESTERM_INSTALLATION_KIND"):
                 self.assertNotIn(key, environment)
+            self.assertEqual(environment["FESTERM_DEVELOPMENT_ROOT"], str(root))
             self.assertEqual(environment["HOME"], str(root / "home"))
             self.assertEqual(environment["ZDOTDIR"], environment["HOME"])
             self.assertEqual(environment["FESTERM_CONFIG_PATH"],
