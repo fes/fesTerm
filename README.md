@@ -118,6 +118,13 @@ completion on TestFlight 0.17.32 (2611300119), cleanup and lifecycle recovery on
 this does not claim every background client/server combination or older-iOS
 OS-granted execution. Official release qualification remains separate.
 
+An owner-authorized [bounded shell grace prototype](docs/adr/0092-bounded-mobile-shell-background-grace.md)
+may preserve an already-adopted Dev Tunnel client connection for at most 30 seconds
+on iOS when a separate finite runtime request succeeds. Input remains paused;
+expiry, lock and authority loss retain exact-session recovery. Physical-device
+runtime and resource qualification remain pending under MOB-15. Transfer jobs
+provide no shell runtime, and unsupported platforms keep immediate retirement.
+
 The completed [background shell continuity investigation](docs/mobile-background-shell-continuity.md)
 recommends keeping transfer runtime scoped to real transfers and retaining
 foreground reattachment to the exact durable Dev Tunnels shell. It enables no

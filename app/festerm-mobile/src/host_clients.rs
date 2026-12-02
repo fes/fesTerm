@@ -41,6 +41,7 @@ use zeroize::Zeroizing;
 
 mod files_reopen;
 mod reconnect;
+mod shell_grace;
 
 // Both ordinary and Advanced receipts use this existing native namespace.
 // The legacy profile path is compared for identity, never accepted as authority.
@@ -147,6 +148,10 @@ pub(super) struct Privacy {
     epoch: AtomicU64,
     owners: Mutex<Owners>,
     idle_files: Mutex<Option<Weak<super::host_files::idle::Idle>>>,
+    // Fail closed until the native AppLock publishes its committed policy.
+    shell_grace_millis: AtomicU64,
+    #[cfg(test)]
+    grant_shell_grace: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Default)]
@@ -154,6 +159,9 @@ struct Owners {
     tokens: Vec<Weak<CancellationToken>>,
     workers: Vec<Weak<Worker>>,
     sessions: Vec<Weak<HostSession>>,
+    shell_lifetimes: Vec<(Weak<HostSession>, Weak<CancellationToken>)>,
+    inactive: bool,
+    grace: Option<Arc<shell_grace::Episode>>,
 }
 
 enum FilesCut {
@@ -209,9 +217,38 @@ impl Privacy {
             .owners
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        for token in owners.tokens.drain(..).filter_map(|token| token.upgrade()) {
-            token.cancel();
+        let mut start_grace = None;
+        if matches!(files_cut, FilesCut::Locked) || self.epoch() == u64::MAX {
+            if let Some(grace) = owners.grace.take() {
+                grace.stop();
+            }
+        } else if matches!(files_cut, FilesCut::Inactive) && !owners.inactive {
+            owners.inactive = true;
+            let grace = shell_grace::Episode::prepare(
+                &owners.sessions,
+                &owners.shell_lifetimes,
+                std::time::Duration::from_millis(self.shell_grace_millis.load(Ordering::Acquire)),
+            );
+            if let Some(grace) = grace {
+                owners.grace = Some(grace.clone());
+                start_grace = Some(grace);
+            }
         }
+        let grace = owners.grace.clone().filter(|episode| episode.live());
+        owners.tokens.retain(|token| {
+            let Some(token) = token.upgrade() else {
+                return false;
+            };
+            if grace
+                .as_ref()
+                .is_some_and(|episode| episode.retains_token(&token))
+            {
+                true
+            } else {
+                token.cancel();
+                false
+            }
+        });
         for worker in owners
             .workers
             .drain(..)
@@ -219,12 +256,30 @@ impl Privacy {
         {
             worker.cancel();
         }
-        for session in owners
-            .sessions
-            .drain(..)
-            .filter_map(|session| session.upgrade())
-        {
-            session.cancel();
+        owners.sessions.retain(|session| {
+            let Some(session) = session.upgrade() else {
+                return false;
+            };
+            if grace
+                .as_ref()
+                .is_some_and(|episode| episode.retains_session(&session))
+            {
+                true
+            } else {
+                session.cancel();
+                false
+            }
+        });
+        owners
+            .shell_lifetimes
+            .retain(|(session, token)| session.strong_count() > 0 && token.strong_count() > 0);
+        drop(owners);
+        if let Some(grace) = start_grace {
+            #[cfg(test)]
+            if self.grant_shell_grace.load(Ordering::Acquire) {
+                return;
+            }
+            grace.start_native();
         }
     }
 
@@ -2674,6 +2729,15 @@ impl MobileApp {
             }
             false
         });
+        if self.lifecycle.get().active
+            && ctx.input(|input| input.focused)
+            && self
+                .lock
+                .as_ref()
+                .is_none_or(|lock| lock.content_available())
+        {
+            self.sink.live.host.resume_shell_grace();
+        }
         if !self.host_foreground() || !self.host_recipe_current() {
             let cancelled_work = self.hosts.busy();
             self.hosts.clear_approval();
@@ -3156,6 +3220,10 @@ impl MobileApp {
                 Some("The original protected account changed before terminal installation.".into());
             return;
         }
+        self.sink
+            .live
+            .host
+            .shell_lifetime(&session, self.hosts.ordinary_lifetime.as_ref());
         self.park_active();
         let id = self.push_tab(title, None);
         self.hosts.session_accounts.push(SessionAccount {

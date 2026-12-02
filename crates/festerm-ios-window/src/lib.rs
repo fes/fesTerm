@@ -17,10 +17,12 @@ pub use accessibility::{
     TreeUpdate,
 };
 mod background_transfer;
+mod shell_background;
 pub use background_transfer::{
     BackgroundTransferCapability, BackgroundTransferStop, BackgroundTransferTask,
     PendingBackgroundTransferTask,
 };
+pub use shell_background::ShellBackgroundTask;
 mod field;
 pub use field::{FieldDocument, FieldInput, FieldKey, FieldModel, FieldSync};
 mod dictation;

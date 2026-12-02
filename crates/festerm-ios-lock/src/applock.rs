@@ -7,6 +7,9 @@ use crate::{
     store::{LoadStatus, SettingsStore},
 };
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+type BackgroundPolicyObserver = Arc<dyn Fn(Option<Duration>) + Send + Sync>;
 
 /// Frames that must be presented after launch/resume before the native
 /// privacy shield may come off, so a stale terminal frame is never exposed.
@@ -55,6 +58,7 @@ struct Inner {
     privacy_generation: u64,
     last_failure: Option<AuthFailure>,
     settings_error: Option<&'static str>,
+    background_policy_observer: Option<BackgroundPolicyObserver>,
 }
 
 struct Shared {
@@ -135,6 +139,7 @@ impl AppLock {
                     privacy_generation: 0,
                     last_failure: None,
                     settings_error: None,
+                    background_policy_observer: None,
                 }),
                 locker,
                 clock,
@@ -146,6 +151,20 @@ impl AppLock {
 
     fn inner(&self) -> MutexGuard<'_, Inner> {
         self.shared.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Publishes the current committed background policy synchronously, then
+    /// every successfully committed settings change. `None` means switching
+    /// away has no lock deadline; zero means immediate protection is required.
+    /// Registration and publication are serialized under the policy mutex.
+    /// The callback must be bounded, perform no I/O, and never reenter AppLock.
+    pub fn set_background_policy_observer(
+        &self,
+        observer: Arc<dyn Fn(Option<Duration>) + Send + Sync>,
+    ) {
+        let mut inner = self.inner();
+        inner.background_policy_observer = Some(observer);
+        inner.publish_background_policy();
     }
 
     pub fn state(&self) -> LockState {
@@ -398,7 +417,10 @@ impl AppLock {
                     inner.policy.authentication_succeeded();
                 }
                 (Ok(()), Pending::Disable(next)) => match inner.persist(&next) {
-                    Ok(()) => inner.policy.set_settings(next),
+                    Ok(()) => {
+                        inner.policy.set_settings(next);
+                        inner.publish_background_policy();
+                    }
                     Err(_) => inner.settings_error = Some("Could not save the lock settings."),
                 },
                 (Err(failure), _) => {
@@ -455,6 +477,7 @@ impl AppLock {
             .persist(&next)
             .map_err(|e| SettingsError::Persist(e.to_string()))?;
         inner.policy.set_settings(next);
+        inner.publish_background_policy();
         let retired = inner.retire();
         if !next.enabled {
             inner.automatic_unlock = false;
@@ -467,6 +490,17 @@ impl AppLock {
 }
 
 impl Inner {
+    fn publish_background_policy(&self) {
+        if let Some(observer) = &self.background_policy_observer {
+            let settings = self.policy.settings();
+            observer(if settings.enabled {
+                settings.background_grace.duration()
+            } else {
+                None
+            });
+        }
+    }
+
     fn retire(&mut self) -> Option<Authentication> {
         let request = self.pending.take()?;
         self.policy.authentication_ended_without_success();

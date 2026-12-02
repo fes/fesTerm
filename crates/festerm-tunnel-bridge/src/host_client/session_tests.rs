@@ -1,6 +1,7 @@
 use super::*;
 use festerm_core::Dimensions;
 use festerm_host_protocol::{GenerationId, HostId, LogicalSessionId};
+use std::sync::atomic::Ordering;
 use tokio::io::AsyncWriteExt;
 
 struct Notify(tokio::sync::Notify);
@@ -56,12 +57,35 @@ async fn event(session: &HostSession, notifier: &Notify) -> SessionEvent {
 
 #[tokio::test]
 async fn selected_host_session_presents_only_after_frontend_adoption_and_confirmed_activation() {
-    presentation_round_trip(true).await;
+    presentation_round_trip(true, BackgroundAction::None).await;
 }
 
 #[tokio::test]
 async fn selected_host_session_active_app_lock_closes_transport_without_detach_or_replay() {
-    presentation_round_trip(false).await;
+    presentation_round_trip(false, BackgroundAction::None).await;
+}
+
+#[tokio::test]
+async fn selected_host_background_pause_refuses_writes_and_resumes_same_attachment() {
+    presentation_round_trip(true, BackgroundAction::Resume).await;
+}
+
+#[tokio::test]
+async fn selected_host_background_pause_cannot_resume_after_shared_token_cancellation() {
+    presentation_round_trip(false, BackgroundAction::Cancel).await;
+}
+
+#[tokio::test]
+async fn selected_host_background_pause_saturated_output_cancels_without_event_drain() {
+    presentation_round_trip(false, BackgroundAction::SaturatedCancel).await;
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum BackgroundAction {
+    None,
+    Resume,
+    Cancel,
+    SaturatedCancel,
 }
 
 #[test]
@@ -91,7 +115,7 @@ fn selected_host_mobile_cancel_records_closed_state_after_shared_token_cancel() 
     ));
 }
 
-async fn presentation_round_trip(intentional_detach: bool) {
+async fn presentation_round_trip(intentional_detach: bool, background: BackgroundAction) {
     let (stream, mut peer) = tokio::io::duplex(8192);
     let scope = scope();
     let target = Target {
@@ -101,6 +125,7 @@ async fn presentation_round_trip(intentional_detach: bool) {
     let notifier = Arc::new(Notify(tokio::sync::Notify::new()));
     let (sender, events) = flume::bounded(2);
     let cancel = CancellationToken::new();
+    let shared_cancel = cancel.clone();
     let session = HostSession::from_worker(
         Worker {
             end_intent: None,
@@ -177,6 +202,18 @@ async fn presentation_round_trip(intentional_detach: bool) {
             .unwrap();
         assert_eq!(input.payload(), b"once");
         frame(&mut peer, OUTPUT, b"actual output").await;
+        if background == BackgroundAction::SaturatedCancel {
+            // Exceed both the bounded event queue and duplex capacity. The
+            // frontend deliberately stops consuming events before cancellation.
+            let mut output = vec![OUTPUT];
+            output.extend_from_slice(&1024_u32.to_be_bytes());
+            output.resize(1029, b'x');
+            loop {
+                if peer.write_all(&output).await.is_err() {
+                    return;
+                }
+            }
+        }
         if !intentional_detach {
             assert!(host_terminal::read_frame(&mut peer, &permit, true)
                 .await
@@ -222,6 +259,9 @@ async fn presentation_round_trip(intentional_detach: bool) {
     session
         .try_resize(TerminalSize::new(119, 16).unwrap())
         .unwrap();
+    assert!(!session.pause_for_background());
+    assert!(!session.resume_from_background());
+    assert!(!session.background_paused());
     assert_eq!(session.metrics().resize_count, 0);
     assert!(matches!(
         session.try_send_input(b"before adoption"),
@@ -255,6 +295,33 @@ async fn presentation_round_trip(intentional_detach: bool) {
     assert_eq!(session.lifecycle(), SessionLifecycle::Running);
     assert!(!session.adopt_into(&mut presented).unwrap());
     assert!(session.terminal_replies_owned_by_backend());
+    let original_id = session.id();
+    let retirement_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    if background != BackgroundAction::None {
+        let metrics = session.metrics();
+        assert!(session.pause_for_background());
+        assert!(session.pause_for_background());
+        assert!(session.background_paused());
+        let calls = retirement_calls.clone();
+        session.on_background_retired(Arc::new(move || {
+            calls.fetch_add(1, Ordering::SeqCst);
+        }));
+        assert!(session.try_send_input(b"never queued").is_err());
+        assert!(session
+            .try_resize(TerminalSize::new(19, 7).unwrap())
+            .is_err());
+        assert!(session.sync(&crate::protocol::Sync::Reset).is_err());
+        assert!(session.state.lock().unwrap().pending_resize.is_none());
+        assert_eq!(session.metrics().input_bytes, metrics.input_bytes);
+        assert_eq!(session.metrics().resize_count, metrics.resize_count);
+        assert_eq!(session.lifecycle(), SessionLifecycle::Running);
+        assert!(!shared_cancel.is_cancelled());
+        assert!(session.resume_from_background());
+        assert_eq!(retirement_calls.load(Ordering::SeqCst), 0);
+        assert!(!session.background_paused());
+        assert_eq!(session.id(), original_id);
+        assert!(!session.adopt_into(&mut presented).unwrap());
+    }
     session.try_send_input(b"once").unwrap();
     assert_eq!(
         event(&session, &notifier).await,
@@ -275,8 +342,19 @@ async fn presentation_round_trip(intentional_detach: bool) {
         .text()
         .contains("approved recoveryactual output"));
     if intentional_detach {
+        if background == BackgroundAction::Resume {
+            assert!(session.pause_for_background());
+            let calls = retirement_calls.clone();
+            session.on_background_retired(Arc::new(move || {
+                calls.fetch_add(1, Ordering::SeqCst);
+            }));
+        }
         session.try_shutdown().unwrap();
+        if background == BackgroundAction::Resume {
+            assert_eq!(retirement_calls.load(Ordering::SeqCst), 1);
+        }
         assert_eq!(session.lifecycle(), SessionLifecycle::Stopping);
+        assert!(!session.resume_from_background());
         assert!(session.try_send_input(b"not replayed").is_err());
         assert_eq!(
             event(&session, &notifier).await,
@@ -287,7 +365,45 @@ async fn presentation_round_trip(intentional_detach: bool) {
             SessionEvent::Lifecycle(SessionLifecycle::Stopped)
         );
     } else {
+        if background == BackgroundAction::SaturatedCancel {
+            assert!(session.pause_for_background());
+            let calls = retirement_calls.clone();
+            session.on_background_retired(Arc::new(move || {
+                calls.fetch_add(1, Ordering::SeqCst);
+            }));
+            tokio::time::timeout(Duration::from_secs(2), async {
+                while session.metrics().event_queue_depth < session.metrics().event_queue_capacity {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .expect("bounded output queue fills without draining events");
+            assert_eq!(session.metrics().event_queue_depth, 4);
+        }
+        if background == BackgroundAction::Cancel {
+            assert!(session.pause_for_background());
+            let calls = retirement_calls.clone();
+            session.on_background_retired(Arc::new(move || {
+                calls.fetch_add(1, Ordering::SeqCst);
+            }));
+            shared_cancel.cancel();
+            assert!(!session.resume_from_background());
+            assert!(!session.pause_for_background());
+            assert_eq!(session.id(), original_id);
+        }
         session.cancel();
+        if background != BackgroundAction::None {
+            assert_eq!(retirement_calls.load(Ordering::SeqCst), 1);
+            let late = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let calls = late.clone();
+            session.on_background_retired(Arc::new(move || {
+                calls.fetch_add(1, Ordering::SeqCst);
+            }));
+            assert_eq!(late.load(Ordering::SeqCst), 1);
+            session.cancel();
+            assert_eq!(late.load(Ordering::SeqCst), 1);
+            assert_eq!(retirement_calls.load(Ordering::SeqCst), 1);
+        }
         assert!(session.try_send_input(b"not replayed").is_err());
         assert!(matches!(
             event(&session, &notifier).await,
@@ -295,7 +411,10 @@ async fn presentation_round_trip(intentional_detach: bool) {
         ));
         assert!(session.try_shutdown().is_err());
     }
-    server.await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), server)
+        .await
+        .expect("transport closes despite undrained output backpressure")
+        .unwrap();
     attach.await.unwrap();
 }
 

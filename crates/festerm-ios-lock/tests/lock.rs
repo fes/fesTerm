@@ -710,3 +710,100 @@ fn reasoned_content_callback_preserves_legacy_notifications_and_distinguishes_lo
     assert_eq!(calls.load(Ordering::SeqCst), reasons.lock().unwrap().len());
     assert_eq!(reasoned.state(), LockState::Locked);
 }
+
+#[test]
+fn background_policy_observer_publishes_persisted_policy_before_lifecycle_or_frames() {
+    for (settings, expected) in [
+        (enabled(BackgroundGrace::Always), Some(Duration::ZERO)),
+        (enabled(BackgroundGrace::Minutes1), Some(secs(60))),
+        (enabled(BackgroundGrace::Never), None),
+        (
+            LockSettings {
+                enabled: false,
+                background_grace: BackgroundGrace::Always,
+                ..LockSettings::default()
+            },
+            None,
+        ),
+    ] {
+        let locker = FakeLocker::new(FACE);
+        let (lock, _clock, _repaints, _dir) = app(settings, &locker);
+        let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let values = observed.clone();
+        lock.set_background_policy_observer(Arc::new(move |policy| {
+            values.lock().unwrap().push(policy);
+        }));
+        assert_eq!(*observed.lock().unwrap(), vec![expected]);
+    }
+}
+
+#[test]
+fn background_policy_observer_publishes_committed_tightening_without_a_frame() {
+    let locker = FakeLocker::new(FACE);
+    let (lock, _clock, _repaints, _dir) = app(enabled(BackgroundGrace::Minutes1), &locker);
+    let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let values = observed.clone();
+    lock.set_background_policy_observer(Arc::new(move |policy| {
+        values.lock().unwrap().push(policy);
+    }));
+    lock.apply_settings(enabled(BackgroundGrace::Always))
+        .unwrap();
+    assert_eq!(
+        *observed.lock().unwrap(),
+        vec![Some(secs(60)), Some(Duration::ZERO)]
+    );
+}
+
+#[test]
+fn background_policy_observer_keeps_policy_until_authenticated_disable_commits() {
+    let locker = FakeLocker::new(FACE);
+    let (lock, _clock, _repaints, _dir) = app(enabled(BackgroundGrace::Always), &locker);
+    let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let values = observed.clone();
+    lock.set_background_policy_observer(Arc::new(move |policy| {
+        values.lock().unwrap().push(policy);
+    }));
+    locker.set_deferred(true);
+    assert_eq!(
+        lock.apply_settings(LockSettings::default()),
+        Err(SettingsError::AuthenticationStarted)
+    );
+    assert_eq!(*observed.lock().unwrap(), vec![Some(Duration::ZERO)]);
+    locker.complete_pending(Err(AuthFailure::Cancelled));
+    assert_eq!(*observed.lock().unwrap(), vec![Some(Duration::ZERO)]);
+    assert_eq!(
+        lock.apply_settings(LockSettings::default()),
+        Err(SettingsError::AuthenticationStarted)
+    );
+    assert_eq!(*observed.lock().unwrap(), vec![Some(Duration::ZERO)]);
+    locker.complete_pending(Ok(()));
+    assert_eq!(*observed.lock().unwrap(), vec![Some(Duration::ZERO), None]);
+    assert!(!lock.settings().enabled);
+}
+
+#[test]
+fn background_policy_observer_does_not_publish_failed_settings_writes() {
+    let locker = FakeLocker::new(FACE);
+    let (lock, _clock, _repaints, dir) = app(enabled(BackgroundGrace::Minutes1), &locker);
+    let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let values = observed.clone();
+    lock.set_background_policy_observer(Arc::new(move |policy| {
+        values.lock().unwrap().push(policy);
+    }));
+    let path = dir.path().join("lock.json");
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(matches!(
+        lock.apply_settings(enabled(BackgroundGrace::Always)),
+        Err(SettingsError::Persist(_))
+    ));
+    assert_eq!(*observed.lock().unwrap(), vec![Some(secs(60))]);
+    locker.set_deferred(true);
+    assert_eq!(
+        lock.apply_settings(LockSettings::default()),
+        Err(SettingsError::AuthenticationStarted)
+    );
+    locker.complete_pending(Ok(()));
+    assert_eq!(*observed.lock().unwrap(), vec![Some(secs(60))]);
+    assert_eq!(lock.settings(), enabled(BackgroundGrace::Minutes1));
+}

@@ -522,6 +522,14 @@ const SUSPENDED: &str =
 
 #[cfg(feature = "live-ssh")]
 impl SuspensionHandle {
+    #[cfg(feature = "host-clients")]
+    fn observe_shell_grace_policy(&self, lock: &festerm_ios_lock::AppLock) {
+        let privacy = self.host.clone();
+        lock.set_background_policy_observer(std::sync::Arc::new(move |limit| {
+            privacy.set_shell_grace_budget(limit);
+        }));
+    }
+
     fn stop_recording(&self) {
         self.stop_recording_capture();
         Self::cancel_shared_export(&self.export);
@@ -893,9 +901,15 @@ impl SuspensionHandle {
         }
         self.stop_recording();
         if let Some(live) = self.connection.borrow_mut().as_mut() {
+            #[cfg(feature = "host-clients")]
+            live.suspend_preserving_host(&self.host);
+            #[cfg(not(feature = "host-clients"))]
             live.suspend();
         }
         for (_, live) in self.background.borrow_mut().iter_mut() {
+            #[cfg(feature = "host-clients")]
+            live.suspend_preserving_host(&self.host);
+            #[cfg(not(feature = "host-clients"))]
             live.suspend();
         }
     }
@@ -930,6 +944,8 @@ impl NativeLifecycle {
     }
 
     pub fn with_app_lock(mut self, lock: festerm_ios_lock::AppLock) -> Self {
+        #[cfg(feature = "host-clients")]
+        self.suspension.observe_shell_grace_policy(&lock);
         self.app_lock = Some(lock);
         self
     }

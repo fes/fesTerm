@@ -304,7 +304,17 @@ jobs:
             & .\scripts\run-windows-tests.ps1 -CargoArguments ($arguments + @('--nocapture'))
             if ($LASTEXITCODE -ne 0) { throw "Required native test $selector failed." }
           }
-      - run: cargo clippy --workspace --all-targets --features festerm/javascript-program-dev -- -D warnings
+      # Reserve volume-fixture headroom before the full workspace build fills the runner.
+      - name: Qualify native Files ReFS and mounted-volume refusals
+        if: "!cancelled() && matrix.os == 'windows-latest'"
+        timeout-minutes: 12
+        shell: pwsh
+        env:
+          FESTERM_RUN_OPTIONAL_VALIDATION: '1'
+          FESTERM_REQUIRE_WINDOWS_FILES_VOLUMES: '1'
+        run: .\scripts\run-optional-validation.ps1 -WindowsFilesVolumesOnly -ResultPath target/windows-files-volumes.jsonl
+      - if: "!cancelled()"
+        run: cargo clippy --workspace --all-targets --features festerm/javascript-program-dev -- -D warnings
       - name: Test workspace with a private native runtime fixture root
         if: matrix.os != 'windows-latest'
         shell: bash
@@ -315,21 +325,13 @@ jobs:
           FESTERM_SESSIOND_TEST_RUNTIME_ROOT="$test_runtime_root" cargo test --workspace --features festerm/javascript-program-dev --doc
       - name: Run Windows workspace tests with native exit metadata
         id: windows-workspace-tests
-        if: matrix.os == 'windows-latest'
+        if: "!cancelled() && matrix.os == 'windows-latest'"
         shell: pwsh
         run: .\scripts\run-windows-tests.ps1 -CargoArguments @('test', '--workspace', '--features', 'festerm/javascript-program-dev')
         env:
           FESTERM_REQUIRE_WINDOWS_SYMLINKS: '1'
-      - name: Qualify native Files ReFS and mounted-volume refusals
-        if: "!cancelled() && matrix.os == 'windows-latest' && (steps.windows-workspace-tests.outcome == 'success' || steps.windows-workspace-tests.outcome == 'failure')"
-        timeout-minutes: 12
-        shell: pwsh
-        env:
-          FESTERM_RUN_OPTIONAL_VALIDATION: '1'
-          FESTERM_REQUIRE_WINDOWS_FILES_VOLUMES: '1'
-        run: .\scripts\run-optional-validation.ps1 -WindowsFilesVolumesOnly -ResultPath target/windows-files-volumes.jsonl
       - name: Require the native Windows WMI starter lifecycle regression
-        if: matrix.os == 'windows-latest'
+        if: "!cancelled() && matrix.os == 'windows-latest'"
         shell: pwsh
         run: |
           $selector = 'native_windows_wmi_starter_survives_calling_job_with_same_generation_io'

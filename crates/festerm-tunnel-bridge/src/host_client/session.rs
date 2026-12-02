@@ -17,6 +17,8 @@ struct State {
     worker: Worker,
     adoption: Option<Adoption>,
     pending_resize: Option<TerminalSize>,
+    background_paused: bool,
+    background_retired: Option<Arc<dyn Fn() + Send + Sync>>,
     terminal: Option<TerminalHandle>,
     lifecycle: SessionLifecycle,
     lifecycle_pending: bool,
@@ -34,6 +36,26 @@ pub struct HostSession {
     notifier: Arc<dyn SessionEventNotifier>,
     creation_intent: Option<Arc<CreationIntent>>,
     target: Option<Target>,
+}
+
+// Declare before a state guard so notification runs after that guard unlocks,
+// including refresh failures and early returns.
+struct BackgroundRetirementNotification<'a>(&'a HostSession);
+
+impl Drop for BackgroundRetirementNotification<'_> {
+    fn drop(&mut self) {
+        let callback = {
+            let mut state = self.0.state.lock().unwrap_or_else(|e| e.into_inner());
+            if state.background_paused && state.lifecycle != SessionLifecycle::Running {
+                state.background_retired.take()
+            } else {
+                None
+            }
+        };
+        if let Some(callback) = callback {
+            callback();
+        }
+    }
 }
 
 impl HostSession {
@@ -106,6 +128,8 @@ impl HostSession {
                 worker,
                 adoption: None,
                 pending_resize: None,
+                background_paused: false,
+                background_retired: None,
                 terminal: None,
                 lifecycle: SessionLifecycle::Starting,
                 lifecycle_pending: true,
@@ -148,6 +172,7 @@ impl HostSession {
     }
 
     pub fn has_pending_snapshot(&self) -> bool {
+        let _retirement = BackgroundRetirementNotification(self);
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         self.refresh(&mut state);
         state.adoption.is_some()
@@ -160,6 +185,7 @@ impl HostSession {
     /// Called only on the originating installed frontend. It cannot admit
     /// input; Running still requires the subsequent host activation receipt.
     pub fn adopt_into(&self, terminal: &mut Terminal) -> Result<bool, Failure> {
+        let _retirement = BackgroundRetirementNotification(self);
         let mut state = self.state.lock().map_err(|_| Failure::WorkerUnavailable)?;
         self.refresh(&mut state);
         let Some(adoption) = state.adoption.take() else {
@@ -174,9 +200,82 @@ impl HostSession {
 }
 
 impl HostSession {
+    /// Gates frontend writes while retaining this already activated attachment.
+    /// This grants no runtime and never starts or replaces a connection.
+    pub fn pause_for_background(&self) -> bool {
+        let _retirement = BackgroundRetirementNotification(self);
+        let Ok(mut state) = self.state.lock() else {
+            return false;
+        };
+        self.refresh(&mut state);
+        if state.lifecycle != SessionLifecycle::Running
+            || state.attachment_ended
+            || state.worker.is_cancelled()
+            || state.terminal.is_none()
+        {
+            return false;
+        }
+        state.background_paused = true;
+        state.pending_resize = None;
+        true
+    }
+
+    /// Reopens frontend writes only on the same still-running attachment.
+    /// The caller must first revalidate foreground privacy and authority.
+    pub fn resume_from_background(&self) -> bool {
+        let _retirement = BackgroundRetirementNotification(self);
+        let Ok(mut state) = self.state.lock() else {
+            return false;
+        };
+        self.refresh(&mut state);
+        if state.lifecycle != SessionLifecycle::Running
+            || state.attachment_ended
+            || state.worker.is_cancelled()
+            || state.terminal.is_none()
+        {
+            return false;
+        }
+        state.background_paused = false;
+        state.background_retired = None;
+        true
+    }
+
+    /// Observes retirement of this paused attachment once. A registration made
+    /// after retirement (or outside a running pause) is invoked immediately.
+    /// Callbacks run outside the session mutex and must be bounded, perform no
+    /// I/O, and never reenter the session. Successful resume clears the callback.
+    pub fn on_background_retired(&self, callback: Arc<dyn Fn() + Send + Sync>) {
+        let _retirement = BackgroundRetirementNotification(self);
+        let registered = {
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            self.refresh(&mut state);
+            if state.background_paused
+                && state.lifecycle == SessionLifecycle::Running
+                && !state.attachment_ended
+                && !state.worker.is_cancelled()
+                && state.terminal.is_some()
+            {
+                state.background_retired = Some(callback.clone());
+                true
+            } else {
+                false
+            }
+        };
+        if !registered {
+            callback();
+        }
+    }
+
+    pub fn background_paused(&self) -> bool {
+        self.state
+            .lock()
+            .map_or(true, |state| state.background_paused)
+    }
+
     /// App-lock/account invalidation abandons the transport, not intentional
     /// detach success. The daemon owns temporary-session loss grace.
     pub fn cancel(&self) {
+        let _retirement = BackgroundRetirementNotification(self);
         {
             let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
             state.worker.cancel();
@@ -192,11 +291,15 @@ impl HostSession {
     }
 
     pub fn sync(&self, sync: &crate::protocol::Sync) -> Result<(), SessionSendError> {
+        let _retirement = BackgroundRetirementNotification(self);
         let mut state = self
             .state
             .lock()
             .map_err(|_| Self::closed(SessionOperation::Input))?;
         self.refresh(&mut state);
+        if state.background_paused {
+            return Err(Self::closed(SessionOperation::Input));
+        }
         let terminal = Self::running(&state, SessionOperation::Input)?;
         terminal
             .sync(sync)
@@ -364,6 +467,7 @@ impl Session for HostSession {
     }
 
     fn lifecycle(&self) -> SessionLifecycle {
+        let _retirement = BackgroundRetirementNotification(self);
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         self.refresh(&mut state);
         state.lifecycle.clone()
@@ -382,6 +486,7 @@ impl Session for HostSession {
     }
 
     fn try_send_input(&self, bytes: &[u8]) -> Result<(), SessionSendError> {
+        let _retirement = BackgroundRetirementNotification(self);
         if bytes.len() > crate::protocol::CHUNK_LIMIT {
             return Err(SessionSendError::TooLarge {
                 operation: SessionOperation::Input,
@@ -394,6 +499,9 @@ impl Session for HostSession {
             .lock()
             .map_err(|_| Self::closed(SessionOperation::Input))?;
         self.refresh(&mut state);
+        if state.background_paused {
+            return Err(Self::closed(SessionOperation::Input));
+        }
         let terminal = Self::running(&state, SessionOperation::Input)?;
         if !bytes.is_empty() {
             terminal
@@ -405,12 +513,13 @@ impl Session for HostSession {
     }
 
     fn try_resize(&self, size: TerminalSize) -> Result<(), SessionSendError> {
+        let _retirement = BackgroundRetirementNotification(self);
         let mut state = self
             .state
             .lock()
             .map_err(|_| Self::closed(SessionOperation::Resize))?;
         self.refresh(&mut state);
-        if state.worker.is_cancelled() {
+        if state.background_paused || state.worker.is_cancelled() {
             return Err(Self::closed(SessionOperation::Resize));
         }
         if state.lifecycle == SessionLifecycle::Starting {
@@ -426,6 +535,7 @@ impl Session for HostSession {
     }
 
     fn try_shutdown(&self) -> Result<(), SessionSendError> {
+        let _retirement = BackgroundRetirementNotification(self);
         let mut state = self
             .state
             .lock()
@@ -446,6 +556,7 @@ impl Session for HostSession {
     }
 
     fn try_recv_event(&self) -> Result<SessionEvent, SessionTryReceiveError> {
+        let _retirement = BackgroundRetirementNotification(self);
         let mut state = self
             .state
             .lock()

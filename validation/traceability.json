@@ -8374,6 +8374,40 @@
       "prerequisites": [
         "Item26 accepted at attributed component scope: existing Android background transfers, cancellation and cleanup plus native61169b58 SFTP/HOST same-stage positive-offset process-loss recovery; owner physical iPhone background64MiB completion on0119, lifecycle/cleanup on0315, and true download byte-offset lock/Resume completion on0609. Six final134d7fef workflows passed; merged46bd9497 has identical tree. Generic SFTP rereads prefix bytes for verification; supporting HOSTs negotiate a held-source digest. Jobs without verified offsets, including uploads and legacy jobs, explicitly restart. Full network outages, a uniform background cross-product, older-iOS OS-granted execution and immutable original source-version guarantees are not claimed. Official release and installed update remain separate; item27 is an exploration."
       ]
+    },
+    {
+      "id": "mobile-shell-background-grace",
+      "edges": [
+        "MOB-15"
+      ],
+      "requirements": [
+        "docs/adr/0092-bounded-mobile-shell-background-grace.md"
+      ],
+      "decisions": [
+        "ADR-0092"
+      ],
+      "automated_tests": [
+        "mobile_host_shell_grace_retains_only_established_transport_and_fences_each_cut",
+        "selected_host_background_pause_refuses_writes_and_resumes_same_attachment",
+        "selected_host_background_pause_cannot_resume_after_shared_token_cancellation",
+        "expiration_and_lock_stop_once",
+        "finish_and_late_expiration_do_not_stop_replacement",
+        "dropped_owner_does_not_remain_alive_for_timer",
+        "unsupported_platform_does_not_start_or_call_stop",
+        "selected_host_background_pause_saturated_output_cancels_without_event_drain",
+        "deadline_preserves_remaining_time_and_clamps_admission",
+        "background_policy_observer_publishes_persisted_policy_before_lifecycle_or_frames",
+        "background_policy_observer_publishes_committed_tightening_without_a_frame",
+        "background_policy_observer_keeps_policy_until_authenticated_disable_commits",
+        "background_policy_observer_does_not_publish_failed_settings_writes"
+      ],
+      "manual_scenarios": [
+        "MOB-15"
+      ],
+      "status": "partial",
+      "prerequisites": [
+        "Physical iOS app-switch under/over30seconds, original channel identity, early OS expiry, lock/Close/signout and resource qualification remain pending; Simulator/build/model tests do not establish OS runtime or App Store eligibility. Unsupported platforms retain immediate retirement."
+      ]
     }
   ]
 }

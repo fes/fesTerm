@@ -1655,7 +1655,30 @@ async fn mobile_host_disconnect_uses_correlated_retirement_not_end_or_transport_
     installed_host_round_trip(true, true).await;
 }
 
+#[tokio::test]
+async fn mobile_host_shell_grace_retains_only_established_transport_and_fences_each_cut() {
+    for cut in [
+        "return",
+        "expiry",
+        "lock",
+        "signout",
+        "close",
+        "immediate",
+        "tighten",
+    ] {
+        installed_host_round_trip_with_grace(cut == "close", false, Some(cut)).await;
+    }
+}
+
 async fn installed_host_round_trip(intentional_close: bool, disconnect: bool) {
+    installed_host_round_trip_with_grace(intentional_close, disconnect, None).await;
+}
+
+async fn installed_host_round_trip_with_grace(
+    intentional_close: bool,
+    disconnect: bool,
+    grace_cut: Option<&str>,
+) {
     let context = egui::Context::default();
     let host = HostId::new();
     let scope = Scope {
@@ -1865,6 +1888,161 @@ async fn installed_host_round_trip(intentional_close: bool, disconnect: bool) {
         app.chrome().line.state,
         crate::model::SurfaceState::Connected
     );
+    if let Some(cut) = grace_cut {
+        let privacy = app.sink.live.host.clone();
+        privacy.grant_shell_grace.store(true, Ordering::Release);
+        use festerm_ios_lock::{
+            AppLock, Availability, BackgroundGrace, BiometryKind, FakeLocker, LifecycleEvent,
+            LockSettings, ManualClock, SettingsStore,
+        };
+        let policy_root = tempfile::tempdir().unwrap();
+        let policy_store = SettingsStore::new(policy_root.path().join("lock.json"));
+        policy_store
+            .save(&LockSettings {
+                enabled: true,
+                on_launch: false,
+                background_grace: if cut == "immediate" {
+                    BackgroundGrace::Always
+                } else {
+                    BackgroundGrace::Minutes1
+                },
+                ..Default::default()
+            })
+            .unwrap();
+        let policy_lock = AppLock::new_with_content_lock_reason_callback(
+            Some(policy_store),
+            FakeLocker::new(Availability::Available(BiometryKind::FaceId)),
+            Arc::new(ManualClock::new()),
+            || {},
+            app.sink.live.content_lock_reason_callback(),
+        );
+        app.sink.live.observe_shell_grace_policy(&policy_lock);
+        let foreground = privacy.token(privacy.epoch());
+        let lifetime = privacy.token(privacy.epoch());
+        privacy.shell_lifetime(&session, Some(&lifetime));
+        app.hosts
+            .session_accounts
+            .iter_mut()
+            .find(|owner| owner.tab == host_tab)
+            .unwrap()
+            .ordinary_lifetime = Some(lifetime.clone());
+        let id = session.id();
+        policy_lock.handle_lifecycle(LifecycleEvent::WillResignActive);
+        if cut == "immediate" {
+            assert!(
+                privacy.owners.lock().unwrap().grace.is_none(),
+                "persisted immediate-lock policy forbids a native grant before any UI frame"
+            );
+            assert!(foreground.is_cancelled() && lifetime.is_cancelled());
+            assert_ne!(session.lifecycle(), SessionLifecycle::Running);
+            policy_lock
+                .apply_settings(LockSettings {
+                    background_grace: BackgroundGrace::Never,
+                    ..policy_lock.settings()
+                })
+                .unwrap();
+            app.sink.live.suspend();
+            assert!(privacy.owners.lock().unwrap().grace.is_none(), "relaxing policy while inactive cannot regrant runtime or resurrect a retired shell");
+            drop(app);
+            drop(session);
+            server.await.unwrap();
+            return;
+        }
+        let episode = privacy.owners.lock().unwrap().grace.clone().unwrap();
+        app.sink.live.suspend();
+        app.suspend_sessions();
+        assert!(
+            Arc::ptr_eq(
+                &episode,
+                privacy.owners.lock().unwrap().grace.as_ref().unwrap()
+            ),
+            "duplicate callbacks never renew grace"
+        );
+        assert!(
+            foreground.is_cancelled(),
+            "foreground work loses authority immediately"
+        );
+        assert!(!lifetime.is_cancelled());
+        assert_eq!(session.lifecycle(), SessionLifecycle::Running);
+        assert_eq!(session.id(), id);
+        assert!(session.background_paused());
+        assert!(session.try_send_input(b"must-not-replay").is_err());
+        assert!(session
+            .try_resize(festerm_session::TerminalSize::new(99, 31).unwrap())
+            .is_err());
+        assert!(!app
+            .sink
+            .live
+            .connection
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .input_enabled());
+        match cut {
+            "return" => {
+                let mut rendered = context.run_ui(
+                    egui::RawInput {
+                        focused: true,
+                        ..Default::default()
+                    },
+                    |ui| app.show_content(ui),
+                );
+                rendered.textures_delta.clear();
+                assert_eq!(session.id(), id);
+                assert_eq!(session.lifecycle(), SessionLifecycle::Running);
+                assert!(app
+                    .sink
+                    .live
+                    .connection
+                    .borrow()
+                    .as_ref()
+                    .unwrap()
+                    .input_enabled());
+                episode.stop();
+                assert_eq!(
+                    session.lifecycle(),
+                    SessionLifecycle::Running,
+                    "late old expiry cannot cancel a returned owner"
+                );
+                privacy.inactive();
+                let next = privacy.owners.lock().unwrap().grace.clone().unwrap();
+                assert!(!Arc::ptr_eq(&next, &episode));
+                episode.stop();
+                assert!(next.live(), "old timer cannot affect the next episode");
+                next.stop();
+            }
+            "expiry" => {
+                episode.stop();
+                episode.stop();
+            }
+            "lock" => policy_lock.handle_lifecycle(LifecycleEvent::DeviceLocked),
+            "tighten" => {
+                policy_lock
+                    .apply_settings(LockSettings {
+                        background_grace: BackgroundGrace::Always,
+                        ..policy_lock.settings()
+                    })
+                    .unwrap();
+            }
+            "signout" => app.invalidate_host_account(&account),
+            "close" => {}
+            _ => unreachable!(),
+        }
+        if cut != "close" {
+            // Session cancellation and bounded-queue drainage require no UI frame.
+            assert!(
+                !episode.live(),
+                "last-member retirement releases shell runtime promptly"
+            );
+            assert_ne!(session.lifecycle(), SessionLifecycle::Running);
+            assert!(lifetime.is_cancelled());
+            assert!(app.hosts.ends.is_empty());
+            drop(app);
+            drop(session);
+            server.await.unwrap();
+            return;
+        }
+    }
     if intentional_close {
         if disconnect {
             app.apply_shell_actions(
@@ -1883,6 +2061,39 @@ async fn installed_host_round_trip(intentional_close: bool, disconnect: bool) {
         } else {
             app.close_tab(host_tab);
             assert!(!app.tabs.iter().any(|tab| tab.id == host_tab));
+        }
+        if grace_cut.is_some() {
+            tokio::time::timeout(Duration::from_secs(2), async {
+                while app
+                    .sink
+                    .live
+                    .host
+                    .owners
+                    .lock()
+                    .unwrap()
+                    .grace
+                    .as_ref()
+                    .unwrap()
+                    .live()
+                {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .unwrap();
+            assert!(
+                !app.sink
+                    .live
+                    .host
+                    .owners
+                    .lock()
+                    .unwrap()
+                    .grace
+                    .as_ref()
+                    .unwrap()
+                    .live(),
+                "Close retires grace without cancelling correlated detach"
+            );
         }
         assert_eq!(app.hosts.retirements.len(), 1);
         assert!(app.hosts.ends.is_empty());
