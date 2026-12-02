@@ -7611,7 +7611,10 @@
         "registry_snapshot_reopens_only_proven_atomic_replacement_before_validation",
         "registry_snapshot_reopen_refuses_unsafe_current_permissions_and_hardlinks",
         "registry_snapshot_missing_symlink_or_same_inode_failure_never_reopens",
-        "registry_snapshot_replacement_exhaustion_is_bounded_to_four_opens"
+        "registry_snapshot_replacement_exhaustion_is_bounded_to_four_opens",
+        "automatic_enable_start_completion_skips_redundant_start_without_inventing_history",
+        "automatic_enable_start_completion_requires_same_invocation_scope_and_normal_gates",
+        "desktop_remote_access_enable_start_scope_requires_successful_exact_native_completion"
       ],
       "manual_scenarios": [
         "HOSTSETUP-01"

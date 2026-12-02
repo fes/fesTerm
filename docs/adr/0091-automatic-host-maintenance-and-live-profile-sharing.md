@@ -108,6 +108,10 @@ and may report that in-place profile sharing is unsupported.
   scope, the original deadline, cancellation and non-contention refusals without
   replaying the effect. Component coverage does not attribute an earlier native
   checkpoint failure.
+  A successful ProviderOwner Enable must not trigger another Start merely
+  because optional runtime history is missing or stale. Cover a transient
+  exact-scope completion witness, cancellation, scope changes and observation
+  failures without persisting that witness or inferring Listening.
 - **Native/manual evidence required:** `DT-05` and `DT-08`: isolated signed host
   setup/update/failure recovery and live profile toggle with unchanged shell
   identity. New evidence must retain platform/build attribution.

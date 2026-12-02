@@ -773,6 +773,7 @@ fn retain_observation_failure(mut report: Report, error: Failure) -> Result<Repo
         return Err(error);
     }
     report.failure = Some(error);
+    report.enable_start_scope = None;
     report.process = None;
     report.last_run = None;
     report.runtime_history.clear();
@@ -780,6 +781,28 @@ fn retain_observation_failure(mut report: Report, error: Failure) -> Result<Repo
     report.owner_approved = false;
     report.owner_revision = None;
     Ok(report)
+}
+
+// Called only after ProviderOwner Enable's native Start and final full-scope
+// check. This records that effect's completion, not endpoint readiness/history.
+fn enable_start_scope(
+    report: &Report,
+    expected: &Arc<Snapshot>,
+    process: festerm_host_setup::services::ProcessState,
+    cancel: &CancellationToken,
+) -> Option<Arc<Snapshot>> {
+    (report.setup_complete
+        && report.failure.is_none()
+        && !cancel.is_cancelled()
+        && expected.phase == Phase::Provisioned
+        && expected.settings.ordinary_access == OrdinaryAccess::ProviderOwner
+        && report.scope == Scope::Present(expected.clone())
+        && matches!(
+            process,
+            festerm_host_setup::services::ProcessState::Running
+                | festerm_host_setup::services::ProcessState::Transitioning
+        ))
+    .then(|| expected.clone())
 }
 
 fn current_run_state(
@@ -930,15 +953,28 @@ fn complete_operation_report(
         // Diagnostic enrichment only. No readiness wait and no setup/start
         // replay; every unavailable or changed observation preserves success.
         if let Ok(current) = report(Some(store), &request.root) {
-            if current.failure.is_none()
-                && current.scope == result.scope
-                && !cancel.is_cancelled()
-                && matches!(&result.scope, Scope::Present(expected)
-                    if store.snapshot().is_ok_and(|now| now == **expected))
-                && !cancel.is_cancelled()
+            if current.scope != result.scope {
+                // A positive scope change retires only the transient witness;
+                // optional observation still cannot undo completed setup.
+                result.enable_start_scope = None;
+            }
+            if current.failure.is_none() && current.scope == result.scope && !cancel.is_cancelled()
             {
-                result.last_run = current.last_run;
-                result.runtime_history = current.runtime_history;
+                let same_scope = match &result.scope {
+                    Scope::Present(expected) => match store.snapshot() {
+                        Ok(now) if now != **expected => {
+                            result.enable_start_scope = None;
+                            false
+                        }
+                        Ok(_) => true,
+                        Err(_) => false,
+                    },
+                    _ => false,
+                };
+                if same_scope && !cancel.is_cancelled() {
+                    result.last_run = current.last_run;
+                    result.runtime_history = current.runtime_history;
+                }
             }
         }
     }
@@ -1364,6 +1400,8 @@ impl Native {
                                     )?,
                                 }
                             };
+                            result.enable_start_scope =
+                                enable_start_scope(&result, &snapshot, observation.process, cancel);
                             observation.process
                         } else {
                             setup.native_registration.process

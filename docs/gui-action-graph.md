@@ -2490,3 +2490,10 @@ after operation guards drop → existing completion presentation. Only same full
 scope and uncancelled observations update runtime history; unavailable reads
 preserve process/setup success. No Refresh, readiness polling or Start replay is
 added, and the existing cancellation fence still runs after completion.
+
+HOST-04 / DT-08 automatic maintenance consumes a same-request, exact-scope
+ProviderOwner Enable start-completion witness before considering another Start.
+Missing or stale ancillary runtime history cannot cause a second Start after
+that completed effect. The witness is neither persisted nor a Listening claim;
+failed observation, cancellation, changed scope and unsettled maintenance retain
+their existing failure gates. An independent explicit Start remains available.

@@ -313,12 +313,24 @@ fn execute_with(
         // Only the originally approved policy may finish retained work.
         apply_settings(&mut request.draft, &retained.approved);
     }
+    let mut enabled_start: Option<Arc<Snapshot>> = None;
     for _ in 0..MAX_STEPS {
         if cancel.is_cancelled() {
             current.failure = Some(Failure::Cancelled);
             return Ok(current);
         }
         let operation = next_operation(desired, &request.draft, &current)?;
+        // Only this invocation's successful Enable may avoid a second Start.
+        // All normal version, settings and account gates above still apply;
+        // optional missing/stale history must not replay the completed effect.
+        let operation = operation.filter(|operation| {
+            *operation != Operation::Start
+                || !enabled_start.as_ref().is_some_and(|expected| {
+                    current.setup_complete
+                        && expected.settings.ordinary_access == OrdinaryAccess::ProviderOwner
+                        && matches!(&current.scope, Scope::Present(now) if now == expected)
+                })
+        });
         let Some(operation) = operation else {
             if intent.is_some() {
                 journal.as_ref().ok_or(Failure::PrivateStorage)?.clear()?;
@@ -371,6 +383,11 @@ fn execute_with(
         if current.failure.is_some() || cancel.is_cancelled() {
             return Ok(current);
         }
+        enabled_start = if operation == Operation::Enable {
+            current.enable_start_scope.take()
+        } else {
+            None
+        };
         if let Some(retained) = &mut intent {
             let Scope::Present(after) = &current.scope else {
                 return Err(Failure::ScopeChanged);
@@ -565,6 +582,194 @@ mod tests {
             release: report.release.clone(),
             last_run: report.last_run,
             ..Report::default()
+        }
+    }
+
+    #[test]
+    fn automatic_enable_start_completion_skips_redundant_start_without_inventing_history() {
+        use festerm_host_setup::controller::RunState;
+        for enabled in [false, true] {
+            for history in [None, Some(RunState::Stopped), Some(RunState::Failed)] {
+                let directory = storage::private_test_directory();
+                let version = if enabled {
+                    "0.0.1"
+                } else {
+                    festerm_host_setup::VERSION
+                };
+                let (mut request, mut state) = fixture(directory.path(), enabled, version);
+                request.operation = Operation::ApplyAccess(true);
+                let root = request.root.clone();
+                let (progress, _) = mpsc::sync_channel(8);
+                let mut calls = Vec::new();
+                let result = execute_with(
+                    request,
+                    &CancellationToken::new(),
+                    progress,
+                    |work, _, _| {
+                        calls.push(work.operation);
+                        let Scope::Present(snapshot) = &mut state.scope else {
+                            panic!("scope")
+                        };
+                        match work.operation {
+                            Operation::Refresh => {}
+                            Operation::Disable => {
+                                Arc::make_mut(snapshot).phase = Phase::Disabled;
+                                Arc::make_mut(snapshot).epoch += 1;
+                            }
+                            Operation::Update => {
+                                state.release.as_mut().unwrap().recorded_version =
+                                    festerm_host_setup::VERSION.into()
+                            }
+                            Operation::Enable => {
+                                let snapshot = Arc::make_mut(snapshot);
+                                snapshot.phase = Phase::Provisioned;
+                                snapshot.epoch += 1;
+                                snapshot.settings = work.draft.settings().unwrap();
+                                state.last_run = history;
+                            }
+                            _ => panic!("completed Enable must not issue a second Start"),
+                        }
+                        let mut report = report_copy(&state);
+                        if work.operation == Operation::Enable {
+                            report.setup_complete = true;
+                            let Scope::Present(snapshot) = &report.scope else {
+                                unreachable!()
+                            };
+                            report.enable_start_scope = Some(snapshot.clone());
+                            report.process = Some("display metadata is not parsed".into());
+                        }
+                        Ok(report)
+                    },
+                )
+                .unwrap();
+                assert!(result.failure.is_none());
+                assert_eq!(result.last_run, history, "do not manufacture Listening");
+                assert!(
+                    result.enable_start_scope.is_none(),
+                    "witness consumed locally"
+                );
+                assert_eq!(
+                    calls,
+                    if enabled {
+                        vec![
+                            Operation::Refresh,
+                            Operation::Disable,
+                            Operation::Update,
+                            Operation::Enable,
+                        ]
+                    } else {
+                        vec![Operation::Refresh, Operation::Enable]
+                    }
+                );
+                assert!(Journal::open(&root)
+                    .unwrap()
+                    .unwrap()
+                    .read()
+                    .unwrap()
+                    .is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn automatic_enable_start_completion_requires_same_invocation_scope_and_normal_gates() {
+        for case in [
+            "missing", "scope", "version", "failure", "cancel", "refresh",
+        ] {
+            let directory = storage::private_test_directory();
+            let version = if case == "refresh" {
+                festerm_host_setup::VERSION
+            } else {
+                "0.0.1"
+            };
+            let (request, mut state) = fixture(directory.path(), true, version);
+            if case == "refresh" {
+                state.last_run = None;
+            }
+            let root = request.root.clone();
+            let cancel = CancellationToken::new();
+            let (progress, _) = mpsc::sync_channel(8);
+            let mut calls = Vec::new();
+            let result = execute_with(request, &cancel, progress, |work, token, _| {
+                calls.push(work.operation);
+                let Scope::Present(snapshot) = &mut state.scope else {
+                    panic!("scope")
+                };
+                match work.operation {
+                    Operation::Refresh => {}
+                    Operation::Disable => Arc::make_mut(snapshot).phase = Phase::Disabled,
+                    Operation::Update => {
+                        state.release.as_mut().unwrap().recorded_version =
+                            festerm_host_setup::VERSION.into()
+                    }
+                    Operation::Enable => {
+                        Arc::make_mut(snapshot).phase = Phase::Provisioned;
+                        state.last_run = None;
+                    }
+                    Operation::Start => {
+                        state.last_run = Some(festerm_host_setup::controller::RunState::Listening)
+                    }
+                    _ => panic!("unexpected operation"),
+                }
+                let mut report = report_copy(&state);
+                if work.operation == Operation::Refresh && case == "refresh" {
+                    report.setup_complete = true;
+                    let Scope::Present(snapshot) = &report.scope else {
+                        unreachable!()
+                    };
+                    report.enable_start_scope = Some(snapshot.clone());
+                }
+                if work.operation == Operation::Enable {
+                    report.setup_complete = true;
+                    let Scope::Present(snapshot) = &report.scope else {
+                        unreachable!()
+                    };
+                    let mut witness = snapshot.clone();
+                    if case == "scope" {
+                        Arc::make_mut(&mut witness).settings.friendly_name =
+                            "same epoch, changed scope".into();
+                    }
+                    if case != "missing" {
+                        report.enable_start_scope = Some(witness);
+                    }
+                    if case == "version" {
+                        report.release = None;
+                    }
+                    if case == "failure" {
+                        report.failure = Some(Failure::OwnerApproval);
+                    }
+                    if case == "cancel" {
+                        token.cancel();
+                    }
+                }
+                Ok(report)
+            });
+            assert_eq!(
+                calls.iter().filter(|op| **op == Operation::Start).count(),
+                usize::from(matches!(case, "missing" | "scope" | "refresh")),
+                "{case}"
+            );
+            if case == "refresh" {
+                assert_eq!(calls, [Operation::Refresh, Operation::Start]);
+            }
+            if case == "version" {
+                assert!(matches!(result, Err(Failure::UpdateBlocked)));
+            } else {
+                let report = result.unwrap();
+                assert_eq!(
+                    report.failure,
+                    (case == "failure").then_some(Failure::OwnerApproval)
+                );
+            }
+            let retained = Journal::open(&root).unwrap().unwrap().read().unwrap();
+            assert_eq!(
+                retained.is_some(),
+                matches!(case, "version" | "failure" | "cancel"),
+                "{case}"
+            );
+            if matches!(case, "failure" | "cancel") {
+                assert!(retained.unwrap().in_flight);
+            }
         }
     }
 

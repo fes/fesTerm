@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c3501b719e9a4c93eb3e150d759cade1e8f8894a060b73ebc7475111ab2646e2"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "1dcefd3590b4c7caf55cafe274edd14b93c5db9d4f2e00fe7b7a776ba6585639"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,12 +12,12 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build can self-update and what install gate does it enforce?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker for developer, managed, and self-updating installs.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker for developer, package-managed, and self-updating installs.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Verifies updates and schedules the install-worker flow.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Rejects packaged builds missing the updater verification key.
-- [`packaging/README.md`](../../packaging/README.md) — Release packages require installation markers and updater public keys.
+- [`package_managers_can_check_but_cannot_install`](../../app/festerm/src/updates.rs) — Package-managed installs can check but never install.
 
 Caveats:
 - Developer builds disable update checks by design.
@@ -29,7 +29,7 @@ Caveats:
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Real-window PTY smoke driver used in CI or explicit smoke runs.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Resolves one smoke mode and requires a result file before launch.
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Resolves exactly one smoke mode and requires a result file before launch.
 
 Evidence:
 - [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — Startup output alone does not count as OS-input pass.
@@ -60,9 +60,8 @@ Caveats:
 
 Use for: Which resume events wake the app or count as a loss?
 
-- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens only for logind PrepareForSleep(false) resume events.
-- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens only for WM_POWERBROADCAST resume notifications.
-- [`WakeMonitor`](../../crates/festerm-macos-window/src/lib.rs) — Registers on NSWorkspaceDidWakeNotification for resume.
+- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind PrepareForSleep(false) resume notifications.
+- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for WM_POWERBROADCAST resume notifications.
 
 Evidence:
 - [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Suspend is ignored; resume is the only wake edge.
@@ -71,4 +70,4 @@ Evidence:
 Caveats:
 - Resume counts as wake; suspend is intentionally ignored.
 - Linux depends on logind and a compatible desktop session.
-- Windows, Linux, and macOS wake paths are separate and not interchangeable.
+- Windows and Linux wake paths are separate and not interchangeable.
