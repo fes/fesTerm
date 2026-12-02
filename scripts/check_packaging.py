@@ -484,12 +484,12 @@ def verify() -> None:
     except OSError as error:
         errors.append(f"cannot read Linux desktop entry template: {error}")
     else:
-        if "Exec={{exec}} --open -- %F" not in linux_desktop:
-            errors.append("Linux desktop entry must call festerm --open -- %F")
+        if "Exec={{exec}} --desktop-open -- %F" not in linux_desktop:
+            errors.append("Linux desktop entry must call festerm --desktop-open -- %F")
         if "MimeType={{mime_type}}" not in linux_desktop:
             errors.append("Linux desktop entry must include cargo-packager MIME types")
         substituted_desktop = substituted_linux_desktop_template(linux_desktop, '"fes Term"')
-        if 'Exec="fes Term" --open -- %F' not in substituted_desktop:
+        if 'Exec="fes Term" --desktop-open -- %F' not in substituted_desktop:
             errors.append("Linux desktop template must preserve quoted executable paths")
         if "MimeType=text/markdown" not in substituted_desktop:
             errors.append("Linux desktop template must advertise text/markdown")

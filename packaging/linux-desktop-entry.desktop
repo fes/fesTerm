@@ -1,7 +1,7 @@
 [Desktop Entry]
 Categories={{categories}}
 Comment={{comment}}
-Exec={{exec}} --open -- %F
+Exec={{exec}} --desktop-open -- %F
 Icon={{icon}}
 Name={{name}}
 Terminal=false
