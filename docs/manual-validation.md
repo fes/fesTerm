@@ -8816,3 +8816,12 @@ These modeled faults do not prove native process-crash recovery. Fresh installed
 upgrade and pathological recovery qualification is tracked in [#1000](https://github.com/fes/fesTerm/issues/1000);
 signed native lifecycle, visual/usability and actual service acceptance remain
 distinct pending evidence.
+
+The signed Windows 0.17.35 component preserved a first-ON Busy warning after
+Enable's service start and final scope had succeeded. Logs then recorded a
+second initial Start credential check returning Busy. One read-only Refresh
+cleared the warning with the same Listening worker and epoch; the original
+shell survived. This recovery does not qualify the automatic first result.
+The correction must qualify a single completed native start even when ancillary
+history is absent, with no second Start or required repair click. Native
+qualification of that correction remains pending.

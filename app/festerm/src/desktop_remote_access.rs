@@ -804,6 +804,8 @@ struct Report {
     automatic_desired: Option<bool>,
     /// Authenticated setup returned; independent of subsequent status reads.
     setup_complete: bool,
+    /// Same-invocation Enable completion only, never runtime Listening evidence.
+    enable_start_scope: Option<Arc<Snapshot>>,
     scope: Scope,
     release: Option<festerm_host_setup::services::ReleaseMetadata>,
     process: Option<String>,

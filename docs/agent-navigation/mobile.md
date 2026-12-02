@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c2bc9e487bfebb9c2f4651a2166a2a1838c38a1265f5aa45688c154d6f427f6c"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "cc1b7ad01c86f7090c3585b1333181bd5e7223d9ade839a617705fa3f8edaac9"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Mobile hosts own native lifecycle, saved-host resume policy, file admission gating, and Android keyboard safety across lock and privacy transitions.
+Mobile hosts own native lifecycle, saved-host resume policy, file admission gating, and Android keyboard/privacy fences.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
@@ -12,8 +12,8 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 
 Use for: When the app boots, resumes, or suspends before the first shell draw
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — boots the native loop and app lock before the first UI frame
-- [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — retains SSH state and retirement rules across suspend and resume
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — boots native loop and app lock before first UI frame
+- [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — retains SSH state and retirement rules across suspend/resume
 
 Evidence:
 - [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — suspension retires live session state without waiting for repaint
@@ -26,8 +26,8 @@ Caveats:
 
 Use for: When a saved profile resumes, attaches, or decides create or review flow
 
-- [`selected_target`](../../app/festerm-mobile/src/host_clients.rs) — accepts only matching logical session and authorized generation
-- [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — resolves attach or recover policy for the exact saved target
+- [`selected_target`](../../app/festerm-mobile/src/host_clients.rs) — accepts only same logical session and authorized generation
+- [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — resolves attach or recover flow for the exact saved target
 
 Evidence:
 - [`mobile_host_resume_only_accepts_new_authorized_generation_of_same_logical_never_creates`](../../app/festerm-mobile/src/host_clients_tests.rs) — resume-only accepts same logical target with a fresh generation
@@ -41,8 +41,8 @@ Caveats:
 
 Use for: When file actions, transfer panes, or remote writes are about to open or mutate
 
-- [`files_admission_epoch`](../../app/festerm-mobile/src/host_clients.rs) — verifies the active foreground epoch before any Files action
-- [`files_admitted_token`](../../app/festerm-mobile/src/host_clients.rs) — rejects stale tokens after a privacy cut or lock and home refresh
+- [`files_admission_epoch`](../../app/festerm-mobile/src/host_clients.rs) — requires active foreground and unlocked app before Files opens
+- [`files_admitted_token`](../../app/festerm-mobile/src/host_clients.rs) — rejects stale or cancelled tokens after privacy or lock transitions
 
 Evidence:
 - [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — privacy invalidation retires stale admissions without minting a new epoch
@@ -54,10 +54,10 @@ Caveats:
 
 ## IME trust
 
-Use for: When Android keyboard mode, secure window flags, and JNI ownership transitions are in play
+Use for: When Android keyboard mode, secure window flags, and privacy transitions change
 
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — keeps custom or hidden keyboard modes off the system IME target
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — swaps secure window and input ownership with the active keyboard mode
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — keeps custom/hidden modes off the system IME target
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — switches secure flag and editor retirement with privacy state
 
 Evidence:
 - [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — window IME target and secure flags stay correct across keyboard-mode transitions

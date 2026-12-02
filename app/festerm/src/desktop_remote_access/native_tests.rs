@@ -2173,6 +2173,77 @@ fn desktop_remote_access_start_completion_retains_absolute_bound_and_strict_fail
 }
 
 #[test]
+fn desktop_remote_access_enable_start_scope_requires_successful_exact_native_completion() {
+    use festerm_host_setup::services::ProcessState;
+    let root = storage::private_test_directory();
+    let store = Store::create(
+        &root.path().join("desktop"),
+        Origin::Desktop,
+        Draft::default().settings().unwrap(),
+    )
+    .unwrap();
+    let mut snapshot = store.snapshot().unwrap();
+    snapshot.phase = Phase::Provisioned;
+    for case in [
+        "running",
+        "transitioning",
+        "failed",
+        "stopped",
+        "absent",
+        "cancel",
+        "scope",
+        "disabled",
+        "owner_only",
+        "failure",
+        "incomplete",
+    ] {
+        let mut expected = snapshot.clone();
+        if case == "disabled" {
+            expected.phase = Phase::Disabled;
+        }
+        if case == "owner_only" {
+            expected.settings.ordinary_access = OrdinaryAccess::OwnerOnly;
+        }
+        let expected = Arc::new(expected);
+        let mut report = Report {
+            setup_complete: case != "incomplete",
+            scope: Scope::Present(expected.clone()),
+            process: Some("untrusted display metadata".into()),
+            ..Report::default()
+        };
+        if case == "scope" {
+            let Scope::Present(scope) = &mut report.scope else {
+                unreachable!()
+            };
+            Arc::make_mut(scope).settings.friendly_name = "changed without epoch change".into();
+        }
+        if case == "failure" {
+            report.failure = Some(Failure::OwnerApproval);
+        }
+        let cancel = CancellationToken::new();
+        if case == "cancel" {
+            cancel.cancel();
+        }
+        let process = match case {
+            "transitioning" => ProcessState::Transitioning,
+            "failed" => ProcessState::Failed,
+            "stopped" => ProcessState::Stopped,
+            "absent" => ProcessState::Absent,
+            _ => ProcessState::Running,
+        };
+        assert_eq!(
+            enable_start_scope(&report, &expected, process, &cancel),
+            matches!(case, "running" | "transitioning").then_some(expected),
+            "{case}"
+        );
+        assert!(
+            report.last_run.is_none(),
+            "native completion is not Listening"
+        );
+    }
+}
+
+#[test]
 fn desktop_remote_access_enable_completion_reads_history_after_operation_once() {
     use std::cell::Cell;
     let root = storage::private_test_directory();
@@ -2272,6 +2343,9 @@ fn desktop_remote_access_enable_completion_history_enrichment_preserves_committe
             let mut before = report(Some(&store), &path)?;
             before.process = Some("Running".into());
             before.setup_complete = true;
+            if operation == Operation::Enable && case != "warning" {
+                before.enable_start_scope = Some(Arc::new(snapshot.clone()));
+            }
             if case == "warning" {
                 before.failure = Some(Failure::OwnerApproval);
             }
@@ -2315,6 +2389,11 @@ fn desktop_remote_access_enable_completion_history_enrichment_preserves_committe
             continue;
         }
         let result = result.unwrap();
+        assert_eq!(
+            result.enable_start_scope.is_some(),
+            !matches!(case, "scope" | "warning" | "refresh"),
+            "{case}: unavailable/stale history retains completion; positive scope drift does not"
+        );
         assert_eq!(result.process.as_deref(), Some("Running"), "{case}");
         assert!(result.setup_complete, "{case}");
         assert_eq!(result.scope, Scope::Present(snapshot.into()), "{case}");

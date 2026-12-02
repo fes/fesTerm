@@ -289,6 +289,11 @@ are not replayed. See [ADR 0091](docs/adr/0091-automatic-host-maintenance-and-li
 for the live-profile binding and interrupted-maintenance boundaries. Current
 source regressions and signed native qualification are tracked separately;
 prior campaigns do not qualify this new automatic composition.
+The [signed 0.17.35 native component record](validation/dev-tunnels/host-upgrade-0.17.35-components.json)
+records Linux Off cases, Windows corrupt-record refusal and Off upgrade, and
+Mac On upgrade plus wide attachment to an original Windows shell. It retains
+the first Windows ON Busy failure and Mac export re-enable refusal; signed
+0.17.36 Windows fix qualification and wider native acceptance remain pending.
 The default `local-host-settings` feature alone composes this local authority;
 `--no-default-features --features experimental-dev-tunnels` retains the
 client-safe metadata/fingerprint boundary. Signed-bundle usability and real

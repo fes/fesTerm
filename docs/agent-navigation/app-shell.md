@@ -1,53 +1,53 @@
-<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "441a37d6840d3a0aee759d3c94826bfe156fefd812de320edd5ee931d4ea89fd"} -->
+<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9ed0804263721bb9a93ca7637a9702645f5538c9e97195a78f351599bcd59fe6"} -->
 # Desktop application shell and screens
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Window composition root and command-driven app shell for tabs, singleton screens, and profile/settings actions.
+This domain owns the desktop window shell, singleton surfaces, and typed command dispatch that link the launcher, profiles, settings, and session tabs.
 
 Canonical docs: [docs/gui-design.md](../../docs/gui-design.md), [docs/ui-state-narrative.md](../../docs/ui-state-narrative.md)
 
 ## Window root
 
-Use for: Startup, window creation, or workspace restore needs the composition hierarchy.
+Use for: Startup, workspace restore, or deciding whether the app should open a singleton surface or session tab
 
-- [`FesTermApp`](../../app/festerm/src/app.rs) — Per-window composition root with singleton surfaces and native sync
-- [`AppState`](../../app/festerm/src/tabs.rs) — Owns tab collection and the command-driven session policy
+- [`FesTermApp`](../../app/festerm/src/app.rs) — Per-window composition root for tabs and native shell wiring
+- [`AppState`](../../app/festerm/src/tabs.rs) — Owns the tab list and command-driven session policy
 
 Evidence:
-- [`new`](../../app/festerm/src/application.rs) — Creates the process-wide window list and configuration coherence
-- [`with_launcher`](../../app/festerm/src/tabs.rs) — Starts the default singleton Launcher tab for a clean workspace
+- [`new`](../../app/festerm/src/application.rs) — Creates the process-wide window list and startup state
+- [`with_launcher`](../../app/festerm/src/tabs.rs) — Starts from the singleton Launcher when no workspace restores
 
 Caveats:
-- Window and session concerns are split between the composition root and tab state.
-- Singleton screens are routed as tabs, not live sessions.
+- Window and session concerns are split between the composition root and the tab state.
+- Singleton screens are represented as tabs, not active live sessions.
 
 ## Launcher flow
 
-Use for: The user opens New Session or activates a launcher card.
+Use for: The user opens New Session or activates a launcher card and expects a validated command to start a tab
 
-- [`show_launcher`](../../app/festerm/src/screens.rs) — Renders launch cards and returns typed session commands
-- [`dispatch`](../../app/festerm/src/tabs.rs) — Single command-handling path for launcher and session launches
+- [`show_launcher`](../../app/festerm/src/screens.rs) — Renders launcher rows and returns typed session commands
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — Single command model for launcher and session launch actions
 
 Evidence:
-- [`key_file_import_launcher_routes_exactly_and_fences_edits_mode_destination_and_submit`](../../app/festerm/src/screens.rs) — Launcher forms route destination edits into one command
-- [`saved_ssh_profile_appears_as_a_launcher_card_without_password_ui`](../../app/festerm/src/screens.rs) — Saved profiles render as launcher entry points
+- [`key_file_import_launcher_routes_exactly_and_fences_edits_mode_destination_and_submit`](../../app/festerm/src/screens.rs) — Validates launcher form data routes into one typed command
+- [`saved_ssh_profile_appears_as_a_launcher_card_without_password_ui`](../../app/festerm/src/screens.rs) — Shows saved profiles appear as launcher entry points without secret UI
 
 Caveats:
 - Launcher rows are UI surfaces, not session objects.
-- The launcher is a screen view; it does not own connection state.
+- The launcher does not own connection state; it emits commands for the app state layer.
 
 ## Profiles flow
 
-Use for: The user opens, edits, or saves a profile from the launcher or profiles tab.
+Use for: The user opens, edits, or saves a profile from launcher or profiles management screens
 
 - [`show_profiles`](../../app/festerm/src/screens/profiles.rs) — Renders the profile list and editor and dispatches profile commands
-- [`AppCommand`](../../app/festerm/src/tabs.rs) — Profile save, edit, and launch actions are typed commands
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — Profile save, edit, and launch actions are typed app commands
 
 Evidence:
-- [`profiles_row_menu_dispatches_profile_actions`](../../app/festerm/src/screens/profiles.rs) — Validates row actions dispatch through the same command model
-- [`profiles_new_local_profile_flow_returns_a_save_profile_command`](../../app/festerm/src/screens/profiles.rs) — Ensures a new profile flow emits a typed save command
+- [`profiles_row_menu_dispatches_profile_actions`](../../app/festerm/src/screens/profiles.rs) — Confirms row actions pass through the command model
+- [`profiles_new_local_profile_flow_returns_a_save_profile_command`](../../app/festerm/src/screens/profiles.rs) — Ensures a new profile emits a typed save command
 
 Caveats:
 - Profile editor state is temporary UI data keyed by tab, not persisted live.
@@ -55,7 +55,7 @@ Caveats:
 
 ## Settings flow
 
-Use for: The user opens Settings or a nested preferences drill-in page.
+Use for: The user opens Settings or drills into a nested preferences page and expects typed state changes
 
 - [`show_settings`](../../app/festerm/src/screens/settings.rs) — Renders settings rows and emits toggle or drill-in commands
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — Settings actions are dispatched as typed app commands
@@ -66,4 +66,4 @@ Evidence:
 
 Caveats:
 - Settings is a singleton surface with drill-in navigation, not a session tab.
-- Transient sub-pages must reconcile with model-backed settings.
+- Transient sub-pages must reconcile with model-backed settings and keep UI state consistent.
