@@ -1,0 +1,85 @@
+{
+  "record_version": 1,
+  "observed_date": "2026-12-02",
+  "status": "Qualified Windows036 maintenance/lifecycle and Mac036 Off-upgrade/client components; broader upgrade cases remain pending",
+  "trace_ids": [
+    "DT-05",
+    "DT-08",
+    "HOST-04",
+    "HOST-06"
+  ],
+  "release": {
+    "version": "0.17.36",
+    "source": "dfbeb0243650579fbdfec4acc278cc89983c4afa",
+    "run": 46947860788,
+    "release_id": 466850658,
+    "public_selected_assets_verified_before_execution": 50,
+    "public_bytes_match_authenticated_files": true,
+    "public_proof_sha256": "a977977fad74efaac985cb082ae3a90548da30267135ad51e4f3dcd33e30f087",
+    "setup_file": "fesTerm-0.17.36-windows-aarch64-setup.exe",
+    "setup_bytes": 38893096,
+    "setup_sha256": "dd54782f77324f10de9bbe15394ce11d42c872b0475b051eab1beff030a8668b",
+    "native_trust": "Native setup Authenticode Valid/timestamped; signer and thumbprint348BCFCF9D4D880DB475A5A8A7CC11461EE9A4F7 match trusted035 publisher. NSISstubPE0x014c; all7installedcodefiles(includingGUI)PEARM64(0xaa64)/Valid/timestamped, eighthfile notices hashed.",
+    "runtime8_proof": "Measured only after successful installer; no extraction, new helper execution or GUI used for runtime observation.",
+    "Mac_GUI_archive_bytes": 49273562,
+    "Mac_GUI_archive_sha256": "e9a3c05c097593079527c87ccefe6adb99ad568b5e9ce68391196b77651f2a90",
+    "public_selected_assets_verified_with_Mac": 52
+  },
+  "windows_components": {
+    "installer": "PASS one LimitedSession1 current-user /S,180s ownedJob/240sTask; exit0/Jobempty/noGUI; original035On102worker10248/fullscope/configc037/shells preserved before GUI.",
+    "automatic_On_upgrade": "PASS zero-click035On102 to036On104; committed035to036, nativeunit103/newworker13656, currentpolicyListening/pendingnull/maintenanceabsent, same installation/binding/settings.",
+    "first_startup_UI": "Enabled/noBusy/noerror; exact wording: Remote access is enabled. No current host report is available. Details035to036completed, components036to036, epoch104Provisioned/nativeRunning. UIListening NOT claimed; independent native proof supplies functional readiness.",
+    "single_Off": "PASS UI/lifecycleDisabled105, worker13656gone/nativeTaskReady0/pendingnull/maintenanceabsent. Actual oldruntimeepoch104 failed/consent-changed retained; runtimeStopped NOT claimed.",
+    "single_On": "PASS one ordinaryOn to036Listening106/newworker14844 birth1796244876577. UIEnabled/noBusy/noerror, same report-unavailable wording; fullscope/pendingnull/maintenanceabsent. No read-onlyRefresh or lifecycle replay.",
+    "static_completion": "Exactfrontend13660: epochs104 and106 each1service_start_begin/1initial_credentials_begin/1before_mutation_credentials_begin/1final_scope_OK. No redundantsecondStart/initialcredential check observed; bounded static events only, no terminal/token logs.",
+    "original_shell": "PASS one echo UPGRADE1000_WINDOWS_POST036 at originaldaemon14908/Cmd7764/OpenConsole3216, logicalccf5d290-f987-457f-89c6-a330f6b35f09/gen1796202272065754975, originalprompt/history returned. No newShell/Ensure/End.",
+    "normal_closure": "PASS nativeQuit exit0+Jobempty BEFORE ownedcleanup; frontend13660 absent, GUIJobempty/inputStopped. Only completedownedinstaller+GUI/input/guardtaskdefinitions removed after exactaction/source/processguards; nofiledelete/HOSTtaskcleanup.",
+    "preservation": "All12originaldaemontuples/helperbytes/controlledchildren/generations preserved; currentruntime8 unchanged; HOST036 remainsOn106/worker14844 after GUIQuit.",
+    "config_limit": "Installer preserved bytehashc037. OrdinaryGUI geometry/focus changed hash throughb883 tofinal592b2dbdc628ce8b64507c4ddb3d3a3abc8974d3255cd0e375541813170c4910. Stable whitelisted profile/account/persistence/export metadata unchanged; do not claim byteidentical finalconfig or a full configuration diff."
+  },
+  "control_flow_erratum": "Local Off comparator wrongly required runtimeStopped. Its assertionfailed on actual oldepoch104failed-consent-changed; a shellcontinuation error still sent the already-authorized ONE On. Immediate root disclosure and dependentmutation stop; root then explicitlyACKed only originalecho/Quit/cleanup after healthy106 proof. Firstrawreceipts and OFF-OBSERVATION-CONTROL-FLOW-ERRATUM.json preserved; no repeatedOffOn/repair.",
+  "native036_payload": {
+    "host_sha256": "b53fd29ff85b3f9ee12ba0034daa885d6d5949ed74719398be4d9f094a9552bf",
+    "host_bytes": 17757456,
+    "worker_sha256": "04ed42e4eaeff73d9e6cbd81c528db34577ca7161d262a8aa9a13681d0ad8c72",
+    "worker_bytes": 13913360,
+    "note": "Official nativeHOST bundle payload differs from installer GUI runtime worker; do not conflate their hashes."
+  },
+  "qualification_limits": [
+    "Component evidence only; no blanket issue1000 or full24-case/current-release/platform matrix acceptance.",
+    "Macclient36 to Windowsserver36 is separately observed after the Windows upgrade; firstGUI status wording is not a listening/readiness claim.",
+    "No manual protected-record edits, new harness, forced race, permission changes or credential reset; normal installer/UI operations changed authorized product state.",
+    "Older-runtime consent-changed104 after Off105 is recorded as observed; currentOff authority/process evidence is separate from the old serving-run result."
+  ],
+  "private_audit_only": {
+    "windows_batch": "/Users/fes/Documents/Codex/2026-11-14/i-ha/work/host-upgrade-windows-prep/public036-on-gui-run",
+    "installer_runtime8": "/Users/fes/Documents/Codex/2026-11-14/i-ha/work/host-upgrade-windows-prep/public036-On-upgrade-stage-run",
+    "public_authentication": "/Users/fes/Documents/Codex/2026-11-14/i-ha/work/host-upgrade-public-036-prepublish",
+    "installer_receipt_sha256": "94404dde6a3df05500d5e307b19bbd8746f3a67dacb2b045b2b233b43efa4490",
+    "runtime8_raw_sha256": "86f2d546b52d8906f45528ce266780ba30cefa262b9911ef344d99bb2dd6d7c1",
+    "batch_summary_sha256": "fe9050614b3b1219da0fd773ad0571bccd762290474ee6d62af378dd957f374c",
+    "closure_before_cleanup_sha256": "a03e11a71b959389baaeee3ecf14ef026a4fec8eb8aa8cb80a16e7c1a0e0253c",
+    "completed_ownedtasks_cleanup_sha256": "f74f0f7947191037c73440e07fd93ecd470e7908f5bb820dbaaae7e0a0d5b378",
+    "host-upgrade-macos-prep/public035-master-Off-local-review/MAC035-MASTER-OFF-RESULT.json": {
+      "sha256": "9961d53c242b4330f0068e06e04b4316d421426d868f2204d4c44f7a9fce4e8f"
+    },
+    "host-upgrade-macos-prep/public036-Off-upgrade-local-review/MAC036-OFF-UPGRADE-AND-CLIENT-RESULT.json": {
+      "sha256": "a9e331a5c1f82a6978a2f069e6909b8f1b1e997780ae4d424fc4c1a9a05269fa"
+    },
+    "host-upgrade-windows-prep/public036-mac-client-prerequisite-readonly/after-client/SUMMARY.json": {
+      "sha256": "7631516a3548d43d0f94c15b8e3bec62e238365ff3db7f846ba58833e727c79f"
+    },
+    "host-upgrade-macos-prep/public036-Off-restart-On-local-review/MAC036-OFF-RESTART-SINGLE-ON-RESULT.json": {
+      "sha256": "9121264fefe2b14e7381068cd2c14e20ed004716afcf0418a763b23d823da37a"
+    }
+  },
+  "macos_components": {
+    "Off_preparation": "Public035 ordinary UI masterOff reached Disabled76/Stopped75 with oldHOST84264 absent; originals and sourcecatalogOff4/configprofileOn preserved.",
+    "automatic_Off_upgrade": "PASS public035Off to036Off with no repair/Refresh/toggle; committed036, Disabled76/Stopped75/newnativeunit76, noHOST/pending/maintenance, sameauthority/settings/originalsource.",
+    "outbound_client": "PASS normalMac036 FindAndConnect with stored fes-festerm1, freshWindows inventory Details matched originalccf5d290/gen1796202272065754975; Connect+oneechoUPGRADE1000_MAC036_WIN036 at256x64, no takeover/newShell/Ensure/profileSave/End. MacHOST stayedOff.",
+    "whole_bundle_preservation": "Current036bundle16777232:1795184, retained03516777232:1779516; original033/034mappedvnode/sourcegenerations preserved.",
+    "normal_closure": "OwnedclientClose and nativeQuit beforealarm; frontend4279/wrapper4263absent. Canonical failed/shutdownfalse/remaining42533+60276 retained honestly; no forced drain or fabricated exit0.",
+    "same_version_Off_restart_and_On": "PASS same-version036 Off restart: all4 native records byte-identical, Disabled76/Stopped75/noHOST/noStart; exactly one ordinaryOn toProvisioned77/Listening77/HOST8572 with1Start and noBusy/pending/maintenance. NormalQuit beforealarm; frontend7420/wrapper7399absent, original42533/60276retained; HOST036On77 left running.",
+    "private_profile_On_after_upgrade": "035failure retained separately; correction merged1009/source333b4d9d. Signed037 native acceptance pending."
+  }
+}
