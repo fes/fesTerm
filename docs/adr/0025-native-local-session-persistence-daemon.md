@@ -579,6 +579,9 @@ installer/application cleanup.
   live generation still needs them, and
   `byte_identical_helpers_match_across_read_chunk_boundaries` proves the
   comparison does not depend on how a read is chunked.
+  `inherited_runtime_dacl_allows_only_user_system_and_administrators` proves
+  migrated Windows directories and state files accept the normal trusted
+  LocalAppData principals while refusing a grant to `BUILTIN\Users`.
 - **Native/manual evidence required:** `CP-11` verifies packaged executable
   presence, detach/reattach snapshot recovery, single-client stealing,
   natural-exit and kill cleanup, lifecycle independence, Unix ownership modes,
