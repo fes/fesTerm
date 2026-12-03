@@ -8,8 +8,8 @@ fn fixture() -> (
     Epoch,
 ) {
     let directory = storage::private_test_directory();
-    let private = storage::private_directory(directory.path(), false).unwrap();
-    let lock = storage::open_private_file(&private, Path::new("policy.lock"), true).unwrap();
+    let private = storage::runtime_directory(directory.path(), false).unwrap();
+    let lock = storage::open_runtime_file(&private, Path::new("policy.lock"), true).unwrap();
     drop(lock);
     let control = SessionControl {
         root: directory.path().into(),
@@ -38,7 +38,7 @@ fn fixture() -> (
 }
 
 fn exclusive_policy(directory: &File) -> Result<storage::UnlockOnDrop, ControlError> {
-    let lock = storage::open_private_file(directory, Path::new("policy.lock"), false).unwrap();
+    let lock = storage::open_runtime_file(directory, Path::new("policy.lock"), false).unwrap();
     FileExt::try_lock_exclusive(&lock).map_err(|_| ControlError::Busy)?;
     Ok(storage::UnlockOnDrop(lock))
 }
@@ -100,8 +100,8 @@ fn profile_status_does_not_create_missing_host_root_or_empty_catalog() {
     let control = SessionControl::retained_namespace(&root).unwrap();
     assert_eq!(control.profile_status(&logical, &consent), Ok(None));
     assert!(!directory.path().join("host").exists());
-    drop(storage::private_directory(&directory.path().join("host"), true).unwrap());
-    drop(storage::private_directory(&root, true).unwrap());
+    drop(storage::runtime_directory(&directory.path().join("host"), true).unwrap());
+    drop(storage::runtime_directory(&root, true).unwrap());
     assert_eq!(control.profile_status(&logical, &consent), Ok(None));
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
     // Explicit catalog writes retain their ordinary initialization path.
@@ -128,8 +128,8 @@ fn profile_status_refuses_half_journals_and_orphan_namespace_without_repair() {
         "host-binding-namespace.json",
     ] {
         let directory = storage::private_test_directory();
-        let private = storage::private_directory(directory.path(), false).unwrap();
-        let mut file = storage::open_private_file(&private, Path::new(name), true).unwrap();
+        let private = storage::runtime_directory(directory.path(), false).unwrap();
+        let mut file = storage::open_runtime_file(&private, Path::new(name), true).unwrap();
         use std::io::Write;
         file.write_all(b"preserved-evidence").unwrap();
         drop(file);

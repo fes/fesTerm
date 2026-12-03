@@ -16,6 +16,23 @@ fn private(file: &File, directory: bool) -> io::Result<()> {
     #[cfg(windows)]
     let safe = file.metadata()?.is_dir() == directory
         && (directory || file.metadata()?.is_file())
+        && festerm_windows_security::is_current_user_only(file)?;
+    if safe {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "private storage permissions refused",
+        ))
+    }
+}
+
+fn runtime(file: &File, directory: bool) -> io::Result<()> {
+    #[cfg(unix)]
+    let safe = festerm_unix_security::is_current_user_only(file, directory)?;
+    #[cfg(windows)]
+    let safe = file.metadata()?.is_dir() == directory
+        && (directory || file.metadata()?.is_file())
         && festerm_windows_security::is_current_user_system_and_administrators_only(file)?;
     if safe {
         Ok(())
@@ -43,6 +60,15 @@ fn ancestor(directory: &File) -> io::Result<()> {
 /// Existing permissions are verified, never repaired.
 pub fn private_directory(path: &Path, create: bool) -> io::Result<File> {
     open_directory(path, create, true)
+}
+
+/// Opens the daemon runtime namespace. On Windows, migrated state may retain
+/// a trusted inherited user/SYSTEM/Administrators DACL; generic private state
+/// continues to require [`private_directory`].
+pub fn runtime_directory(path: &Path, create: bool) -> io::Result<File> {
+    let directory = open_directory(path, create, false)?;
+    runtime(&directory, true)?;
+    Ok(directory)
 }
 
 /// Opens a directory whose entries cannot be replaced by an untrusted user.
@@ -212,8 +238,25 @@ pub fn open_trusted_lock(directory: &File, name: &Path) -> io::Result<File> {
 /// Opens a private regular file read/write, without truncation. `create_new`
 /// requests exclusive creation, never opening/replacing an existing entry.
 pub fn open_private_file(directory: &File, name: &Path, create_new: bool) -> io::Result<File> {
+    open_file(directory, name, create_new, false)
+}
+
+pub fn open_runtime_file(directory: &File, name: &Path, create_new: bool) -> io::Result<File> {
+    open_file(directory, name, create_new, true)
+}
+
+fn open_file(
+    directory: &File,
+    name: &Path,
+    create_new: bool,
+    runtime_state: bool,
+) -> io::Result<File> {
     file_name(name)?;
-    private(directory, true)?;
+    if runtime_state {
+        runtime(directory, true)?;
+    } else {
+        private(directory, true)?;
+    }
     #[cfg(unix)]
     let file = festerm_unix_security::open_private_file(directory, name, create_new)?;
     #[cfg(windows)]
@@ -222,12 +265,20 @@ pub fn open_private_file(directory: &File, name: &Path, create_new: bool) -> io:
     } else {
         festerm_windows_security::open_file_read_write_no_reparse(directory, name)?
     };
-    private(&file, false)?;
+    if runtime_state {
+        runtime(&file, false)?;
+    } else {
+        private(&file, false)?;
+    }
     Ok(file)
 }
 
 pub fn read_private(directory: &File, name: &Path, max: usize) -> io::Result<Zeroizing<Vec<u8>>> {
     read_open_private(open_private_file(directory, name, false)?, max)
+}
+
+pub fn read_runtime(directory: &File, name: &Path, max: usize) -> io::Result<Zeroizing<Vec<u8>>> {
+    read_open_private(open_runtime_file(directory, name, false)?, max)
 }
 
 /// Read the native registry's atomically published private snapshot. Only a
@@ -245,6 +296,20 @@ pub fn read_private_registry_snapshot(
     #[cfg(not(unix))]
     {
         read_private(directory, Path::new("registry.json"), max)
+    }
+}
+
+pub fn read_runtime_registry_snapshot(
+    directory: &File,
+    max: usize,
+) -> io::Result<Zeroizing<Vec<u8>>> {
+    #[cfg(unix)]
+    {
+        read_private_registry_snapshot_with(directory, max, |_, _| Ok(()))
+    }
+    #[cfg(not(unix))]
+    {
+        read_runtime(directory, Path::new("registry.json"), max)
     }
 }
 
@@ -330,7 +395,19 @@ fn read_open_private(mut file: File, max: usize) -> io::Result<Zeroizing<Vec<u8>
 /// Removes only an existing private regular file inside the retained directory.
 /// The caller must fence every writer and prove the artifact is retired.
 pub fn remove_private_file(directory: &File, name: &Path) -> io::Result<()> {
-    let file = match open_private_file(directory, name, false) {
+    remove_file(directory, name, false)
+}
+
+pub fn remove_runtime_file(directory: &File, name: &Path) -> io::Result<()> {
+    remove_file(directory, name, true)
+}
+
+fn remove_file(directory: &File, name: &Path, runtime_state: bool) -> io::Result<()> {
+    let file = match if runtime_state {
+        open_runtime_file(directory, name, false)
+    } else {
+        open_private_file(directory, name, false)
+    } {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
@@ -353,12 +430,25 @@ pub fn remove_private_file(directory: &File, name: &Path) -> io::Result<()> {
 
 /// Removes only the retained creation/recovery handle's exact private entry.
 /// The caller must fence its generation's writers for the entire operation.
-pub(crate) fn remove_private_file_if_same(
+pub(crate) fn remove_runtime_file_if_same(
     directory: &File,
     name: &Path,
     expected: &File,
 ) -> io::Result<()> {
-    let current = match open_private_file(directory, name, false) {
+    remove_file_if_same(directory, name, expected, true)
+}
+
+fn remove_file_if_same(
+    directory: &File,
+    name: &Path,
+    expected: &File,
+    runtime_state: bool,
+) -> io::Result<()> {
+    let current = match if runtime_state {
+        open_runtime_file(directory, name, false)
+    } else {
+        open_private_file(directory, name, false)
+    } {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
@@ -417,7 +507,24 @@ pub(crate) fn remove_private_socket(directory: &File, name: &Path) -> io::Result
 /// is left in place for explicit owner recovery, never silently overwritten.
 /// Concurrent readers can fail closed while creation is still in progress.
 pub fn write_new_private(directory: &File, name: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = open_private_file(directory, name, true)?;
+    write_new_file(directory, name, bytes, false)
+}
+
+pub fn write_new_runtime(directory: &File, name: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_new_file(directory, name, bytes, true)
+}
+
+fn write_new_file(
+    directory: &File,
+    name: &Path,
+    bytes: &[u8],
+    runtime_state: bool,
+) -> io::Result<()> {
+    let mut file = if runtime_state {
+        open_runtime_file(directory, name, true)?
+    } else {
+        open_private_file(directory, name, true)?
+    };
     file.write_all(bytes)?;
     file.sync_all()?;
     #[cfg(unix)]
@@ -430,6 +537,12 @@ pub fn write_new_private(directory: &File, name: &Path, bytes: &[u8]) -> io::Res
 /// caller-owned staging entry is removed if publication fails.
 pub fn replace_private(directory: &File, name: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut prepared = PreparedCheckpoint::prepare(directory, name, bytes)?;
+    prepared.publish()?;
+    prepared.sync()
+}
+
+pub fn replace_runtime(directory: &File, name: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut prepared = RuntimePreparedCheckpoint::prepare(directory, name, bytes)?;
     prepared.publish()?;
     prepared.sync()
 }
@@ -497,6 +610,79 @@ impl PreparedCheckpoint {
         #[cfg(unix)]
         self.directory.sync_all()?;
         Ok(())
+    }
+}
+
+pub struct RuntimePreparedCheckpoint {
+    directory: File,
+    name: std::path::PathBuf,
+    #[cfg(unix)]
+    staging: std::path::PathBuf,
+    file: File,
+    published: bool,
+}
+
+impl RuntimePreparedCheckpoint {
+    pub fn prepare(directory: &File, name: &Path, bytes: &[u8]) -> io::Result<Self> {
+        file_name(name)?;
+        runtime(directory, true)?;
+        match open_runtime_file(directory, name, false) {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let staging = std::path::PathBuf::from(format!(".checkpoint-{}", uuid::Uuid::new_v4()));
+        let owned_directory = directory.try_clone()?;
+        let file = open_runtime_file(directory, &staging, true)?;
+        let mut prepared = Self {
+            directory: owned_directory,
+            name: name.into(),
+            #[cfg(unix)]
+            staging,
+            file,
+            published: false,
+        };
+        prepared.file.write_all(bytes)?;
+        prepared.file.sync_all()?;
+        Ok(prepared)
+    }
+
+    pub fn publish(&mut self) -> io::Result<()> {
+        if self.published {
+            return Err(io::Error::other("checkpoint already published"));
+        }
+        match open_runtime_file(&self.directory, &self.name, false) {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        #[cfg(unix)]
+        festerm_unix_security::replace_private_file(&self.directory, &self.staging, &self.name)?;
+        #[cfg(windows)]
+        festerm_windows_security::replace_private_file(&self.file, &self.directory, &self.name)?;
+        self.published = true;
+        Ok(())
+    }
+
+    pub fn sync(self) -> io::Result<()> {
+        if !self.published {
+            return Err(io::Error::other("checkpoint not published"));
+        }
+        #[cfg(unix)]
+        self.directory.sync_all()?;
+        Ok(())
+    }
+}
+
+impl Drop for RuntimePreparedCheckpoint {
+    fn drop(&mut self) {
+        if !self.published {
+            #[cfg(unix)]
+            let _ =
+                festerm_unix_security::remove_private_staging_file(&self.directory, &self.staging);
+            #[cfg(windows)]
+            let _ = festerm_windows_security::remove_private_staging_file(&self.file);
+        }
     }
 }
 

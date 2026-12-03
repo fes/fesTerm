@@ -449,13 +449,13 @@ mod attach_diagnostic_tests {
         assert_eq!(attempt(), Err(ControlError::CommittedButNotPublished));
         assert_eq!(std::fs::read_dir(root).unwrap().count(), before_count);
         let guard = LeaseGuard::reserve(root, generation).unwrap();
-        let private = storage::private_directory(root, false).unwrap();
-        storage::replace_private(&private, Path::new("host-daemon-1.json"), b"invalid").unwrap();
+        let private = storage::runtime_directory(root, false).unwrap();
+        storage::replace_runtime(&private, Path::new("host-daemon-1.json"), b"invalid").unwrap();
         drop(guard);
         // Once acquired, a corrupt read remains final; it is never repaired.
         assert_eq!(attempt(), Err(ControlError::CommittedButNotPublished));
         assert_eq!(
-            storage::read_private(&private, Path::new("host-daemon-1.json"), 4096)
+            storage::read_runtime(&private, Path::new("host-daemon-1.json"), 4096)
                 .unwrap()
                 .as_slice(),
             b"invalid"
@@ -465,7 +465,7 @@ mod attach_diagnostic_tests {
     fn assert_failed_native_attach_unwind(lifetime: Lifetime, release_during_wait: bool) {
         let directory = storage::private_test_directory();
         let root = directory.path();
-        let storage_directory = storage::private_directory(root, false).unwrap();
+        let storage_directory = storage::runtime_directory(root, false).unwrap();
         let generation = GenerationId::new(1).unwrap();
         let old_ticket = OperationId::new();
         let ticket = OperationId::new();
@@ -527,13 +527,13 @@ mod attach_diagnostic_tests {
         let guard = LeaseGuard::reserve(root, generation).unwrap();
         guard.create(&lease).unwrap();
         let name = Path::new("host-daemon-1.json");
-        let before = storage::read_private(&storage_directory, name, 4096).unwrap();
+        let before = storage::read_runtime(&storage_directory, name, 4096).unwrap();
         assert_eq!(
             SessionControl::unwind_attachment(root, generation, &ticket, true),
             Err(ControlError::CommittedButNotPublished)
         );
         assert_eq!(
-            storage::read_private(&storage_directory, name, 4096).unwrap(),
+            storage::read_runtime(&storage_directory, name, 4096).unwrap(),
             before
         );
         let held = guard.read().unwrap();
@@ -556,7 +556,7 @@ mod attach_diagnostic_tests {
         SessionControl::unwind_attachment(root, generation, &OperationId::new(), true).unwrap();
         let guard = LeaseGuard::acquire(root, generation).unwrap();
         assert_eq!(
-            storage::read_private(&storage_directory, name, 4096).unwrap(),
+            storage::read_runtime(&storage_directory, name, 4096).unwrap(),
             before
         );
         drop(guard);
@@ -575,7 +575,7 @@ mod attach_diagnostic_tests {
                     contentions += 1;
                     assert_eq!(contentions, 1);
                     assert_eq!(
-                        storage::read_private(&storage_directory, name, 4096).unwrap(),
+                        storage::read_runtime(&storage_directory, name, 4096).unwrap(),
                         before
                     );
                     SessionControl::committed(&old, &held.as_ref().unwrap().read().unwrap())
@@ -613,7 +613,7 @@ mod attach_diagnostic_tests {
             binding.attachment = replacement_attachment;
         }
         guard.replace(&mut lease).unwrap();
-        let committed = storage::read_private(&storage_directory, name, 4096).unwrap();
+        let committed = storage::read_runtime(&storage_directory, name, 4096).unwrap();
         drop(guard);
         assert_eq!(
             SessionControl::unwind_attachment(root, generation, &ticket, true),
@@ -624,7 +624,7 @@ mod attach_diagnostic_tests {
         assert_eq!(current.last_attachment.as_ref(), Some(&ticket));
         assert_eq!(current.writer_epoch, old.writer_epoch.next().unwrap());
         assert_eq!(
-            storage::read_private(&storage_directory, name, 4096).unwrap(),
+            storage::read_runtime(&storage_directory, name, 4096).unwrap(),
             committed
         );
     }
@@ -1049,7 +1049,7 @@ impl Transaction {
         if bytes.len() > STATE_LIMIT {
             return Err(ControlError::Busy);
         }
-        storage::replace_private(&self.directory, Path::new(STATE_FILE), &bytes)
+        storage::replace_runtime(&self.directory, Path::new(STATE_FILE), &bytes)
             .map_err(storage_error)
     }
 }
@@ -1073,7 +1073,7 @@ mod end_confirmation_tests {
         Target,
     ) {
         let directory = storage::private_test_directory();
-        storage::private_directory(directory.path(), false).unwrap();
+        storage::runtime_directory(directory.path(), false).unwrap();
         let control = SessionControl {
             root: directory.path().into(),
             helper: directory.path().join("never-executed-helper"),
@@ -1203,10 +1203,10 @@ mod end_confirmation_tests {
         drop(guard);
         tx.save().unwrap();
         drop(tx);
-        let directory = storage::private_directory(&control.root, false).unwrap();
+        let directory = storage::runtime_directory(&control.root, false).unwrap();
         // A released, exact native lifetime lease is the existing absence
         // proof. The still-live test process is not mistaken for a daemon.
-        let _lifetime = storage::open_private_file(
+        let _lifetime = storage::open_runtime_file(
             &directory,
             Path::new(&format!(
                 "lease-{}-{}",
@@ -1232,12 +1232,12 @@ mod end_confirmation_tests {
             .unwrap();
         let before_operations = serde_json::to_value(&tx.state.operations).unwrap();
         drop(tx);
-        let directory = storage::private_directory(&control.root, false).unwrap();
+        let directory = storage::runtime_directory(&control.root, false).unwrap();
         let holder =
-            storage::open_private_file(&directory, Path::new("registry.lock"), false).unwrap();
+            storage::open_runtime_file(&directory, Path::new("registry.lock"), false).unwrap();
         fs2::FileExt::try_lock_exclusive(&holder).unwrap();
         let probe =
-            storage::open_private_file(&directory, Path::new("registry.lock"), false).unwrap();
+            storage::open_runtime_file(&directory, Path::new("registry.lock"), false).unwrap();
         assert!(crate::lock_is_contended(
             &fs2::FileExt::try_lock_shared(&probe).unwrap_err()
         ));
@@ -1303,8 +1303,8 @@ mod end_confirmation_tests {
             native.pid, native.created_at_unix_ms
         ));
         std::fs::remove_file(&lifetime).unwrap();
-        let directory = storage::private_directory(&control.root, false).unwrap();
-        storage::write_new_private(&directory, Path::new("registry.json"), b"{}").unwrap();
+        let directory = storage::runtime_directory(&control.root, false).unwrap();
+        storage::write_new_runtime(&directory, Path::new("registry.json"), b"{}").unwrap();
         assert!(crate::process_alive(native.pid));
         assert!(detached::host_generation_state(&control.root, &native, &fingerprint).is_err());
 
@@ -1358,14 +1358,14 @@ mod end_confirmation_tests {
         ] {
             let (_directory, control, owner, target) = ending_fixture();
             let before = std::fs::read(control.root.join(STATE_FILE)).unwrap();
-            let directory = storage::private_directory(&control.root, false).unwrap();
+            let directory = storage::runtime_directory(&control.root, false).unwrap();
             let holder =
-                storage::open_private_file(&directory, Path::new("registry.lock"), false).unwrap();
+                storage::open_runtime_file(&directory, Path::new("registry.lock"), false).unwrap();
             let busy = matches!(case, "cancel" | "deadline");
             if busy {
                 fs2::FileExt::try_lock_exclusive(&holder).unwrap();
             } else if case == "malformed" {
-                storage::write_new_private(&directory, Path::new("registry.json"), b"{").unwrap();
+                storage::write_new_runtime(&directory, Path::new("registry.json"), b"{").unwrap();
             } else {
                 std::fs::remove_file(control.root.join("registry.lock")).unwrap();
                 if case == "aliased_lock" {
@@ -1693,8 +1693,8 @@ mod end_confirmation_tests {
             Ok(false)
         );
         assert!(!absent.path().join(STATE_FILE).exists());
-        let directory = storage::private_directory(absent.path(), false).unwrap();
-        storage::write_new_private(&directory, Path::new(STATE_FILE), b"corrupt").unwrap();
+        let directory = storage::runtime_directory(absent.path(), false).unwrap();
+        storage::write_new_runtime(&directory, Path::new(STATE_FILE), b"corrupt").unwrap();
         assert_eq!(
             empty.profile_publication_no_effect(&logical, &control.root, &identity, || panic!(
                 "corruption cannot probe or authorize effects"
@@ -1881,8 +1881,8 @@ mod end_confirmation_tests {
             let held = if catalog {
                 control.transaction().unwrap()._lock
             } else {
-                let directory = storage::private_directory(&control.root, false).unwrap();
-                let lock = storage::open_private_file(
+                let directory = storage::runtime_directory(&control.root, false).unwrap();
+                let lock = storage::open_runtime_file(
                     &directory,
                     Path::new(&format!("host-daemon-{}.lock", target.generation.get())),
                     false,
@@ -2141,8 +2141,8 @@ mod end_confirmation_tests {
             Err(ControlError::Busy)
         );
         drop(guard);
-        let directory = storage::private_directory(&control.root, false).unwrap();
-        storage::replace_private(&directory, Path::new("host-daemon-1.json"), b"invalid").unwrap();
+        let directory = storage::runtime_directory(&control.root, false).unwrap();
+        storage::replace_runtime(&directory, Path::new("host-daemon-1.json"), b"invalid").unwrap();
         assert_eq!(
             control.end(&owner, &target, |_| Ok(())),
             Err(ControlError::Unknown)
@@ -2272,7 +2272,7 @@ impl SessionControl {
         acquire: impl FnOnce(&std::fs::File) -> Result<(), ControlError>,
         check: impl FnOnce(&State, bool) -> Result<(), ControlError>,
     ) -> Result<Option<Transaction>, ControlError> {
-        let directory = match storage::private_directory(&self.root, false) {
+        let directory = match storage::runtime_directory(&self.root, false) {
             Ok(directory) => directory,
             Err(error) if !initialize && error.kind() == io::ErrorKind::NotFound => {
                 return Ok(None);
@@ -2280,15 +2280,15 @@ impl SessionControl {
             Err(error) => return Err(storage_error(error)),
         };
         let (lock, initialized) =
-            match storage::open_private_file(&directory, Path::new("host-sessions.lock"), false) {
+            match storage::open_runtime_file(&directory, Path::new("host-sessions.lock"), false) {
                 Ok(file) => (file, false),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {
                     // A missing half of an existing journal is not a new
                     // namespace. Never reset issuance or split a live lock.
-                    match storage::read_private(&directory, Path::new(STATE_FILE), STATE_LIMIT) {
+                    match storage::read_runtime(&directory, Path::new(STATE_FILE), STATE_LIMIT) {
                         Err(error) if error.kind() == io::ErrorKind::NotFound => {
                             if !initialize {
-                                return match storage::read_private(
+                                return match storage::read_runtime(
                                     &directory,
                                     Path::new("host-binding-namespace.json"),
                                     256,
@@ -2302,14 +2302,14 @@ impl SessionControl {
                         }
                         _ => return Err(ControlError::Storage),
                     }
-                    match storage::open_private_file(
+                    match storage::open_runtime_file(
                         &directory,
                         Path::new("host-sessions.lock"),
                         true,
                     ) {
                         Ok(file) => (file, true),
                         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => (
-                            storage::open_private_file(
+                            storage::open_runtime_file(
                                 &directory,
                                 Path::new("host-sessions.lock"),
                                 false,
@@ -2324,7 +2324,7 @@ impl SessionControl {
             };
         acquire(&lock)?;
         let lock = storage::UnlockOnDrop(lock);
-        let state = match storage::read_private(&directory, Path::new(STATE_FILE), STATE_LIMIT) {
+        let state = match storage::read_runtime(&directory, Path::new(STATE_FILE), STATE_LIMIT) {
             Ok(bytes) => {
                 serde_json::from_slice::<State>(&bytes).map_err(|_| ControlError::Storage)?
             }
@@ -2333,7 +2333,7 @@ impl SessionControl {
             }
             Err(error) => return Err(storage_error(error)),
         };
-        match storage::read_private(&directory, Path::new("host-binding-namespace.json"), 256) {
+        match storage::read_runtime(&directory, Path::new("host-binding-namespace.json"), 256) {
             Ok(bytes)
                 if state.namespace.as_ref().is_some_and(|namespace| {
                     serde_json::from_slice::<OperationId>(&bytes).ok().as_ref() == Some(namespace)
@@ -4042,8 +4042,8 @@ impl SessionControl {
                 return Err(ControlError::Revoked);
             }
             let directory =
-                storage::private_directory(&binding.runtime_root, false).map_err(storage_error)?;
-            let bytes = storage::read_private(
+                storage::runtime_directory(&binding.runtime_root, false).map_err(storage_error)?;
+            let bytes = storage::read_runtime(
                 &directory,
                 Path::new(&format!(
                     "native-binding-{}-{}.json",
@@ -4888,8 +4888,8 @@ impl SessionControl {
         let mut tx = match self.transaction() {
             Err(ControlError::Busy) => {
                 let directory =
-                    storage::private_directory(&self.root, false).map_err(storage_error)?;
-                let bytes = storage::read_private(&directory, Path::new(STATE_FILE), STATE_LIMIT)
+                    storage::runtime_directory(&self.root, false).map_err(storage_error)?;
+                let bytes = storage::read_runtime(&directory, Path::new(STATE_FILE), STATE_LIMIT)
                     .map_err(storage_error)?;
                 let state: State =
                     serde_json::from_slice(&bytes).map_err(|_| ControlError::Storage)?;

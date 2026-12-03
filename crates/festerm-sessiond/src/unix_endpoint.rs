@@ -99,14 +99,14 @@ pub fn prepare(root: &Path, generation: &str) -> io::Result<Option<SocketDirecto
     let Some(cache) = cache else {
         return Ok(None);
     };
-    let _runtime = crate::private_storage::private_directory(root, false)?;
-    let base = crate::private_storage::private_directory(&cache, false)?;
+    let _runtime = crate::private_storage::runtime_directory(root, false)?;
+    let base = crate::private_storage::runtime_directory(&cache, false)?;
     let name = path
         .parent()
         .and_then(Path::file_name)
         .ok_or_else(invalid)?
         .to_owned();
-    let directory = festerm_unix_security::create_private_directory(&base, Path::new(&name))?;
+    let directory = festerm_unix_security::create_runtime_directory(&base, Path::new(&name))?;
     let owned = SocketDirectory {
         base,
         directory,
@@ -120,7 +120,7 @@ impl Drop for SocketDirectory {
     fn drop(&mut self) {
         // Never unlink a socket or another entry. Normal cleanup reports
         // errors; unwind can only retire this same empty owned child.
-        let _ = festerm_unix_security::remove_empty_private_directory(
+        let _ = festerm_unix_security::remove_empty_runtime_directory(
             &self.base,
             Path::new(&self.name),
             &self.directory,
@@ -151,8 +151,8 @@ pub fn cleanup_short(
     if !socket_owned && expected.is_none() {
         return Ok(true);
     }
-    let _runtime = crate::private_storage::private_directory(root, false)?;
-    let base = crate::private_storage::private_directory(&cache, false)?;
+    let _runtime = crate::private_storage::runtime_directory(root, false)?;
+    let base = crate::private_storage::runtime_directory(&cache, false)?;
     let name = path
         .parent()
         .and_then(Path::file_name)
@@ -181,7 +181,7 @@ pub fn cleanup_short(
     if socket_owned {
         crate::private_storage::remove_private_socket(&directory, Path::new("s"))?;
     }
-    festerm_unix_security::remove_empty_private_directory(&base, Path::new(name), &directory)?;
+    festerm_unix_security::remove_empty_runtime_directory(&base, Path::new(name), &directory)?;
     base.sync_all()?;
     Ok(true)
 }
@@ -240,7 +240,7 @@ mod tests {
                     uuid::Uuid::new_v4().simple(),
                     "x".repeat(80)
                 ));
-                let dir = crate::private_storage::private_directory(&root, true).unwrap();
+                let dir = crate::private_storage::runtime_directory(&root, true).unwrap();
                 static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 let time = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
@@ -249,7 +249,7 @@ mod tests {
                     * 1000
                     + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) as u128;
                 let generation = format!("{}-{time}", std::process::id());
-                let lease = crate::private_storage::open_private_file(
+                let lease = crate::private_storage::open_runtime_file(
                     &dir,
                     Path::new(&format!("lease-{generation}")),
                     true,
@@ -310,7 +310,7 @@ mod tests {
                 endpoint: path.to_string_lossy().into(),
             };
             let fingerprint = format!("v1:{}", "a".repeat(64));
-            let root = crate::private_storage::private_directory(&fixture.root, false).unwrap();
+            let root = crate::private_storage::runtime_directory(&fixture.root, false).unwrap();
             let marker = format!("fesTerm:{}:{}", identity.pid, identity.created_at_unix_ms);
             let registry = serde_json::to_vec(&serde_json::json!({"sessions":{"owned":{
                 "name":"owned", "pid":identity.pid, "created_at_unix_ms":identity.created_at_unix_ms,
@@ -318,7 +318,7 @@ mod tests {
                 "correlation_id":marker, "protocol_version":crate::PROTOCOL_VERSION,
                 "snapshot_schema_version":crate::RECOVERY_SNAPSHOT_SCHEMA_VERSION
             }}})).unwrap();
-            crate::private_storage::write_new_private(&root, Path::new("registry.json"), &registry)
+            crate::private_storage::write_new_runtime(&root, Path::new("registry.json"), &registry)
                 .unwrap();
             crate::verify_spawn_fingerprint_in(&fixture.root, &identity, &fingerprint).unwrap();
             assert_eq!(

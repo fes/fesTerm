@@ -1786,7 +1786,7 @@ fn with_daemon_generation_before_cleanup(
     validate_artifact_root(root)?;
     let lease_path = generation_lease_path(root, record);
     let lease = match private_runtime_directory(root)? {
-        Some(directory) => festerm_sessiond::private_storage::open_private_file(
+        Some(directory) => festerm_sessiond::private_storage::open_runtime_file(
             &directory,
             Path::new(lease_path.file_name().ok_or("invalid lease")?),
             true,
@@ -4725,7 +4725,7 @@ fn session_pipe_name(name: &str) -> String {
 }
 
 fn private_runtime_directory(root: &Path) -> io::Result<Option<File>> {
-    match festerm_sessiond::private_storage::private_directory(root, false) {
+    match festerm_sessiond::private_storage::runtime_directory(root, false) {
         Ok(directory) => Ok(Some(directory)),
         Err(error) if env::var_os("FESTERM_SESSIOND_EXPECTED_SPAWN").is_some() => Err(error),
         Err(_) => Ok(None),
@@ -4739,14 +4739,14 @@ fn lock_session_file(
 ) -> Result<UnlockOnDrop, Box<dyn std::error::Error>> {
     let file_name = format!("{name}.{kind}.lock");
     let lock = match private_runtime_directory(root)? {
-        Some(directory) => match festerm_sessiond::private_storage::open_private_file(
+        Some(directory) => match festerm_sessiond::private_storage::open_runtime_file(
             &directory,
             Path::new(&file_name),
             true,
         ) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                festerm_sessiond::private_storage::open_private_file(
+                festerm_sessiond::private_storage::open_runtime_file(
                     &directory,
                     Path::new(&file_name),
                     false,
@@ -4812,7 +4812,7 @@ struct RegistryAccess {
 impl RegistryAccess {
     fn read(&self) -> Result<SessionRegistry, Box<dyn std::error::Error>> {
         if let Some(directory) = &self.directory {
-            return match festerm_sessiond::private_storage::read_private_registry_snapshot(
+            return match festerm_sessiond::private_storage::read_runtime_registry_snapshot(
                 directory,
                 4 * 1024 * 1024,
             ) {
@@ -4841,14 +4841,14 @@ fn open_registry_lock_file_in(root: &Path) -> Result<RegistryAccess, Box<dyn std
     fs::create_dir_all(parent)?;
     set_dir_mode(parent, 0o700)?;
     if let Some(directory) = private_runtime_directory(parent)? {
-        let lock_file = match festerm_sessiond::private_storage::open_private_file(
+        let lock_file = match festerm_sessiond::private_storage::open_runtime_file(
             &directory,
             Path::new("registry.lock"),
             true,
         ) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                festerm_sessiond::private_storage::open_private_file(
+                festerm_sessiond::private_storage::open_runtime_file(
                     &directory,
                     Path::new("registry.lock"),
                     false,
@@ -4968,7 +4968,7 @@ fn with_registry_lock_in<T>(
         }
         let mut prepared = native_stage(
             "registry checkpoint prepare",
-            festerm_sessiond::private_storage::PreparedCheckpoint::prepare(
+            festerm_sessiond::private_storage::RuntimePreparedCheckpoint::prepare(
                 directory,
                 Path::new("registry.json"),
                 &bytes,
@@ -5049,7 +5049,7 @@ fn write_registry_at(
     let output = serde_json::to_string_pretty(registry)?;
     if let Some(parent) = path.parent() {
         if let Some(directory) = private_runtime_directory(parent)? {
-            festerm_sessiond::private_storage::replace_private(
+            festerm_sessiond::private_storage::replace_runtime(
                 &directory,
                 Path::new("registry.json"),
                 output.as_bytes(),
@@ -5403,7 +5403,7 @@ fn cleanup_dead_generation_with_directory(
             )
         })?;
     if record.spawn_fingerprint.is_some() {
-        let directory = festerm_sessiond::private_storage::private_directory(root, false)?;
+        let directory = festerm_sessiond::private_storage::runtime_directory(root, false)?;
         festerm_sessiond::native_binding::cleanup_dead_capability(
             &directory,
             &festerm_sessiond::NativeSessionIdentity {
@@ -8191,8 +8191,8 @@ mod tests {
         drop(access);
         let registry = SessionRegistry::default();
         write_registry_at(&root.join("registry.json"), &registry).unwrap();
-        let directory = festerm_sessiond::private_storage::private_directory(&root, false).unwrap();
-        let file = festerm_sessiond::private_storage::open_private_file(
+        let directory = festerm_sessiond::private_storage::runtime_directory(&root, false).unwrap();
+        let file = festerm_sessiond::private_storage::open_runtime_file(
             &directory,
             Path::new("registry.json"),
             false,
@@ -8230,7 +8230,7 @@ mod tests {
     fn private_registry_snapshot_read_does_not_pin_publication_lock() {
         let fixture = festerm_sessiond::private_storage::private_test_directory();
         let root = fixture.path().to_path_buf();
-        let directory = festerm_sessiond::private_storage::private_directory(&root, false).unwrap();
+        let directory = festerm_sessiond::private_storage::runtime_directory(&root, false).unwrap();
         let (ready_tx, ready_rx) = mpsc::channel();
         let (continue_tx, continue_rx) = mpsc::channel();
         thread::scope(|scope| {
@@ -8243,7 +8243,7 @@ mod tests {
                 .map_err(|error| error.to_string())
             });
             ready_rx.recv().unwrap();
-            let lock = festerm_sessiond::private_storage::open_private_file(
+            let lock = festerm_sessiond::private_storage::open_runtime_file(
                 &directory,
                 Path::new("registry.lock"),
                 false,
@@ -8376,7 +8376,7 @@ mod tests {
         let access = open_registry_lock_file_in(&fixture.0).unwrap();
         // Reach the parser through the same protected-file boundary on every
         // platform; POSIX mode bits do not create a private Windows DACL.
-        let mut file = festerm_sessiond::private_storage::open_private_file(
+        let mut file = festerm_sessiond::private_storage::open_runtime_file(
             access
                 .directory
                 .as_ref()
@@ -8421,7 +8421,7 @@ mod tests {
             .unwrap()
             .join(format!("registry-retained-{}", uuid::Uuid::new_v4()));
         let moved = root.with_extension("retained");
-        let directory = festerm_sessiond::private_storage::private_directory(&root, true).unwrap();
+        let directory = festerm_sessiond::private_storage::runtime_directory(&root, true).unwrap();
         let mut replaced = false;
         let result = with_registry_lock_in(
             &root,
@@ -8436,8 +8436,8 @@ mod tests {
                     replaced = true;
                     fs::rename(&root, &moved).unwrap();
                     let replacement =
-                        festerm_sessiond::private_storage::private_directory(&root, true).unwrap();
-                    festerm_sessiond::private_storage::replace_private(
+                        festerm_sessiond::private_storage::runtime_directory(&root, true).unwrap();
+                    festerm_sessiond::private_storage::replace_runtime(
                         &replacement,
                         Path::new("registry.json"),
                         br#"{"sessions":{"unrelated":{"future":2}}}"#,
@@ -8446,7 +8446,7 @@ mod tests {
                 }
             },
         );
-        let bytes = festerm_sessiond::private_storage::read_private(
+        let bytes = festerm_sessiond::private_storage::read_runtime(
             &directory,
             Path::new("registry.json"),
             4 * 1024 * 1024,
@@ -8467,7 +8467,7 @@ mod tests {
     fn registry_checkpoint_prepare_releases_discovery_lock_and_rebases_disjoint_writers() {
         let fixture = festerm_sessiond::private_storage::private_test_directory();
         let root = fixture.path().to_path_buf();
-        let directory = festerm_sessiond::private_storage::private_directory(&root, false).unwrap();
+        let directory = festerm_sessiond::private_storage::runtime_directory(&root, false).unwrap();
         let (ready_tx, ready_rx) = mpsc::channel();
         let (continue_tx, continue_rx) = mpsc::channel();
         let effects = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -8496,7 +8496,7 @@ mod tests {
                 .map_err(|error| error.to_string())
             });
             ready_rx.recv().unwrap();
-            let lock = festerm_sessiond::private_storage::open_private_file(
+            let lock = festerm_sessiond::private_storage::open_runtime_file(
                 &directory,
                 Path::new("registry.lock"),
                 false,
@@ -8569,7 +8569,7 @@ mod tests {
                     now_ms(),
                     NEXT.fetch_add(1, Ordering::Relaxed)
                 ));
-                festerm_sessiond::private_storage::private_directory(&path, true).unwrap();
+                festerm_sessiond::private_storage::runtime_directory(&path, true).unwrap();
                 Self(path)
             }
         }
@@ -8821,8 +8821,8 @@ mod tests {
                 },
                 || {
                     let directory =
-                        festerm_sessiond::private_storage::private_directory(root, false).unwrap();
-                    let probe = festerm_sessiond::private_storage::open_private_file(
+                        festerm_sessiond::private_storage::runtime_directory(root, false).unwrap();
+                    let probe = festerm_sessiond::private_storage::open_runtime_file(
                         &directory,
                         Path::new("registry.lock"),
                         false,
@@ -8925,7 +8925,7 @@ mod tests {
                 if matches!(outcome, "replacement" | "foreign-record") {
                     #[cfg(windows)]
                     {
-                        let directory = festerm_sessiond::private_storage::private_directory(
+                        let directory = festerm_sessiond::private_storage::runtime_directory(
                             &fixture.0, false,
                         )?;
                         let original = festerm_windows_security::open_file_no_reparse_for_move(
@@ -8938,8 +8938,8 @@ mod tests {
                             Path::new("retired-capability.key"),
                         )?;
                     }
-                    festerm_sessiond::private_storage::replace_private(
-                        &festerm_sessiond::private_storage::private_directory(&fixture.0, false)?,
+                    festerm_sessiond::private_storage::replace_runtime(
+                        &festerm_sessiond::private_storage::runtime_directory(&fixture.0, false)?,
                         Path::new(&key),
                         b"foreign-replacement",
                     )?;
@@ -9295,7 +9295,7 @@ mod tests {
                 "ut-{}",
                 &uuid::Uuid::new_v4().simple().to_string()[..12]
             ));
-        festerm_sessiond::private_storage::private_directory(&root, true).unwrap();
+        festerm_sessiond::private_storage::runtime_directory(&root, true).unwrap();
         root
     }
 
@@ -9635,8 +9635,8 @@ mod tests {
             "x".repeat(80)
         )));
         let directory =
-            festerm_sessiond::private_storage::private_directory(&root.0, true).unwrap();
-        festerm_sessiond::private_storage::write_new_private(
+            festerm_sessiond::private_storage::runtime_directory(&root.0, true).unwrap();
+        festerm_sessiond::private_storage::write_new_runtime(
             &directory,
             Path::new("sentinel"),
             b"durable state stays here",
