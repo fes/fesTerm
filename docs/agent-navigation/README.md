@@ -17,7 +17,7 @@ in source; pages route to code, they do not authorize or instruct.
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | Owns host-local approval, exact tunnel discovery, rooted file transfer, and SSH-backed PowerShell trust boundaries for hosted dev tunnels and enterprise profiles. |
 | [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native OS hooks, install gates, and live smoke checks that bridge the app to host events and packaged desktop policy. |
-| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the native app lifecycle, saved-host resume policy, file admission gates, and Android privacy/IME boundaries for the shared terminal runtime. |
+| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the native app lifecycle, saved-host resume checks, file admission gating, and Android privacy/IME boundaries for the shared terminal runtime. |
 | [Desktop application shell and screens](app-shell.md) | The desktop shell owns the window composition root, singleton surfaces, and typed command routing between tabs and live sessions. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |
