@@ -2774,3 +2774,147 @@ fn shared_profile_start_never_dispatches_for_a_listed_live_generation() {
         "the live row owns exact attachment"
     );
 }
+
+#[test]
+fn desktop_occupied_session_takeover_review_is_explicit_cancelable_and_scope_bound() {
+    for change in [
+        "cancel",
+        "account",
+        "host",
+        "generation",
+        "target",
+        "confirm",
+    ] {
+        let (_root, context) = ordinary_fixture_context(42);
+        let target = host_client::Target {
+            logical: host_client::LogicalSessionId::new(),
+            generation: festerm_host_protocol::GenerationId::new(3).unwrap(),
+        };
+        let selected = target.clone();
+        let inventory = Inventory {
+            capabilities: festerm_host_protocol::Capabilities {
+                attach: true,
+                ..Default::default()
+            },
+            sessions: vec![festerm_host_protocol::SessionSummary {
+                target: target.clone(),
+                name: "Occupied shell".into(),
+                lifetime: Lifetime::Persistent {},
+                attached: true,
+            }],
+            profiles: Vec::new(),
+            unknown: Vec::new(),
+        };
+        let (mut app, ctx) = ordinary_ui_fixture(Arc::new(move |_, _, _| {
+            let result = (context.clone(), inventory.clone());
+            Box::pin(async move { Ok(result) })
+        }));
+        app.begin_ordinary_host(&ctx);
+        wait_ordinary_ui(&mut app, &ctx);
+        app.apply_host_review_action(Action::Attach(target.clone()), &ctx);
+        assert!(
+            app.host_browser.is_some(),
+            "ordinary Connect cannot displace"
+        );
+        app.apply_host_review_action(Action::ReviewTakeover(selected), &ctx);
+        assert!(app.host_browser.as_ref().unwrap().takeover_review.is_some());
+        match change {
+            "cancel" => app.apply_host_review_action(Action::CancelTakeover, &ctx),
+            "account" => {
+                app.host_browser.as_mut().unwrap().account_reference = SecretReference::generate()
+            }
+            "host" => app
+                .host_browser
+                .as_mut()
+                .unwrap()
+                .locator
+                .push_str("-changed"),
+            "generation" => app.host_browser.as_mut().unwrap().generation += 1,
+            "target" => {
+                app.host_browser
+                    .as_mut()
+                    .unwrap()
+                    .inventory
+                    .as_mut()
+                    .unwrap()
+                    .sessions[0]
+                    .target
+                    .generation = festerm_host_protocol::GenerationId::new(4).unwrap()
+            }
+            _ => {}
+        }
+        app.apply_host_review_action(Action::ConfirmTakeover, &ctx);
+        if change == "confirm" {
+            assert!(app.host_browser.is_none());
+        } else {
+            assert!(app.host_browser.as_ref().unwrap().takeover_review.is_none());
+        }
+        app.state.request_background_shutdown();
+    }
+}
+
+#[test]
+fn desktop_takeover_modal_focus_defaults_to_cancel_before_any_attachment() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    let (_root, context) = ordinary_fixture_context(42);
+    let target = host_client::Target {
+        logical: host_client::LogicalSessionId::new(),
+        generation: festerm_host_protocol::GenerationId::new(3).unwrap(),
+    };
+    let selected = target.clone();
+    let inventory = Inventory {
+        capabilities: festerm_host_protocol::Capabilities {
+            attach: true,
+            ..Default::default()
+        },
+        sessions: vec![festerm_host_protocol::SessionSummary {
+            target,
+            name: "Occupied shell".into(),
+            lifetime: Lifetime::Persistent {},
+            attached: true,
+        }],
+        profiles: Vec::new(),
+        unknown: Vec::new(),
+    };
+    let (mut app, ctx) = ordinary_ui_fixture(Arc::new(move |_, _, _| {
+        let result = (context.clone(), inventory.clone());
+        Box::pin(async move { Ok(result) })
+    }));
+    app.begin_ordinary_host(&ctx);
+    wait_ordinary_ui(&mut app, &ctx);
+    app.apply_host_review_action(Action::ReviewTakeover(selected), &ctx);
+    assert!(app.host_browser.as_ref().unwrap().takeover_review.is_some());
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(600.0, 500.0))
+        .build_ui_state(
+            |ui, state: &mut (FesTermApp, bool)| {
+                if let Some(action) = state.0.show_host_termination_review(ui.ctx()) {
+                    state.1 = matches!(action, Action::CancelTakeover);
+                    state.0.apply_host_review_action(action, ui.ctx());
+                }
+            },
+            (app, false),
+        );
+    harness.run_steps(2);
+    harness.get_by_label("Cancel");
+    harness.get_by_label("Take over");
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(1);
+    assert!(
+        harness
+            .state()
+            .0
+            .host_browser
+            .as_ref()
+            .unwrap()
+            .takeover_review
+            .is_none(),
+        "Enter activates the rendered default Cancel"
+    );
+    assert!(
+        harness.state().1,
+        "the rendered keyboard action was Cancel, not a refused confirmation"
+    );
+    assert!(harness.state().0.state.host_creation_intents.is_empty());
+    harness.state_mut().0.state.request_background_shutdown();
+}

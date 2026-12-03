@@ -908,6 +908,16 @@ impl DaemonBinding {
     }
 }
 
+#[cfg(unix)]
+fn connect_unix(
+    endpoint: &str,
+    timeout: std::time::Duration,
+) -> io::Result<std::os::unix::net::UnixStream> {
+    let socket = socket2::Socket::new(socket2::Domain::UNIX, socket2::Type::STREAM, None)?;
+    socket.connect_timeout(&socket2::SockAddr::unix(endpoint)?, timeout)?;
+    Ok(socket.into())
+}
+
 fn exchange(
     root: &Path,
     identity: &NativeSessionIdentity,
@@ -918,7 +928,7 @@ fn exchange(
     crate::verify_spawn_fingerprint_in(root, identity, fingerprint).map_err(|_| invalid())?;
     #[cfg(unix)]
     let mut stream = {
-        let stream = std::os::unix::net::UnixStream::connect(&identity.endpoint)?;
+        let stream = connect_unix(&identity.endpoint, std::time::Duration::from_secs(2))?;
         stream.set_read_timeout(Some(std::time::Duration::from_millis(100)))?;
         stream.set_write_timeout(Some(std::time::Duration::from_secs(2)))?;
         stream
@@ -1039,6 +1049,43 @@ pub(crate) fn release(binding: &Binding) -> io::Result<Receipt> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_binding_connect_refuses_a_full_backlog_with_a_deadline() {
+        let parent = std::env::var_os("FESTERM_SESSIOND_TEST_RUNTIME_ROOT")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(std::path::PathBuf::from)
+            .expect("short private test parent");
+        let root = storage::private_test_directory_in(&parent);
+        let endpoint = root.path().join("binding.sock");
+        let listener =
+            socket2::Socket::new(socket2::Domain::UNIX, socket2::Type::STREAM, None).unwrap();
+        listener
+            .bind(&socket2::SockAddr::unix(&endpoint).unwrap())
+            .unwrap();
+        listener.listen(1).unwrap();
+        let mut held = Vec::new();
+        let mut refused = false;
+        for _ in 0..16 {
+            let started = std::time::Instant::now();
+            match connect_unix(
+                endpoint.to_str().unwrap(),
+                std::time::Duration::from_millis(30),
+            ) {
+                Ok(stream) => held.push(stream),
+                Err(_) => {
+                    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+                    refused = true;
+                    break;
+                }
+            }
+        }
+        assert!(
+            refused,
+            "a full test-owned accept backlog must not leave connect blocked"
+        );
+    }
 
     pub(crate) fn descriptor(root: &Path) -> Binding {
         Binding {

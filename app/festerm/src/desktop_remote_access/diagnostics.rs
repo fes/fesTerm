@@ -65,6 +65,19 @@ fn show_runtime_history(
                             }
                         ));
                     }
+                    if let Some(detail) = record.outer_detail {
+                        ui.label(format!(
+                            "Outer I/O kind: {} · WebSocket reason: {}",
+                            detail.io_kind.code(),
+                            detail
+                                .websocket
+                                .map(|reason| reason.code())
+                                .unwrap_or("not observed")
+                        ));
+                        if let Some(code) = detail.os_code {
+                            ui.label(format!("Outer numeric OS code: {code}"));
+                        }
+                    }
                     if let Some(category) = record.category {
                         ui.label(format!("Category: {}", category.label()));
                     }

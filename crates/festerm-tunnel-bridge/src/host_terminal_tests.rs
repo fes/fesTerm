@@ -1491,3 +1491,81 @@ async fn snapshot_frame_slot_is_owned_by_frame_and_live_bytes_remain_independent
     assert!(permit.reserve_snapshot().is_ok());
     drop(live);
 }
+
+/// Measurement only: this does not enlarge the production codec or execute a helper.
+#[test]
+#[ignore = "explicit bounded recovery-grid resource measurements"]
+fn measure_wide_recovery_snapshot_sizes_without_changing_protocol_limits() {
+    struct Count(usize);
+    impl std::io::Write for Count {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 = self
+                .0
+                .checked_add(bytes.len())
+                .ok_or_else(|| std::io::Error::other("measurement overflow"))?;
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    for (columns, rows) in [(292, 64), (384, 90), (512, 64), (512, 128)] {
+        for styled in [false, true] {
+            for history in [false, true] {
+                let mut terminal = Terminal::with_scrollback_limit(
+                    Dimensions::new(columns, rows).unwrap(),
+                    512 * 1024,
+                )
+                .unwrap();
+                if history {
+                    // Enough ordinary output to exercise bounded retained history.
+                    for _ in 0..2048 {
+                        terminal.ingest(format!("{}\r\n", "history-".repeat(32)).as_bytes());
+                    }
+                }
+                for screen in 0..2 {
+                    if screen == 1 {
+                        terminal.ingest(b"\x1b[?1049h");
+                    }
+                    for row in 1..=rows {
+                        let style = if styled {
+                            "\x1b[1;3;4;38;2;123;45;67;48;2;9;87;65m"
+                        } else {
+                            "\x1b[0m"
+                        };
+                        terminal.ingest(
+                            format!("\x1b[{row};1H{style}{}", "X".repeat(columns)).as_bytes(),
+                        );
+                    }
+                }
+                let recovered = terminal.recovery_clone();
+                let mut count = Count(1); // TerminalSemantics wire byte.
+                serde_json::to_writer(&mut count, &recovered).unwrap();
+                let fits = count.0 <= HOST_SNAPSHOT_LIMIT;
+                let native_bytes = festerm_sessiond::encode_recovery_snapshot_with_limit(
+                    &recovered,
+                    HOST_SNAPSHOT_LIMIT,
+                )
+                .ok()
+                .map(|bytes| bytes.len());
+                // Every candidate here is wider than the current codec. The
+                // production refusal stays unchanged even when bytes fit.
+                assert!(encode_snapshot_bounded(&recovered, HOST_SNAPSHOT_LIMIT).is_err());
+                eprintln!(
+                    "WIDE_SNAPSHOT_MEASUREMENT {}",
+                    serde_json::json!({
+                        "columns": columns, "rows": rows, "both_screens": true, "styled": styled,
+                        "bounded_history": history, "grid_cells_per_screen": columns * rows,
+                        "cell_struct_bytes": std::mem::size_of::<festerm_core::Cell>(),
+                        "two_screen_cell_storage_lower_bound_bytes": 2 * columns * rows * std::mem::size_of::<festerm_core::Cell>(),
+                        "native_bincode_prelude_bytes_with_8mib_payload_cap": native_bytes,
+                        "json_bytes": count.0, "wire_limit_bytes": HOST_SNAPSHOT_LIMIT, "fits_wire_bytes": fits,
+                        "history_charged_bytes": recovered.scrollback_stats().charged_bytes(),
+                        "history_limit_bytes": recovered.scrollback_stats().limit_bytes(),
+                        "current_codec_refused": true
+                    })
+                );
+            }
+        }
+    }
+}

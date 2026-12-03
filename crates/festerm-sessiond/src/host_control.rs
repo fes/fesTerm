@@ -1632,6 +1632,65 @@ mod end_confirmation_tests {
     }
 
     #[test]
+    fn profile_publication_no_effect_requires_both_sides_without_writes() {
+        let (_directory, control, _owner, target) = unpublished_fixture();
+        let identity = control.transaction().unwrap().state.sessions[&target.logical]
+            .native()
+            .unwrap();
+        let logical = LogicalSessionId::new();
+        let bytes = std::fs::read(control.root.join(STATE_FILE)).unwrap();
+        let mut calls = 0;
+        assert_eq!(
+            control.profile_publication_no_effect(
+                &target.logical,
+                &control.root,
+                &identity,
+                || {
+                    calls += 1;
+                    Ok(true)
+                }
+            ),
+            Ok(false)
+        );
+        assert_eq!(
+            calls, 0,
+            "catalog conflict must not probe or mutate a source"
+        );
+        assert_eq!(
+            control.profile_publication_no_effect(&logical, &control.root, &identity, || {
+                calls += 1;
+                Err(ControlError::Unknown)
+            }),
+            Err(ControlError::Unknown)
+        );
+        assert_eq!(calls, 1);
+        assert_eq!(
+            control.profile_publication_no_effect(&logical, &control.root, &identity, || Ok(false)),
+            Ok(false)
+        );
+        assert_eq!(
+            control.profile_publication_no_effect(&logical, &control.root, &identity, || Ok(true)),
+            Ok(true)
+        );
+        assert_eq!(bytes, std::fs::read(control.root.join(STATE_FILE)).unwrap());
+        let absent = storage::private_test_directory();
+        let empty = SessionControl::retained_namespace(absent.path()).unwrap();
+        assert_eq!(
+            empty.profile_publication_no_effect(&logical, &control.root, &identity, || Ok(false)),
+            Ok(false)
+        );
+        assert!(!absent.path().join(STATE_FILE).exists());
+        let directory = storage::private_directory(absent.path(), false).unwrap();
+        storage::write_new_private(&directory, Path::new(STATE_FILE), b"corrupt").unwrap();
+        assert_eq!(
+            empty.profile_publication_no_effect(&logical, &control.root, &identity, || panic!(
+                "corruption cannot probe or authorize effects"
+            )),
+            Err(ControlError::Storage)
+        );
+    }
+
+    #[test]
     fn publication_reenable_only_clears_exact_known_off_grant() {
         for mutation in 0..7 {
             let (_root, control, owner, target) = unpublished_fixture();
@@ -3020,6 +3079,92 @@ impl SessionControl {
             Some(_) => Err(ControlError::Denied),
             None => Ok(None),
         }
+    }
+
+    /// A missing catalog alone is never a NoEffect proof. Keep its lock while
+    /// the caller authenticates the exact live daemon's still-private state.
+    pub fn profile_publication_no_effect(
+        &self,
+        logical: &LogicalSessionId,
+        root: &Path,
+        identity: &NativeSessionIdentity,
+        mut source_is_private: impl FnMut() -> Result<bool, ControlError>,
+    ) -> Result<bool, ControlError> {
+        let Some(tx) = self.profile_transaction(false, None, &mut || true)? else {
+            // The composition caller retains its protected policy lease across
+            // validated absence and this authenticated source probe. Never create
+            // a lock/journal or accept absence without the second side.
+            return source_is_private();
+        };
+        if tx.state.profiles.contains_key(logical)
+            || tx.state.sessions.contains_key(logical)
+            || tx
+                .state
+                .operations
+                .values()
+                .any(|operation| operation.logical == *logical)
+            || tx
+                .state
+                .operations
+                .keys()
+                .any(|operation| operation.as_str() == logical.as_str())
+            || tx
+                .state
+                .sessions
+                .values()
+                .any(|record| record.launch.as_str() == logical.as_str())
+            || tx.state.sessions.values().any(|record| {
+                record.binding.as_ref().is_some_and(|imported| {
+                    imported.binding.runtime_root == root && imported.binding.identity == *identity
+                })
+            })
+        {
+            return Ok(false);
+        }
+        source_is_private()
+    }
+
+    /// Read-only, single-transaction confirmation of an exact active source/profile.
+    /// Missing metadata is not evidence that an earlier publication had no effect.
+    pub fn confirmed_profile_publication<G>(
+        &self,
+        logical: &LogicalSessionId,
+        consent: &str,
+        name: &str,
+        recipe: &Recipe,
+        mut verify: impl FnMut(&crate::native_binding::Binding) -> Result<G, ControlError>,
+    ) -> Result<bool, ControlError> {
+        let Some(tx) = self.profile_transaction(false, None, &mut || true)? else {
+            return Ok(false);
+        };
+        let (Some(profile), Some(record)) = (
+            tx.state.profiles.get(logical),
+            tx.state.sessions.get(logical),
+        ) else {
+            return Ok(false);
+        };
+        let Some(imported) = &record.binding else {
+            return Ok(false);
+        };
+        if profile.consent != consent
+            || profile.name != name
+            || profile.recipe != *recipe
+            || !profile.enabled
+            || record.profile_revision != Some(profile.revision)
+            || !record.profile_enabled
+            || record.revoked
+            || record.phase != Phase::Running
+            || record.recipe != *recipe
+            || !imported.acknowledged
+            || !imported.activated
+            || imported.released
+            || imported.binding.logical != *logical
+            || record.native().as_ref() != Some(&imported.binding.identity)
+        {
+            return Ok(false);
+        }
+        let _guard = verify(&imported.binding)?;
+        Ok(true)
     }
 
     /// Current enabled catalog; entries do not imply that a shell is running.

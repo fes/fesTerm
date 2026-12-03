@@ -1897,6 +1897,7 @@ fn runtime_history_fixture() -> festerm_host_setup::controller::runtime_diagnost
         outcome: Outcome::Error,
         outer: Some("host.outer_timeout"),
         disposition: Some(festerm_tunnel_bridge::relay::HostFailureDisposition::Transient),
+        outer_detail: None,
         category: None,
         http_status: None,
         os_code: Some(5),
@@ -1940,13 +1941,20 @@ fn desktop_remote_access_runtime_history_is_separate_and_clears_on_refresh_failu
 #[test]
 fn desktop_remote_access_runtime_history_renders_without_operation_or_readiness_claim() {
     use egui_kittest::{kittest::Queryable, Harness};
+    let mut recorded = runtime_history_fixture();
+    recorded.outer = Some("host.outer_transport");
+    recorded.outer_detail = Some(festerm_tunnel_bridge::relay::OuterTransportDetail {
+        io_kind: festerm_tunnel_bridge::relay::OuterIoKind::Other,
+        websocket: Some(festerm_tunnel_bridge::relay::WebSocketErrorKind::AbruptClose),
+        os_code: None,
+    });
     let mut harness = Harness::builder()
         .with_size(egui::vec2(600.0, 650.0))
         .build_ui_state(
             |ui, history: &mut Vec<festerm_host_setup::controller::runtime_diagnostics::Record>| {
                 diagnostics::show(ui, None, history)
             },
-            vec![runtime_history_fixture()],
+            vec![recorded],
         );
     harness.run();
     harness
@@ -1956,6 +1964,7 @@ fn desktop_remote_access_runtime_history_renders_without_operation_or_readiness_
     harness.get_by_label("Recorded events; use Refresh local status for an updated report.");
     harness.get_by_label("2026-11-19T00:00:00Z · relay_cleanup · error");
     harness.get_by_label("Numeric OS code: 5");
+    harness.get_by_label("Outer I/O kind: other · WebSocket reason: abrupt_close");
     assert!(harness.query_by_label("Last setup operation").is_none());
     harness.state_mut().clear();
     harness.run();

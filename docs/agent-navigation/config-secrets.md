@@ -1,74 +1,65 @@
-<!-- agent-navigation: {"domain": "config-secrets", "generator": "2", "model": "mai-code-1.1-flash", "sources": "2d8bf701ad633d40f759c825b0a385f14770207368ab8ae94eb3f491770b82ad"} -->
+<!-- agent-navigation: {"domain": "config-secrets", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e87f7cfb8b66a3110879b1f2a2ea43463d5cdfb96dcdbc862c8a44494ac95025"} -->
 # Configuration, workspace, and secrets
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-User-scoped config metadata, native secret references, and current-user-only file publication are kept separate from actual secret values and OS-owned private files.
+This domain owns native config discovery, versioned workspace/profile metadata, opaque secret references, and user-private file creation around configuration and credential persistence.
 
 Canonical docs: [docs/configuration.md](../../docs/configuration.md), [docs/adr/0008-versioned-toml-configuration.md](../../docs/adr/0008-versioned-toml-configuration.md), [docs/adr/0016-native-secret-store-boundary.md](../../docs/adr/0016-native-secret-store-boundary.md)
 
 ## Config startup
 
-Use for: Which config path is chosen and how do startup saves guard failures?
+Use for: Which config path wins when override and native location both exist?
 
-- [`select_configuration_source`](../../app/festerm/src/configuration_startup.rs) — chooses override first, otherwise native config path
-- [`ConfigurationReloader`](../../app/festerm/src/configuration_startup.rs) — retains selected path, save gate, and native directory
-- [`ConfigurationStartupStatus`](../../app/festerm/src/configuration_startup.rs) — exposes content-free save outcomes and reload diagnostics
+- [`select_configuration_source`](../../app/festerm/src/configuration_startup.rs) — Chooses the effective config path before native discovery.
+- [`ConfigurationReloader`](../../app/festerm/src/configuration_startup.rs) — Retains the selected source, save gate, and deferred reload state.
 
 Evidence:
-- [`unicode_override_takes_precedence_over_native_location`](../../app/festerm/src/configuration_startup.rs) — override wins over native config discovery
-- [`explicit_workspace_save_creates_only_the_missing_native_directory_and_loads`](../../app/festerm/src/configuration_startup.rs) — native config dir is created lazily and reloaded as expected
+- [`unicode_override_takes_precedence_over_native_location`](../../app/festerm/src/configuration_startup.rs) — Override wins over the native configuration location.
 
 Caveats:
-- Selected path and TOML content stay behind the reloader.
-- Unknown or busy saves latch the save gate until reconciliation or restart.
-- Only the native directory is auto-created; overrides do not create directories.
+- Selected path and TOML content stay private to the reloader.
+- Only the native directory is auto-created; overrides do not create parents.
 
 ## Config metadata
 
-Use for: How do workspace and profile metadata validate without serializing secrets?
+Use for: How are workspace and profile metadata validated without serializing secrets?
 
-- [`Configuration`](../../crates/festerm-config/src/lib.rs) — versioned TOML document for profiles, workspace, and settings
-- [`WorkspaceConfiguration`](../../crates/festerm-config/src/workspace.rs) — validates tab and window metadata without session or credential state
-- [`CredentialReference`](../../crates/festerm-config/src/profiles.rs) — opaque native secret ID kept in profile metadata only
+- [`Configuration`](../../crates/festerm-config/src/lib.rs) — Versioned TOML document for profiles, workspace, and reusable settings.
+- [`WorkspaceConfiguration`](../../crates/festerm-config/src/workspace.rs) — Restores tab and window metadata without runtime or credential state.
 
 Evidence:
-- [`workspace_replacement_preserves_profiles_and_validates_references`](../../crates/festerm-config/src/lib.rs) — workspace saves keep profiles and reject broken references
+- [`workspace_replacement_preserves_profiles_and_validates_references`](../../crates/festerm-config/src/lib.rs) — Workspace saves keep profiles and reject invalid profile references.
 
 Caveats:
-- Workspace metadata is valid only when settings and profile references are coherent.
+- Workspace validation checks tab/profile references and pane structure, not secret presence.
 - TOML stores opaque IDs only; it never carries secret bytes or key material.
-- A profile can be metadata-valid without proving a live secret exists in storage.
 
 ## Secret boundary
 
-Use for: Where are secrets created and referenced beyond config?
+Use for: How are secrets kept outside configuration while references remain serializable?
 
-- [`SecretReference`](../../crates/festerm-secret-store/src/lib.rs) — random UUIDv4 ID persisted outside the config document
-- [`SecretStore`](../../crates/festerm-secret-store/src/lib.rs) — native contract for put/get/update/delete behind opaque refs
+- [`SecretReference`](../../crates/festerm-secret-store/src/lib.rs) — Opaque UUIDv4 identifier persisted in config metadata only.
+- [`SecretStore`](../../crates/festerm-secret-store/src/lib.rs) — Platform-native contract for put/get/update/delete behind opaque refs.
 
 Evidence:
-- [`references_are_random_canonical_uuid_v4_values`](../../crates/festerm-secret-store/src/lib.rs) — generated references are canonical UUIDv4 IDs
-- [`reserved_secret_creation_never_replaces_existing_authority`](../../crates/festerm-secret-store/src/lib.rs) — create_reserved cannot overwrite an existing reserved secret
+- [`reserved_secret_creation_never_replaces_existing_authority`](../../crates/festerm-secret-store/src/lib.rs) — create_reserved refuses overwriting an existing reserved secret.
 
 Caveats:
-- Unsupported backends fail instead of silently falling back to another store.
-- Secret bytes are zeroized in memory and not serialized into config files.
-- Config metadata is weak evidence of secret existence; the store owns actuality.
+- Metadata references are weak evidence of secret existence; the native store owns actuality.
+- Unsupported backends must fail rather than silently falling back to another store.
 
 ## File security
 
-Use for: How are user-private files and directories created without inherited ACLs?
+Use for: How are private config or secret files created without inherited ACLs?
 
-- [`make_private_directory`](../../crates/festerm-unix-security/src/lib.rs) — removes inherited ACLs and enforces a user-private directory
-- [`create_current_user_only_file`](../../crates/festerm-windows-security/src/lib.rs) — creates a current-user-only DACL before publication
+- [`make_private_directory`](../../crates/festerm-unix-security/src/lib.rs) — Strips inherited ACLs and enforces a user-private directory.
+- [`create_current_user_only_file`](../../crates/festerm-windows-security/src/lib.rs) — Creates a current-user-only DACL before publication.
 
 Evidence:
-- [`private_directory_clears_inherited_access`](../../crates/festerm-unix-security/src/lib.rs) — inherited ACL entries are stripped before the directory is private
-- [`private_creation_and_conditional_publication_keep_the_current_user_only_dacl`](../../crates/festerm-windows-security/src/lib.rs) — create-and-publish preserves the current-user-only DACL
+- [`private_creation_and_conditional_publication_keep_the_current_user_only_dacl`](../../crates/festerm-windows-security/src/lib.rs) — Private file creation and publication preserve the current-user-only DACL.
 
 Caveats:
 - These helpers protect publication and ownership, not transport or trust boundaries.
-- The secure boundary is orthogonal to config schema and secret-store contracts.
 - A valid private file does not by itself guarantee the caller is authorized to use it.

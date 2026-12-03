@@ -149,6 +149,9 @@ enum Action {
     Prepare,
     Inventory,
     Attach(Target),
+    ReviewTakeover(Target),
+    ConfirmTakeover,
+    CancelTakeover,
     ReviewEnd(Target),
     ConfirmEnd,
     CancelEnd,
@@ -394,6 +397,15 @@ type OrdinaryFuture = std::pin::Pin<
 #[cfg(test)]
 type OrdinaryService = Arc<dyn Fn(u64, String, CancellationToken) -> OrdinaryFuture + Send + Sync>;
 
+struct TakeoverReview {
+    reviewed: host_client::ReviewedTakeover,
+    host: HostReference,
+    locator: String,
+    name: String,
+    host_name: String,
+    cancel_focused: bool,
+}
+
 struct EndReview {
     intent: Arc<EndIntent>,
     name: String,
@@ -434,6 +446,7 @@ pub(super) struct Browser {
     worker: Option<Worker>,
     inventory: Option<Inventory>,
     end_review: Option<EndReview>,
+    takeover_review: Option<TakeoverReview>,
     ending: Option<Target>,
     generation: u64,
     feedback: Option<String>,
@@ -538,6 +551,7 @@ impl FesTermApp {
             worker: None,
             inventory: None,
             end_review: None,
+            takeover_review: None,
             ending: None,
             generation: 1,
             feedback: None,
@@ -778,6 +792,7 @@ impl Browser {
         self.resolved = None;
         self.inventory = None;
         self.end_review = None;
+        self.takeover_review = None;
         self.host_approved = false;
         self.consent = false;
         self.creation_confirmed = false;
@@ -1100,6 +1115,7 @@ impl FesTermApp {
             worker: None,
             inventory: None,
             end_review: None,
+            takeover_review: None,
             ending: None,
             generation: 0,
             feedback: None,
@@ -1551,6 +1567,7 @@ impl FesTermApp {
             worker: None,
             inventory: None,
             end_review: None,
+            takeover_review: None,
             ending: None,
             generation: 0,
             feedback: None,
@@ -2208,7 +2225,8 @@ impl FesTermApp {
         let Some(browser) = self.host_browser.as_mut() else {
             return;
         };
-        let mut dismiss = escape && browser.end_review.is_none();
+        let mut dismiss =
+            escape && browser.end_review.is_none() && browser.takeover_review.is_none();
         let mut action = None;
         egui::Modal::new(egui::Id::new("foreground_host_review")).show(context, |ui| {
             super::confirmations::prepare_confirmation(ui, context, 620.0);
@@ -2340,6 +2358,9 @@ impl FesTermApp {
                                     egui::Button::new("Connect")).clicked() {
                                     action = Some(Action::Attach(session.target.clone()));
                                 }
+                                if session.attached && ui.add_enabled(browser.host_approved && inventory.capabilities.attach && browser.allows_target(&session.target), egui::Button::new("Take over…")).clicked() {
+                                    action = Some(Action::ReviewTakeover(session.target.clone()));
+                                }
                             });
                         }
                         if inventory.capabilities.profiles {
@@ -2406,6 +2427,25 @@ impl FesTermApp {
         use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
         let mut action = None;
         let busy = self.host_browser.as_ref().is_some_and(Browser::busy);
+        if let Some(review) = self
+            .host_browser
+            .as_mut()
+            .and_then(|browser| browser.takeover_review.as_mut())
+        {
+            let modal = egui::Modal::new(egui::Id::new(("take_over_remote_session", review.reviewed.scope().request.to_string())))
+                .show(context, |ui| {
+                    super::confirmations::prepare_confirmation(ui, context, 400.0);
+                    ui.heading(format!("Take over {} on {}?", review.name, review.host_name));
+                    ui.label("Disconnect the other client and continue this exact running shell here. The shell and its programs keep running.");
+                    let cancel = action_button(ui, ActionButtonRole::Secondary, "Cancel");
+                    if !review.cancel_focused { cancel.request_focus(); review.cancel_focused = true; }
+                    if cancel.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) { action = Some(Action::CancelTakeover); }
+                    else if action_button_enabled(ui, !busy, ActionButtonRole::Accent, "Take over").clicked() { action = Some(Action::ConfirmTakeover); }
+                });
+            if modal.should_close() {
+                action = Some(Action::CancelTakeover);
+            }
+        }
         if let Some(review) = self
             .host_browser
             .as_mut()
@@ -2487,7 +2527,8 @@ impl FesTermApp {
         let Some(browser) = self.host_browser.as_mut() else {
             return;
         };
-        let mut dismiss = escape && browser.end_review.is_none();
+        let mut dismiss =
+            escape && browser.end_review.is_none() && browser.takeover_review.is_none();
         let mut action = None;
         let mut save = None;
         let mut cancel_profile = false;
@@ -2635,6 +2676,9 @@ impl FesTermApp {
                                         if action_button(ui, ActionButtonRole::Accent, "Select session").clicked() { selection = Some(Some(session.target.clone())); }
                                     } else if action_button_enabled(ui, !session.attached && inventory.capabilities.attach && browser.allows_target(&session.target), ActionButtonRole::Accent, "Connect").clicked() {
                                         action = Some(Action::Attach(session.target.clone()));
+                                    }
+                                    if !selection_mode && session.attached && action_button_enabled(ui, inventory.capabilities.attach && browser.allows_target(&session.target), ActionButtonRole::Secondary, "Take over…").clicked() {
+                                        action = Some(Action::ReviewTakeover(session.target.clone()));
                                     }
                                     if !selection_mode { egui::CollapsingHeader::new("Details")
                                         .id_salt(("host-session-details", browser.account.account_id(), browser.recipe.host.id.as_str(), session.target.logical.as_str(), session.target.generation.get()))
@@ -2937,6 +2981,54 @@ impl FesTermApp {
         }
     }
 
+    fn review_remote_takeover(&mut self, target: Target) {
+        let Some(browser) = self.host_browser.as_mut() else {
+            return;
+        };
+        let selected = browser
+            .inventory
+            .as_ref()
+            .filter(|i| {
+                i.capabilities.attach
+                    && browser.allows_target(&target)
+                    && !i.unknown.iter().any(|t| t.logical == target.logical)
+            })
+            .and_then(|i| i.sessions.iter().find(|s| s.target == target && s.attached));
+        let Some(selected) = selected else {
+            browser.feedback =
+                Some("Refresh this in-use session before reviewing takeover.".into());
+            return;
+        };
+        let name = selected.name.clone();
+        let approved = match browser.context() {
+            Ok(c) => c,
+            Err(e) => {
+                browser.feedback = Some(e);
+                return;
+            }
+        };
+        let scope = browser.scope(&approved);
+        match host_client::ReviewedTakeover::new(&approved, scope, target) {
+            Ok(reviewed) => {
+                browser.end_review = None;
+                browser.takeover_review = Some(TakeoverReview {
+                    reviewed,
+                    host: browser.recipe.host.clone(),
+                    locator: browser.locator.clone(),
+                    name,
+                    host_name: browser
+                        .recipe
+                        .host_hint
+                        .as_ref()
+                        .map(|h| h.name.clone())
+                        .unwrap_or_else(|| browser.recipe.name.clone()),
+                    cancel_focused: false,
+                });
+            }
+            Err(e) => browser.feedback = Some(e.message().into()),
+        }
+    }
+
     fn review_remote_termination(&mut self, target: Target) {
         let Some(browser) = self.host_browser.as_mut() else {
             return;
@@ -2980,6 +3072,7 @@ impl FesTermApp {
         let intent = original
             .cloned()
             .unwrap_or_else(|| Arc::new(EndIntent::new(&approved, target)));
+        browser.takeover_review = None;
         browser.end_review = Some(EndReview {
             intent,
             name,
@@ -3081,6 +3174,12 @@ impl FesTermApp {
     }
 
     fn apply_host_review_action(&mut self, action: Action, context: &egui::Context) {
+        if matches!(action, Action::CancelTakeover) {
+            if let Some(browser) = self.host_browser.as_mut() {
+                browser.takeover_review = None;
+            }
+            return;
+        }
         if matches!(action, Action::CancelEnd) {
             if let Some(browser) = self
                 .host_browser
@@ -3098,6 +3197,15 @@ impl FesTermApp {
         if !self.host_browser.as_ref().is_some_and(|browser| {
             browser.current(&self.state, context) && !browser.busy() && !browser.directory_only
         }) {
+            if matches!(action, Action::ConfirmTakeover) {
+                if let Some(browser) = self.host_browser.as_mut() {
+                    browser.takeover_review = None;
+                }
+            }
+            return;
+        }
+        if let Action::ReviewTakeover(target) = &action {
+            self.review_remote_takeover(target.clone());
             return;
         }
         if let Action::ReviewEnd(target) = &action {
@@ -3260,15 +3368,30 @@ impl FesTermApp {
             }
             return;
         }
-        if let Action::Attach(target) = action {
+        let reviewed_takeover = if matches!(action, Action::ConfirmTakeover) {
+            browser.takeover_review.take()
+        } else {
+            None
+        };
+        let selected_target = match &action {
+            Action::Attach(target) => Some(target.clone()),
+            Action::ConfirmTakeover => reviewed_takeover
+                .as_ref()
+                .map(|r| r.reviewed.target().clone()),
+            _ => None,
+        };
+        if let Some(target) = selected_target {
             let selected = browser.inventory.as_ref().is_some_and(|inventory| {
                 browser.host_approved
                     && inventory.capabilities.attach
                     && browser.allows_target(&target)
-                    && inventory
-                        .sessions
+                    && inventory.sessions.iter().any(|session| {
+                        session.target == target && session.attached == reviewed_takeover.is_some()
+                    })
+                    && !inventory
+                        .unknown
                         .iter()
-                        .any(|session| session.target == target && !session.attached)
+                        .any(|t| t.logical == target.logical)
             });
             if !selected {
                 return;
@@ -3289,9 +3412,24 @@ impl FesTermApp {
                 browser.recipe.name.clone()
             };
             let attachment = browser.context().and_then(|approved| {
-                let scope = browser.scope(&approved);
-                ApprovedAttachment::new(approved, scope, target)
-                    .map_err(|error| error.message().into())
+                if let Some(review) = reviewed_takeover {
+                    if review.host != browser.recipe.host || review.locator != browser.locator {
+                        return Err("Takeover host selection changed; review it again.".into());
+                    }
+                    let scope = Scope {
+                        request: review.reviewed.scope().request.clone(),
+                        generation: browser.generation,
+                        binding: approved.binding().clone(),
+                    };
+                    review
+                        .reviewed
+                        .confirm(approved, scope, &target)
+                        .map_err(|e| e.message().into())
+                } else {
+                    let scope = browser.scope(&approved);
+                    ApprovedAttachment::new(approved, scope, target)
+                        .map_err(|error| error.message().into())
+                }
             });
             match attachment {
                 Ok(attachment) => {
@@ -3312,6 +3450,9 @@ impl FesTermApp {
                 }
                 Err(error) => browser.feedback = Some(error),
             }
+            return;
+        }
+        if matches!(action, Action::ConfirmTakeover) {
             return;
         }
         let Ok(permit) = ConnectionPermit::reserve(&self.state.host_client_budgets) else {

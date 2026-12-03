@@ -39,11 +39,11 @@ pub use panes::{PaneAxis, PaneGroup, PanePreset, PaneSide, PaneTree, MAX_GROUP_P
 pub use profiles::{
     AccountProvider, CredentialKind, DevTunnelAccount, DevTunnelFilesProfileConfiguration,
     DevTunnelHost, DevTunnelProfileConfiguration, KnownHostEntry, LocalBindPolicy,
-    LocalProfileConfiguration, LocalTunnelHosting, PersistenceConfiguration,
-    PersistenceProviderKind, PowerShellProfileConfiguration, PowerShellTransport, Profile,
-    ProfileUsageEntry, RemoteProfileKind, SerialDataBits, SerialFlowControl, SerialParity,
-    SerialProfileConfiguration, SerialStopBits, SshPortForwardConfiguration,
-    SshPortForwardDirection, SshProfileConfiguration,
+    LocalProfileConfiguration, LocalTunnelHosting, PendingProfilePublication,
+    PersistenceConfiguration, PersistenceProviderKind, PowerShellProfileConfiguration,
+    PowerShellTransport, Profile, ProfileUsageEntry, RemoteProfileKind, SerialDataBits,
+    SerialFlowControl, SerialParity, SerialProfileConfiguration, SerialStopBits,
+    SshPortForwardConfiguration, SshPortForwardDirection, SshProfileConfiguration,
 };
 pub use session_names::{
     DurableSessionAlias, DurableSessionIdentity, SessionAlias, MAX_DURABLE_SESSION_ALIASES,

@@ -2625,6 +2625,7 @@ dependencies = [
  "base64 0.22.1",
  "blake2 0.10.6",
  "ed25519-dalek",
+ "festerm-config",
  "festerm-host-protocol",
  "festerm-secret-store",
  "festerm-session",

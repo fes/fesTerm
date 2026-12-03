@@ -10,6 +10,8 @@ mod staging;
 use super::{screens, FesTermApp};
 use crate::tabs::{LocalHostAction, TabId};
 use eframe::egui;
+#[cfg(feature = "local-host-settings")]
+use festerm_config::PendingProfilePublication;
 use festerm_config::{Configuration, LocalTunnelHosting, PersistenceProviderKind, Profile};
 #[cfg(test)]
 use festerm_tunnel_bridge::profile_hosting::HostedLaunch;
@@ -35,6 +37,7 @@ use zeroize::Zeroizing;
 const QUEUE_LIMIT: usize = 64;
 const MANUAL_RESTART_MESSAGE: &str = "Hosting is pending. When ready, end the existing session yourself, then open this profile again. Ending it stops its programs and disconnects its clients; fesTerm will not stop it automatically.";
 
+#[derive(Clone)]
 pub(super) struct LocalProfileEdit {
     pub original_id: Option<String>,
     pub profile: Profile,
@@ -107,14 +110,357 @@ type Completion = (Result<ManagementReply, String>, Option<staging::Helpers>);
 
 #[cfg(feature = "local-host-settings")]
 struct ProfileExport {
-    tab: TabId,
+    tab: Option<TabId>,
     request: egui::Id,
-    target: super::desktop_remote_access::ShareTarget,
+    target: Option<super::desktop_remote_access::ShareTarget>,
     profile: Profile,
-    receiver: mpsc::Receiver<Result<(), String>>,
+    configuration_path: Option<PathBuf>,
+    receiver: mpsc::Receiver<ProfileCompletion>,
+    recovery: Option<RecoveryAction>,
+    recovery_owner: Option<RecoveryOwner>,
+    #[cfg(test)]
+    recovery_thread: Option<std::thread::JoinHandle<()>>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     next: Option<(TabId, egui::Id, Profile)>,
     reconcile_stale: bool,
+}
+
+#[cfg(feature = "local-host-settings")]
+struct RecoveryOwner {
+    alive: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    writer: crate::configuration_startup::ProfilePublicationSaveHandle,
+}
+
+#[cfg(feature = "local-host-settings")]
+enum ProfileCompletion {
+    Export(Result<(), ExportError>),
+    Recovery(Box<RecoveryResult>),
+}
+
+#[cfg(feature = "local-host-settings")]
+#[derive(Clone)]
+enum RecoveryAction {
+    Save(Box<LocalProfileEdit>),
+    Delete(String),
+}
+
+#[cfg(feature = "local-host-settings")]
+struct RecoveryResult {
+    saved: Option<Configuration>,
+    status: Option<super::ConfigurationStartupStatus>,
+    outcome: Result<(), String>,
+}
+
+#[cfg(feature = "local-host-settings")]
+impl RecoveryResult {
+    fn refused(message: impl Into<String>) -> Self {
+        Self {
+            saved: None,
+            status: None,
+            outcome: Err(message.into()),
+        }
+    }
+    fn saved(
+        result: Result<Configuration, crate::configuration_startup::PublicationSaveError>,
+    ) -> Self {
+        use crate::configuration_startup::PublicationSaveError;
+        match result {
+            Ok(saved) => Self { saved: Some(saved), status: Some(super::ConfigurationStartupStatus::ProfileSaved), outcome: Ok(()) },
+            Err(PublicationSaveError::Cancelled) => Self::refused("Profile recovery was cancelled before saving."),
+            Err(PublicationSaveError::Configuration(error)) => Self { saved: None, status: Some(super::ConfigurationStartupStatus::ProfileSaveFailure(error)), outcome: Err("Profile recovery could not be saved. Its outcome may be unconfirmed; no operation was replayed.".into()) },
+        }
+    }
+}
+
+#[cfg(feature = "local-host-settings")]
+fn recover_publication(
+    profile: &Profile,
+    action: &RecoveryAction,
+    target: Option<&super::desktop_remote_access::ShareTarget>,
+    writer: &crate::configuration_startup::ProfilePublicationSaveHandle,
+    path: Option<&Path>,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> RecoveryResult {
+    if cancel.load(std::sync::atomic::Ordering::Acquire) {
+        return RecoveryResult::refused("Profile recovery was cancelled.");
+    }
+    let Some(intent) = publication_intent(profile) else {
+        return RecoveryResult::refused("No pending publication.");
+    };
+    let enabling = matches!(action, RecoveryAction::Save(edit) if edit.expose);
+    if enabling
+        && (target.is_none()
+            || matches!(action, RecoveryAction::Save(edit) if publication_recipe_digest(&edit.profile).ok().as_deref() != Some(intent.recipe_digest())))
+    {
+        return RecoveryResult::refused(
+            "The pending publication requires its exact connected source and recipe.",
+        );
+    }
+    if enabling
+        && target
+            .and_then(|target| target.source.as_ref())
+            .and_then(|source| {
+                festerm_host_setup::private_session_sharing::Sharing::profile_source_digest(source)
+                    .ok()
+            })
+            .as_deref()
+            != Some(intent.source_digest())
+    {
+        return RecoveryResult::refused(
+            "The pending publication belongs to a different exact connected source.",
+        );
+    }
+    let replacement = if enabling {
+        profile.clone()
+    } else {
+        match profile.clone().with_pending_profile_publication(None) {
+            Ok(profile) => profile,
+            Err(_) => return RecoveryResult::refused("Invalid pending profile."),
+        }
+    };
+    let no_effect = target.and_then(|target| {
+        with_pending_no_effect(profile, target, || {
+            writer.save(profile, &replacement, cancel)
+        })
+        .ok()
+        .flatten()
+    });
+    if let Some(saved) = no_effect {
+        let result = RecoveryResult::saved(saved);
+        if result.outcome.is_err() || !enabling {
+            return result;
+        }
+        let target = target.expect("enabling requires a captured source");
+        let candidate = match profile
+            .clone()
+            .with_local_tunnel_hosting(Some(intent.candidate().clone()))
+        {
+            Ok(profile) => profile,
+            Err(_) => return RecoveryResult::refused("Invalid publication candidate."),
+        };
+        if let Err(error) = sync_live_profile(&candidate, target, cancel, || {
+            publication_intent_is_current(path, profile)
+        }) {
+            return RecoveryResult {
+                outcome: Err(error.message),
+                ..result
+            };
+        }
+    }
+    if cancel.load(std::sync::atomic::Ordering::Acquire) {
+        return RecoveryResult::refused(
+            "Profile recovery was cancelled; its exact publication was not promoted.",
+        );
+    }
+    let promoted = match profile
+        .clone()
+        .with_local_tunnel_hosting(Some(intent.candidate().clone()))
+        .and_then(|p| p.with_pending_profile_publication(None))
+    {
+        Ok(profile) => profile,
+        Err(_) => return RecoveryResult::refused("Invalid publication candidate."),
+    };
+    match with_confirmed_pending_publication(profile, !enabling, || writer.save(profile, &promoted, cancel)) {
+        Ok(Some(saved)) => RecoveryResult::saved(saved),
+        _ => RecoveryResult::refused("The exact publication remains unconfirmed. Its original route and pending intent were retained."),
+    }
+}
+
+#[cfg(feature = "local-host-settings")]
+struct ExportError {
+    message: String,
+    may_have_effect: bool,
+}
+#[cfg(feature = "local-host-settings")]
+impl From<&str> for ExportError {
+    fn from(message: &str) -> Self {
+        Self {
+            message: message.into(),
+            may_have_effect: false,
+        }
+    }
+}
+#[cfg(feature = "local-host-settings")]
+impl From<String> for ExportError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            may_have_effect: true,
+        }
+    }
+}
+
+#[cfg(feature = "local-host-settings")]
+fn publication_intent(profile: &Profile) -> Option<&PendingProfilePublication> {
+    profile.as_local()?.pending_profile_publication()
+}
+
+#[cfg(feature = "local-host-settings")]
+fn publication_recipe_digest(profile: &Profile) -> Result<String, &'static str> {
+    use sha2::{Digest, Sha256};
+    let bytes = serde_json::to_vec(&(
+        "festerm-profile-recipe-v1",
+        profile.identifier(),
+        catalog_recipe(profile)?,
+    ))
+    .map_err(|_| "Invalid publication recipe.")?;
+    Ok(Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
+}
+
+#[cfg(feature = "local-host-settings")]
+fn publication_can_promote(
+    master_access: Option<bool>,
+    cancelled: bool,
+    same_source: bool,
+) -> bool {
+    master_access == Some(true) && !cancelled && same_source
+}
+
+#[cfg(all(feature = "local-host-settings", test))]
+fn publication_retry_is_current(
+    saved: &PendingProfilePublication,
+    known: Option<&PendingProfilePublication>,
+) -> bool {
+    // No persisted field is proof that effects did not occur.
+    known.is_some_and(|known| known == saved)
+}
+
+#[cfg(feature = "local-host-settings")]
+fn preserve_publication_route(
+    candidate: Profile,
+    previous: Option<&Profile>,
+    intent: PendingProfilePublication,
+) -> Result<Profile, &'static str> {
+    let candidate = if let Some(persistence) = previous
+        .and_then(Profile::as_local)
+        .and_then(|local| local.persistence())
+    {
+        candidate
+            .with_persistence(persistence.provider(), persistence.session_name())
+            .map_err(|_| "Invalid original persistence.")?
+    } else {
+        candidate
+    };
+    candidate
+        .with_local_tunnel_hosting(previous.and_then(binding).cloned())
+        .and_then(|p| p.with_pending_profile_publication(Some(intent)))
+        .map_err(|_| "Invalid pending profile.")
+}
+
+#[cfg(feature = "local-host-settings")]
+fn with_pending_no_effect<T>(
+    profile: &Profile,
+    target: &super::desktop_remote_access::ShareTarget,
+    retire: impl FnOnce() -> T,
+) -> Result<Option<T>, &'static str> {
+    let intent = publication_intent(profile).ok_or("No pending publication.")?;
+    if publication_recipe_digest(profile)? != intent.recipe_digest() {
+        return Err("The pending recipe changed.");
+    }
+    let source = target
+        .source
+        .as_ref()
+        .ok_or("The exact connected source is unavailable.")?;
+    let root = super::desktop_remote_access::Controller::state_root()
+        .ok_or("Remote-access storage is unavailable.")?;
+    let store = festerm_host_setup::lifecycle::Store::open(
+        &root,
+        festerm_host_setup::lifecycle::Origin::Desktop,
+    )
+    .map_err(|_| "Protected host identity is unavailable.")?;
+    let sharing = festerm_host_setup::private_session_sharing::Sharing::current(&store, &root)
+        .map_err(|_| "Protected host authority is unavailable.")?;
+    sharing
+        .with_profile_publication_no_effect(
+            &intent
+                .candidate()
+                .installation()
+                .to_owned()
+                .try_into()
+                .map_err(|_| "Invalid pending identity.")?,
+            source,
+            intent.source_digest(),
+            retire,
+        )
+        .map_err(|_| "The exact publication outcome remains unknown.")
+}
+
+#[cfg(feature = "local-host-settings")]
+fn with_confirmed_pending_publication<T>(
+    profile: &Profile,
+    reduction: bool,
+    settle: impl FnOnce() -> T,
+) -> Result<Option<T>, &'static str> {
+    let intent = publication_intent(profile).ok_or("No pending publication.")?;
+    if publication_recipe_digest(profile)? != intent.recipe_digest() {
+        return Err("The pending recipe changed.");
+    }
+    let root = super::desktop_remote_access::Controller::state_root()
+        .ok_or("Remote-access storage is unavailable.")?;
+    let logical = intent
+        .candidate()
+        .installation()
+        .to_owned()
+        .try_into()
+        .map_err(|_| "Invalid pending identity.")?;
+    if catalog_observer_at(&root.join("daemon"))?
+        .profile_status(&logical, intent.candidate().consent())
+        .map_err(|_| "The pending catalog is unavailable.")?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let store = festerm_host_setup::lifecycle::Store::open(
+        &root,
+        festerm_host_setup::lifecycle::Origin::Desktop,
+    )
+    .map_err(|_| "Protected host identity is unavailable.")?;
+    let sharing = festerm_host_setup::private_session_sharing::Sharing::current(&store, &root)
+        .map_err(|_| "Protected host authority is unavailable.")?;
+    sharing
+        .with_confirmed_profile_publication(
+            &intent
+                .candidate()
+                .installation()
+                .to_owned()
+                .try_into()
+                .map_err(|_| "Invalid pending identity.")?,
+            intent.candidate().consent(),
+            profile.identifier(),
+            &catalog_recipe(profile)?,
+            intent.source_digest(),
+            reduction,
+            settle,
+        )
+        .map_err(|_| "The exact pending association could not be settled.")
+}
+
+#[cfg(feature = "local-host-settings")]
+fn confirmed_publication(profile: &Profile) -> Result<bool, String> {
+    let pending = publication_intent(profile).ok_or("No publication intent.")?;
+    if publication_recipe_digest(profile)? != pending.recipe_digest() {
+        return Err("The pending publication recipe changed; no operation was replayed.".into());
+    }
+    let root = super::desktop_remote_access::Controller::state_root()
+        .ok_or("Remote-access storage is unavailable.")?;
+    let store = festerm_host_setup::lifecycle::Store::open(
+        &root,
+        festerm_host_setup::lifecycle::Origin::Desktop,
+    )
+    .map_err(|_| "Protected host identity is unavailable.")?;
+    let sharing = festerm_host_setup::private_session_sharing::Sharing::current(&store, &root)
+        .map_err(|_| "Protected host authority is unavailable.")?;
+    sharing.confirmed_profile_publication(&pending.candidate().installation().to_owned().try_into().map_err(|_| "Invalid publication identity.")?, pending.candidate().consent(), profile.identifier(), &catalog_recipe(profile)?, pending.source_digest())
+        .map_err(|_| "The exact pending publication could not be confirmed. Its original local route was retained.".into())
+}
+
+#[cfg(feature = "local-host-settings")]
+fn publication_intent_is_current(path: Option<&Path>, expected: &Profile) -> bool {
+    path.and_then(|path| Configuration::load_from_path(path).ok())
+        .is_some_and(|configuration| configuration.profile(expected.identifier()) == Some(expected))
 }
 
 #[cfg(feature = "local-host-settings")]
@@ -124,17 +470,77 @@ impl ProfileExport {
         request: egui::Id,
         profile: Profile,
         target: super::desktop_remote_access::ShareTarget,
+        configuration_path: Option<PathBuf>,
         context: &egui::Context,
     ) -> Self {
         let (sender, receiver) = mpsc::channel();
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let worker_profile = profile.clone();
+        let worker_profile = if let Some(intent) = publication_intent(&profile) {
+            profile
+                .clone()
+                .with_local_tunnel_hosting(Some(intent.candidate().clone()))
+                .expect("validated publication candidate")
+        } else {
+            profile.clone()
+        };
         let worker_target = target.clone();
+        let captured_profile = profile.clone();
+        let worker_path = configuration_path.clone();
         let worker_cancel = cancel.clone();
         let wake = context.clone();
         std::thread::spawn(move || {
-            let outcome = sync_live_profile(&worker_profile, &worker_target, &worker_cancel);
-            let _ = sender.send(outcome);
+            let outcome =
+                sync_live_profile(&worker_profile, &worker_target, &worker_cancel, || {
+                    // Ordinary configuration can only deny, never grant native authority.
+                    publication_intent_is_current(worker_path.as_deref(), &captured_profile)
+                });
+            let _ = sender.send(ProfileCompletion::Export(outcome));
+            wake.request_repaint();
+        });
+        Self {
+            tab: Some(tab),
+            request,
+            target: Some(target),
+            profile,
+            configuration_path,
+            receiver,
+            recovery: None,
+            recovery_owner: None,
+            #[cfg(test)]
+            recovery_thread: None,
+            cancel,
+            next: None,
+            reconcile_stale: false,
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn recovery(
+        tab: Option<TabId>,
+        request: egui::Id,
+        profile: Profile,
+        target: Option<super::desktop_remote_access::ShareTarget>,
+        action: RecoveryAction,
+        path: Option<PathBuf>,
+        writer: crate::configuration_startup::ProfilePublicationSaveHandle,
+        context: &egui::Context,
+        run: impl FnOnce(std::sync::Arc<std::sync::atomic::AtomicBool>) -> RecoveryResult
+            + Send
+            + 'static,
+    ) -> Self {
+        let (sender, receiver) = mpsc::channel();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let worker_cancel = cancel.clone();
+        let wake = context.clone();
+        let alive = writer.owner_liveness();
+        let worker_alive = alive.clone();
+        let worker_writer = writer.clone();
+        let _thread = std::thread::spawn(move || {
+            let failed = sender
+                .send(ProfileCompletion::Recovery(Box::new(run(worker_cancel))))
+                .is_err();
+            if failed || !worker_alive.load(std::sync::atomic::Ordering::Acquire) {
+                worker_writer.orphan_commit(true);
+            }
             wake.request_repaint();
         });
         Self {
@@ -142,7 +548,12 @@ impl ProfileExport {
             request,
             target,
             profile,
+            configuration_path: path,
             receiver,
+            recovery: Some(action),
+            recovery_owner: Some(RecoveryOwner { alive, writer }),
+            #[cfg(test)]
+            recovery_thread: Some(_thread),
             cancel,
             next: None,
             reconcile_stale: false,
@@ -155,6 +566,12 @@ impl Drop for ProfileExport {
     fn drop(&mut self) {
         self.cancel
             .store(true, std::sync::atomic::Ordering::Release);
+        if let Some(owner) = &self.recovery_owner {
+            owner
+                .alive
+                .store(false, std::sync::atomic::Ordering::Release);
+            owner.writer.orphan_commit(false);
+        }
     }
 }
 
@@ -174,6 +591,8 @@ impl Drop for Pending {
 pub(super) struct Controller {
     #[cfg(feature = "local-host-settings")]
     profile_export: Option<ProfileExport>,
+    #[cfg(feature = "local-host-settings")]
+    retryable_publication: Option<PendingProfilePublication>,
     enabled: bool,
     master_access: Option<bool>,
     queue: VecDeque<Work>,
@@ -333,9 +752,12 @@ fn sync_live_profile(
     profile: &Profile,
     target: &super::desktop_remote_access::ShareTarget,
     cancel: &std::sync::atomic::AtomicBool,
-) -> Result<(), String> {
+    mut intent_is_current: impl FnMut() -> bool,
+) -> Result<(), ExportError> {
     let binding = binding(profile).ok_or("The profile has no remote-access identity.")?;
-    if binding.enabled() && cancel.load(std::sync::atomic::Ordering::Acquire) {
+    if binding.enabled()
+        && (cancel.load(std::sync::atomic::Ordering::Acquire) || !intent_is_current())
+    {
         return Err("Profile export was cancelled.".into());
     }
     let root = super::desktop_remote_access::Controller::state_root()
@@ -349,7 +771,7 @@ fn sync_live_profile(
         if catalog_status(profile).map_err(str::to_owned)?.is_none() {
             return Err("The running shell has no matching protected profile entry. No replacement shell was registered.".into());
         }
-        return sync_profile_catalog(profile, binding.enabled()).map_err(str::to_owned);
+        return sync_profile_catalog(profile, binding.enabled()).map_err(ExportError::from);
     }
     let store = festerm_host_setup::lifecycle::Store::open(
         &root,
@@ -360,16 +782,16 @@ fn sync_live_profile(
         .map_err(|_| "The protected host authority is unavailable.")?;
     sharing.export_profile_diagnosed(source, &binding.installation().to_owned().try_into().map_err(|_| "Invalid profile identity.")?,
         binding.consent(), profile.identifier(), catalog_recipe(profile)?, binding.enabled(),
-        || !binding.enabled() || !cancel.load(std::sync::atomic::Ordering::Acquire))
+        || !binding.enabled() || (!cancel.load(std::sync::atomic::Ordering::Acquire) && intent_is_current()))
         .map(|_| ())
         .map_err(|failure| {
             // These finite enums contain no source paths, identities or credentials.
             tracing::warn!(stage = ?failure.stage, error = ?failure.error, "live profile export refused");
-            if failure.error == festerm_host_setup::private_session_sharing::Error::Unsupported {
-            "This running shell uses an older helper that cannot safely toggle profile export. It was retained without starting a replacement shell.".to_owned()
-        } else {
-            "The exact running shell could not be exported. No replacement shell was started; retry Save after checking remote access.".to_owned()
-        }
+            ExportError { may_have_effect: failure.may_have_effect, message: if failure.error == festerm_host_setup::private_session_sharing::Error::Unsupported {
+                "This running shell uses an older helper that cannot safely toggle profile export. It was retained without starting a replacement shell.".to_owned()
+            } else {
+                "The exact running shell could not be exported. Its original local route was retained.".to_owned()
+            } }
         })
 }
 
@@ -2112,6 +2534,334 @@ pub(super) fn revoke_cloud_browser_host(
 }
 
 impl FesTermApp {
+    #[cfg(feature = "local-host-settings")]
+    fn start_profile_recovery(
+        &mut self,
+        tab: Option<TabId>,
+        request: egui::Id,
+        original: Profile,
+        action: RecoveryAction,
+        target: Option<super::desktop_remote_access::ShareTarget>,
+        context: &egui::Context,
+    ) {
+        if let Some(pending) = &self.local_hosting.profile_export {
+            pending
+                .cancel
+                .store(true, std::sync::atomic::Ordering::Release);
+            if let Some(tab) = tab {
+                screens::report_local_profile_save_outcome(
+                    context,
+                    tab,
+                    request,
+                    Err("A profile operation is still pending; cancellation was requested.".into()),
+                );
+            }
+            return;
+        }
+        let writer = self
+            .configuration_reloader
+            .profile_publication_save_handle();
+        let path = self.configuration_reloader.profile_publication_path();
+        let worker_profile = original.clone();
+        let worker_target = target.clone();
+        let worker_action = action.clone();
+        let worker_path = path.clone();
+        let worker_writer = writer.clone();
+        self.local_hosting.profile_export = Some(ProfileExport::recovery(
+            tab,
+            request,
+            original,
+            target,
+            action,
+            path,
+            writer,
+            context,
+            move |cancel| {
+                recover_publication(
+                    &worker_profile,
+                    &worker_action,
+                    worker_target.as_ref(),
+                    &worker_writer,
+                    worker_path.as_deref(),
+                    &cancel,
+                )
+            },
+        ));
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn pending_recovery_source(
+        &self,
+        profile: &Profile,
+    ) -> Option<super::desktop_remote_access::ShareTarget> {
+        let intent = publication_intent(profile)?;
+        self.state.local_share_targets().into_iter().find(|target| {
+            target
+                .source
+                .as_ref()
+                .and_then(|source| {
+                    festerm_host_setup::private_session_sharing::Sharing::profile_source_digest(
+                        source,
+                    )
+                    .ok()
+                })
+                .is_some_and(|digest| digest == intent.source_digest())
+        })
+    }
+
+    pub(super) fn handle_pending_profile_deletion(
+        &mut self,
+        identifier: &str,
+        context: &egui::Context,
+    ) -> bool {
+        let Some(profile) = self
+            .state
+            .configuration()
+            .profile(identifier)
+            .filter(|p| {
+                p.as_local()
+                    .and_then(|p| p.pending_profile_publication())
+                    .is_some()
+            })
+            .cloned()
+        else {
+            return false;
+        };
+        #[cfg(feature = "local-host-settings")]
+        {
+            let source = self.pending_recovery_source(&profile);
+            self.start_profile_recovery(
+                None,
+                egui::Id::new(("pending-profile-delete", identifier)),
+                profile,
+                RecoveryAction::Delete(identifier.into()),
+                source,
+                context,
+            );
+            true
+        }
+        #[cfg(not(feature = "local-host-settings"))]
+        {
+            let _ = (profile, context);
+            self.secure_storage_feedback = Some("Deletion was refused because this build cannot reconcile the pending profile publication.");
+            true
+        }
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn finish_profile_recovery(
+        &mut self,
+        mut pending: ProfileExport,
+        mut result: RecoveryResult,
+        context: &egui::Context,
+    ) {
+        let action = pending.recovery.take().expect("recovery action");
+        if result
+            .status
+            .as_ref()
+            .is_some_and(|status| status.save_outcome_unknown())
+        {
+            self.report_unknown_configuration_save(false);
+        }
+        let continuation_current = self
+            .state
+            .configuration()
+            .profile(pending.profile.identifier())
+            == Some(&pending.profile)
+            && pending.tab.is_none_or(|tab| {
+                screens::local_profile_save_request_is_current(context, tab, pending.request)
+            })
+            && !pending.cancel.load(std::sync::atomic::Ordering::Acquire);
+        let mut committed = false;
+        if let Some(saved) = result.saved.as_ref() {
+            let Some(handle) = pending
+                .recovery_owner
+                .as_ref()
+                .map(|owner| owner.writer.clone())
+            else {
+                self.secure_storage_feedback = Some("The saved profile recovery has no matching owner; reconcile configuration before retrying.");
+                return;
+            };
+            let adopted = handle.adopt_commit(saved, pending.profile.identifier(), |disk| {
+                let Some(fact) = disk.profile(pending.profile.identifier()) else {
+                    return false;
+                };
+                let current = self
+                    .state
+                    .configuration()
+                    .profile(pending.profile.identifier());
+                if current != Some(&pending.profile) && current != Some(fact) {
+                    return false;
+                }
+                // Adopt the selected-profile fact even after Cancel, retaining
+                // unrelated live state and applying current UI privacy denials.
+                let Ok(mut merged) = self
+                    .state
+                    .configuration()
+                    .with_edited_profile(Some(pending.profile.identifier()), fact.clone())
+                else {
+                    return false;
+                };
+                for other in disk
+                    .profiles()
+                    .iter()
+                    .filter(|other| other.identifier() != pending.profile.identifier())
+                {
+                    match merged.profile(other.identifier()) {
+                        Some(live) if live != other => return false,
+                        Some(_) => {}
+                        None => {
+                            let Ok(union) = merged.with_edited_profile(None, other.clone()) else {
+                                return false;
+                            };
+                            merged = union;
+                        }
+                    }
+                }
+                let effective = self
+                    .configuration_reloader
+                    .automation_preferences()
+                    .map(|preferences| preferences.effective());
+                let settings = merged
+                    .interface_settings()
+                    .clone()
+                    .with_mcp_enabled(
+                        merged.interface_settings().mcp_enabled()
+                            && disk.interface_settings().mcp_enabled()
+                            && effective.is_none_or(|values| values.mcp),
+                    )
+                    .with_javascript_enabled(
+                        merged.interface_settings().javascript_enabled()
+                            && disk.interface_settings().javascript_enabled()
+                            && effective.is_none_or(|values| values.javascript),
+                    );
+                let Ok(denied) = merged.with_interface_settings(settings) else {
+                    return false;
+                };
+                merged = denied;
+                let recording = self
+                    .configuration_reloader
+                    .recording_configuration(&merged)
+                    .ok()
+                    .is_some_and(|current| current.session_recording_enabled());
+                let Ok(denied) = merged.with_session_recording_enabled(
+                    merged.session_recording_enabled()
+                        && disk.session_recording_enabled()
+                        && recording,
+                ) else {
+                    return false;
+                };
+                merged = denied;
+                self.pending_configuration_broadcast = Some(merged.clone());
+                self.state.replace_configuration(merged);
+                true
+            });
+            match adopted {
+                Ok(adopted) => committed = adopted,
+                Err(_) => {
+                    self.secure_storage_feedback = Some("A saved profile recovery conflicts with current state. Configuration writes remain blocked; reconcile the selected source before retrying.");
+                    return;
+                }
+            }
+        }
+        if let Some(status) = result.status {
+            self.configuration_status = status;
+        }
+        if !continuation_current {
+            if !committed
+                && matches!(&action, RecoveryAction::Save(edit) if edit.expose)
+                && pending.cancel.load(std::sync::atomic::Ordering::Acquire)
+            {
+                if let (Some(target), Some(intent), Some(tab)) = (
+                    pending.target.clone(),
+                    publication_intent(&pending.profile),
+                    pending.tab,
+                ) {
+                    if let Ok(disabled) = pending
+                        .profile
+                        .clone()
+                        .with_local_tunnel_hosting(Some(intent.candidate().with_enabled(false)))
+                        .and_then(|p| p.with_pending_profile_publication(None))
+                    {
+                        let mut reduction = ProfileExport::start(
+                            tab,
+                            pending.request,
+                            disabled,
+                            target,
+                            pending.configuration_path.clone(),
+                            context,
+                        );
+                        reduction.reconcile_stale = true;
+                        self.local_hosting.profile_export = Some(reduction);
+                    }
+                }
+            }
+            return;
+        }
+        if result.outcome.is_ok() && !committed {
+            result.outcome = Err(
+                "Profile recovery has no confirmed saved result; no continuation was replayed."
+                    .into(),
+            );
+        }
+        match (action, result.outcome) {
+            (RecoveryAction::Save(edit), Ok(())) if !edit.expose => self.save_local_hosted_profile(pending.tab.expect("save tab"), pending.request, *edit, context),
+            (RecoveryAction::Delete(identifier), Ok(())) => self.delete_profile_now(&identifier),
+            (RecoveryAction::Save(_), outcome) => screens::report_local_profile_save_outcome(context, pending.tab.expect("save tab"), pending.request, outcome),
+            (RecoveryAction::Delete(_), Err(_)) => self.secure_storage_feedback = Some("Deletion was refused because the exact profile publication remains unconfirmed; its original route and pending intent were retained."),
+        }
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn poll_profile_operation(&mut self, context: &egui::Context) -> bool {
+        let Some(pending) = &self.local_hosting.profile_export else {
+            return false;
+        };
+        let changed = self
+            .state
+            .configuration()
+            .profile(pending.profile.identifier())
+            != Some(&pending.profile)
+            || pending.target.as_ref().is_some_and(|source| {
+                !self
+                    .state
+                    .local_share_targets()
+                    .iter()
+                    .any(|current| same_export_source(source, current))
+            })
+            || (pending.recovery.is_some()
+                && (pending.tab.is_some_and(|tab| {
+                    !screens::local_profile_save_request_is_current(context, tab, pending.request)
+                })));
+        let master_off = matches!(pending.recovery.as_ref(), Some(RecoveryAction::Save(edit)) if edit.expose)
+            && self.master_host_access() == Some(false);
+        if changed || master_off {
+            pending
+                .cancel
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
+        let outcome = match pending.receiver.try_recv() {
+            Ok(outcome) => outcome,
+            Err(mpsc::TryRecvError::Empty) => return false,
+            Err(mpsc::TryRecvError::Disconnected) if pending.recovery.is_some() => ProfileCompletion::Recovery(Box::new(RecoveryResult::refused("Profile recovery could not be confirmed; its exact operation was not replayed."))),
+            Err(mpsc::TryRecvError::Disconnected) => ProfileCompletion::Export(Err(ExportError { message: "Profile export could not be confirmed. Its original local route was retained.".into(), may_have_effect: true })),
+        };
+        let pending = self
+            .local_hosting
+            .profile_export
+            .take()
+            .expect("profile operation");
+        match outcome {
+            ProfileCompletion::Recovery(result) => {
+                self.finish_profile_recovery(pending, *result, context);
+                false
+            }
+            ProfileCompletion::Export(outcome) => {
+                self.finish_profile_export(pending, outcome, context)
+            }
+        }
+    }
+
     fn master_host_access(&self) -> Option<bool> {
         #[cfg(feature = "local-host-settings")]
         {
@@ -2172,6 +2922,27 @@ impl FesTermApp {
             .as_deref()
             .and_then(|id| self.state.configuration().profile(id))
             .cloned();
+        #[cfg(feature = "local-host-settings")]
+        if let Some(original) = previous
+            .as_ref()
+            .filter(|profile| publication_intent(profile).is_some() && !expose)
+        {
+            let target = self.pending_recovery_source(original);
+            self.start_profile_recovery(
+                Some(tab_id),
+                request,
+                original.clone(),
+                RecoveryAction::Save(Box::new(LocalProfileEdit {
+                    original_id,
+                    profile,
+                    expose,
+                    explicit_enable,
+                })),
+                target,
+                context,
+            );
+            return;
+        }
         #[cfg(feature = "local-host-settings")]
         if let Some(pending) = &self.local_hosting.profile_export {
             if !expose && original_id.as_deref() == Some(pending.profile.identifier()) {
@@ -2283,6 +3054,25 @@ impl FesTermApp {
             }
             targets.into_iter().next()
         };
+        #[cfg(feature = "local-host-settings")]
+        let retained_intent = previous.as_ref().and_then(publication_intent).cloned();
+        #[cfg(feature = "local-host-settings")]
+        if retained_intent.is_some() {
+            self.start_profile_recovery(
+                Some(tab_id),
+                request,
+                previous.as_ref().expect("pending profile").clone(),
+                RecoveryAction::Save(Box::new(LocalProfileEdit {
+                    original_id,
+                    profile,
+                    expose,
+                    explicit_enable,
+                })),
+                live_target,
+                context,
+            );
+            return;
+        }
         let plan = validate_hosted_names(
             self.state.configuration(),
             original_id.as_deref(),
@@ -2292,6 +3082,12 @@ impl FesTermApp {
         .and_then(|_| {
             #[cfg(feature = "local-host-settings")]
             if live_target.is_some() {
+                if let Some(intent) = &retained_intent {
+                    return profile
+                        .with_local_tunnel_hosting(Some(intent.candidate().clone()))
+                        .map(|p| (p, false))
+                        .map_err(|_| "Invalid pending profile.");
+                }
                 return self.local_hosting.prepare_with_catalog(
                     profile,
                     previous.as_ref(),
@@ -2322,6 +3118,41 @@ impl FesTermApp {
         let outcome = match plan {
             Err(message) => Err(message.to_owned()),
             Ok((profile, _prepared)) => {
+                #[cfg(feature = "local-host-settings")]
+                let profile = if let Some(target) = live_target.as_ref().filter(|_| {
+                    binding(&profile).is_some_and(LocalTunnelHosting::is_catalog)
+                        && (retained_intent.is_some()
+                            || previous.as_ref().and_then(binding).is_none_or(|old| {
+                                old.installation()
+                                    != binding(&profile).expect("catalog binding").installation()
+                                    || old.consent()
+                                        != binding(&profile).expect("catalog binding").consent()
+                                    || !old.is_catalog()
+                            }))
+                }) {
+                    let intent = match retained_intent.clone() {
+                        Some(intent) => Ok(intent.clone()),
+                        None => target.source.as_ref().ok_or("The authenticated source is unavailable.")
+                            .and_then(|source| festerm_host_setup::private_session_sharing::Sharing::profile_source_digest(source).map_err(|_| "The exact source could not be verified."))
+                            .and_then(|digest| PendingProfilePublication::new(binding(&profile).expect("catalog binding").clone(), digest, publication_recipe_digest(&profile)?).map_err(|_| "Invalid publication intent.")),
+                    };
+                    match intent.and_then(|intent| {
+                        preserve_publication_route(profile.clone(), previous.as_ref(), intent)
+                    }) {
+                        Ok(profile) => profile,
+                        Err(message) => {
+                            screens::report_local_profile_save_outcome(
+                                context,
+                                tab_id,
+                                request,
+                                Err(message.into()),
+                            );
+                            return;
+                        }
+                    }
+                } else {
+                    profile
+                };
                 let replacement = self
                     .state
                     .configuration()
@@ -2329,15 +3160,30 @@ impl FesTermApp {
                 if self.apply_configuration_save(
                     replacement,
                     super::ConfigurationStartupStatus::ProfileSaveFailure,
-                    super::ConfigurationReloader::save_profile,
+                    |reloader, replacement| {
+                        #[cfg(feature = "local-host-settings")]
+                        if publication_intent(&profile).is_some() {
+                            if let Some(expected) = previous.as_ref() {
+                                return reloader.save_profile_if_current(expected, replacement);
+                            }
+                        }
+                        reloader.save_profile(replacement)
+                    },
                 ) {
                     #[cfg(feature = "local-host-settings")]
-                    if let Some(mut target) = live_target
-                        .filter(|_| binding(&profile).is_some_and(LocalTunnelHosting::is_catalog))
-                    {
+                    if let Some(mut target) = live_target.filter(|_| {
+                        publication_intent(&profile).is_some()
+                            || binding(&profile).is_some_and(LocalTunnelHosting::is_catalog)
+                    }) {
                         target.profile = Some(profile.identifier().to_owned());
+                        self.local_hosting.retryable_publication = None;
                         self.local_hosting.profile_export = Some(ProfileExport::start(
-                            tab_id, request, profile, target, context,
+                            tab_id,
+                            request,
+                            profile,
+                            target,
+                            self.configuration_reloader.profile_publication_path(),
+                            context,
                         ));
                         return;
                     }
@@ -2350,72 +3196,132 @@ impl FesTermApp {
         screens::report_local_profile_save_outcome(context, tab_id, request, outcome);
     }
 
-    pub(super) fn poll_local_hosts(&mut self, context: &egui::Context) {
-        #[cfg(feature = "local-host-settings")]
-        if let Some(pending) = &self.local_hosting.profile_export {
-            if self
+    #[cfg(feature = "local-host-settings")]
+    fn finish_profile_export(
+        &mut self,
+        pending: ProfileExport,
+        outcome: Result<(), ExportError>,
+        context: &egui::Context,
+    ) -> bool {
+        let eligible = publication_can_promote(
+            self.master_host_access(),
+            pending.cancel.load(std::sync::atomic::Ordering::Acquire),
+            self.state.local_share_targets().iter().any(|target| {
+                pending
+                    .target
+                    .as_ref()
+                    .is_some_and(|source| same_export_source(source, target))
+            }),
+        );
+        self.finish_profile_export_using(pending, outcome, context, eligible, confirmed_publication)
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn finish_profile_export_using(
+        &mut self,
+        mut pending: ProfileExport,
+        outcome: Result<(), ExportError>,
+        context: &egui::Context,
+        eligible: bool,
+        confirm: impl FnOnce(&Profile) -> Result<bool, String>,
+    ) -> bool {
+        if let Some((tab, request, profile)) = pending.next.take() {
+            let mut target = pending.target.clone().expect("export source");
+            target.profile = Some(profile.identifier().to_owned());
+            self.local_hosting.profile_export = Some(ProfileExport::start(
+                tab,
+                request,
+                profile,
+                target,
+                pending.configuration_path.clone(),
+                context,
+            ));
+            return true;
+        }
+        if pending.cancel.load(std::sync::atomic::Ordering::Acquire)
+            && publication_intent(&pending.profile)
+                .map(PendingProfilePublication::candidate)
+                .or_else(|| binding(&pending.profile))
+                .is_some_and(LocalTunnelHosting::enabled)
+        {
+            if let Ok(disabled) = pending
+                .profile
+                .clone()
+                .with_local_tunnel_hosting(
+                    publication_intent(&pending.profile)
+                        .map(PendingProfilePublication::candidate)
+                        .or_else(|| binding(&pending.profile))
+                        .map(|binding| binding.with_enabled(false)),
+                )
+                .and_then(|p| p.with_pending_profile_publication(None))
+            {
+                let mut reduction = ProfileExport::start(
+                    pending.tab.expect("export tab"),
+                    pending.request,
+                    disabled,
+                    pending.target.clone().expect("export source"),
+                    pending.configuration_path.clone(),
+                    context,
+                );
+                reduction.reconcile_stale = true;
+                self.local_hosting.profile_export = Some(reduction);
+                return true;
+            }
+        }
+        let outcome = if let Some(intent) = publication_intent(&pending.profile) {
+            // Promotion is fenced by the saved intent and the exact still-attached source.
+            let current = self
                 .state
                 .configuration()
                 .profile(pending.profile.identifier())
-                != Some(&pending.profile)
-                || !self
-                    .state
-                    .local_share_targets()
-                    .iter()
-                    .any(|current| same_export_source(&pending.target, current))
-            {
-                pending
-                    .cancel
-                    .store(true, std::sync::atomic::Ordering::Release);
-            }
-            let outcome = match pending.receiver.try_recv() {
-                Ok(outcome) => Some(outcome),
-                Err(mpsc::TryRecvError::Disconnected) => Some(Err("Profile export could not be confirmed. Retry Save to reconcile the exact shell.".into())),
-                Err(mpsc::TryRecvError::Empty) => None,
-            };
-            if let Some(outcome) = outcome {
-                let mut pending = self
-                    .local_hosting
-                    .profile_export
-                    .take()
-                    .expect("pending export");
-                if let Some((tab, request, profile)) = pending.next.take() {
-                    let mut target = pending.target.clone();
-                    target.profile = Some(profile.identifier().to_owned());
-                    self.local_hosting.profile_export =
-                        Some(ProfileExport::start(tab, request, profile, target, context));
-                    return;
-                }
-                if pending.cancel.load(std::sync::atomic::Ordering::Acquire)
-                    && binding(&pending.profile).is_some_and(LocalTunnelHosting::enabled)
-                {
-                    if let Ok(disabled) = pending.profile.clone().with_local_tunnel_hosting(
-                        binding(&pending.profile).map(|binding| binding.with_enabled(false)),
-                    ) {
-                        let mut reduction = ProfileExport::start(
-                            pending.tab,
-                            pending.request,
-                            disabled,
-                            pending.target.clone(),
-                            context,
-                        );
-                        reduction.reconcile_stale = true;
-                        self.local_hosting.profile_export = Some(reduction);
-                        return;
+                .cloned();
+            match outcome {
+                Ok(()) if current.as_ref() == Some(&pending.profile) && eligible => {
+                    match confirm(&pending.profile) {
+                        Ok(true) => {
+                            let promoted = pending.profile.clone().with_local_tunnel_hosting(Some(intent.candidate().clone()))
+                                .and_then(|p| p.with_pending_profile_publication(None));
+                            match promoted {
+                                Ok(profile) if self.apply_configuration_save(self.state.configuration().with_edited_profile(Some(profile.identifier()), profile.clone()), super::ConfigurationStartupStatus::ProfileSaveFailure, |reloader, replacement| reloader.save_profile_if_current(&pending.profile, replacement)) => Ok(()),
+                                _ => Err("Publication succeeded, but saving its local route was not confirmed. The original route and pending intent were retained.".into()),
+                            }
+                        }
+                        _ => Err("The exact publication could not be confirmed. The original local route and pending intent were retained.".into()),
                     }
                 }
-                let outcome = if pending.reconcile_stale && outcome.is_ok() {
-                    Err("The profile or running shell changed. Its captured export was withdrawn; retry Save for the current shell.".into())
-                } else {
-                    outcome
-                };
-                screens::report_local_profile_save_outcome(
-                    context,
-                    pending.tab,
-                    pending.request,
-                    outcome,
-                );
+                Ok(()) => Err(
+                    "The profile or source changed; its pending publication was not promoted."
+                        .into(),
+                ),
+                Err(error) => {
+                    if !error.may_have_effect && current.as_ref() == Some(&pending.profile) {
+                        self.local_hosting.retryable_publication = Some(intent.clone());
+                    }
+                    Err(error.message)
+                }
             }
+        } else {
+            outcome.map_err(|error| error.message)
+        };
+        let outcome = if pending.reconcile_stale && outcome.is_ok() {
+            Err("The profile or running shell changed. Its captured export was withdrawn; retry Save for the current shell.".into())
+        } else {
+            outcome
+        };
+        screens::report_local_profile_save_outcome(
+            context,
+            pending.tab.expect("export tab"),
+            pending.request,
+            outcome,
+        );
+
+        false
+    }
+
+    pub(super) fn poll_local_hosts(&mut self, context: &egui::Context) {
+        #[cfg(feature = "local-host-settings")]
+        if self.poll_profile_operation(context) {
+            return;
         }
         let master_access = self.master_host_access();
         if let Some(profile) = self.state.take_completed_hosted_profile() {
@@ -2985,6 +3891,903 @@ mod tests {
                 "corrupt"
             ))
             .is_err());
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn publication_fixture() -> (FesTermApp, tempfile::TempDir, Profile, ProfileExport) {
+        use crate::configuration_startup::ConfigurationReloader;
+        let original = Profile::local("Original", "existing-shell", Vec::new(), None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "original-live")
+            .unwrap();
+        let configuration = Configuration::new(vec![original.clone()]).unwrap();
+        let mut app = FesTermApp::for_test_with_configuration(configuration);
+        let fixture = tempfile::tempdir().unwrap();
+        let path = fixture.path().join("config.toml");
+        app.configuration_reloader = ConfigurationReloader::from_path_for_test(path.clone());
+        app.local_hosting.enabled = true;
+
+        // Arrange the existing post-preflight boundary: the exact live target was
+        // selected, but the later worker refuses before any native binding/effect.
+        // No helper, vault, global state or sibling shell is used by this fixture.
+        let (candidate, _) = app
+            .local_hosting
+            .prepare_with_catalog(original.clone(), Some(&original), true, true, None, |_| {
+                Ok(None)
+            })
+            .unwrap();
+        let intent = PendingProfilePublication::new(
+            binding(&candidate).unwrap().clone(),
+            "1".repeat(64),
+            publication_recipe_digest(&candidate).unwrap(),
+        )
+        .unwrap();
+        let durable =
+            preserve_publication_route(candidate.clone(), Some(&original), intent).unwrap();
+        let replacement = app
+            .state
+            .configuration()
+            .with_edited_profile(Some(original.identifier()), durable.clone());
+        assert!(app.apply_configuration_save(
+            replacement,
+            super::super::ConfigurationStartupStatus::ProfileSaveFailure,
+            ConfigurationReloader::save_profile,
+        ));
+        let (sender, receiver) = mpsc::channel();
+        drop(sender);
+        let tab = TabId::next_for_test();
+        let pending = ProfileExport {
+            tab: Some(tab),
+            request: egui::Id::new("publication fixture"),
+            target: Some(super::super::desktop_remote_access::ShareTarget {
+                tab,
+                profile: Some(original.identifier().into()),
+                lifecycle_generation: 7,
+                identity: festerm_sessiond::NativeSessionIdentity {
+                    name: "original-live".into(),
+                    pid: std::process::id(),
+                    created_at_unix_ms: 42,
+                    endpoint: "fixture-only".into(),
+                },
+                source: None,
+            }),
+            profile: durable,
+            configuration_path: Some(path.clone()),
+            receiver,
+            recovery: None,
+            recovery_owner: None,
+            #[cfg(test)]
+            recovery_thread: None,
+            cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            next: None,
+            reconcile_stale: false,
+        };
+        (app, fixture, original, pending)
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn failed_first_live_profile_publication_keeps_local_route(failure: &str) {
+        let (mut app, fixture, original, pending) = publication_fixture();
+        let path = fixture.path().join("config.toml");
+        let context = egui::Context::default();
+        assert!(!app.finish_profile_export(pending, Err(failure.into()), &context));
+        let saved = Configuration::load_from_path(&path).unwrap();
+        let saved = saved.profile(original.identifier()).unwrap();
+        assert_eq!(
+            saved.as_local().unwrap().persistence(),
+            original.as_local().unwrap().persistence()
+        );
+        assert_eq!(
+            binding(saved), binding(&original),
+            "a failed first live publication must not promote pending intent into the local routing binding"
+        );
+        let current = app
+            .state
+            .configuration()
+            .profile(original.identifier())
+            .unwrap();
+        assert_eq!(binding(current), binding(&original));
+        assert_eq!(
+            current.as_local().unwrap().persistence(),
+            original.as_local().unwrap().persistence()
+        );
+        assert!(app.local_hosting.profile_export.is_none());
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn failed_first_live_profile_publication_busy_preserves_original_local_route() {
+        failed_first_live_profile_publication_keeps_local_route(
+            "CurrentAdmission/Busy before effect",
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn failed_first_live_profile_publication_master_off_preserves_original_local_route() {
+        failed_first_live_profile_publication_keeps_local_route(
+            "CurrentAdmission/Revoked while master Off",
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn pending_publication_unknown_restart_never_authorizes_replay_or_deletion() {
+        let (mut app, fixture, original, pending) = publication_fixture();
+        let intent = publication_intent(&pending.profile).unwrap().clone();
+        app.finish_profile_export_using(
+            pending,
+            Err(ExportError {
+                message: "Busy after possible effect".into(),
+                may_have_effect: true,
+            }),
+            &egui::Context::default(),
+            true,
+            |_| panic!("failed publication cannot promote"),
+        );
+        let reloaded = Configuration::load_from_path(fixture.path().join("config.toml")).unwrap();
+        let saved = reloaded.profile(original.identifier()).unwrap();
+        assert_eq!(publication_intent(saved), Some(&intent));
+        assert_eq!(binding(saved), binding(&original));
+        assert!(!publication_retry_is_current(
+            &intent,
+            app.local_hosting.retryable_publication.as_ref()
+        ));
+        let restarted = Controller::default();
+        assert!(!publication_retry_is_current(
+            &intent,
+            restarted.retryable_publication.as_ref()
+        ));
+        let context = egui::Context::default();
+        app.delete_profile(original.identifier(), &context);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while app.local_hosting.profile_export.is_some() {
+            app.poll_profile_operation(&context);
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(app
+            .state
+            .configuration()
+            .profile(original.identifier())
+            .is_some());
+        assert!(app
+            .secure_storage_feedback
+            .unwrap()
+            .contains("Deletion was refused"));
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn retired_or_unreadable_config_intent_only_denies_late_publication() {
+        let (_app, fixture, original, pending) = publication_fixture();
+        let path = fixture.path().join("config.toml");
+        assert!(publication_intent_is_current(Some(&path), &pending.profile));
+        Configuration::new(vec![original])
+            .unwrap()
+            .save_to_path(&path)
+            .unwrap();
+        assert!(!publication_intent_is_current(
+            Some(&path),
+            &pending.profile
+        ));
+        std::fs::write(&path, "not valid configuration").unwrap();
+        assert!(!publication_intent_is_current(
+            Some(&path),
+            &pending.profile
+        ));
+        std::fs::remove_file(&path).unwrap();
+        assert!(!publication_intent_is_current(
+            Some(&path),
+            &pending.profile
+        ));
+        assert!(!publication_intent_is_current(None, &pending.profile));
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn pending_publication_before_effect_retry_is_exact_and_memory_only() {
+        let (mut app, fixture, original, pending) = publication_fixture();
+        let intent = publication_intent(&pending.profile).unwrap().clone();
+        app.finish_profile_export_using(
+            pending,
+            Err(ExportError {
+                message: "Busy before effect".into(),
+                may_have_effect: false,
+            }),
+            &egui::Context::default(),
+            true,
+            |_| panic!("refusal cannot promote"),
+        );
+        assert!(publication_retry_is_current(
+            &intent,
+            app.local_hosting.retryable_publication.as_ref()
+        ));
+        let changed = PendingProfilePublication::new(
+            intent.candidate().clone(),
+            "2".repeat(64),
+            intent.recipe_digest().into(),
+        )
+        .unwrap();
+        assert!(!publication_retry_is_current(
+            &changed,
+            app.local_hosting.retryable_publication.as_ref()
+        ));
+        let reloaded = Configuration::load_from_path(fixture.path().join("config.toml")).unwrap();
+        let saved = reloaded.profile(original.identifier()).unwrap();
+        assert_eq!(publication_intent(saved), Some(&intent));
+        assert!(!publication_retry_is_current(
+            publication_intent(saved).unwrap(),
+            Controller::default().retryable_publication.as_ref()
+        ));
+        assert_eq!(binding(saved), None); // helper repair cannot select/create a catalog sibling.
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn pending_publication_promotes_only_exact_confirmed_success() {
+        let (mut app, fixture, original, pending) = publication_fixture();
+        let candidate = publication_intent(&pending.profile)
+            .unwrap()
+            .candidate()
+            .clone();
+        app.finish_profile_export_using(pending, Ok(()), &egui::Context::default(), true, |_| {
+            Ok(true)
+        });
+        let saved = Configuration::load_from_path(fixture.path().join("config.toml")).unwrap();
+        let saved = saved.profile(original.identifier()).unwrap();
+        assert_eq!(binding(saved), Some(&candidate));
+        assert!(publication_intent(saved).is_none());
+        assert_eq!(
+            saved.as_local().unwrap().persistence(),
+            original.as_local().unwrap().persistence()
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn blocked_recovery_worker_keeps_ui_poll_and_cancel_live_without_saving() {
+        let (mut app, fixture, original, pending) = publication_fixture();
+        let profile = pending.profile.clone();
+        let tab = pending.tab.unwrap();
+        let request = pending.request;
+        let context = egui::Context::default();
+        screens::install_local_profile_request_for_test(&context, tab, request, &profile);
+        let writer = app.configuration_reloader.profile_publication_save_handle();
+        let worker_profile = profile.clone();
+        let (ready, waiting) = mpsc::channel();
+        let (resume, blocked) = mpsc::channel();
+        let action = RecoveryAction::Save(Box::new(LocalProfileEdit {
+            original_id: Some(original.identifier().into()),
+            profile: original.clone(),
+            expose: false,
+            explicit_enable: true,
+        }));
+        let operation = ProfileExport::recovery(
+            Some(tab),
+            request,
+            profile.clone(),
+            None,
+            action,
+            app.configuration_reloader.profile_publication_path(),
+            writer.clone(),
+            &context,
+            move |cancel| {
+                ready.send(()).unwrap();
+                blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+                RecoveryResult::saved(writer.save(&worker_profile, &worker_profile, &cancel))
+            },
+        );
+        let cancel = operation.cancel.clone();
+        app.local_hosting.profile_export = Some(operation);
+        waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!app.poll_profile_operation(&context));
+        assert!(
+            app.local_hosting.profile_export.is_some(),
+            "poll must not wait for the blocked probe"
+        );
+        assert!(
+            !cancel.load(std::sync::atomic::Ordering::Acquire),
+            "only the real Cancel should fence this request"
+        );
+        screens::clear_profiles_screen_state(&context, tab);
+        app.poll_profile_operation(&context);
+        assert!(cancel.load(std::sync::atomic::Ordering::Acquire));
+        assert!(
+            app.local_hosting.profile_export.is_some(),
+            "Cancel must not wait for the blocked probe"
+        );
+        resume.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.local_hosting.profile_export.is_some() {
+            app.poll_profile_operation(&context);
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        let disk = Configuration::load_from_path(fixture.path().join("config.toml")).unwrap();
+        assert_eq!(disk.profile(original.identifier()), Some(&profile));
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn committed_recovery_blocks_stale_autosave_and_adopts_fact_after_cancel() {
+        let (mut app, fixture, original, pending) = publication_fixture();
+        let profile = pending.profile.clone();
+        let tab = pending.tab.unwrap();
+        let request = pending.request;
+        let context = egui::Context::default();
+        screens::install_local_profile_request_for_test(&context, tab, request, &profile);
+        let writer = app.configuration_reloader.profile_publication_save_handle();
+        let worker_profile = profile.clone();
+        let replacement = original.clone();
+        let (ready, waiting) = mpsc::channel();
+        let (resume, blocked) = mpsc::channel();
+        let action = RecoveryAction::Save(Box::new(LocalProfileEdit {
+            original_id: Some(original.identifier().into()),
+            profile: original.clone(),
+            expose: false,
+            explicit_enable: true,
+        }));
+        app.local_hosting.profile_export = Some(ProfileExport::recovery(
+            Some(tab),
+            request,
+            profile.clone(),
+            None,
+            action,
+            app.configuration_reloader.profile_publication_path(),
+            writer.clone(),
+            &context,
+            move |cancel| {
+                let result =
+                    RecoveryResult::saved(writer.save(&worker_profile, &replacement, &cancel));
+                ready.send(()).unwrap();
+                blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+                result
+            },
+        ));
+        waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(
+            !app.apply_configuration_save(
+                Ok(app.state.configuration().clone()),
+                super::super::ConfigurationStartupStatus::WorkspaceSaveFailure,
+                super::super::ConfigurationReloader::save_workspace
+            ),
+            "ordinary autosave must not restore old pending intent after worker commit"
+        );
+        screens::clear_profiles_screen_state(&context, tab);
+        let live_other = Profile::local("OtherLive", "other-live", vec![], None).unwrap();
+        app.state.replace_configuration(
+            app.state
+                .configuration()
+                .with_edited_profile(None, live_other.clone())
+                .unwrap(),
+        );
+        resume.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.local_hosting.profile_export.is_some() {
+            app.poll_profile_operation(&context);
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            app.state.configuration().profile(original.identifier()),
+            Some(&original)
+        );
+        assert_eq!(
+            app.state.configuration().profile("OtherLive"),
+            Some(&live_other)
+        );
+        assert!(app.apply_configuration_save(
+            Ok(app.state.configuration().clone()),
+            super::super::ConfigurationStartupStatus::WorkspaceSaveFailure,
+            super::super::ConfigurationReloader::save_workspace
+        ));
+        let disk = Configuration::load_from_path(fixture.path().join("config.toml")).unwrap();
+        assert_eq!(disk.profile(original.identifier()), Some(&original));
+        assert!(publication_intent(disk.profile(original.identifier()).unwrap()).is_none());
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn dropped_recovery_owner_latches_known_commit_for_surviving_source_clones() {
+        let (mut app, fixture, original, pending) = publication_fixture();
+        let expected = pending.profile.clone();
+        let old_configuration = app.state.configuration().clone();
+        let writer = app.configuration_reloader.profile_publication_save_handle();
+        let worker_expected = expected.clone();
+        let replacement = original.clone();
+        let (ready, waiting) = mpsc::channel();
+        let (resume, blocked) = mpsc::channel();
+        app.local_hosting.profile_export = Some(ProfileExport::recovery(
+            None,
+            egui::Id::new("drop-after-commit"),
+            expected,
+            None,
+            RecoveryAction::Delete(original.identifier().into()),
+            app.configuration_reloader.profile_publication_path(),
+            writer.clone(),
+            &egui::Context::default(),
+            move |cancel| {
+                let result =
+                    RecoveryResult::saved(writer.save(&worker_expected, &replacement, &cancel));
+                ready.send(()).unwrap();
+                blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+                result
+            },
+        ));
+        waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+        let surviving = app.configuration_reloader.clone();
+        drop(app); // actual owner Drop, not merely editor Cancel.
+        assert_eq!(
+            surviving.save_gate_state(),
+            crate::configuration_startup::SaveGateState::ReconciliationRequired
+        );
+        assert!(surviving
+            .save_workspace(&old_configuration)
+            .0
+            .save_reconciliation_required());
+        resume.send(()).unwrap();
+        let disk = Configuration::load_from_path(fixture.path().join("config.toml")).unwrap();
+        assert_eq!(disk.profile(original.identifier()), Some(&original));
+        let fresh = crate::configuration_startup::ConfigurationReloader::from_path_for_test(
+            fixture.path().join("config.toml"),
+        );
+        assert!(
+            fresh.save_workspace(&disk).0.was_saved(),
+            "restart/reload of the selected fact is the explicit recovery path"
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn completed_recovery_owner_drop_with_contended_gate_still_requires_reconciliation() {
+        let (mut app, fixture, original, pending) = publication_fixture();
+        let expected = pending.profile.clone();
+        let stale = app.state.configuration().clone();
+        let writer = app.configuration_reloader.profile_publication_save_handle();
+        let replacement = original.clone();
+        app.local_hosting.profile_export = Some(ProfileExport::recovery(
+            None,
+            egui::Id::new("completed-drop"),
+            expected.clone(),
+            None,
+            RecoveryAction::Delete(original.identifier().into()),
+            app.configuration_reloader.profile_publication_path(),
+            writer.clone(),
+            &egui::Context::default(),
+            move |cancel| RecoveryResult::saved(writer.save(&expected, &replacement, &cancel)),
+        ));
+        app.local_hosting
+            .profile_export
+            .as_mut()
+            .unwrap()
+            .recovery_thread
+            .take()
+            .unwrap()
+            .join()
+            .unwrap();
+        let surviving = app.configuration_reloader.clone();
+        let gate = surviving.hold_save_gate_for_test();
+        drop(app); // sender already exited; this Drop must not wait for the gate.
+        assert!(!*gate);
+        drop(gate);
+        assert_eq!(
+            surviving.save_gate_state(),
+            crate::configuration_startup::SaveGateState::ReconciliationRequired
+        );
+        assert!(surviving
+            .save_workspace(&stale)
+            .0
+            .save_reconciliation_required());
+        assert_eq!(
+            Configuration::load_from_path(fixture.path().join("config.toml"))
+                .unwrap()
+                .profile(original.identifier()),
+            Some(&original)
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn conflicting_late_recovery_keeps_new_profile_and_blocks_stale_writes() {
+        let (mut app, fixture, original, mut operation) = publication_fixture();
+        let expected = operation.profile.clone();
+        let writer = app.configuration_reloader.profile_publication_save_handle();
+        let saved = writer
+            .save(
+                &expected,
+                &original,
+                &std::sync::atomic::AtomicBool::new(false),
+            )
+            .unwrap();
+        operation.recovery_owner = Some(RecoveryOwner {
+            alive: writer.owner_liveness(),
+            writer,
+        });
+        operation.recovery = Some(RecoveryAction::Delete(original.identifier().into()));
+        operation.tab = None;
+        operation.target = None;
+        let changed = Profile::local(original.identifier(), "newer-shell", vec![], None).unwrap();
+        app.state.replace_configuration(
+            app.state
+                .configuration()
+                .with_edited_profile(Some(original.identifier()), changed.clone())
+                .unwrap(),
+        );
+        app.finish_profile_recovery(
+            operation,
+            RecoveryResult {
+                saved: Some(saved),
+                status: Some(super::super::ConfigurationStartupStatus::ProfileSaved),
+                outcome: Ok(()),
+            },
+            &egui::Context::default(),
+        );
+        assert_eq!(
+            app.state.configuration().profile(original.identifier()),
+            Some(&changed)
+        );
+        assert!(app
+            .configuration_reloader
+            .save_workspace(app.state.configuration())
+            .0
+            .save_reconciliation_required());
+        assert_eq!(
+            Configuration::load_from_path(fixture.path().join("config.toml"))
+                .unwrap()
+                .profile(original.identifier()),
+            Some(&original)
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn recovery_adoption_never_reenables_current_ui_privacy_denials() {
+        use crate::automation::preferences::{Shared, Values};
+        let (mut app, fixture, original, mut operation) = publication_fixture();
+        let expected = operation.profile.clone();
+        let tab = operation.tab.unwrap();
+        let configured = app
+            .state
+            .configuration()
+            .with_interface_settings(
+                app.state
+                    .configuration()
+                    .interface_settings()
+                    .clone()
+                    .with_mcp_enabled(true)
+                    .with_javascript_enabled(true),
+            )
+            .unwrap()
+            .with_session_recording_enabled(true)
+            .unwrap();
+        configured
+            .save_to_path(fixture.path().join("config.toml"))
+            .unwrap();
+        app.state.replace_configuration(configured);
+        let preferences = Shared::new(Values {
+            mcp: true,
+            javascript: true,
+        });
+        app.configuration_reloader
+            .set_automation_preferences(preferences.clone());
+        app.configuration_reloader
+            .initialize_recording_preference(true);
+        let writer = app.configuration_reloader.profile_publication_save_handle();
+        let saved = writer
+            .save(
+                &expected,
+                &original,
+                &std::sync::atomic::AtomicBool::new(false),
+            )
+            .unwrap();
+        operation.recovery_owner = Some(RecoveryOwner {
+            alive: writer.owner_liveness(),
+            writer,
+        });
+        assert!(saved.interface_settings().mcp_enabled() && saved.session_recording_enabled());
+        preferences.save_failed(Values {
+            mcp: false,
+            javascript: false,
+        });
+        app.configuration_reloader.disable_recording_preference();
+        operation.recovery = Some(RecoveryAction::Save(Box::new(LocalProfileEdit {
+            original_id: Some(original.identifier().into()),
+            profile: original,
+            expose: true,
+            explicit_enable: true,
+        })));
+        operation.target = None;
+        let context = egui::Context::default();
+        screens::install_local_profile_request_for_test(
+            &context,
+            tab,
+            operation.request,
+            &expected,
+        );
+        app.finish_profile_recovery(
+            operation,
+            RecoveryResult {
+                saved: Some(saved),
+                status: Some(super::super::ConfigurationStartupStatus::ProfileSaved),
+                outcome: Ok(()),
+            },
+            &context,
+        );
+        assert!(!app.state.configuration().interface_settings().mcp_enabled());
+        assert!(!app
+            .state
+            .configuration()
+            .interface_settings()
+            .javascript_enabled());
+        assert!(!app.state.configuration().session_recording_enabled());
+        assert_eq!(
+            preferences.effective(),
+            Values {
+                mcp: false,
+                javascript: false
+            }
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn recovery_writer_preserves_fresh_disk_denials_and_ui_keeps_live_denials() {
+        use crate::automation::preferences::{Shared, Values};
+        let (mut app, fixture, original, pending) = publication_fixture();
+        let profile = pending.profile.clone();
+        let path = fixture.path().join("config.toml");
+        let preferences = Shared::new(Values {
+            mcp: true,
+            javascript: true,
+        });
+        app.configuration_reloader
+            .set_automation_preferences(preferences.clone());
+        app.configuration_reloader
+            .initialize_recording_preference(true);
+        let writer = app.configuration_reloader.profile_publication_save_handle();
+        preferences.reset();
+        app.configuration_reloader.disable_recording_preference();
+        let unrelated = Profile::local("Other", "other", vec![], None).unwrap();
+        let disk = Configuration::load_from_path(&path)
+            .unwrap()
+            .with_edited_profile(None, unrelated.clone())
+            .unwrap();
+        disk.save_to_path(&path).unwrap();
+        let saved = writer
+            .save(
+                &profile,
+                &original,
+                &std::sync::atomic::AtomicBool::new(false),
+            )
+            .unwrap();
+        assert!(
+            !saved.interface_settings().mcp_enabled()
+                && !saved.interface_settings().javascript_enabled()
+                && !saved.session_recording_enabled()
+        );
+        assert_eq!(saved.profile("Other"), Some(&unrelated));
+        let tab = pending.tab.unwrap();
+        let context = egui::Context::default();
+        screens::install_local_profile_request_for_test(&context, tab, pending.request, &profile);
+        let on = saved;
+        let operation = ProfileExport::recovery(
+            Some(tab),
+            pending.request,
+            profile,
+            None,
+            RecoveryAction::Save(Box::new(LocalProfileEdit {
+                original_id: Some(original.identifier().into()),
+                profile: original,
+                expose: true,
+                explicit_enable: true,
+            })),
+            Some(path),
+            writer.clone(),
+            &context,
+            |_| RecoveryResult::refused("unused"),
+        );
+        app.finish_profile_recovery(
+            operation,
+            RecoveryResult {
+                saved: Some(on),
+                status: Some(super::super::ConfigurationStartupStatus::ProfileSaved),
+                outcome: Ok(()),
+            },
+            &context,
+        );
+        assert!(!app.state.configuration().interface_settings().mcp_enabled());
+        assert!(!app
+            .state
+            .configuration()
+            .interface_settings()
+            .javascript_enabled());
+        assert_eq!(
+            preferences.effective(),
+            Values {
+                mcp: false,
+                javascript: false
+            }
+        );
+        assert_eq!(app.state.configuration().profile("Other"), Some(&unrelated));
+        assert!(app
+            .configuration_reloader
+            .save_workspace(app.state.configuration())
+            .0
+            .was_saved());
+        assert_eq!(
+            Configuration::load_from_path(fixture.path().join("config.toml"))
+                .unwrap()
+                .profile("Other"),
+            Some(&unrelated)
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn pending_profile_compare_save_merges_unrelated_disk_profiles_and_denies_changed_intent() {
+        for changed in [false, true] {
+            let (mut app, fixture, original, pending) = publication_fixture();
+            let path = fixture.path().join("config.toml");
+            let disk = Configuration::load_from_path(&path).unwrap();
+            let unrelated = Profile::local("Other", "other-shell", vec![], None).unwrap();
+            let mut disk = disk.with_edited_profile(None, unrelated.clone()).unwrap();
+            if changed {
+                disk = disk
+                    .with_edited_profile(Some(original.identifier()), original.clone())
+                    .unwrap();
+            }
+            disk.save_to_path(&path).unwrap();
+            app.finish_profile_export_using(
+                pending,
+                Ok(()),
+                &egui::Context::default(),
+                true,
+                |_| Ok(true),
+            );
+            let saved = Configuration::load_from_path(&path).unwrap();
+            assert_eq!(saved.profile("Other"), Some(&unrelated));
+            if changed {
+                assert_eq!(saved.profile(original.identifier()), Some(&original));
+                assert!(publication_intent(
+                    app.state
+                        .configuration()
+                        .profile(original.identifier())
+                        .unwrap()
+                )
+                .is_some());
+            } else {
+                assert!(binding(saved.profile(original.identifier()).unwrap()).is_some());
+                assert!(
+                    publication_intent(saved.profile(original.identifier()).unwrap()).is_none()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pending_retirement_preserves_enabled_route_until_ordinary_off_reduces_it() {
+        let old = LocalTunnelHosting::for_catalog(
+            "550e8400-e29b-41d4-a716-446655440000",
+            "550e8400-e29b-41d4-a716-446655440001",
+            true,
+        )
+        .unwrap();
+        let original = Profile::local("original", "shell", vec![], None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "original-live")
+            .unwrap()
+            .with_local_tunnel_hosting(Some(old))
+            .unwrap();
+        let retired = original.clone(); // retirement clears intent and keeps the active route.
+        let mut controller = Controller {
+            enabled: true,
+            ..Default::default()
+        };
+        let (disabled, _) = controller
+            .prepare_with_catalog(original, Some(&retired), false, false, None, |_| {
+                Ok(Some((festerm_host_protocol::Epoch::new(1).unwrap(), true)))
+            })
+            .unwrap();
+        assert!(binding(&retired).unwrap().enabled());
+        assert!(
+            !binding(&disabled).unwrap().enabled(),
+            "Off must continue through the ordinary reduction after retirement"
+        );
+        assert_eq!(
+            binding(&disabled).unwrap().installation(),
+            binding(&retired).unwrap().installation()
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn pending_publication_completion_cannot_overwrite_a_later_profile_edit() {
+        let (mut app, fixture, original, pending) = publication_fixture();
+        let changed = Profile::local(original.identifier(), "later-shell", Vec::new(), None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "original-live")
+            .unwrap()
+            .with_pending_profile_publication(publication_intent(&pending.profile).cloned())
+            .unwrap();
+        assert!(app.apply_configuration_save(
+            app.state
+                .configuration()
+                .with_edited_profile(Some(original.identifier()), changed.clone()),
+            super::super::ConfigurationStartupStatus::ProfileSaveFailure,
+            super::super::ConfigurationReloader::save_profile
+        ));
+        app.finish_profile_export_using(pending, Ok(()), &egui::Context::default(), true, |_| {
+            panic!("stale config cannot promote")
+        });
+        let saved = Configuration::load_from_path(fixture.path().join("config.toml")).unwrap();
+        assert_eq!(saved.profile(original.identifier()), Some(&changed));
+        assert_eq!(
+            app.state.configuration().profile(original.identifier()),
+            Some(&changed)
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn pending_publication_save_failure_and_absent_catalog_retain_original_route() {
+        for confirmed in [false, true] {
+            let (mut app, fixture, original, pending) = publication_fixture();
+            let intent = publication_intent(&pending.profile).unwrap().clone();
+            if confirmed {
+                let path = fixture.path().join("config.toml");
+                std::fs::remove_file(&path).unwrap();
+                std::fs::create_dir(&path).unwrap(); // fail the actual configuration publication.
+            }
+            app.finish_profile_export_using(
+                pending,
+                Ok(()),
+                &egui::Context::default(),
+                true,
+                |_| Ok(confirmed),
+            );
+            let current = app
+                .state
+                .configuration()
+                .profile(original.identifier())
+                .unwrap();
+            assert_eq!(binding(current), binding(&original));
+            assert_eq!(publication_intent(current), Some(&intent));
+            assert!(!publication_retry_is_current(
+                &intent,
+                app.local_hosting.retryable_publication.as_ref()
+            ));
+        }
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn pending_publication_cancel_source_change_and_master_off_never_promote() {
+        for (master, cancelled, same_source) in [
+            (Some(false), false, true),
+            (None, false, true),
+            (Some(true), true, true),
+            (Some(true), false, false),
+        ] {
+            let eligible = publication_can_promote(master, cancelled, same_source);
+            assert!(!eligible);
+            let (mut app, _fixture, original, pending) = publication_fixture();
+            app.finish_profile_export_using(
+                pending,
+                Ok(()),
+                &egui::Context::default(),
+                eligible,
+                |_| panic!("ineligible publication cannot be confirmed/promoted"),
+            );
+            let current = app
+                .state
+                .configuration()
+                .profile(original.identifier())
+                .unwrap();
+            assert_eq!(binding(current), binding(&original));
+            assert!(publication_intent(current).is_some());
+        }
+        assert!(publication_can_promote(Some(true), false, true));
     }
 
     #[test]

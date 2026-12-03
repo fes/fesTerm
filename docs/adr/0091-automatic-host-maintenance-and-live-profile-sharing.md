@@ -77,6 +77,28 @@ are checked before and after each read. No native operation is repeated, and
 other refusals or expiry remain failures. This completion read does not settle
 or replay an earlier uncertain maintenance checkpoint.
 
+A first live-profile publication keeps the original local route until its exact
+protected association is confirmed. Durable pending metadata holds a stable
+candidate identity and versioned source/recipe digests, never native authority.
+A failed or uncertain publication cannot redirect local Connect into a new
+hosted shell. A fresh explicit Save may settle an exact confirmed association
+without re-exporting it. Retrying after restart requires both protected catalog
+and authenticated exact-source proof that no publication took effect; catalog
+absence alone is insufficient. Off uses the stored exact receipt to reduce
+access, or retains unresolved intent. Delete cannot discard unresolved intent.
+Startup and ordinary local connection never replay pending publication.
+
+Recovery proof and its conditional profile save run on the existing background
+operation slot. The policy guard spans proof and save, without waiting for UI
+acknowledgement. A shared commit marker blocks stale ordinary autosaves until
+the actual saved profile fact is adopted, including when Cancel arrived after
+the write. Owner loss latches reconciliation rather than leaving sibling windows
+permanently busy. Adoption preserves unrelated disk and live profiles; conflicts
+refuse. Current UI privacy denials cannot be re-enabled by a late result.
+The selected-source compare/save is serialized in process; it is not a
+cross-process filesystem CAS. Ordinary Off/Delete continues only after the
+recovery guard drops and the original request remains current.
+
 ## Alternatives considered
 
 - Hiding manual controls alone leaves the duplicate-shell and lifecycle defects.

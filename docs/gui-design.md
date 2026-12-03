@@ -417,7 +417,10 @@ Profiles…** (`AppCommand::OpenProfiles`) and a primary **New Profile** menu
 whose Local Shell, SSH, SFTP, and Serial entries dispatch
 `AppCommand::CreateProfile` with the selected kind.
 
-Each saved-profile row launches its normal profile command when activated:
+A single click selects a saved-profile row without launching it, changing
+Last Used, or moving it in recently-used order. Double-clicking the row,
+pressing Enter on the selected row, or choosing Connect starts its connection
+attempt and records Last Used. Each activated profile uses its normal command:
 local, SSH, SFTP, and serial profiles dispatch their corresponding
 `StartConfigured*Profile` command. The row's `⋮` overflow control and a
 right-click anywhere on the row open the same menu. **Connect** dispatches the
@@ -1974,6 +1977,15 @@ Opening it starts one account-scoped directory request through ADR 0086's
 ordinary provider-authorized route. Selecting a host obtains its authorized
 inventory; saved hints never claim online status. Manual fingerprints and owner
 approval remain in Advanced, rather than the normal account connection path.
+
+Running session cards distinguish **In use** from an available running shell.
+An in-use session offers **Take over…** instead of ordinary Connect. Desktop
+and mobile both review the selected host and exact session, warn that its
+current client will be disconnected, and initially focus Cancel. Confirm
+consumes that review once; a changed account, host, request or generation
+requires a fresh selection. Ordinary Connect, newly created shells and automatic
+Reconnect never request takeover. A failed attachment stays in its terminal
+with a concise failure reason and the existing Reconnect/Close actions.
 
 Desktop host-choice rows keep their friendly labels. Hovering a row shows only
 **Dev Tunnel: <locator>**, allowing duplicate names to be distinguished without

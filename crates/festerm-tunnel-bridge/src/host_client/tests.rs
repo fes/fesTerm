@@ -608,3 +608,207 @@ async fn cancelled_frontend_adoption_retains_snapshot_slot_until_queued_model_dr
     drop(adoption);
     assert!(permit.reserve_snapshot().is_ok());
 }
+
+#[test]
+fn reviewed_takeover_is_exact_and_consumed_without_changing_ordinary_attachments() {
+    for change in [
+        "none",
+        "account",
+        "host",
+        "generation",
+        "request",
+        "target",
+        "reference",
+        "principal",
+    ] {
+        let mut context = super::creation_tests::context();
+        let scope = Scope {
+            request: OperationId::new(),
+            generation: 7,
+            binding: context.binding().clone(),
+        };
+        let target = summary().target;
+        let review = ReviewedTakeover::new(&context, scope.clone(), target.clone()).unwrap();
+        let attachment = review.attachment.clone();
+        let mut current = scope.clone();
+        let mut selected = target.clone();
+        match change {
+            "account" => context.approved.account = "github:other".into(),
+            "host" => context.approved.host.host = HostId::new(),
+            "generation" => current.generation += 1,
+            "request" => current.request = OperationId::new(),
+            "target" => selected.generation = GenerationId::new(43).unwrap(),
+            "reference" => context.reference = SecretReference::generate(),
+            "principal" => context.approved.principal = festerm_host_protocol::PrincipalId::new(),
+            _ => {}
+        }
+        let result = review.confirm(context, current, &selected);
+        if change == "none" {
+            let approved = result.unwrap();
+            assert!(approved.takeover.is_some());
+            assert_eq!(approved.scope, scope);
+            assert_eq!(approved.target, target);
+            assert_eq!(approved.attachment, Some(attachment));
+        } else {
+            assert!(matches!(result, Err(Failure::BindingMismatch)), "{change}");
+        }
+    }
+    let context = super::creation_tests::context();
+    let scope = Scope {
+        request: OperationId::new(),
+        generation: 7,
+        binding: context.binding().clone(),
+    };
+    let review = ReviewedTakeover::new(&context, scope.clone(), summary().target).unwrap();
+    drop(review); // Cancel never creates an executable attachment.
+    let ordinary = ApprovedAttachment::new(context, scope, summary().target).unwrap();
+    assert!(ordinary.takeover.is_none() && ordinary.attachment.is_none());
+    let context = super::creation_tests::context();
+    let scope = Scope {
+        request: OperationId::new(),
+        generation: 7,
+        binding: context.binding().clone(),
+    };
+    let reserved = ApprovedAttachment::from_profile_ensured(
+        context,
+        scope,
+        summary(),
+        EnsureDisposition::Resumed,
+        AttachmentId::new(),
+    )
+    .unwrap();
+    assert!(
+        reserved.takeover.is_none(),
+        "a reserved resume never mints takeover consent"
+    );
+}
+
+#[tokio::test]
+async fn reviewed_takeover_wire_flag_and_attempt_identity_are_explicit() {
+    async fn reply_to_peer(peer: &mut DuplexStream, response: &Envelope<Response>) {
+        use tokio::io::AsyncWriteExt;
+        let bytes = festerm_host_protocol::encode(response).unwrap();
+        peer.write_u8(host_terminal::HOST_REPLY).await.unwrap();
+        peer.write_u32(bytes.len() as u32).await.unwrap();
+        peer.write_all(&bytes).await.unwrap();
+        peer.flush().await.unwrap();
+    }
+    for takeover in [false, true] {
+        let (stream, mut peer) = tokio::io::duplex(65536);
+        let scope = scope();
+        let expected = scope.clone();
+        let selected = summary().target;
+        let attachment = AttachmentId::new();
+        let expected_attachment = attachment.clone();
+        let target = selected.clone();
+        let server = tokio::spawn(async move {
+            let permit = ConnectionPermit::reserve(&Budgets::default()).unwrap();
+            let hello = host_terminal::read_frame(&mut peer, &permit, true)
+                .await
+                .unwrap();
+            let hello: Envelope<Request> = festerm_host_protocol::decode(hello.payload()).unwrap();
+            let reply = Envelope::new(
+                hello.host,
+                hello.operation,
+                Response::Capabilities {
+                    capabilities: Capabilities {
+                        attach: true,
+                        ..Default::default()
+                    },
+                },
+            );
+            reply_to_peer(&mut peer, &reply).await;
+            let frame = host_terminal::read_frame(&mut peer, &permit, true)
+                .await
+                .unwrap();
+            let request: Envelope<Request> =
+                festerm_host_protocol::decode(frame.payload()).unwrap();
+            assert_eq!(request.operation, expected.request);
+            assert_eq!(request.host, *expected.binding.host());
+            assert_eq!(
+                request.body,
+                Request::Attach {
+                    target,
+                    attachment: expected_attachment,
+                    takeover
+                }
+            );
+            let reply = Envelope::new(
+                request.host,
+                request.operation,
+                Response::Refused {
+                    reason: Refusal::Busy,
+                },
+            );
+            reply_to_peer(&mut peer, &reply).await;
+        });
+        let (events, received) = flume::bounded(1);
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+        let permit = ConnectionPermit::reserve(&Budgets::default()).unwrap();
+        let cancel = CancellationToken::new();
+        let result = if takeover {
+            attach_selected_authenticated(
+                stream,
+                permit,
+                &scope,
+                (selected, attachment),
+                true,
+                &cancel,
+                &events,
+                &wake,
+            )
+            .await
+        } else {
+            attach_reserved_authenticated(
+                stream,
+                permit,
+                &scope,
+                (selected, attachment),
+                &cancel,
+                &events,
+                &wake,
+            )
+            .await
+        };
+        assert!(matches!(
+            result,
+            Err(Failure::Attachment {
+                stage: AttachStage::Snapshot,
+                error: Error::Refused(Refusal::Busy)
+            })
+        ));
+        assert!(
+            received.is_empty(),
+            "refusal cannot install a snapshot or displace a writer"
+        );
+        server.await.unwrap();
+    }
+}
+
+#[test]
+fn confirmed_takeover_worker_rechecks_the_original_attempt_before_resources() {
+    let context = super::creation_tests::context();
+    let scope = Scope {
+        request: OperationId::new(),
+        generation: 1,
+        binding: context.binding().clone(),
+    };
+    let target = summary().target;
+    let review = ReviewedTakeover::new(&context, scope.clone(), target.clone()).unwrap();
+    let mut approved = review.confirm(context, scope.clone(), &target).unwrap();
+    let operation = Operation::Takeover(Box::new(approved.takeover.take().unwrap()));
+    let mut changed = scope;
+    changed.request = OperationId::new();
+    let budgets = Budgets::default();
+    let result = Worker::start(
+        approved.context,
+        changed,
+        operation,
+        &budgets,
+        Arc::new(|| panic!("stale takeover cannot execute")),
+    );
+    assert!(matches!(result, Err(Failure::BindingMismatch)));
+    let _all_permits: Vec<_> = (0..festerm_host_protocol::MAX_CLIENTS)
+        .map(|_| ConnectionPermit::reserve(&budgets).unwrap())
+        .collect();
+}

@@ -625,6 +625,17 @@ struct OriginalEnd {
     intent: Arc<EndIntent>,
 }
 
+struct TakeoverReview {
+    reviewed: host_client::ReviewedTakeover,
+    account: TunnelAccount,
+    epoch: u64,
+    host: Option<HostReference>,
+    locator: String,
+    name: String,
+    host_name: String,
+    cancel_focused: bool,
+}
+
 struct EndReview {
     account: TunnelAccount,
     intent: Arc<EndIntent>,
@@ -766,6 +777,7 @@ pub(super) struct HostUi {
     selected_original: Option<String>,
     ends: Vec<OriginalEnd>,
     end_review: Option<EndReview>,
+    takeover_review: Option<TakeoverReview>,
     end_selection: Option<host_client::Target>,
     forget_review: Option<ForgetReview>,
     retirements: Vec<Retirement>,
@@ -1416,6 +1428,7 @@ impl HostUi {
     }
 
     fn cancel(&mut self) {
+        self.takeover_review = None;
         self.quick_check = None;
         self.saved_connect = None;
         self.forget_review = None;
@@ -1596,6 +1609,9 @@ enum Action {
     Resolve,
     Create,
     Attach(usize),
+    ReviewTakeover(usize),
+    ConfirmTakeover,
+    CancelTakeover,
     EnsureProfile(usize),
     ReviewEnd(usize),
     ReviewOriginalEnd(usize),
@@ -1770,6 +1786,7 @@ impl MobileApp {
     }
 
     fn review_end(&mut self, account: TunnelAccount, intent: Arc<EndIntent>) {
+        self.hosts.takeover_review = None;
         self.hosts.end_review = Some(EndReview {
             account,
             intent: intent.clone(),
@@ -3352,6 +3369,8 @@ impl MobileApp {
                 action,
                 Action::Create
                     | Action::Attach(_)
+                    | Action::ReviewTakeover(_)
+                    | Action::ConfirmTakeover
                     | Action::EnsureProfile(_)
                     | Action::ReviewEnd(_)
                     | Action::ReviewOriginalEnd(_)
@@ -3390,6 +3409,104 @@ impl MobileApp {
         }
         if matches!(action, Action::CancelEnd) {
             self.hosts.end_review = None;
+            return Ok(());
+        }
+        if matches!(action, Action::CancelTakeover) {
+            self.hosts.takeover_review = None;
+            return Ok(());
+        }
+        if let Action::ReviewTakeover(index) = action {
+            if self.hosts.busy() {
+                return Err("Wait for the current HOST operation.".into());
+            }
+            let account = self
+                .host_account()
+                .ok_or("Select the original signed-in account.")?;
+            if self.hosts.approval_account.as_ref() != Some(&account) {
+                return Err("The approved account changed.".into());
+            }
+            let inventory = self
+                .hosts
+                .inventory
+                .as_ref()
+                .ok_or("Refresh authorized sessions first.")?;
+            let session = inventory
+                .sessions
+                .get(index)
+                .filter(|s| {
+                    inventory.capabilities.attach
+                        && s.attached
+                        && !inventory
+                            .unknown
+                            .iter()
+                            .any(|t| t.logical == s.target.logical)
+                })
+                .ok_or("This session is no longer available for takeover review.")?;
+            selected_target(self.hosts.selected.as_ref(), &session.target)?;
+            let target = session.target.clone();
+            let name = session.name.clone();
+            let current = self.hosts.context()?;
+            self.hosts.generation = self
+                .hosts
+                .generation
+                .checked_add(1)
+                .ok_or("HOST request generation exhausted.")?;
+            let scope = Scope {
+                request: OperationId::new(),
+                generation: self.hosts.generation,
+                binding: current.binding().clone(),
+            };
+            let reviewed = host_client::ReviewedTakeover::new(&current, scope, target)
+                .map_err(|e| e.message().to_owned())?;
+            self.hosts.end_review = None;
+            self.hosts.takeover_review = Some(TakeoverReview {
+                reviewed,
+                account,
+                epoch: self.hosts.epoch,
+                host: self.hosts.selected.as_ref().map(|r| r.host.clone()),
+                locator: self.hosts.locator.clone(),
+                name,
+                host_name: view::selected_host_title(&self.hosts).to_owned(),
+                cancel_focused: false,
+            });
+            return Ok(());
+        }
+        if matches!(action, Action::ConfirmTakeover) {
+            let review = self
+                .hosts
+                .takeover_review
+                .take()
+                .ok_or("Takeover review expired.")?;
+            let account = self.host_account().ok_or("The reviewed account changed.")?;
+            if self.hosts.busy()
+                || review.account != account
+                || review.epoch != self.hosts.epoch
+                || review.host != self.hosts.selected.as_ref().map(|r| r.host.clone())
+                || review.locator != self.hosts.locator
+                || self.hosts.approval_account.as_ref() != Some(&account)
+            {
+                return Err("Takeover review expired; no operation issued.".into());
+            }
+            let target = review.reviewed.target().clone();
+            selected_target(self.hosts.selected.as_ref(), &target)?;
+            if !self.hosts.inventory.as_ref().is_some_and(|i| {
+                i.capabilities.attach
+                    && i.sessions.iter().any(|s| s.target == target && s.attached)
+                    && !i.unknown.iter().any(|t| t.logical == target.logical)
+            }) {
+                return Err("The reviewed session changed; refresh authorized sessions.".into());
+            }
+            let current = self.hosts.context()?;
+            let scope = Scope {
+                request: review.reviewed.scope().request.clone(),
+                generation: self.hosts.generation,
+                binding: current.binding().clone(),
+            };
+            let approved = review
+                .reviewed
+                .confirm(current, scope, &target)
+                .map_err(|e| e.message().to_owned())?;
+            self.install_host(ctx, approved, Some(review.name));
             return Ok(());
         }
         if matches!(action, Action::Close) {
@@ -4023,12 +4140,14 @@ impl MobileApp {
                     .inventory
                     .as_ref()
                     .ok_or("Explicitly fetch authorized inventory first.")?;
-                let target = inventory
+                let selected = inventory
                     .sessions
                     .get(index)
-                    .ok_or("Session selection expired.")?
-                    .target
-                    .clone();
+                    .ok_or("Session selection expired.")?;
+                if selected.attached {
+                    return Err("This session is in use. Review Take over explicitly; Connect never displaces a writer.".into());
+                }
+                let target = selected.target.clone();
                 let title = inventory.sessions[index].name.clone();
                 selected_target(self.hosts.selected.as_ref(), &target)?;
                 let context = self.hosts.context()?;

@@ -54,6 +54,7 @@ pub enum ExportStage {
 pub struct ExportFailure {
     pub stage: ExportStage,
     pub error: Error,
+    pub may_have_effect: bool,
 }
 
 impl From<ControlError> for Error {
@@ -237,6 +238,17 @@ impl<'a> Sharing<'a> {
             native_binding::verify_private_source(binding).map_err(native_error)?;
         }
         let policy = self.policy_for_export(deadline, is_current)?;
+        self.validate_admission_policy(binding, reduction, &policy)?;
+        Ok(policy)
+    }
+
+    fn validate_admission_policy(
+        &self,
+        binding: &Binding,
+        reduction: bool,
+        policy: &PrivateSessionPolicy,
+    ) -> Result<(), Error> {
+        binding.validate().map_err(|_| Error::Invalid)?;
         let owner = &policy.enrollment;
         if binding.source_authority.is_legacy()
             || binding.control_root != self.root
@@ -257,12 +269,12 @@ impl<'a> Sharing<'a> {
             return Err(Error::Stale);
         }
         if !reduction {
-            active(&policy)?;
+            active(policy)?;
             if owner.revision != binding.owner_epoch || epoch != binding.host_epoch.get() {
                 return Err(Error::Stale);
             }
         }
-        Ok(policy)
+        Ok(())
     }
 
     // Explicit local publication of an already Active, known profile may use
@@ -438,7 +450,11 @@ impl<'a> Sharing<'a> {
                 }
                 let policy = self.consent(consent).map_err(control_error)?;
                 drop(policy);
-                self.admission(binding, false).map_err(control_error)
+                let guard = self.admission(binding, false).map_err(control_error)?;
+                if !is_current() {
+                    return Err(ControlError::Cancelled);
+                }
+                Ok(guard)
             })
             .map_err(Error::from)
     }
@@ -451,6 +467,128 @@ impl<'a> Sharing<'a> {
             return Err(Error::Denied);
         }
         Ok(original)
+    }
+
+    /// Versioned comparison data only; it cannot reconstruct native authority.
+    pub fn profile_source_digest(target: &LocalSessionTarget) -> Result<String, Error> {
+        let fingerprint = native_binding::profile_fingerprint(target).map_err(native_error)?;
+        Self::source_digest(target.runtime_root(), target.identity(), &fingerprint)
+    }
+
+    fn source_digest(
+        root: &Path,
+        identity: &festerm_sessiond::NativeSessionIdentity,
+        fingerprint: &str,
+    ) -> Result<String, Error> {
+        use sha2::{Digest, Sha256};
+        let bytes = serde_json::to_vec(&("festerm-profile-source-v1", root, identity, fingerprint))
+            .map_err(|_| Error::Invalid)?;
+        Ok(Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect())
+    }
+
+    pub fn confirmed_profile_publication(
+        &self,
+        logical: &LogicalSessionId,
+        consent: &str,
+        name: &str,
+        recipe: &festerm_host_protocol::Recipe,
+        source_digest: &str,
+    ) -> Result<bool, Error> {
+        self.with_confirmed_profile_publication(
+            logical,
+            consent,
+            name,
+            recipe,
+            source_digest,
+            false,
+            || (),
+        )
+        .map(|settled| settled.is_some())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_confirmed_profile_publication<T>(
+        &self,
+        logical: &LogicalSessionId,
+        consent: &str,
+        name: &str,
+        recipe: &festerm_host_protocol::Recipe,
+        source_digest: &str,
+        reduction: bool,
+        settle: impl FnOnce() -> T,
+    ) -> Result<Option<T>, Error> {
+        let policy = self.policy()?;
+        if !reduction {
+            active(&policy)?;
+        }
+        let confirmed = self
+            .sessions
+            .confirmed_profile_publication(logical, consent, name, recipe, |binding| {
+                if Self::source_digest(
+                    &binding.runtime_root,
+                    &binding.identity,
+                    &binding.spawn_fingerprint,
+                )
+                .map_err(control_error)?
+                    != source_digest
+                {
+                    return Err(ControlError::Denied);
+                }
+                native_binding::verify_private_source(binding).map_err(|_| ControlError::Denied)?;
+                self.validate_admission_policy(binding, true, &policy)
+                    .map_err(control_error)
+            })
+            .map_err(Error::from)?;
+        Ok(confirmed.then(settle))
+    }
+
+    /// Explicit recovery only. The existing bounded authenticated Probe may
+    /// reconcile a recorded native receipt; any receipt/unknown then refuses
+    /// NoEffect. It never Bind/Switch/Release-s a source or creates a namespace.
+    pub fn profile_publication_no_effect(
+        &self,
+        logical: &LogicalSessionId,
+        target: &LocalSessionTarget,
+        digest: &str,
+    ) -> Result<bool, Error> {
+        self.with_profile_publication_no_effect(logical, target, digest, || ())
+            .map(|proof| proof.is_some())
+    }
+
+    /// Retain the denial-policy guard through exact NoEffect and local config CAS.
+    /// All candidate preparation admissions recheck current intent under this guard.
+    pub fn with_profile_publication_no_effect<T>(
+        &self,
+        logical: &LogicalSessionId,
+        target: &LocalSessionTarget,
+        digest: &str,
+        retire: impl FnOnce() -> T,
+    ) -> Result<Option<T>, Error> {
+        if Self::profile_source_digest(target)? != digest {
+            return Err(Error::Conflict);
+        }
+        // Retain protected authority across validated absence and native proof.
+        // No lock/journal is created for a first-ever empty namespace.
+        let _policy = self.policy()?;
+        let proven = self
+            .sessions
+            .profile_publication_no_effect(
+                logical,
+                target.runtime_root(),
+                target.identity(),
+                || {
+                    let fingerprint = native_binding::profile_fingerprint(target)
+                        .map_err(|_| ControlError::Unknown)?;
+                    native_binding::probe(target.runtime_root(), target.identity(), &fingerprint)
+                        .map(|receipt| receipt.is_none())
+                        .map_err(|_| ControlError::Unknown)
+                },
+            )
+            .map_err(Error::from)?;
+        Ok(proven.then(retire))
     }
 
     /// Save explicitly reviewed profile publication against a connected source.
@@ -491,6 +629,7 @@ impl<'a> Sharing<'a> {
         mut is_current: impl FnMut() -> bool,
     ) -> Result<Epoch, ExportFailure> {
         let mut stage = ExportStage::Lookup;
+        let mut may_have_effect = false;
         let result = (|| {
             let deadline = Instant::now() + EXPORT_CONTENTION;
             if !is_current() {
@@ -531,6 +670,7 @@ impl<'a> Sharing<'a> {
                     return Err(Error::Cancelled);
                 }
                 stage = ExportStage::Publication;
+                may_have_effect = true;
                 return self
                     .sessions
                     .set_profile_until(
@@ -546,6 +686,7 @@ impl<'a> Sharing<'a> {
             }
             stage = ExportStage::BindingPreparation;
             if !enabled {
+                may_have_effect = true;
                 let Some(receipt) = previous else {
                     // A cancelled preparation that never bound a source grants no
                     // remote access. Do not invent a launch recipe to represent OFF.
@@ -586,6 +727,7 @@ impl<'a> Sharing<'a> {
                 operation,
             };
             drop(policy);
+            may_have_effect = true;
             let receipt = self.bind_profile(&consent, target, logical, &mut is_current)?;
             // Catalog association is durable while the source is still private.
             // Registration failure must never follow a newly published grant.
@@ -621,7 +763,11 @@ impl<'a> Sharing<'a> {
             }
             Ok(revision)
         })();
-        result.map_err(|error| ExportFailure { stage, error })
+        result.map_err(|error| ExportFailure {
+            stage,
+            error,
+            may_have_effect,
+        })
     }
 
     pub fn switch(

@@ -104,6 +104,7 @@ impl HostSession {
             Operation::Attach { target } | Operation::AttachReserved { target, .. } => {
                 Some(target.clone())
             }
+            Operation::Takeover(proof) => Some(proof.0.target.clone()),
             _ => None,
         };
         let notify = notifier.clone();

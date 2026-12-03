@@ -8876,3 +8876,53 @@ macOS developer-tooling components, not a product GUI edge or proof of
 supervisor liveness. Production/unmarked builds and other OSs bypass the guard.
 The recorded duplicate-frontend incident does not attribute every reported
 local disconnect or change explicit session takeover policy.
+
+
+### Launcher profile selection and recent order
+
+For LAUNCH-07/14/15, single-click a saved profile below a more recently used
+profile. Verify that selection changes but Last Used and row order remain
+unchanged. Start it with double-click, Enter or the row-menu Connect action;
+only that connection attempt may update Last Used and recent order. Repeat
+with keyboard navigation and with both name and recent sorting. The separate
+Profiles management surface retains single-click Edit. The deterministic UI
+regression checks actual row geometry, stored timestamps and dispatch; native
+mouse/keyboard acceptance remains separate.
+
+### Dev Tunnel session already in use
+
+For HOST-01/HOST-03/DIAG-01, keep an exact exported shell attached on the
+Desktop host, then discover it from a second Desktop client and mobile.
+Verify **In use** and **Take over…**, with Cancel initially focused. Cancel
+must preserve the original writer. Confirm once must attach the same generation
+with retained history, disconnect the previous writer only after adoption, and
+never create a replacement shell. Change account/host or refresh to a replaced
+generation during review; the old confirmation must refuse. An ordinary
+Reconnect must never silently take over another client. On an attachment
+failure, retain the finite cause beside Reconnect/Close in the same terminal.
+Record server/client versions and grid sizes; these native checks remain
+separate from deterministic scope, wire and banner tests.
+
+### First profile-sharing failure and recovery
+
+For HOST-02/HOST-03, with one supported local persistent shell running, fail
+its first sharing publication before effects (for example, master access Off)
+and separately exercise an interrupted/uncertain publication. Local Connect
+must retain the original route and generation without creating a hosted sibling.
+After restarting fesTerm, explicitly reopen the same local shell and Save:
+confirmed publication settles without re-export; a retry requires exact
+protected and native NoEffect proof. Unknown state must preserve recovery
+identity. Off may reduce the exact stored receipt; Delete must refuse while
+cleanup is unresolved. Keep originals and record the first failure rather than
+repeatedly saving until success. Automated completion/store tests remain
+separate from installed upgrade and real-service qualification.
+
+For the same recovery check, verify that the editor and Cancel remain responsive
+while the daemon is unavailable. Reopen an unfinished On profile after restart:
+its checkbox retains the desired On state without claiming it is already
+available; Duplicate starts with sharing Off. With two windows, close the owner
+around a completed recovery save. A sibling must reconcile the saved fact or
+show a reconciliation requirement, without remaining indefinitely busy or
+restoring stale pending intent. An unrelated profile added on disk must survive
+recovery adoption and the next ordinary autosave. These composed portable
+regressions do not substitute for native window/lifecycle acceptance.

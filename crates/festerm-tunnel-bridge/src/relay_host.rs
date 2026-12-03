@@ -39,10 +39,124 @@ pub enum HostFailureDisposition {
     Permanent,
 }
 
+pub use tunnels::connections::WebSocketErrorKind;
+
+/// Closed diagnostic taxonomy only. It never authorizes recovery.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OuterIoKind {
+    Other,
+    UnexpectedEof,
+    ConnectionReset,
+    ConnectionAborted,
+    ConnectionRefused,
+    BrokenPipe,
+    NotConnected,
+    TimedOut,
+    NetworkUnreachable,
+    HostUnreachable,
+    PermissionDenied,
+    InvalidData,
+    Interrupted,
+    WouldBlock,
+    OutOfMemory,
+    Unknown,
+}
+impl OuterIoKind {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Other => "other",
+            Self::UnexpectedEof => "unexpected_eof",
+            Self::ConnectionReset => "connection_reset",
+            Self::ConnectionAborted => "connection_aborted",
+            Self::ConnectionRefused => "connection_refused",
+            Self::BrokenPipe => "broken_pipe",
+            Self::NotConnected => "not_connected",
+            Self::TimedOut => "timed_out",
+            Self::NetworkUnreachable => "network_unreachable",
+            Self::HostUnreachable => "host_unreachable",
+            Self::PermissionDenied => "permission_denied",
+            Self::InvalidData => "invalid_data",
+            Self::Interrupted => "interrupted",
+            Self::WouldBlock => "would_block",
+            Self::OutOfMemory => "out_of_memory",
+            Self::Unknown => "unknown",
+        }
+    }
+    pub fn from_code(code: &str) -> Option<Self> {
+        [
+            Self::Other,
+            Self::UnexpectedEof,
+            Self::ConnectionReset,
+            Self::ConnectionAborted,
+            Self::ConnectionRefused,
+            Self::BrokenPipe,
+            Self::NotConnected,
+            Self::TimedOut,
+            Self::NetworkUnreachable,
+            Self::HostUnreachable,
+            Self::PermissionDenied,
+            Self::InvalidData,
+            Self::Interrupted,
+            Self::WouldBlock,
+            Self::OutOfMemory,
+            Self::Unknown,
+        ]
+        .into_iter()
+        .find(|kind| kind.code() == code)
+    }
+    fn from_io(kind: io::ErrorKind) -> Self {
+        match kind {
+            io::ErrorKind::Other => Self::Other,
+            io::ErrorKind::UnexpectedEof => Self::UnexpectedEof,
+            io::ErrorKind::ConnectionReset => Self::ConnectionReset,
+            io::ErrorKind::ConnectionAborted => Self::ConnectionAborted,
+            io::ErrorKind::ConnectionRefused => Self::ConnectionRefused,
+            io::ErrorKind::BrokenPipe => Self::BrokenPipe,
+            io::ErrorKind::NotConnected => Self::NotConnected,
+            io::ErrorKind::TimedOut => Self::TimedOut,
+            io::ErrorKind::NetworkUnreachable => Self::NetworkUnreachable,
+            io::ErrorKind::HostUnreachable => Self::HostUnreachable,
+            io::ErrorKind::PermissionDenied => Self::PermissionDenied,
+            io::ErrorKind::InvalidData => Self::InvalidData,
+            io::ErrorKind::Interrupted => Self::Interrupted,
+            io::ErrorKind::WouldBlock => Self::WouldBlock,
+            io::ErrorKind::OutOfMemory => Self::OutOfMemory,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct OuterTransportDetail {
+    pub io_kind: OuterIoKind,
+    pub websocket: Option<WebSocketErrorKind>,
+    pub os_code: Option<i32>,
+}
+impl OuterTransportDetail {
+    fn from_io(error: &io::Error) -> Self {
+        Self {
+            io_kind: OuterIoKind::from_io(error.kind()),
+            websocket: tunnels::connections::websocket_error_kind(error),
+            os_code: error.raw_os_error().and_then(allowlisted_os_code),
+        }
+    }
+}
+
+/// Numeric native codes only, with no OS error descriptions or message parsing.
+pub fn allowlisted_os_code(code: i32) -> Option<i32> {
+    [
+        2, 5, 13, 32, 54, 60, 61, 64, 104, 110, 111, 113, 10013, 10050, 10051, 10053, 10054, 10060,
+        10061, 10064, 10065,
+    ]
+    .contains(&code)
+    .then_some(code)
+}
+
 #[derive(Clone, Copy, Debug)]
 struct HostExit {
     category: &'static str,
     disposition: HostFailureDisposition,
+    detail: Option<OuterTransportDetail>,
 }
 
 /// Retain channel and client admission through serving, even after SSH disconnects.
@@ -130,6 +244,10 @@ impl HostConnection {
 
     pub fn failure_disposition(&self) -> Option<HostFailureDisposition> {
         self.exit.borrow().map(|exit| exit.disposition)
+    }
+
+    pub fn failure_detail(&self) -> Option<OuterTransportDetail> {
+        self.exit.borrow().and_then(|exit| exit.detail)
     }
 
     /// Retire the receiver and await the relay supervisor and every client.
@@ -418,12 +536,23 @@ fn transient_outer_error(error: &russh::Error) -> bool {
         | russh::Error::ConnectionTimeout
         | russh::Error::KeepaliveTimeout
         | russh::Error::InactivityTimeout => true,
-        russh::Error::IO(error) => transient_io(error),
+        russh::Error::IO(error) => {
+            transient_io(error)
+                || (error.kind() == io::ErrorKind::Other
+                    && matches!(
+                        tunnels::connections::websocket_error_kind(error),
+                        Some(WebSocketErrorKind::AbruptClose)
+                    ))
+        }
         _ => false,
     }
 }
 
 fn outer_exit(result: Result<(), russh::Error>) -> HostExit {
+    let detail = match &result {
+        Err(russh::Error::IO(error)) => Some(OuterTransportDetail::from_io(error)),
+        _ => None,
+    };
     let disposition = if result.as_ref().is_err_and(transient_outer_error) {
         HostFailureDisposition::Transient
     } else {
@@ -432,6 +561,7 @@ fn outer_exit(result: Result<(), russh::Error>) -> HostExit {
     HostExit {
         category: outer_exit_category(result),
         disposition,
+        detail,
     }
 }
 
@@ -496,6 +626,7 @@ async fn supervise_outer(
                         exit.send_replace(Some(HostExit {
                             category: "host.outer_channel_closed",
                             disposition: HostFailureDisposition::Permanent,
+                            detail: None,
                         }));
                     }
                     (false, true)
@@ -1925,5 +2056,177 @@ pub(crate) mod tests {
         other.close().await.unwrap();
         server.await.unwrap();
         other_server.await.unwrap();
+    }
+}
+
+#[cfg(test)]
+mod outer_detail_tests {
+    use super::*;
+    #[test]
+    fn outer_transport_detail_is_finite_and_does_not_change_disposition() {
+        for (kind, expected) in [
+            (io::ErrorKind::Other, OuterIoKind::Other),
+            (
+                io::ErrorKind::PermissionDenied,
+                OuterIoKind::PermissionDenied,
+            ),
+            (io::ErrorKind::ConnectionReset, OuterIoKind::ConnectionReset),
+            (io::ErrorKind::UnexpectedEof, OuterIoKind::UnexpectedEof),
+        ] {
+            let error =
+                io::Error::new(kind, "https://private.invalid?token=SECRET private-message");
+            let expected_retry = transient_outer_error(&russh::Error::IO(io::Error::from(kind)));
+            let exit = outer_exit(Err(russh::Error::IO(error)));
+            let detail = exit.detail.unwrap();
+            assert_eq!(detail.io_kind, expected);
+            assert_eq!(detail.websocket, None);
+            assert_eq!(detail.os_code, None);
+            assert_eq!(OuterIoKind::from_code(expected.code()), Some(expected));
+            assert_eq!(
+                exit.disposition,
+                if expected_retry {
+                    HostFailureDisposition::Transient
+                } else {
+                    HostFailureDisposition::Permanent
+                }
+            );
+            assert_eq!(exit.category, "host.outer_transport");
+            assert!(!format!("{detail:?}").contains("SECRET"));
+        }
+        let exit = outer_exit(Ok(()));
+        assert_eq!(exit.category, "host.outer_closed");
+        assert_eq!(exit.disposition, HostFailureDisposition::Permanent);
+        assert_eq!(exit.detail, None);
+        let auth = outer_exit(Err(russh::Error::NotAuthenticated));
+        assert_eq!(auth.category, "host.outer_auth_state");
+        assert_eq!(auth.disposition, HostFailureDisposition::Permanent);
+        assert_eq!(auth.detail, None);
+        assert_eq!(allowlisted_os_code(10054), Some(10054));
+        assert_eq!(allowlisted_os_code(123456789), None);
+        assert_eq!(OuterIoKind::from_code("SECRET"), None);
+    }
+}
+
+#[cfg(test)]
+mod websocket_disposition_tests {
+    use super::*;
+    #[test]
+    fn typed_abrupt_websocket_close_is_positive_transport_loss_despite_other_io_kind() {
+        let error = io::Error::other(WebSocketErrorKind::AbruptClose);
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert!(
+            !transient_io(&error),
+            "the old kind-only classifier refused this loss"
+        );
+        let exit = outer_exit(Err(russh::Error::IO(error)));
+        assert_eq!(exit.disposition, HostFailureDisposition::Transient);
+        assert_eq!(exit.category, "host.outer_transport");
+        assert_eq!(
+            exit.detail.unwrap().websocket,
+            Some(WebSocketErrorKind::AbruptClose)
+        );
+    }
+    #[test]
+    fn websocket_normal_protocol_auth_and_unknown_are_not_retry_authority() {
+        for reason in [
+            WebSocketErrorKind::NormalClose,
+            WebSocketErrorKind::AlreadyClosed,
+            WebSocketErrorKind::Protocol,
+            WebSocketErrorKind::Tls,
+            WebSocketErrorKind::HttpAuth,
+            WebSocketErrorKind::Http,
+            WebSocketErrorKind::Capacity,
+            WebSocketErrorKind::Utf8,
+            WebSocketErrorKind::WriteBufferFull,
+            WebSocketErrorKind::Attack,
+            WebSocketErrorKind::Url,
+            WebSocketErrorKind::Other,
+        ] {
+            let exit = outer_exit(Err(russh::Error::IO(io::Error::other(reason))));
+            assert_eq!(
+                exit.disposition,
+                HostFailureDisposition::Permanent,
+                "{reason:?}"
+            );
+            assert_eq!(exit.detail.unwrap().websocket, Some(reason));
+        }
+        let denied = io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            WebSocketErrorKind::AbruptClose,
+        );
+        assert_eq!(
+            outer_exit(Err(russh::Error::IO(denied))).disposition,
+            HostFailureDisposition::Permanent,
+            "typed reason cannot override a noncanonical permission denial"
+        );
+        let error = io::Error::other("abrupt_close https://private.invalid?token=SECRET");
+        let exit = outer_exit(Err(russh::Error::IO(error)));
+        assert_eq!(exit.disposition, HostFailureDisposition::Permanent);
+        assert_eq!(exit.detail.unwrap().websocket, None);
+    }
+}
+
+#[cfg(test)]
+mod websocket_adapter_tests {
+    use super::*;
+    use tunnels::connections::{
+        websocket_error_kind, websocket_io_error, WebSocketError as Error,
+        WebSocketProtocolError as ProtocolError,
+    };
+    #[test]
+    fn websocket_adapter_preserves_finite_typed_cause_and_actual_outer_classification() {
+        let secret = "https://private.invalid/path?token=SECRET private-response-body";
+        let mut auth = Error::Http(Default::default());
+        if let Error::Http(response) = &mut auth {
+            *response.status_mut() = 403.try_into().unwrap();
+            response
+                .headers_mut()
+                .insert("x-private", secret.parse().unwrap());
+            *response.body_mut() = Some(secret.as_bytes().to_vec());
+        }
+        for (source, expected) in [
+            (Error::ConnectionClosed, WebSocketErrorKind::NormalClose),
+            (Error::AlreadyClosed, WebSocketErrorKind::AlreadyClosed),
+            (
+                Error::Protocol(ProtocolError::ResetWithoutClosingHandshake),
+                WebSocketErrorKind::AbruptClose,
+            ),
+            (
+                Error::Protocol(ProtocolError::MaskedFrameFromServer),
+                WebSocketErrorKind::Protocol,
+            ),
+            (Error::Utf8(secret.into()), WebSocketErrorKind::Utf8),
+            (auth, WebSocketErrorKind::HttpAuth),
+        ] {
+            let error = websocket_io_error(source);
+            assert_eq!(error.kind(), io::ErrorKind::Other);
+            assert_eq!(websocket_error_kind(&error), Some(expected));
+            assert_eq!(
+                WebSocketErrorKind::from_code(expected.code()),
+                Some(expected)
+            );
+            let source = error.get_ref().unwrap().source().unwrap();
+            assert!(source.is::<WebSocketErrorKind>());
+            let visible = format!("{error:?} {error} {source:?} {source}");
+            assert!(!visible.contains("SECRET") && !visible.contains("private.invalid"));
+            let exit = outer_exit(Err(russh::Error::IO(error)));
+            assert_eq!(exit.detail.unwrap().websocket, Some(expected));
+            assert_eq!(
+                exit.disposition,
+                if expected == WebSocketErrorKind::AbruptClose {
+                    HostFailureDisposition::Transient
+                } else {
+                    HostFailureDisposition::Permanent
+                }
+            );
+        }
+        let original = io::Error::from_raw_os_error(10054);
+        let kind = original.kind();
+        let error = websocket_io_error(Error::Io(original));
+        assert_eq!(error.kind(), kind);
+        assert_eq!(error.raw_os_error(), Some(10054));
+        assert_eq!(websocket_error_kind(&error), None);
+        assert_eq!(websocket_error_kind(&io::Error::other(secret)), None);
+        assert_eq!(WebSocketErrorKind::from_code(secret), None);
     }
 }
