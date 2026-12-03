@@ -94,6 +94,10 @@ impl Inventory {
                     .push(format!("Hosted native sessions: {error}")),
             }
         }
+        #[cfg(feature = "local-host-settings")]
+        if let Some(root) = crate::app::desktop_remote_access::Controller::state_root() {
+            result.discover_host_managed(&root);
+        }
         match multiplexer_sessions::list_tmux_sessions() {
             Ok(sessions) => result.tmux = sessions,
             Err(error) => result.errors.push(format!("tmux: {error}")),
@@ -103,6 +107,16 @@ impl Inventory {
             Err(error) => result.errors.push(format!("screen: {error}")),
         }
         result
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn discover_host_managed(&mut self, state_root: &Path) {
+        let root = state_root.join("daemon");
+        match festerm_sessiond::private_storage::private_directory(&root, false) {
+            Ok(_directory) => self.discover_native(&root, NativeSource::Hosted),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => self.errors.push(format!("Hosted native sessions: {error}")),
+        }
     }
 
     fn discover_native(&mut self, root: &Path, source: NativeSource) {
@@ -362,6 +376,77 @@ mod tests {
             inventory.native[1].created_at_unix_ms
         );
         drop(leases);
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn host_managed_inventory_finds_detached_sessions_without_changing_their_registry() {
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let state_root = fixture.path();
+        let root = state_root.join("daemon");
+        festerm_sessiond::private_storage::private_directory(&root, true).unwrap();
+        let pid = std::process::id();
+        let generation = 44;
+        let endpoint = root.join(format!("{pid}-{generation}.sock"));
+        std::fs::write(&endpoint, b"").unwrap();
+        let lease = std::fs::File::create(root.join(format!("lease-{pid}-{generation}"))).unwrap();
+        fs2::FileExt::lock_exclusive(&lease).unwrap();
+        let registry = serde_json::to_vec(&serde_json::json!({ "sessions": {
+            "hs-slot-03": {
+                "name": "hs-slot-03",
+                "pid": pid,
+                "socket": endpoint,
+                "created_at_unix_ms": generation
+            },
+            "attached": {
+                "name": "attached",
+                "pid": pid,
+                "socket": endpoint,
+                "created_at_unix_ms": generation,
+                "attached": true
+            }
+        } }))
+        .unwrap();
+        std::fs::write(root.join("registry.json"), &registry).unwrap();
+        let mut inventory = Inventory::default();
+        inventory.discover_host_managed(state_root);
+        assert!(inventory.errors.is_empty(), "{:?}", inventory.errors);
+        assert_eq!(inventory.native.len(), 1);
+        let session = &inventory.native[0];
+        assert_eq!(session.name, "hs-slot-03");
+        assert_eq!(session.runtime_root, root);
+        assert_eq!(session.created_at_unix_ms, generation);
+        assert_eq!(session.display_name(), "hs-slot-03 · Hosted");
+        assert_eq!(std::fs::read(root.join("registry.json")).unwrap(), registry);
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn host_managed_discovery_keeps_absence_read_only_and_reports_invalid_registries() {
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let state_root = fixture.path();
+        let root = state_root.join("daemon");
+        let mut inventory = Inventory::default();
+        inventory.discover_host_managed(state_root);
+        assert!(inventory.native.is_empty());
+        assert!(inventory.errors.is_empty());
+        assert!(!root.exists());
+
+        festerm_sessiond::private_storage::private_directory(&root, true).unwrap();
+        inventory.discover_host_managed(state_root);
+        assert!(inventory.errors.is_empty());
+        assert!(!root.join("registry.json").exists());
+        assert!(!root.join("registry.lock").exists());
+
+        std::fs::write(root.join("registry.json"), b"invalid").unwrap();
+        inventory.discover_host_managed(state_root);
+        assert!(inventory.native.is_empty());
+        assert_eq!(inventory.errors.len(), 1);
+        assert!(inventory.errors[0].starts_with("Hosted native sessions:"));
+        assert_eq!(
+            std::fs::read(root.join("registry.json")).unwrap(),
+            b"invalid"
+        );
     }
 
     #[test]

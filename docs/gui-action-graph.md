@@ -737,6 +737,13 @@ teardown, or signed-package acceptance (`NP-03`/`CP-09` remain broader).
 
 ## B. Launcher choices and connection forms
 
+`LAUNCH-12` native inventory includes the Desktop host's daemon registry when
+local host settings are available, as well as ordinary and legacy hosted
+runtimes. Detached host-managed entries retain their exact runtime/generation
+for Reattach and `LAUNCH-22` termination even after saved-profile launch
+settings change. Missing host storage is read-only absence; invalid registries
+remain visible discovery errors. Packaged GUI recovery remains CP-12 follow-up.
+
 | ID | From → To | Action / guard | Oracle | Return | Layer |
 | --- | --- | --- | --- | --- | --- |
 | `LAUNCH-01` | `K1 → K1/LocalForm` | Traverse the top launch-card row by keyboard and resize it through wide and narrow widths. | One row of launch cards ordered Local Shell, SSH, Dev Tunnel (when enabled), Serial, SFTP, Dev Tunnels Files (when enabled), and Markdown wraps to fewer columns as needed; the highlighted entry follows logical order, Local starts highlighted, cards expose semantic icons, title, description in roomy mode, and proceed affordance. Activating Local opens its executable/arguments/working-directory form; activating Markdown dispatches `AppCommand::OpenMarkdownWorkspace`; activating SSH/SFTP/Serial opens their in-tab forms rather than an `AppCommand`. | Back/Escape from LocalForm, return highlight to Local with Up/Home, or rebuild `K1`. | H,V,N,U |
