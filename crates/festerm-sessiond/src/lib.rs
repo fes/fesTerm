@@ -8288,7 +8288,7 @@ mod registry_filtering_tests {
             fs::read(&staged).unwrap(),
             b"fixture helper, never executed"
         );
-        let directory = private_storage::private_directory(&root, false).unwrap();
+        let directory = private_storage::runtime_directory(&root, false).unwrap();
         let before = festerm_windows_security::security_metadata(&directory).unwrap();
         let identity = festerm_windows_security::file_identity(&directory).unwrap();
         let (_binding, owner) = native_binding::DaemonBinding::create(
@@ -8346,7 +8346,7 @@ mod registry_filtering_tests {
         assert!(stage_windows_daemon(&package, &file).is_err());
         assert_eq!(fs::read(&file).unwrap(), b"retained file");
         let target = fixture.path().join("target");
-        let directory = private_storage::private_directory(&target, true).unwrap();
+        let directory = private_storage::runtime_directory(&target, true).unwrap();
         let before = festerm_windows_security::security_metadata(&directory).unwrap();
         fs::write(target.join("sentinel"), b"retained target").unwrap();
         let link = fixture.path().join("linked-runtime");

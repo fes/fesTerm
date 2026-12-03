@@ -154,13 +154,13 @@ impl SessionControl {
         {
             return Err(ControlError::Denied);
         }
-        let selected = storage::private_directory(&self.root, false).map_err(storage_error)?;
+        let selected = storage::runtime_directory(&self.root, false).map_err(storage_error)?;
         if !orphan_catalog::same_directory(&selected, &tx.directory)? {
             return Err(ControlError::Stale);
         }
-        let file = storage::open_private_file(&tx.directory, Path::new(STATE_FILE), false)
+        let file = storage::open_runtime_file(&tx.directory, Path::new(STATE_FILE), false)
             .map_err(storage_error)?;
-        let current = storage::read_private(&tx.directory, Path::new(STATE_FILE), STATE_LIMIT)
+        let current = storage::read_runtime(&tx.directory, Path::new(STATE_FILE), STATE_LIMIT)
             .map_err(storage_error)?;
         // The transaction validator is authoritative. Compare its canonical
         // State to this same-lock raw read before retaining original bytes.
@@ -239,19 +239,19 @@ impl CatalogMetadataRecovery {
         &self,
         mut interrupt: impl FnMut(RecoveryBoundary) -> io::Result<()>,
     ) -> Result<(), ControlError> {
-        let selected = storage::private_directory(&self.root, false).map_err(storage_error)?;
+        let selected = storage::runtime_directory(&self.root, false).map_err(storage_error)?;
         if !orphan_catalog::same_directory(&selected, &self.tx.directory)?
             || !orphan_catalog::metadata_entries_only(&self.root)?
         {
             return Err(ControlError::Stale);
         }
-        let bytes = storage::read_private(&self.tx.directory, Path::new(STATE_FILE), STATE_LIMIT)
+        let bytes = storage::read_runtime(&self.tx.directory, Path::new(STATE_FILE), STATE_LIMIT)
             .map_err(storage_error)?;
         if bytes.as_slice() != self.disabled {
             if bytes.as_slice() != self.plan.original.as_bytes() {
                 return Err(ControlError::Stale);
             }
-            let mut prepared = storage::PreparedCheckpoint::prepare(
+            let mut prepared = storage::RuntimePreparedCheckpoint::prepare(
                 &self.tx.directory,
                 Path::new(STATE_FILE),
                 &self.disabled,
@@ -265,9 +265,9 @@ impl CatalogMetadataRecovery {
         // Matching readback is not a durability receipt. This is also required
         // on resume after a checkpoint publication/sync error, without rewriting.
         interrupt(RecoveryBoundary::BeforeSync).map_err(storage_error)?;
-        let file = storage::open_private_file(&self.tx.directory, Path::new(STATE_FILE), false)
+        let file = storage::open_runtime_file(&self.tx.directory, Path::new(STATE_FILE), false)
             .map_err(storage_error)?;
-        if storage::read_private(&self.tx.directory, Path::new(STATE_FILE), STATE_LIMIT)
+        if storage::read_runtime(&self.tx.directory, Path::new(STATE_FILE), STATE_LIMIT)
             .map_err(storage_error)?
             .as_slice()
             != self.disabled
@@ -394,8 +394,8 @@ mod duplicate_key_tests {
             assert!(
                 String::from_utf8_lossy(&before).contains("metadata which last-wins would discard")
             );
-            let opened = storage::private_directory(directory.path(), false).unwrap();
-            storage::replace_private(&opened, Path::new(STATE_FILE), &before).unwrap();
+            let opened = storage::runtime_directory(directory.path(), false).unwrap();
+            storage::replace_runtime(&opened, Path::new(STATE_FILE), &before).unwrap();
             // Ordinary parser compatibility is not changed by this recovery gate.
             assert!(control
                 .profile_status(&logical, &consent)

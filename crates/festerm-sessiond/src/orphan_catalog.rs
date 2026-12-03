@@ -20,7 +20,7 @@ impl SessionControl {
     /// This observes only `self.root` (the daemon directory), not its parent
     /// lifecycle or native vault. A later recovery needs separate fresh proof.
     pub fn observe_catalog_metadata(&self) -> Result<CatalogMetadataObservation, ControlError> {
-        let directory = match storage::private_directory(&self.root, false) {
+        let directory = match storage::runtime_directory(&self.root, false) {
             Ok(directory) => directory,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Ok(CatalogMetadataObservation::Missing);
@@ -40,7 +40,7 @@ impl SessionControl {
         if !same_directory(&directory, &tx.directory)? || !metadata_entries_only(&self.root)? {
             return Err(ControlError::Stale);
         }
-        let selected = storage::private_directory(&self.root, false).map_err(storage_error)?;
+        let selected = storage::runtime_directory(&self.root, false).map_err(storage_error)?;
         if !same_directory(&tx.directory, &selected)? {
             return Err(ControlError::Stale);
         }
@@ -105,9 +105,9 @@ mod tests {
 
     fn fixture(state: &State) -> (storage::PrivateTestDirectory, SessionControl) {
         let root = storage::private_test_directory();
-        let directory = storage::private_directory(root.path(), false).unwrap();
-        storage::write_new_private(&directory, Path::new("host-sessions.lock"), b"").unwrap();
-        storage::write_new_private(
+        let directory = storage::runtime_directory(root.path(), false).unwrap();
+        storage::write_new_runtime(&directory, Path::new("host-sessions.lock"), b"").unwrap();
+        storage::write_new_runtime(
             &directory,
             Path::new(STATE_FILE),
             &serde_json::to_vec(state).unwrap(),
@@ -183,8 +183,8 @@ mod tests {
         assert!(!missing.exists());
         let control = SessionControl::retained_namespace(root.path()).unwrap();
         unchanged(&control, Ok(CatalogMetadataObservation::Incomplete));
-        let directory = storage::private_directory(root.path(), false).unwrap();
-        storage::write_new_private(
+        let directory = storage::runtime_directory(root.path(), false).unwrap();
+        storage::write_new_runtime(
             &directory,
             Path::new(STATE_FILE),
             &serde_json::to_vec(&State::default()).unwrap(),
@@ -203,8 +203,8 @@ mod tests {
             "unknown",
         ] {
             let (root, control) = fixture(&State::default());
-            let directory = storage::private_directory(root.path(), false).unwrap();
-            storage::write_new_private(&directory, Path::new(name), b"retained").unwrap();
+            let directory = storage::runtime_directory(root.path(), false).unwrap();
+            storage::write_new_runtime(&directory, Path::new(name), b"retained").unwrap();
             unchanged(&control, Ok(CatalogMetadataObservation::UnknownArtifacts));
         }
         let (root, control) = fixture(&State::default());
@@ -290,8 +290,8 @@ mod tests {
     #[test]
     fn orphan_catalog_probe_refuses_corrupt_journal_and_advanced_or_missing_namespace() {
         let (root, control) = fixture(&State::default());
-        let directory = storage::private_directory(root.path(), false).unwrap();
-        storage::replace_private(&directory, Path::new(STATE_FILE), b"corrupt").unwrap();
+        let directory = storage::runtime_directory(root.path(), false).unwrap();
+        storage::replace_runtime(&directory, Path::new(STATE_FILE), b"corrupt").unwrap();
         unchanged(&control, Err(ControlError::Storage));
         for missing_namespace in [false, true] {
             let mut state = State::default();

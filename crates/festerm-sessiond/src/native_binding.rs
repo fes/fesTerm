@@ -245,12 +245,12 @@ impl Binding {
                 &private_context(self)?,
                 &expected,
             )?;
-            let directory = storage::private_directory(&self.runtime_root, false)?;
+            let directory = storage::runtime_directory(&self.runtime_root, false)?;
             let name = format!(
                 "lease-{}-{}",
                 self.identity.pid, self.identity.created_at_unix_ms
             );
-            let lifetime = storage::UnlockOnDrop(storage::open_private_file(
+            let lifetime = storage::UnlockOnDrop(storage::open_runtime_file(
                 &directory,
                 Path::new(&name),
                 false,
@@ -267,9 +267,9 @@ impl Binding {
                 _locks: vec![lifetime],
             });
         }
-        let directory = storage::private_directory(&self.source_root, false)?;
+        let directory = storage::runtime_directory(&self.source_root, false)?;
         let mut locks = Vec::new();
-        let lock = storage::UnlockOnDrop(storage::open_private_file(
+        let lock = storage::UnlockOnDrop(storage::open_runtime_file(
             &directory,
             Path::new("installer.lock"),
             false,
@@ -277,7 +277,7 @@ impl Binding {
         FileExt::try_lock_shared(&*lock)?;
         locks.push(lock);
         if self.source_profile {
-            let lock = storage::UnlockOnDrop(storage::open_private_file(
+            let lock = storage::UnlockOnDrop(storage::open_runtime_file(
                 &directory,
                 Path::new("profile-consent.lock"),
                 false,
@@ -286,8 +286,8 @@ impl Binding {
             locks.push(lock);
         } else {
             let parent =
-                storage::private_directory(self.source_root.parent().ok_or_else(invalid)?, false)?;
-            let lock = storage::UnlockOnDrop(storage::open_private_file(
+                storage::runtime_directory(self.source_root.parent().ok_or_else(invalid)?, false)?;
+            let lock = storage::UnlockOnDrop(storage::open_runtime_file(
                 &parent,
                 Path::new("installer.lock"),
                 false,
@@ -308,7 +308,7 @@ impl Binding {
             ("host-identity.key", &self.source_key_digest),
             ("host-migration-claim.json", &self.source_claim_digest),
         ] {
-            let bytes = storage::read_private(&directory, Path::new(name), 64 * 1024)?;
+            let bytes = storage::read_runtime(&directory, Path::new(name), 64 * 1024)?;
             let actual = format!("{:x}", Sha256::digest(&*bytes));
             if &actual != expected {
                 return Err(io::Error::new(
@@ -354,8 +354,8 @@ fn read_capability(
     identity: &NativeSessionIdentity,
     fingerprint: &str,
 ) -> io::Result<Capability> {
-    let directory = storage::private_directory(root, false)?;
-    let bytes = storage::read_private(&directory, Path::new(&capability_name(identity)), 4096)
+    let directory = storage::runtime_directory(root, false)?;
+    let bytes = storage::read_runtime(&directory, Path::new(&capability_name(identity)), 4096)
         .map_err(|error| {
             if error.kind() == io::ErrorKind::NotFound {
                 io::Error::new(
@@ -511,7 +511,7 @@ pub struct CapabilityOwner {
 
 impl CapabilityOwner {
     pub fn cleanup(self) -> io::Result<()> {
-        storage::remove_private_file_if_same(&self.directory, &self.name, &self.file)
+        storage::remove_runtime_file_if_same(&self.directory, &self.name, &self.file)
     }
 
     fn publish(mut self, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<Self> {
@@ -554,7 +554,7 @@ pub fn cleanup_dead_capability(
     lifetime_lease: Option<&DeadGenerationLease>,
 ) -> io::Result<()> {
     let name = PathBuf::from(capability_name(identity));
-    let mut file = match storage::open_private_file(directory, &name, false) {
+    let mut file = match storage::open_runtime_file(directory, &name, false) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
@@ -572,7 +572,7 @@ pub fn cleanup_dead_capability(
     {
         return Err(invalid());
     }
-    storage::remove_private_file_if_same(directory, &name, &file)
+    storage::remove_runtime_file_if_same(directory, &name, &file)
 }
 
 /// Created by the actual daemon while holding its original lifetime lease.
@@ -612,7 +612,7 @@ impl DaemonBinding {
     fn publish(&self, previous: Option<&Receipt>, next: &Receipt) -> io::Result<()> {
         let name = receipt_name(&next.binding.identity);
         let bytes = serde_json::to_vec(next).map_err(|_| invalid())?;
-        match storage::read_private(&self.directory, Path::new(&name), LIMIT) {
+        match storage::read_runtime(&self.directory, Path::new(&name), LIMIT) {
             Ok(existing) => {
                 let current: Receipt = serde_json::from_slice(&existing).map_err(|_| invalid())?;
                 if current == *next {
@@ -621,10 +621,10 @@ impl DaemonBinding {
                 if Some(&current) != previous {
                     return Err(invalid());
                 }
-                storage::replace_private(&self.directory, Path::new(&name), &bytes)
+                storage::replace_runtime(&self.directory, Path::new(&name), &bytes)
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound && previous.is_none() => {
-                storage::write_new_private(&self.directory, Path::new(&name), &bytes)
+                storage::write_new_runtime(&self.directory, Path::new(&name), &bytes)
             }
             Err(error) => Err(error),
         }
@@ -635,7 +635,7 @@ impl DaemonBinding {
         request: &Request,
         watch: &mut Option<DaemonWatch>,
     ) -> io::Result<()> {
-        let bytes = match storage::read_private(
+        let bytes = match storage::read_runtime(
             &self.directory,
             Path::new(&receipt_name(&self.capability.identity)),
             LIMIT,
@@ -697,7 +697,7 @@ impl DaemonBinding {
         identity: NativeSessionIdentity,
         fingerprint: String,
     ) -> io::Result<(Self, CapabilityOwner)> {
-        let directory = storage::private_directory(root, false)?;
+        let directory = storage::runtime_directory(root, false)?;
         let capability = Capability {
             version: 3,
             identity,
@@ -708,7 +708,7 @@ impl DaemonBinding {
         let name = PathBuf::from(capability_name(&capability.identity));
         let owner = CapabilityOwner {
             directory: directory.try_clone()?,
-            file: storage::open_private_file(&directory, &name, true)?,
+            file: storage::open_runtime_file(&directory, &name, true)?,
             name,
         }
         .publish(|file| file.write_all(&bytes))?;
@@ -1149,12 +1149,12 @@ pub(crate) mod tests {
             fingerprint: binding.spawn_fingerprint.clone(),
             key: random(),
         };
-        let directory = storage::private_directory(root.path(), false).unwrap();
+        let directory = storage::runtime_directory(root.path(), false).unwrap();
         let name = PathBuf::from(capability_name(&binding.identity));
         let bytes = Zeroizing::new(serde_json::to_vec(&capability).unwrap());
         let _legacy_owner = CapabilityOwner {
             directory: directory.try_clone().unwrap(),
-            file: storage::open_private_file(&directory, &name, true).unwrap(),
+            file: storage::open_runtime_file(&directory, &name, true).unwrap(),
             name,
         }
         .publish(|file| file.write_all(&bytes))
@@ -1172,7 +1172,7 @@ pub(crate) mod tests {
                 .supports_binding,
             "v2 ordinary private-source probing must remain supported"
         );
-        let before = storage::read_private(
+        let before = storage::read_runtime(
             &directory,
             Path::new(&capability_name(&binding.identity)),
             4096,
@@ -1185,7 +1185,7 @@ pub(crate) mod tests {
             io::ErrorKind::Unsupported
         );
         assert_eq!(
-            storage::read_private(
+            storage::read_runtime(
                 &directory,
                 Path::new(&capability_name(&binding.identity)),
                 4096
@@ -1281,14 +1281,14 @@ pub(crate) mod tests {
             private.source_fence().is_err(),
             "metadata and a tag without real native capability/liveness are not authority"
         );
-        let directory = storage::private_directory(root.path(), false).unwrap();
+        let directory = storage::runtime_directory(root.path(), false).unwrap();
         let older = Capability {
             version: 1,
             identity: private.identity.clone(),
             fingerprint: private.spawn_fingerprint.clone(),
             key,
         };
-        storage::write_new_private(
+        storage::write_new_runtime(
             &directory,
             Path::new(&capability_name(&private.identity)),
             &serde_json::to_vec(&older).unwrap(),
@@ -1343,7 +1343,7 @@ pub(crate) mod tests {
         let root = std::env::current_dir()
             .unwrap()
             .join(format!("target/binding-receipt-{}", uuid::Uuid::new_v4()));
-        storage::private_directory(&root, true).unwrap();
+        storage::runtime_directory(&root, true).unwrap();
         let binding = descriptor(&root);
         let (mut daemon, owner) = DaemonBinding::create(
             &root,
@@ -1401,7 +1401,7 @@ pub(crate) mod tests {
         let root = std::env::current_dir()
             .unwrap()
             .join(format!("target/binding-managed-{}", uuid::Uuid::new_v4()));
-        storage::private_directory(&root, true).unwrap();
+        storage::runtime_directory(&root, true).unwrap();
         let binding = descriptor(&root);
         let generation = GenerationId::new(binding.identity.created_at_unix_ms).unwrap();
         LeaseGuard::reserve(&root, generation)
@@ -1509,7 +1509,7 @@ pub(crate) mod tests {
         )
         .unwrap();
         let name = PathBuf::from(capability_name(&binding.identity));
-        let bytes = storage::read_private(&daemon.directory, &name, 4096).unwrap();
+        let bytes = storage::read_runtime(&daemon.directory, &name, 4096).unwrap();
         let reader: Capability = serde_json::from_slice(&bytes).unwrap();
         drop(reader);
         assert!(root.path().join(&name).exists());
@@ -1535,11 +1535,11 @@ pub(crate) mod tests {
     fn authenticated_binding_capability_failed_publication_cleans_partial_owned_key_and_reports_failure(
     ) {
         let root = storage::private_test_directory();
-        let directory = storage::private_directory(root.path(), false).unwrap();
+        let directory = storage::runtime_directory(root.path(), false).unwrap();
         let name = PathBuf::from("partial.key");
         let owner = CapabilityOwner {
             directory: directory.try_clone().unwrap(),
-            file: storage::open_private_file(&directory, &name, true).unwrap(),
+            file: storage::open_runtime_file(&directory, &name, true).unwrap(),
             name: name.clone(),
         };
         let error = owner
@@ -1554,7 +1554,7 @@ pub(crate) mod tests {
 
         let owner = CapabilityOwner {
             directory: directory.try_clone().unwrap(),
-            file: storage::open_private_file(&directory, &name, true).unwrap(),
+            file: storage::open_runtime_file(&directory, &name, true).unwrap(),
             name: name.clone(),
         };
         #[cfg(windows)]
@@ -1566,7 +1566,7 @@ pub(crate) mod tests {
         .unwrap();
         let error = owner
             .publish(|_| {
-                storage::replace_private(&directory, &name, b"foreign")?;
+                storage::replace_runtime(&directory, &name, b"foreign")?;
                 Err(io::Error::other("fixture publication failure"))
             })
             .err()
@@ -1574,7 +1574,7 @@ pub(crate) mod tests {
         assert!(error.to_string().contains("fixture publication failure"));
         assert!(error.to_string().contains("cleanup failed"));
         assert_eq!(
-            &*storage::read_private(&directory, &name, 4096).unwrap(),
+            &*storage::read_runtime(&directory, &name, 4096).unwrap(),
             b"foreign"
         );
     }
@@ -1599,10 +1599,10 @@ pub(crate) mod tests {
             .unwrap();
             let name = PathBuf::from(capability_name(&binding.identity));
             let lifetime = DeadGenerationLease::acquire(
-                storage::open_private_file(&daemon.directory, Path::new("lifetime"), true).unwrap(),
+                storage::open_runtime_file(&daemon.directory, Path::new("lifetime"), true).unwrap(),
             )
             .unwrap();
-            let bytes = storage::read_private(&daemon.directory, &name, 4096).unwrap();
+            let bytes = storage::read_runtime(&daemon.directory, &name, 4096).unwrap();
             #[cfg(windows)]
             if matches!(replacement, "same-bytes" | "foreign" | "corrupt") {
                 festerm_windows_security::rename_file_noreplace(
@@ -1613,11 +1613,11 @@ pub(crate) mod tests {
                 .unwrap();
             }
             match replacement {
-                "same-bytes" => storage::replace_private(&daemon.directory, &name, &bytes).unwrap(),
+                "same-bytes" => storage::replace_runtime(&daemon.directory, &name, &bytes).unwrap(),
                 "foreign" => {
                     let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
                     value["identity"]["created_at_unix_ms"] = serde_json::json!(999);
-                    storage::replace_private(
+                    storage::replace_runtime(
                         &daemon.directory,
                         &name,
                         &serde_json::to_vec(&value).unwrap(),
@@ -1625,7 +1625,7 @@ pub(crate) mod tests {
                     .unwrap();
                 }
                 "corrupt" => {
-                    storage::replace_private(&daemon.directory, &name, b"corrupt").unwrap()
+                    storage::replace_runtime(&daemon.directory, &name, b"corrupt").unwrap()
                 }
                 #[cfg(unix)]
                 "redirected" => {
@@ -1674,7 +1674,7 @@ pub(crate) mod tests {
         .unwrap();
         let name = PathBuf::from(capability_name(&binding.identity));
         let lease =
-            storage::open_private_file(&daemon.directory, Path::new("lifetime"), true).unwrap();
+            storage::open_runtime_file(&daemon.directory, Path::new("lifetime"), true).unwrap();
         let mut other_identity = binding.identity.clone();
         other_identity.created_at_unix_ms += 1;
         let (_other_daemon, other_owner) = DaemonBinding::create(
@@ -1685,7 +1685,7 @@ pub(crate) mod tests {
         .unwrap();
         lease.lock_exclusive().unwrap();
         let observer =
-            storage::open_private_file(&daemon.directory, Path::new("lifetime"), false).unwrap();
+            storage::open_runtime_file(&daemon.directory, Path::new("lifetime"), false).unwrap();
         assert!(DeadGenerationLease::acquire(observer).is_err());
         assert!(cleanup_dead_capability(
             &daemon.directory,
@@ -1697,7 +1697,7 @@ pub(crate) mod tests {
         assert!(root.path().join(&name).exists());
         drop(lease);
         let observer = DeadGenerationLease::acquire(
-            storage::open_private_file(&daemon.directory, Path::new("lifetime"), false).unwrap(),
+            storage::open_runtime_file(&daemon.directory, Path::new("lifetime"), false).unwrap(),
         )
         .unwrap();
         assert!(cleanup_dead_capability(
@@ -1723,7 +1723,7 @@ pub(crate) mod tests {
             )
             .unwrap();
             assert_eq!(
-                storage::open_private_file(&daemon.directory, &name, false)
+                storage::open_runtime_file(&daemon.directory, &name, false)
                     .unwrap_err()
                     .kind(),
                 io::ErrorKind::NotFound

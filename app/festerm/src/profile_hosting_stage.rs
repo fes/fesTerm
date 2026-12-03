@@ -429,6 +429,20 @@ mod tests {
         assert!(setup_storage::private_directory(&product, false).is_err());
         assert!(setup_storage::private_directory(&legacy, false).is_err());
         std::fs::write(legacy.join("registry.json"), b"legacy evidence").unwrap();
+        let sessiond = festerm_sessiond::prepare_native_runtime(&legacy).unwrap();
+        drop(sessiond);
+        let sessiond =
+            festerm_sessiond::private_storage::runtime_directory(&legacy, false).unwrap();
+        assert_eq!(
+            festerm_sessiond::private_storage::read_runtime(
+                &sessiond,
+                Path::new("registry.json"),
+                64
+            )
+            .unwrap()
+            .as_slice(),
+            b"legacy evidence"
+        );
         let root = product.join("profile-hosts");
         let runtime = root.join("runtime").join("fesTerm").join("sessiond");
         initialize_in(&root, &runtime).unwrap();

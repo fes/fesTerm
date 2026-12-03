@@ -206,12 +206,12 @@ impl SessionControl {
         }
         tx.save()?;
         let namespace = tx.state.namespace.as_ref().ok_or(ControlError::Storage)?;
-        match storage::read_private(&tx.directory, Path::new("host-binding-namespace.json"), 256) {
+        match storage::read_runtime(&tx.directory, Path::new("host-binding-namespace.json"), 256) {
             Ok(bytes)
                 if serde_json::from_slice::<OperationId>(&bytes).ok().as_ref()
                     == Some(namespace) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                storage::write_new_private(
+                storage::write_new_runtime(
                     &tx.directory,
                     Path::new("host-binding-namespace.json"),
                     &serde_json::to_vec(namespace).map_err(|_| ControlError::Storage)?,
@@ -564,10 +564,10 @@ impl SessionControl {
                         Err(error) => return Err(storage_error(error)),
                     },
                     Err(error) if absent && error.kind() == io::ErrorKind::NotFound => {
-                        let directory = storage::private_directory(&binding.runtime_root, false)
+                        let directory = storage::runtime_directory(&binding.runtime_root, false)
                             .map_err(storage_error)?;
                         let name = format!("host-daemon-{}.json", record.generation.get());
-                        match storage::open_private_file(&directory, Path::new(&name), false) {
+                        match storage::open_runtime_file(&directory, Path::new(&name), false) {
                             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
                             Ok(_) => return Err(ControlError::Unknown),
                             Err(error) => return Err(storage_error(error)),
@@ -987,9 +987,9 @@ mod tests {
             let root = storage::private_test_directory();
             let (sessions, mut binding) =
                 release_fixture(root.path(), true, failure != "missing-live");
-            let directory = storage::private_directory(root.path(), false).unwrap();
+            let directory = storage::runtime_directory(root.path(), false).unwrap();
             let lock = if failure == "busy" {
-                let lock = storage::open_private_file(
+                let lock = storage::open_runtime_file(
                     &directory,
                     Path::new("host-daemon-123.lock"),
                     false,
@@ -1004,7 +1004,7 @@ mod tests {
                 binding.principal = PrincipalId::new();
             }
             if failure == "corrupt" {
-                storage::replace_private(&directory, Path::new("host-daemon-123.json"), b"broken")
+                storage::replace_runtime(&directory, Path::new("host-daemon-123.json"), b"broken")
                     .unwrap();
             }
             if failure == "missing-lock-present-lease" {
@@ -1147,9 +1147,9 @@ mod tests {
     #[test]
     fn private_inventory_source_uncertainty_preserves_healthy_authorized_entries() {
         fn native_registry(root: &Path, record: &Record) -> File {
-            let directory = storage::private_directory(root, false).unwrap();
+            let directory = storage::runtime_directory(root, false).unwrap();
             let identity = record.native().unwrap();
-            let lifetime = storage::open_private_file(
+            let lifetime = storage::open_runtime_file(
                 &directory,
                 Path::new(&format!(
                     "lease-{}-{}",
@@ -1159,7 +1159,7 @@ mod tests {
             )
             .unwrap();
             fs2::FileExt::try_lock_exclusive(&lifetime).unwrap();
-            storage::replace_private(
+            storage::replace_runtime(
                 &directory,
                 Path::new("registry.json"),
                 &serde_json::to_vec(&serde_json::json!({"sessions": {
@@ -1368,12 +1368,12 @@ mod tests {
         let root = root();
         let sessions = SessionControl::existing_only(&root).unwrap();
         sessions.binding_namespace().unwrap();
-        let directory = storage::private_directory(&root, false).unwrap();
+        let directory = storage::runtime_directory(&root, false).unwrap();
         for bytes in [
             serde_json::to_vec(&OperationId::new()).unwrap(),
             b"broken".to_vec(),
         ] {
-            storage::replace_private(&directory, Path::new("host-binding-namespace.json"), &bytes)
+            storage::replace_runtime(&directory, Path::new("host-binding-namespace.json"), &bytes)
                 .unwrap();
             assert!(sessions.has_binding_records().is_err());
         }

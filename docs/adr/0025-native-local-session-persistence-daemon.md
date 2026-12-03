@@ -116,6 +116,16 @@ special case. Concretely:
   DACL granting access only to the current user SID on Windows;
   `festerm-sessiond` never listens on a network-reachable port, on any
   platform, as a hard invariant.
+- **Windows runtime directories accept the normal trusted AppData DACL.** An
+  existing sessiond directory may retain an inherited DACL as long as every
+  access grant is limited to the current user, `SYSTEM`, or local
+  `Administrators`. This avoids treating normal Windows servicing/admin access
+  as a reason to reject the user's own LocalAppData state; another ordinary
+  user, service, or group still refuses. The same compatibility rule applies
+  to existing sessiond state files, including registry/lease metadata and
+  lifecycle journals. Newly created private directories and files continue
+  to receive the protected current-user-only DACL, and the named pipe retains
+  its stronger current-user-only access.
 - **Attach policy: single active client, steal-on-reconnect.** Unlike
   tmux's default `attach -A` behavior — which silently multiplexes multiple
   simultaneous clients onto one session, mirroring output and shrinking the
@@ -569,6 +579,9 @@ installer/application cleanup.
   live generation still needs them, and
   `byte_identical_helpers_match_across_read_chunk_boundaries` proves the
   comparison does not depend on how a read is chunked.
+  `inherited_runtime_dacl_allows_only_user_system_and_administrators` proves
+  migrated Windows directories and state files accept the normal trusted
+  LocalAppData principals while refusing a grant to `BUILTIN\Users`.
 - **Native/manual evidence required:** `CP-11` verifies packaged executable
   presence, detach/reattach snapshot recovery, single-client stealing,
   natural-exit and kill cleanup, lifecycle independence, Unix ownership modes,
