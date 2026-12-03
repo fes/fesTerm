@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "f305792feeec9b42640b880f5b1d37f029c795332762f55c33fac50e83ad83d6"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "b307644cc0fddd071c093569695e424bcc7b9a20ac8c2800c88acd392f78d446"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns packaged-update policy, live smoke checks, Finder/menu hooks, and suspend/resume wake detection across macOS, Linux, and Windows.
+Desktop platform integration owns packaged-update policy, native PTY smoke checks, Finder/menu hooks, and suspend/resume wake detection across macOS, Linux, and Windows.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,7 +12,7 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build is allowed to self-update and how install policy is enforced?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install marker for developer, managed, or self-updating builds.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install marker for developer, managed, and self-updating builds.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Builds the update backend and enforces package-vs-developer install behavior.
 
 Evidence:
@@ -46,6 +46,7 @@ Use for: How do Finder opens and menu actions cross into the app?
 
 - [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Maps AppKit menu actions to semantic app commands.
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open-document events until the app drains them.
+- [`register_ui_wake_callback`](../../crates/festerm-macos-window/src/lib.rs) — Replaces the wake callback without leaving stale reentrancy.
 
 Evidence:
 - [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — Callback replacement avoids stale reentrancy and stale wake calls.

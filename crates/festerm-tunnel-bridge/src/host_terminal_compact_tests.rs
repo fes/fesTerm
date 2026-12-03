@@ -13,6 +13,10 @@ const HEADER: usize = 6;
 const CHUNK: usize = 16 * 1024;
 const WIRE_CAP: usize = 8 * 1024 * 1024;
 const RAW_CAP: usize = 32 * 1024 * 1024;
+// Capacity-only synchronous test work may run under an unoptimized, parallel
+// workspace graph. Production recovery keeps its separate 15-second deadlines;
+// deadline/cancellation proofs below inject expiry independently of this bound.
+const CAPACITY_PROOF_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Failure {
@@ -52,7 +56,7 @@ struct Checkpoint {
 impl Checkpoint {
     fn new() -> Self {
         Self {
-            deadline: Cell::new(Instant::now() + Duration::from_secs(15)),
+            deadline: Cell::new(Instant::now() + CAPACITY_PROOF_TIMEOUT),
             cancelled: AtomicBool::new(false),
             checks: Cell::new(0),
             cancel_at: None,

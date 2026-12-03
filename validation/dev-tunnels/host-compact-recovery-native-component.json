@@ -196,6 +196,12 @@
       "job": 144509467435,
       "decoded_log_sha256": "ce6e358157d18fabb168f319e9cc96d91f89432b0727ef6eba2a7d5193c937ed",
       "scope": "Linux native8MiB actualcase completed both capacity checks, then real attach returnedDeadline before ADOPT; exact sender/client CPU phase not established by rawlog. Original073CI remains failed; no retry or production deadline increase."
+    },
+    {
+      "ci_run": 47196602211,
+      "job": 144576352879,
+      "decoded_log_sha256": "9595e984a05e4f656c44cf68e6006a1a67798da4cb7fd7df8381b11e7d9589ca",
+      "scope": "First040 Linux workspace failed the private synchronous rich384 codec proof at its15s testcheckpoint;6542other tests passed. Test-only capacity allowance is now60s; injected deadline/cancel proofs and production15s remain unchanged. Fresh corrected-head CI required; ca8IPA remains unuploaded."
     }
   ],
   "remaining": [
