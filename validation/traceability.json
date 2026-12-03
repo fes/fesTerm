@@ -5158,7 +5158,8 @@
         "a_detected_local_tmux_default_is_applied_when_the_toggle_is_first_enabled",
         "recovery_encoding_failure_categories_preserve_causes",
         "recovery_failure_journal_is_compatible_content_free_and_stop_safe",
-        "recovery_encoding_failure_leaves_candidate_generation_and_output_unchanged"
+        "recovery_encoding_failure_leaves_candidate_generation_and_output_unchanged",
+        "recovered_catalog_without_remote_access_routes_local_profiles_unbound"
       ],
       "manual_scenarios": [
         "CP-05",
@@ -7727,7 +7728,8 @@
         "metadata_recovery_process_exit_boundaries_preserve_originals_and_resume_one_uuid",
         "metadata_recovery_failed_existing_disabled_sync_blocks_initial_publish",
         "metadata_recovery_duplicate_profile_keys_refuse_without_rewriting",
-        "metadata_recovery_refresh_reports_busy_for_held_planned_lock"
+        "metadata_recovery_refresh_reports_busy_for_held_planned_lock",
+        "metadata_recovery_retains_exact_original_and_initializes_only_disabled"
       ],
       "manual_scenarios": [
         "HOSTSETUP-01"
@@ -7766,7 +7768,7 @@
         "Mac HOST20 later first Disable15\u219216 and explicit manual authenticated Enable17 plus postcycle existing I/O are component evidence. The initial online acquisition refusal remains failed; no combined-release claim. Historical Mac\u2192Windows OFF prerequisite was blocked on Windows HOST20 verification after Disable39. A separately attributed genuine signed HOST15-to21 stopped update and Enable40 reached Listening, preserving all27; the first final-scope observation warning remains recorded. The full OFF case subsequently passed on that cohort; no clean first-Enable result or combined-release qualification is inferred.",
         "ADR 0091 simplified automatic maintenance/live export: deterministic regression coverage is separate from pending isolated signed native update, exact-shell Off/On, Desktop/mobile visual and real-service acceptance; prior native results are historical component evidence only.",
         "Catalog Save lifecycle admission covers current Desktop lease across preflight/conditional configuration save/selected catalog CAS, Disabled metadata edits and reductions, stable known-saved partial outcomes and generation-fenced editor acknowledgement. Read-only reconciliation never replays a write; definitely-not-applied intents require fresh explicit opt-in with the same binding. This is implementation coverage, not native GUI/ACL/live-session acceptance or permission to initialize an existing recordless root; ordinary unbound local connections and all existing recovery gates are unchanged.",
-        "Explicit HOST-04 profile-metadata recovery has actual backend/controller/rendered fixtures for read-only review, Cancel/default focus, planned Disabled completion, Busy/partial Resume, duplicate/unknown refusal, root/draft fencing and worker drain/known fact after Cancel. Ordinary setup refuses recordless roots; no ACL repair/adoption/native/cloud/session or automatic On effect is added. Signed Windows GUI/ACL/installed first-setup qualification and owner failure causality remain pending."
+        "Explicit HOST-04 profile-metadata recovery has actual backend/controller/rendered fixtures for read-only review, Cancel/default focus, planned Disabled completion, Busy/partial Resume, duplicate/unknown refusal, root/draft fencing and worker drain/known fact after Cancel. Completed Disabled/unbound recovery selects ordinary local profile use until lifecycle advancement, without creating owner, ACL repair/adoption, native/cloud/session sharing or an automatic On effect. Signed Windows GUI/ACL/installed first-setup qualification and owner failure causality remain pending."
       ]
     },
     {
