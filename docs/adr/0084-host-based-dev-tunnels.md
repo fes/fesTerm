@@ -735,6 +735,15 @@ An initial ADOPTED write failure does not enter this path. This does not retry
 input or attachment, change healthy I/O scheduling, or authorize takeover from
 EOF or a broken pipe alone.
 
+Windows GUI helper staging creates and validates the private runtime root before
+recursive helper/sidecar staging can materialize it with inherited permissions.
+It reuses native runtime initialization: absent components receive protected
+current-user-only permissions; existing unsafe or reparse roots refuse without
+ACL repair. Subsequent starter locks, generation leases, registry publication
+and capability creation retain their existing strict private-storage paths.
+Ordinary legacy fallback policy is unchanged; this does not repair previously
+created unsafe roots or establish native durability under a restrictive Job.
+
 Initial HOST recovery snapshots are a separate transaction from live queued
 bytes. A native probe recovered a valid styled 119×16 screen with no retained
 history or queued input/replies whose existing JSON codec produced 568,056 bytes;

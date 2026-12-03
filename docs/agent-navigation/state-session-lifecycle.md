@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"cited": ["crates/festerm-javascript-session/src/lib.rs", "crates/festerm-sessiond/src/lib.rs", "crates/festerm-tunnel-bridge/src/mobile.rs"], "domain": "state-session-lifecycle", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ded80780f1506146f08bf7ae88df45a4afa289924eee020d4d9dc61b3c2a114a", "state_version": "2"} -->
+<!-- agent-navigation: {"cited": ["crates/festerm-serial/src/lib.rs", "crates/festerm-ssh/src/lib.rs"], "domain": "state-session-lifecycle", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9552cce91b323cef772a1a69732184087d7393505d44cb8d9b1ebd7de0efe1ed", "state_version": "2"} -->
 # State model: Session lifecycle
 
 > Generated candidate model of `crates/festerm-session/src/lib.rs::SessionLifecycle`. States and the
@@ -10,23 +10,26 @@ Domain: [Sessions, PTY, serial, and persistence daemon](sessions.md). States: St
 
 | From | To | Trigger | Evidence |
 | --- | --- | --- | --- |
-| Starting | Running | transport connects after adoption | `crates/festerm-sessiond/src/lib.rs::client_worker`<br>`crates/festerm-tunnel-bridge/src/mobile.rs::run` |
-| Starting | Disconnected | reconnect attempt fails | `crates/festerm-sessiond/src/lib.rs::reconnect_failed` |
-| Running | Stopping | shutdown requested by caller | `crates/festerm-javascript-session/src/lib.rs::request_stop` |
-| Running | Disconnected | daemon or transport closes unexpectedly | `crates/festerm-sessiond/src/lib.rs::client_worker`<br>`crates/festerm-tunnel-bridge/src/mobile.rs::finish` |
-| Running | Exited | remote session exits cleanly | `crates/festerm-sessiond/src/lib.rs::client_worker` |
-| Running | Failed | runtime reports internal failure | `crates/festerm-javascript-session/src/lib.rs::fail` |
-| Disconnected | Starting | reconnect requested after transport loss | `crates/festerm-sessiond/src/lib.rs::try_reconnect_selected` |
+| Starting | Running | connection established and live channel is ready | `crates/festerm-ssh/src/lib.rs::ssh_worker` |
+| Starting | Failed | connect/auth failure before the session runs | `crates/festerm-ssh/src/lib.rs::ssh_failure_with_kind` |
+| Running | Stopping | shutdown requested while running | `crates/festerm-ssh/src/lib.rs::sftp_worker` |
+| Running | Disconnected | transport loss without automatic recovery | `crates/festerm-ssh/src/lib.rs::ssh_worker` |
+| Running | Exited | remote session exits normally | `crates/festerm-ssh/src/lib.rs::ssh_worker` |
+| Running | Failed | terminal failure during the active session | `crates/festerm-ssh/src/lib.rs::ssh_failure_with_kind` |
+| Running | Stopped | reader reports a normal shutdown | `crates/festerm-serial/src/lib.rs::control_worker` |
+| Stopping | Stopped | shutdown cleanup completed | `crates/festerm-ssh/src/lib.rs::sftp_worker` |
+| Disconnected | Starting | manual reconnect requested from disconnected state | `crates/festerm-ssh/src/lib.rs::ssh_worker` |
+| Disconnected | Stopped | user shuts down while disconnected | `crates/festerm-ssh/src/lib.rs::ssh_worker` |
 
 ## Property checks
 
-- FAIL: every state is reachable from Starting (Stopped).
+- PASS: every state is reachable from Starting (all reachable).
 - PASS: terminal states have no outgoing transitions (none).
-- FAIL: every non-terminal state has an exit (Stopping).
-- FAIL: every reachable state can reach a terminal state (Stopping).
+- PASS: every non-terminal state has an exit (none).
+- PASS: every reachable state can reach a terminal state (all can).
 
 ## Coverage
 
-Transitions cite 3 of 18 production files that name a variant. A FAIL
+Transitions cite 2 of 18 production files that name a variant. A FAIL
 or an uncited file means the model may be incomplete, not that the code is wrong.
-Uncited: `app/festerm-mobile/src/live_ssh.rs`, `app/festerm/src/app/gallery.rs`, `app/festerm/src/automation/controller.rs`, `app/festerm/src/automation/mod.rs`, `app/festerm/src/multiplexer_churn.rs`, `app/festerm/src/session_controller.rs`, `app/festerm/src/tabs.rs`, `app/festerm/src/tunnel_reconnect.rs`, `crates/festerm-pty/src/lib.rs`, `crates/festerm-serial/src/lib.rs`, `crates/festerm-session/src/lib.rs`, `crates/festerm-ssh/src/lib.rs`, +3 more.
+Uncited: `app/festerm-mobile/src/live_ssh.rs`, `app/festerm/src/app/gallery.rs`, `app/festerm/src/automation/controller.rs`, `app/festerm/src/automation/mod.rs`, `app/festerm/src/multiplexer_churn.rs`, `app/festerm/src/session_controller.rs`, `app/festerm/src/tabs.rs`, `app/festerm/src/tunnel_reconnect.rs`, `crates/festerm-javascript-session/src/lib.rs`, `crates/festerm-pty/src/lib.rs`, `crates/festerm-session/src/lib.rs`, `crates/festerm-sessiond/src/lib.rs`, +4 more.

@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c9d6366b001e0e5b576b9b55dd248ece5cd7ae4d4c8a4e099d2bbceb2dfbecab"} -->
+<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9a37e79475122b731247ce23f750a8ca8f1fd6478a0924db19e0118123d6f1d8"} -->
 # Sessions, PTY, serial, and persistence daemon
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns the runtime-agnostic session contract, PTY/serial adapters, daemon-backed persistence, and host-control policy around attachment and recovery.
+Owns the runtime-agnostic terminal session contract, PTY/serial backends, daemon-backed persistence, and host-controlled attachment/recovery.
 
 Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
@@ -12,32 +12,32 @@ Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
 Use for: Which lifecycle, queue, and reply rules apply to every backend?
 
-- [`SessionLifecycle`](../../crates/festerm-session/src/lib.rs) — terminal-only lifecycle boundary, with Disconnected intentionally non-terminal
+- [`SessionLifecycle`](../../crates/festerm-session/src/lib.rs) — terminal-only boundary where Disconnected remains non-terminal
 - [`SessionEvent`](../../crates/festerm-session/src/lib.rs) — ordered output, recovery, resize, and lifecycle notifications
-- [`Session`](../../crates/festerm-session/src/lib.rs) — runtime-independent backend contract and terminal reply ownership
+- [`Session`](../../crates/festerm-session/src/lib.rs) — backend contract for I/O, resize, lifecycle, and reply ownership
 
 Evidence:
-- [`automation_epoch_invalidates_on_every_transition`](../../crates/festerm-session/src/lib.rs) — epoch invalidation races with every lifecycle transition
-- [`automation_epoch_transitions_serialize_with_admission`](../../crates/festerm-session/src/lib.rs) — transition ordering is required for safe automation admission
+- [`automation_epoch_invalidates_on_every_transition`](../../crates/festerm-session/src/lib.rs) — shows each transition invalidates the prior automation epoch
+- [`automation_epoch_transitions_serialize_with_admission`](../../crates/festerm-session/src/lib.rs) — proves transition ordering is required before automation admission
 
 Caveats:
 - Events never mutate Terminal directly.
-- SessionLifecycle::Disconnected is not terminal.
+- SessionLifecycle::Disconnected is intentionally not terminal.
 - Backend-owned replies suppress duplicate terminal replies.
 
 ## PTY and serial
 
 Use for: Which concrete backend owns PTY or serial I/O and queue pressure?
 
-- [`LocalPtySession`](../../crates/festerm-pty/src/lib.rs) — local PTY worker with process lifetime and ordered input queueing
-- [`SerialSession`](../../crates/festerm-serial/src/lib.rs) — serial device adapter and stop ordering for lost-port failures
+- [`LocalPtySession`](../../crates/festerm-pty/src/lib.rs) — local PTY worker with bounded event and command queues
+- [`SerialSession`](../../crates/festerm-serial/src/lib.rs) — serial device adapter with stop ordering for lost-port failures
 
 Evidence:
-- [`automation_reservation_preserves_order_and_releases_cancelled_slots`](../../crates/festerm-pty/src/lib.rs) — automation reservations stay ordered under cancellation
-- [`automation_epoch_closes_when_serial_stop_event_is_lost`](../../crates/festerm-serial/src/lib.rs) — serial sessions cannot leave automation admitted on lost stop
+- [`automation_reservation_preserves_order_and_releases_cancelled_slots`](../../crates/festerm-pty/src/lib.rs) — proves reservation ordering and cancellation under PTY automation
+- [`automation_epoch_closes_when_serial_stop_event_is_lost`](../../crates/festerm-serial/src/lib.rs) — proves lost stop events cannot leave automation admitted
 
 Caveats:
-- Output can be coalesced behind backpressure before queue room is available.
+- Output can be coalesced behind backpressure until queue room is available.
 - Resize acknowledgements are generation-tagged when supported.
 - A lost stop event must never leave automation admitted.
 
@@ -49,7 +49,7 @@ Use for: How does the daemon persist, reconnect, and recover named sessions?
 - [`mirror_terminal_output`](../../crates/festerm-sessiond/src/main.rs) — backend-owned recovery terminal drains mirrored bytes into Terminal
 
 Evidence:
-- [`native_discovery_churn_reconnect_pins_generation_and_explicit_registry`](../../crates/festerm-sessiond/tests/native_daemon.rs) — generation pinning and reconnect semantics under churn
+- [`native_discovery_churn_reconnect_pins_generation_and_explicit_registry`](../../crates/festerm-sessiond/tests/native_daemon.rs) — generation pinning and reconnect semantics under discovery churn
 - [`native_ssh_remote_sessiond_adopts_snapshot_and_reattaches_same_live_generation`](../../crates/festerm-sessiond/tests/remote_ssh.rs) — remote attach and recovery stay on the live generation
 
 Caveats:
@@ -62,11 +62,11 @@ Caveats:
 Use for: How does the app apply output, resize, and recovery events in wire order?
 
 - [`SessionController`](../../app/festerm/src/session_controller.rs) — app-owned terminal writer with pending input and generation tracking
-- [`pump_session_events`](../../app/festerm/src/session_controller.rs) — drains a SessionEvent stream and applies output and resize in order
+- [`pump_session_events`](../../app/festerm/src/session_controller.rs) — drains SessionEvent streams and applies output and resize in order
 
 Evidence:
-- [`native_daemon_snapshot_matches_fresh_terminal_after_large_output`](../../crates/festerm-sessiond/tests/native_daemon.rs) — large-output recovery stays consistent with the live terminal
-- [`invalid_remote_snapshots_never_adopt_or_displace_the_live_session`](../../crates/festerm-sessiond/tests/remote_ssh.rs) — recovery payloads are rejected before terminal state mutates
+- [`native_daemon_snapshot_matches_fresh_terminal_after_large_output`](../../crates/festerm-sessiond/tests/native_daemon.rs) — large-output recovery matches the fresh live terminal state
+- [`invalid_remote_snapshots_never_adopt_or_displace_the_live_session`](../../crates/festerm-sessiond/tests/remote_ssh.rs) — invalid recovery payloads are rejected before terminal state mutates
 
 Caveats:
 - terminal_replies_owned_by_backend blocks duplicate forwarding.
@@ -79,11 +79,10 @@ Use for: How are daemon-side attachment, policy, and catalog guarantees enforced
 
 - [`SessionControl`](../../crates/festerm-sessiond/src/host_control.rs) — daemon-side registration, exact-generation attachment, and lease publication
 - [`CatalogProfileSnapshot`](../../crates/festerm-sessiond/src/catalog_cas.rs) — preflight profile snapshot used before reconciliation and publication
-- [`CatalogMetadataObservation`](../../crates/festerm-sessiond/src/orphan_catalog.rs) — read-only orphan catalog probe that refuses authority and writes
 
 Evidence:
-- [`shared_profile_catalog_is_advertised_while_stopped_and_fences_old_revisions`](../../crates/festerm-sessiond/tests/host_control.rs) — catalog publication and revision fencing hold across stop and attach transitions
-- [`native_attach_publication_waits_for_fresh_policy_without_replaying_attachment`](../../crates/festerm-sessiond/tests/host_control.rs) — publication waits for fresh policy before any durable attachment effect
+- [`shared_profile_catalog_is_advertised_while_stopped_and_fences_old_revisions`](../../crates/festerm-sessiond/tests/host_control.rs) — catalog publication and revision fencing hold during stop and attach transitions
+- [`native_attach_publication_waits_for_fresh_policy_without_replaying_attachment`](../../crates/festerm-sessiond/tests/host_control.rs) — publication waits for fresh policy before durable attachment effects
 
 Caveats:
 - Exact generation and binding identity must match native authority before any state change.

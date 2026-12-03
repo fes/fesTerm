@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "14db73551135ffe7f6704411dd4e5b866df6cdbbbbe7608c95366a46cb220af0"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c965c79440aff61579c382d8ebbfaa937c950726d98e2cf029e7bc8f7126f1fd"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native OS hooks, packaged update gates, and live smoke checks that connect the app to real machine events.
+Desktop platform integration owns native OS hooks, packaged update gates, and live smoke checks that bridge the app to host events and install policy.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,8 +12,8 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build is allowed to self-update, and what install gate is enforced?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that decides whether self-update is allowed.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Runs update checks, downloads, and install transitions.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that decides if a binary can install updates.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Runs checks, downloads, and install transitions for packaged builds.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Self-updating builds refuse install without a verification key.
@@ -44,7 +44,7 @@ Caveats:
 
 Use for: How do Finder opens and menu actions cross into the app?
 
-- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Maps AppKit menu actions to the app’s semantic commands.
+- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Maps AppKit menu actions to the app's semantic commands.
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open events until the app drains them.
 
 Evidence:
