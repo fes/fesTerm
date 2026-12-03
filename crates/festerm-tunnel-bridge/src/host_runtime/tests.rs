@@ -958,6 +958,32 @@ fn native_runtime_end_outcome_diagnostics_are_content_free_and_variant_exact() {
 }
 
 #[cfg(unix)]
+fn independent_static_policy(auth: &Fixture) -> Arc<Policy> {
+    Arc::new(Policy(Arc::new(tokio::sync::Mutex::new(
+        OwnerVerifier::from_protected_permissions(auth.policy.clone(), &[auth.key.public_key()])
+            .unwrap(),
+    ))))
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn native_runtime_static_route_policy_preserves_authority_without_shared_contention() {
+    let auth = Fixture::new();
+    let held = auth.source.0.clone().lock_owned().await;
+    assert!(matches!(
+        auth.source.current_policy(),
+        Err(ContractError::Busy)
+    ));
+    let independent = independent_static_policy(&auth);
+    let guard = independent.current_policy().unwrap();
+    let host_control::PolicyView::Owner(current) = guard.view() else {
+        panic!("owner policy required")
+    };
+    assert_eq!(current.policy(), &auth.policy);
+    assert_eq!(current.policy(), held.policy());
+}
+
+#[cfg(unix)]
 impl NativeRuntimeFixture {
     fn client_context(&self) -> crate::host_client::ApprovedContext {
         let public = self.auth.ssh_key.public_key().to_openssh().unwrap();
@@ -1814,8 +1840,15 @@ impl NativeRuntimeFixture {
     }
 
     async fn stream(&mut self, role: StreamRole) -> (ClientConnection, ConnectionPermit) {
+        self.stream_on_runtime(role, self.runtime.clone()).await
+    }
+
+    async fn stream_on_runtime(
+        &mut self,
+        role: StreamRole,
+        runtime: Arc<HostRuntime<Policy>>,
+    ) -> (ClientConnection, ConnectionPermit) {
         let (client, stream, ssh) = self.auth.pair().await;
-        let runtime = self.runtime.clone();
         let role_label = match &role {
             StreamRole::Control => "control",
             StreamRole::Terminal => "terminal",
@@ -3162,23 +3195,37 @@ async fn native_authenticated_runtime_takeover_waits_for_adoption_and_fences_old
         .unwrap()
         .spawn()
         .unwrap();
-    let (client, permit) = fixture.stream(StreamRole::Terminal).await;
+    // This probe qualifies generation refusal, not cross-connection policy-lock
+    // contention. The live writer keeps its original policy source; an exact
+    // independently verified static copy prevents its brief reads from turning
+    // this stale-generation probe into a legitimate Busy refusal.
+    let stale_runtime = Arc::new(HostRuntime::new(
+        fixture.native.control(),
+        independent_static_policy(&fixture.auth),
+    ));
+    let (client, permit) = fixture
+        .stream_on_runtime(StreamRole::Terminal, stale_runtime)
+        .await;
     let mut stale = target.clone();
     stale.generation = GenerationId::new(target.generation.get() + 1).unwrap();
-    assert!(matches!(
-        crate::host_terminal::establish(
-            client,
-            permit,
-            fixture.binding(),
-            OperationId::new(),
-            stale,
-            AttachmentId::new(),
-            false,
-            &CancellationToken::new(),
-        )
-        .await,
-        Err(Error::Refused(Refusal::Stale))
-    ));
+    let stale_result = crate::host_terminal::establish(
+        client,
+        permit,
+        fixture.binding(),
+        OperationId::new(),
+        stale,
+        AttachmentId::new(),
+        false,
+        &CancellationToken::new(),
+    )
+    .await;
+    let Err(observed) = stale_result else {
+        panic!("stale generation unexpectedly admitted")
+    };
+    assert!(
+        matches!(&observed, Error::Refused(Refusal::Stale)),
+        "stale generation refusal: {observed:?}"
+    );
     let mut candidate = fixture.pending(target, AttachmentId::new(), true).await;
     candidate.take_snapshot().unwrap();
     old.input(b"before-adoption\n").unwrap();
