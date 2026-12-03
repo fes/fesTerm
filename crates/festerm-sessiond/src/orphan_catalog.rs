@@ -308,12 +308,14 @@ mod tests {
     #[test]
     fn orphan_catalog_probe_busy_keeps_existing_journal_and_lock() {
         let (_root, control) = fixture(&State::default());
+        let before = snapshot(&control.root);
         let tx = control
             .transaction_with_initialization(false)
             .unwrap()
             .unwrap();
-        unchanged(&control, Err(ControlError::Busy));
+        assert_eq!(control.observe_catalog_metadata(), Err(ControlError::Busy));
         drop(tx);
+        assert_eq!(snapshot(&control.root), before);
         unchanged(
             &control,
             Ok(CatalogMetadataObservation::ProfileMetadataOnly { profile_count: 0 }),

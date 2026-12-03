@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ad91ccb1c50e64291a04038eba0e2bba43764762d4a72a764e62fa31807b50b3"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "f7ca1ac14b8327a71f581db12bea3aa5a91852cd2f854b8fd51ff90874791598"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns host-local consent, exact tunnel discovery, rooted file transfer policy, and SSH-backed PowerShell over explicit trust boundaries.
+Owns host-local consent, exact tunnel discovery, rooted file transfer policy, and SSH-backed PowerShell trust boundaries for hosted dev tunnels and enterprise profiles.
 
 Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experiment.md), [docs/dev-tunnel-files-protocol.md](../../docs/dev-tunnel-files-protocol.md), [docs/remote-observation-protocol.md](../../docs/remote-observation-protocol.md), [docs/powershell-enterprise.md](../../docs/powershell-enterprise.md), [docs/host-release-artifacts.md](../../docs/host-release-artifacts.md), [docs/adr/0084-host-based-dev-tunnels.md](../../docs/adr/0084-host-based-dev-tunnels.md)
 
@@ -12,16 +12,16 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 
 Use for: Which host settings and policy are approved before remote access or file roots are enabled?
 
-- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — approved desktop host settings and protected file policy before enable
+- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — approved desktop settings and file-root policy before enable
 - [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — provider-authenticated ordinary policy and readiness refresh
 
 Evidence:
-- [`host_desktop_consent_atomically_binds_settings_and_exact_snapshot`](../../crates/festerm-host-setup/src/lifecycle.rs) — rejects stale snapshots and drift when consent is approved
-- [`readiness_diagnostic_is_bounded_per_static_reason_without_tick_noise`](../../crates/festerm-host-setup/src/ordinary.rs) — coalesces repeated readiness warnings to one event per reason
+- [`host_enable_requires_exact_foreground_settings_and_binds_the_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — rejects stale snapshots and binds the exact approved ticket
+- [`readiness_diagnostic_is_bounded_per_static_reason_without_tick_noise`](../../crates/festerm-host-setup/src/ordinary.rs) — coalesces repeated readiness warnings to one event
 
 Caveats:
-- Settings must be re-confirmed after changes before runtime continues.
-- Ordinary access requires approved policy, not just identity.
+- Settings must be re-confirmed after drift before runtime continues.
+- Ordinary access requires verified provider ownership, not just identity.
 
 ## Discovery binding
 
@@ -32,6 +32,7 @@ Use for: Which exact host endpoint and live inventory is selected for a hosted s
 
 Evidence:
 - [`changed_inventory_is_published_and_periodic_discovery_continues`](../../app/festerm/src/discovery.rs) — publishes real inventory changes and keeps polling alive
+- [`native_inventory_keeps_same_name_sessions_in_their_exact_roots`](../../app/festerm/src/discovery.rs) — keeps sessions tied to their exact runtime roots
 
 Caveats:
 - Selection must match the exact host label and current binding.
@@ -45,7 +46,8 @@ Use for: Which file roots are allowed, and how are escapes and writes blocked?
 - [`Filesystem`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — opens only rooted directories and blocks escaping writes
 
 Evidence:
-- [`rooted_files_enumerate_stream_and_refuse_escape_and_read_only_writes`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — rejects escape paths and read-only writes
+- [`rooted_files_refuse_symlink_escape`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — rejects symlink escape attempts in the rooted namespace
+- [`rooted_files_refuse_windows_junction_escape`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — rejects Windows junction escape attempts
 
 Caveats:
 - Allowed roots never follow reparse links outside the configured union.
@@ -60,7 +62,23 @@ Use for: How does enterprise PowerShell run over explicit SSH trust and PSRP?
 
 Evidence:
 - [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — validates a round-trip PSRP session over an explicit SSH subsystem
+- [`assert_host_call_rejection_is_bounded_and_session_survives`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — proves rejected host calls stay bounded without invalidating the session
 
 Caveats:
 - SSH uses explicit host-key trust and no PTY or shell fallback.
 - Structured PSRP only runs over the authenticated stream.
+
+## Host catalogs
+
+Use for: How are exact local profile catalogs and host registration kept consistent with consent?
+
+- [`Request`](../../crates/festerm-host-setup/src/local_profiles.rs) — exact saved profile selection and local start gate
+- [`CatalogRegistration`](../../crates/festerm-host-setup/src/catalog_registration.rs) — catalog metadata mutation under the lifecycle lease
+
+Evidence:
+- [`local_catalog_remote_off_disabled_host_create_reuse_unshare_and_restore_same_generation`](../../crates/festerm-host-setup/src/local_profiles.rs) — proves local catalog generation is exact and survives remote-off state transitions
+- [`catalog_registration_known_save_survives_cancel_and_catalog_cas_failure`](../../crates/festerm-host-setup/src/catalog_registration.rs) — retains the exact saved catalog fact through cancel and CAS uncertainty
+
+Caveats:
+- Catalog writes must preserve the lifecycle epoch and exact prior snapshot.
+- Local start checks refuse stale or unknown authority rather than silently reusing state.
