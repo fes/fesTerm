@@ -690,7 +690,9 @@ automatic helper deployment and daemon hot handoff remain out of scope.
 - **Invariants introduced or changed:** proposed separate network bridge;
   daemon stays local-only and owns PTY/recovery lifetime; exact session/host
   targeting; bounded network decode and queues; secrets stay outside ordinary
-  metadata; remote links never become client-local file authority.
+  metadata; remote links never become client-local file authority. The
+  sessiond inherited-ACL compatibility rule changes only local Windows state
+  admission, not bridge commands, GUI actions, or manual tunnel scenarios.
 - **GUI/action edges affected:** `TUNNEL-01`/`02`/`03`/`05`/`06`/`07`/`08`/`09`/`10`,
   `TERM-05` and `TERM-08` have restricted experimental implementation and partial automated evidence;
   `TUNNEL-04` remains deferred/unavailable. Existing local/SSH ownership and close semantics are
