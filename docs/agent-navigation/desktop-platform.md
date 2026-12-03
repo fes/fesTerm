@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "95d1608e3e510fc368e0d11c00fc6a19f633f70b1a978c8457b202586001b6be"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "f305792feeec9b42640b880f5b1d37f029c795332762f55c33fac50e83ad83d6"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native OS hooks, packaged update safety, and live smoke checks that bridge Finder/menu events, wake signals, and install policy to the app.
+Desktop platform integration owns packaged-update policy, live smoke checks, Finder/menu hooks, and suspend/resume wake detection across macOS, Linux, and Windows.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,12 +12,12 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build is allowed to self-update and how install policy is enforced?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that limits self-updating installs to packaged releases.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Runs checks and enforces package vs developer install behavior.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install marker for developer, managed, or self-updating builds.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Builds the update backend and enforces package-vs-developer install behavior.
 
 Evidence:
-- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Self-updating builds refuse installs without a verification key.
-- [`package_managers_can_check_but_cannot_install`](../../app/festerm/src/updates.rs) — Managed installs remain check-only and never install.
+- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Self-updating builds refuse install without a verification key.
+- [`package_managers_can_check_but_cannot_install`](../../app/festerm/src/updates.rs) — Managed installs can check for updates but never install them.
 
 Caveats:
 - Developer builds disable checks by design.
@@ -29,7 +29,7 @@ Caveats:
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY and native viewport smoke flow in the app event loop.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Parses env, verifies one smoke mode, and resolves the result path.
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Parses the smoke env, validates one mode, and resolves the result path.
 
 Evidence:
 - [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — OS-input smoke requires real PTY input and focus, not startup text alone.
@@ -48,8 +48,8 @@ Use for: How do Finder opens and menu actions cross into the app?
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open-document events until the app drains them.
 
 Evidence:
-- [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — Callback replacement avoids stale reentrancy.
-- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Finder URLs are converted to bounded filesystem paths.
+- [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — Callback replacement avoids stale reentrancy and stale wake calls.
+- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Finder file URLs are converted to bounded filesystem paths.
 
 Caveats:
 - Finder opens are buffered until the app drains them.
@@ -65,7 +65,7 @@ Use for: Which resume events wake the app or count as a loss?
 
 Evidence:
 - [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Linux treats resume as the only wake edge and ignores suspend.
-- [`automatic_and_user_visible_resume_events_wake`](../../crates/festerm-windows-power/src/lib.rs) — Automatic and user-visible resumes wake the app.
+- [`automatic_and_user_visible_resume_events_wake`](../../crates/festerm-windows-power/src/lib.rs) — Automatic and user-visible resume broadcasts wake the app.
 
 Caveats:
 - Resume is wake; suspend is intentionally ignored.

@@ -9068,6 +9068,18 @@ binaries and actual model encoding facts are separately pinned in the component
 record; earlier native results are not attributed to later fixture changes.
 First fixture compiler and assertion-style lint failures remain retained.
 
+The first fresh CI on source07387878 failed four unoptimized 8 MiB deadline
+checks: portable encoding on Linux/macOS, the Mac native case's prelaunch
+capacity check, and Linux's actual attachment. Those failures remain retained;
+4 KiB and 512 KiB native cases passed on both platforms. One isolated Mac
+release-profile 8 MiB case then passed with optimized test/helper/child and
+unchanged production 15-second deadlines. The capacity-only helper now has a
+separate finite 60-second test budget; the existing native CI job uses a coherent
+optimized graph. Fresh CI for that adjustment is still required. About one-second
+samples observed a maximum combined RSS of 154,704 KiB across the exact owned
+test/helper/child identities; these are sampled observations, not true peaks,
+full process-tree CPU, an RSS quota or complete resource qualification.
+
 Explicit production constructors select Compact32 before quota aliases or Files
 preparation; generic defaults stay Legacy8. Validate the same one-snapshot and
 client counters across foreground, account and background workers, including

@@ -1117,8 +1117,13 @@ mod native_routes {
         .unwrap();
         decoder.end().unwrap();
         assert!(charges.estimated_storage_bytes() <= 64 * 1024 * 1024);
+        // Capacity/encoding proof, including the portable unoptimized suite:
+        // this finite fixture budget is not a production latency promise.
+        // Actual native attachment still uses its unchanged 15-second deadlines
+        // and is checked by CI's optimized helper/client/server graph.
+        const CAPACITY_PROOF_DEADLINE: Duration = Duration::from_secs(60);
         let guard =
-            snapshot::Guard::new(std::time::Instant::now() + Duration::from_secs(15), &|| {
+            snapshot::Guard::new(std::time::Instant::now() + CAPACITY_PROOF_DEADLINE, &|| {
                 false
             });
         let frame = snapshot::encode(

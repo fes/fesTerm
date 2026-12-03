@@ -98,6 +98,33 @@
         "estimated_storage_bytes": 33331696
       },
       "result": "1 passed; actual child output, full384x90 primary/alternate styles and ordered retained history before ADOPT/Resize; same PID/generation/grant, exact pending ticket, writer+1, old local displacement/no replay, fresh I/O, later120x40 Resize, normal owned root/helper closure and original actors preserved."
+    },
+    {
+      "case": "optimized actual HostRuntime public OS-local8MiB profile history",
+      "source_head": "07387878f8cc886867e647def85b5cd12bbd8a72",
+      "build_profile": "release; test/helper/child all optimized",
+      "binary_sha256": "7e831b393ff99b253b842fa75dca8e6689f64829ed44647dd912217673ac2a08",
+      "test_source_sha256": "2dc13cd7d8061e83dd1b2013f1bae215df4d771ebfd6104ae1ef5e4e6606d016",
+      "adapter_source_sha256": "5220d3c1e3acac3fd6bfea1efe06b3c24ea0389a920d1bf40b45265e48a718e4",
+      "helper_sha256": "908401ad16648fd4cf75d5d44cb28a5bee7208c1d0e18b2fedde6c4207009436",
+      "child_sha256": "3540ccb500261c431c570d2219fd49eb0692e9ba0e6e3c6028ae6142cd70bc90",
+      "raw_sha256": "d60bbcc561683845f775db3938e8977c2c2f532bad6cfd5c99642bc18129c29e",
+      "result_receipt_sha256": "0d08b1b1c9362e8e0f16750b68c410b0ce50a4e27009ce8692a0fe5c82a82e39",
+      "result": "1 passed;16.25s whole test/16.735s outer. Same full384x90 screens/styles/7834orderedlines/8387960chargedhistory beforeADOPT, identity/grant/ticket/writer+1/noReplay/I/O/120Resize and owned closure; production15s deadlines unchanged. One Mac component result, not a cross-platform latency guarantee.",
+      "sampled_resources": {
+        "samples": 17,
+        "interval_seconds_approximate": 1,
+        "test_max_rss_kib": 113456,
+        "native_helper_max_rss_kib": 39280,
+        "pty_child_max_rss_kib": 1968,
+        "maximum_same_sample_sum_rss_kib": 154704,
+        "last_sampled_cpu_seconds": {
+          "test": 11.41,
+          "native_helper": 0.23,
+          "pty_child": 0.05
+        },
+        "scope": "Exact owned PID/parent/birth/path observations; sampled maxima/last CPU, not OS high-water, fulltreeCPU, RSSquota or GUI/GPU/physical qualification."
+      }
     }
   ],
   "actual_native_history": {
@@ -145,14 +172,39 @@
     {
       "raw_sha256": "e21caae3d76f45f74302e078ff6f97d264111dcaa35746a65eb26557f0daecae",
       "scope": "First8MiB portable shape passed; strict int_plus_one rejected an explicit raw cap assertion style. Equivalent comparison fixed, exact portable and strict passed; no cap relaxation."
+    },
+    {
+      "ci_run": 47178102553,
+      "job": 144509467360,
+      "decoded_log_sha256": "c6e0c37809cd43c9f5171ef349c16b3be8c3972f7ee7a6008598fd678679ab9f",
+      "scope": "Linux workspace portable8MiB capacity proof hit fresh15s testencoder guard. Original073CI remains failed; no retry or production deadline increase."
+    },
+    {
+      "ci_run": 47178102553,
+      "job": 144509467377,
+      "decoded_log_sha256": "e301126012bffabbce4ff5adbb49aa3cf77e7325c3b2f1a2bc5e1fa51090167b",
+      "scope": "Mac workspace portable8MiB capacity proof hit fresh15s testencoder guard. Original073CI remains failed; no retry or production deadline increase."
+    },
+    {
+      "ci_run": 47178102553,
+      "job": 144509467411,
+      "decoded_log_sha256": "d127a15befffc2332b47d7df36f05ccbaa51abd503026ede9bfda4cda20d6b34",
+      "scope": "Mac native8MiB case stopped at capacity helper before native creation; encoder testguard expired. Original073CI remains failed; no retry or production deadline increase."
+    },
+    {
+      "ci_run": 47178102553,
+      "job": 144509467435,
+      "decoded_log_sha256": "ce6e358157d18fabb168f319e9cc96d91f89432b0727ef6eba2a7d5193c937ed",
+      "scope": "Linux native8MiB actualcase completed both capacity checks, then real attach returnedDeadline before ADOPT; exact sender/client CPU phase not established by rawlog. Original073CI remains failed; no retry or production deadline increase."
     }
   ],
   "remaining": [
     "Fresh applicable CI and full host-setup controller/provider service qualification",
     "Actual desktop GUI and mobile rendering/layout",
-    "Release-like CPU/RSS/old-new-model/GPU overlap and other native history shapes beyond controlled short-line cases",
+    "Full peak CPU/RSS/old-new-model/GPU overlap across platforms; one optimized component sampled observation does not close these gates",
     "Physical mobile unavailable; no acceptance waiver",
     "Full #1013 and combined-release acceptance"
   ],
-  "aggregate_evidence_scope": "Original three-case aggregate only; later actual-runtime and local-history cases each retain their own pinned result receipt."
+  "aggregate_evidence_scope": "Original three-case aggregate only; later actual-runtime and local-history cases each retain their own pinned result receipt.",
+  "helper_pins_scope": "Common helper/child pins apply to the first seven cases; the optimized case records its rebuilt helpers separately."
 }
