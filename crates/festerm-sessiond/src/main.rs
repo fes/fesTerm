@@ -1344,7 +1344,13 @@ fn run_start_prepared(
             let registry = diagnostic
                 .registration_result(RegistrationOperation::RegistryRead, load_registry())?;
             if let Some(record) = registry.sessions.get(&name) {
-                if record.pid == daemon_pid {
+                if starter_registration_is_ready(
+                    &runtime_root,
+                    record,
+                    &name,
+                    daemon_pid,
+                    generation,
+                )? {
                     return Ok(record.clone());
                 }
             }
@@ -1398,6 +1404,31 @@ fn run_start_prepared(
         name, record.pid, record.socket, record.shell
     );
     Ok(())
+}
+
+// Kept separate so startup readiness can be exercised without launching a daemon.
+fn starter_registration_is_ready(
+    root: &Path,
+    record: &SessionRecord,
+    name: &str,
+    daemon_pid: u32,
+    generation: u128,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    if record.name != name
+        || record.pid != daemon_pid
+        || record.created_at_unix_ms != generation
+        || record.protocol_version != festerm_sessiond::PROTOCOL_VERSION
+        || record.snapshot_schema_version != festerm_sessiond::RECOVERY_SNAPSHOT_SCHEMA_VERSION
+        || !validate_generation_endpoint(root, record)?
+    {
+        return Ok(false);
+    }
+    Ok(festerm_sessiond::daemon_generation_is_live(
+        root,
+        record.pid,
+        record.created_at_unix_ms,
+        &record.socket,
+    )?)
 }
 
 fn run_daemon(
@@ -8138,6 +8169,63 @@ mod tests {
         fixture.assert_removed(&record);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_gui_staging_keeps_later_registry_and_locks_private() {
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let package = fixture.path().join("package.exe");
+        fs::write(&package, b"fixture helper, never executed").unwrap();
+        let root = fixture.path().join("runtime/sessiond");
+        festerm_sessiond::stage_windows_daemon(&package, &root).unwrap();
+        assert!(private_runtime_directory(&root).unwrap().is_some());
+        let start = lock_session_file(&root, "fixture", "start").unwrap();
+        let daemon = lock_session_file(&root, "fixture", "daemon").unwrap();
+        assert!(festerm_windows_security::is_current_user_only(&start).unwrap());
+        assert!(festerm_windows_security::is_current_user_only(&daemon).unwrap());
+        let access = open_registry_lock_file_in(&root).unwrap();
+        assert!(
+            access.directory.is_some(),
+            "never use the legacy file-creation fallback"
+        );
+        assert!(festerm_windows_security::is_current_user_only(&access.lock_file).unwrap());
+        drop(access);
+        let registry = SessionRegistry::default();
+        write_registry_at(&root.join("registry.json"), &registry).unwrap();
+        let directory = festerm_sessiond::private_storage::private_directory(&root, false).unwrap();
+        let file = festerm_sessiond::private_storage::open_private_file(
+            &directory,
+            Path::new("registry.json"),
+            false,
+        )
+        .unwrap();
+        assert!(festerm_windows_security::is_current_user_only(&file).unwrap());
+        assert!(load_registry_in(&root, || {}).unwrap().sessions.is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_private_staged_root_refuses_inherited_registry_lock_unchanged() {
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let package = fixture.path().join("package.exe");
+        fs::write(&package, b"fixture helper, never executed").unwrap();
+        let root = fixture.path().join("runtime/sessiond");
+        festerm_sessiond::stage_windows_daemon(&package, &root).unwrap();
+        let path = root.join("registry.lock");
+        fs::write(&path, b"retained lock bytes").unwrap();
+        let file = File::open(&path).unwrap();
+        assert!(!festerm_windows_security::is_current_user_only(&file).unwrap());
+        let before = festerm_windows_security::security_metadata(&file).unwrap();
+        let identity = festerm_windows_security::file_identity(&file).unwrap();
+        assert!(open_registry_lock_file_in(&root).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"retained lock bytes");
+        assert_eq!(
+            festerm_windows_security::file_identity(&file).unwrap(),
+            identity
+        );
+        assert!(festerm_windows_security::security_metadata_matches(&file, &before).unwrap());
+        assert!(!root.join("registry.json").exists());
+    }
+
     #[test]
     fn private_registry_snapshot_read_does_not_pin_publication_lock() {
         let fixture = festerm_sessiond::private_storage::private_test_directory();
@@ -8532,6 +8620,122 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).unwrap();
         }
+    }
+
+    #[test]
+    fn starter_registration_refuses_cleanup_tombstone_without_live_generation_lease() {
+        let fixture = GenerationFixture::new();
+        let record = fixture.record("starter-cleanup-tombstone", 123);
+        let lease = fixture.artifacts(&record, false);
+        let retained = serde_json::to_vec(&record).unwrap();
+        // Cleanup may preserve a row after a pre-Ready failure, while the
+        // lifetime lease has already been released. The PID can still be live.
+        assert!(!festerm_sessiond::daemon_generation_is_live(
+            &fixture.0,
+            record.pid,
+            record.created_at_unix_ms,
+            &record.socket,
+        )
+        .unwrap());
+        let ready = starter_registration_is_ready(
+            &fixture.0,
+            &record,
+            &record.name,
+            record.pid,
+            record.created_at_unix_ms,
+        )
+        .unwrap();
+        assert_eq!(serde_json::to_vec(&record).unwrap(), retained);
+        assert!(generation_lease_path(&fixture.0, &record).exists());
+        drop(lease);
+        assert!(
+            !ready,
+            "a retained cleanup row without a held generation lease is not Ready"
+        );
+    }
+
+    #[test]
+    fn starter_registration_requires_exact_identity_and_held_generation_lease() {
+        let fixture = GenerationFixture::new();
+        let record = fixture.record("starter-exact-ready", 123);
+        let lease = fixture.artifacts(&record, true);
+        let ready = |candidate: &SessionRecord| {
+            starter_registration_is_ready(
+                &fixture.0,
+                candidate,
+                &record.name,
+                record.pid,
+                record.created_at_unix_ms,
+            )
+            .unwrap()
+        };
+        assert!(ready(&record), "exact held generation must be accepted");
+        let mut changed = record.clone();
+        changed.name = "different-name".into();
+        assert!(!ready(&changed));
+        changed = record.clone();
+        changed.pid += 1;
+        assert!(!ready(&changed));
+        changed = record.clone();
+        changed.created_at_unix_ms += 1;
+        assert!(!ready(&changed));
+        changed = record.clone();
+        changed.protocol_version = 0;
+        assert!(!ready(&changed));
+        changed = record.clone();
+        changed.snapshot_schema_version = 0;
+        assert!(!ready(&changed));
+        let other_root = GenerationFixture::new();
+        assert!(
+            !starter_registration_is_ready(
+                &other_root.0,
+                &record,
+                &record.name,
+                record.pid,
+                record.created_at_unix_ms,
+            )
+            .unwrap_or(false),
+            "a different root cannot supply the matching lifetime lease"
+        );
+        FileExt::unlock(&lease).unwrap();
+        assert!(!ready(&record), "released generation is no longer Ready");
+        assert!(generation_lease_path(&fixture.0, &record).exists());
+    }
+
+    #[test]
+    fn starter_registration_refuses_legacy_endpoint_without_changing_legacy_liveness() {
+        let fixture = GenerationFixture::new();
+        let mut record = fixture.record("starter-legacy-endpoint", 123);
+        let lease = fixture.artifacts(&record, true);
+        #[cfg(unix)]
+        {
+            record.socket = fixture
+                .0
+                .join(format!("{}.sock", record.name))
+                .to_string_lossy()
+                .into_owned();
+        }
+        #[cfg(windows)]
+        {
+            record.socket = session_pipe_name(&record.name);
+        }
+        assert!(festerm_sessiond::daemon_generation_is_live(
+            &fixture.0,
+            record.pid,
+            record.created_at_unix_ms,
+            &record.socket,
+        )
+        .unwrap());
+        assert!(!starter_registration_is_ready(
+            &fixture.0,
+            &record,
+            &record.name,
+            record.pid,
+            record.created_at_unix_ms,
+        )
+        .unwrap());
+        assert!(generation_lease_path(&fixture.0, &record).exists());
+        drop(lease);
     }
 
     #[test]

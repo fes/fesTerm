@@ -2502,6 +2502,14 @@ impl OutboundFrames {
         self.frames.is_empty()
     }
 
+    fn recovery_adoption_pending(&self) -> bool {
+        // Reuse the canonical encoder rather than duplicating header offsets.
+        // Written offsets do not alter a frame's bytes until the whole frame
+        // has been delivered and removed from this bounded queue.
+        let adopted = encode_frame(FRAME_RECOVERY_ADOPTED, &[]);
+        self.frames.iter().any(|frame| frame.bytes == adopted)
+    }
+
     /// Writes as much as the transport will accept right now, recording the
     /// offset reached so a frame is never partially rewritten.
     ///
@@ -2883,6 +2891,23 @@ fn client_worker(
         }
 
         if let Err(error) = outbound.pump(&mut stream, &shared, &mut pending_events) {
+            // A displaced daemon writes STOLEN then closes this duplex stream.
+            // A queued write can fail before our next read consumes that notice.
+            // Only an actual framed notice may override the original failure.
+            if protocol_version >= 2
+                && adoption_sent
+                && !outbound.recovery_adoption_pending()
+                && !shared.recovery_adoption_blocked.load(Ordering::Acquire)
+                && read_stolen_after_write_failure(
+                    &mut *stream,
+                    &mut server_parser,
+                    &mut pending_events,
+                    &shared,
+                )
+            {
+                finish_displaced(&shared, &mut pending_events, &completion);
+                return;
+            }
             fail_transport(&shared, SessionErrorKind::Input, error);
             let _ = completion.send(ShutdownResult::Stopped);
             return;
@@ -2951,14 +2976,7 @@ fn client_worker(
                                 pending_events.push_back(SessionEvent::ResizeApplied(size));
                             }
                             Ok(Some(ServerFrameEvent::Stolen)) => {
-                                shared.invalidate_automation_epoch();
-                                while let Some(event) = pending_events.pop_front() {
-                                    shared.send_event(event);
-                                }
-                                shared.set_lifecycle(SessionLifecycle::Disconnected(
-                                    SessionError::new(SessionErrorKind::Output, DISPLACED_REASON),
-                                ));
-                                let _ = completion.send(ShutdownResult::AlreadyStopped);
+                                finish_displaced(&shared, &mut pending_events, &completion);
                                 return;
                             }
                             Ok(Some(ServerFrameEvent::Exited)) => {
@@ -3036,6 +3054,78 @@ fn client_worker(
                 fail_transport(&shared, SessionErrorKind::Output, error);
                 let _ = completion.send(ShutdownResult::AlreadyStopped);
                 return;
+            }
+        }
+    }
+}
+
+fn finish_displaced(
+    shared: &Shared,
+    pending_events: &mut VecDeque<SessionEvent>,
+    completion: &SyncSender<ShutdownResult>,
+) {
+    shared.invalidate_automation_epoch();
+    while let Some(event) = pending_events.pop_front() {
+        shared.send_event(event);
+    }
+    shared.set_lifecycle(SessionLifecycle::Disconnected(SessionError::new(
+        SessionErrorKind::Output,
+        DISPLACED_REASON,
+    )));
+    let _ = completion.send(ShutdownResult::AlreadyStopped);
+}
+
+/// Failure-only, bounded read of the retiring current stream. Healthy input /
+/// output scheduling and recovery adoption never enter this path. A complete
+/// STOLEN must follow all preceding valid events; no raw marker scan, write
+/// retry, extra queue, or inference from EOF / BrokenPipe is permitted.
+fn read_stolen_after_write_failure(
+    stream: &mut dyn SessionStream,
+    parser: &mut ServerFrameParser,
+    events: &mut VecDeque<SessionEvent>,
+    shared: &Shared,
+) -> bool {
+    let deadline = Instant::now() + POLL_INTERVAL;
+    let mut remaining =
+        (2 * (MAX_FRAME_BYTES + SERVER_FRAME_HEADER_BYTES)).saturating_sub(parser.bytes.len());
+    let mut buffer = [0u8; 4096];
+    loop {
+        if shared.cancelled.load(Ordering::Acquire) || Instant::now() >= deadline {
+            return false;
+        }
+        match parser.next_event() {
+            Ok(Some(ServerFrameEvent::Stolen)) => return true,
+            Ok(Some(ServerFrameEvent::Exited)) | Err(_) => return false,
+            Ok(Some(event)) => {
+                if events.len() >= DEFAULT_EVENT_QUEUE_CAPACITY {
+                    return false;
+                }
+                events.push_back(match event {
+                    ServerFrameEvent::Output(output) => count_output(shared, output),
+                    ServerFrameEvent::RecoverySync(payload) => SessionEvent::RecoverySync(payload),
+                    ServerFrameEvent::ResizeApplied(size) => SessionEvent::ResizeApplied(size),
+                    ServerFrameEvent::Stolen | ServerFrameEvent::Exited => unreachable!(),
+                });
+            }
+            Ok(None) => {
+                if remaining == 0 {
+                    return false;
+                }
+                let maximum = remaining.min(buffer.len());
+                // Native Unix sockets and Windows pipes already have the
+                // POLL_INTERVAL read timeout. At most that single read can
+                // overrun this absolute drain deadline; it is never restarted.
+                match stream.read(&mut buffer[..maximum]) {
+                    Ok(0) => return false,
+                    Ok(count) => {
+                        remaining -= count;
+                        if parser.push(&buffer[..count]).is_err() {
+                            return false;
+                        }
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => return false,
+                }
             }
         }
     }
@@ -3661,6 +3751,11 @@ pub fn stage_windows_daemon(
     packaged: &Path,
     runtime_root: &Path,
 ) -> Result<PathBuf, PersistentSessionError> {
+    // GUI staging precedes the starter. Recursive helper creation must not
+    // materialize the runtime with inherited, unprotected Windows permissions.
+    // Existing unsafe roots are refused, never repaired.
+    #[cfg(windows)]
+    let _runtime = prepare_native_runtime(runtime_root)?;
     let helpers = runtime_root.join("helpers");
     let identity = windows_helper_identity();
     let generation = helpers.join(helper_generation_directory(&identity));
@@ -6189,6 +6284,271 @@ mod tests {
     }
 
     #[test]
+    fn failed_initial_wire_adoption_does_not_drain_stolen_notice() {
+        struct PausedAdoptionWrite {
+            stream: UnixStream,
+            barrier: Option<(mpsc::SyncSender<()>, mpsc::Receiver<()>)>,
+        }
+        impl Read for PausedAdoptionWrite {
+            fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+                self.stream.read(bytes)
+            }
+        }
+        impl Write for PausedAdoptionWrite {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                if let Some((paused, resume)) = self.barrier.take() {
+                    assert_eq!(bytes, encode_frame(FRAME_RECOVERY_ADOPTED, &[]));
+                    paused.send(()).unwrap();
+                    resume.recv_timeout(Duration::from_secs(5)).unwrap();
+                }
+                self.stream.write(bytes)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.stream.flush()
+            }
+        }
+        let (client, mut server) = UnixStream::pair().unwrap();
+        client.set_read_timeout(Some(POLL_INTERVAL)).unwrap();
+        client.set_write_timeout(Some(WRITE_TIMEOUT)).unwrap();
+        let (paused_tx, paused_rx) = mpsc::sync_channel(1);
+        let (resume_tx, resume_rx) = mpsc::sync_channel(1);
+        let terminal = Terminal::new(festerm_core::Dimensions::new(80, 24).unwrap()).unwrap();
+        server
+            .set_write_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let server_thread = thread::spawn(move || {
+            server
+                .write_all(&encode_recovery_snapshot(&terminal).unwrap())
+                .unwrap();
+            paused_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            server.write_all(&encode_server_stolen_frame()).unwrap();
+            server.flush().unwrap();
+            drop(server);
+            resume_tx.send(()).unwrap();
+        });
+        let session = PersistentSession::from_stream_with_protocol(
+            Box::new(PausedAdoptionWrite {
+                stream: client,
+                barrier: Some((paused_tx, resume_rx)),
+            }),
+            noop_session_event_notifier(),
+            None,
+            PROTOCOL_VERSION,
+            RECOVERY_SNAPSHOT_SCHEMA_VERSION,
+        )
+        .unwrap();
+        wait_for_lifecycle(&session, |state| matches!(state, SessionLifecycle::Running));
+        assert!(session.take_recovered_terminal().is_some());
+        server_thread.join().unwrap();
+        let lifecycle = wait_for_lifecycle(&session, |state| {
+            matches!(state, SessionLifecycle::Disconnected(_))
+        });
+        let SessionLifecycle::Disconnected(error) = lifecycle else {
+            unreachable!()
+        };
+        assert_eq!(error.kind(), SessionErrorKind::Input);
+        assert!(error
+            .message()
+            .starts_with("persistent-session transport failed:"));
+        assert_ne!(error.message(), DISPLACED_REASON);
+    }
+
+    #[test]
+    fn queued_input_observes_stolen_notice_before_peer_close_write_failure() {
+        let (error, output) = queued_input_after_peer_close(encode_server_stolen_frame());
+        assert_eq!(error.message(), DISPLACED_REASON);
+        assert!(output.is_empty());
+    }
+
+    #[test]
+    fn queued_input_preserves_output_before_stolen_peer_close() {
+        let (error, output) = queued_input_after_peer_close(
+            [
+                encode_server_output_frame(b"before displacement"),
+                encode_server_stolen_frame(),
+            ]
+            .concat(),
+        );
+        assert_eq!(error.message(), DISPLACED_REASON);
+        assert_eq!(output, b"before displacement");
+    }
+
+    #[test]
+    fn queued_input_peer_close_without_valid_stolen_preserves_write_error() {
+        let mut invalid_payload = encode_server_stolen_frame();
+        invalid_payload[8] = 1;
+        invalid_payload.push(0);
+        for wire in [
+            Vec::new(),
+            encode_server_stolen_frame()[..8].to_vec(),
+            invalid_payload,
+            b"invalid frame".to_vec(),
+            encode_server_output_frame(b"not a displacement"),
+            encode_server_exited_frame(),
+        ] {
+            let (error, _) = queued_input_after_peer_close(wire);
+            assert_eq!(error.kind(), SessionErrorKind::Input);
+            assert!(error
+                .message()
+                .starts_with("persistent-session transport failed:"));
+            assert_ne!(error.message(), DISPLACED_REASON);
+        }
+    }
+
+    #[test]
+    fn failed_write_notice_drain_respects_bytes_events_cancel_and_deadline() {
+        let (client, _peer) = UnixStream::pair().unwrap();
+        client.set_read_timeout(Some(POLL_INTERVAL)).unwrap();
+        client.set_write_timeout(Some(WRITE_TIMEOUT)).unwrap();
+        let session =
+            PersistentSession::from_stream(Box::new(client), noop_session_event_notifier())
+                .unwrap();
+        let mut events = VecDeque::new();
+        let mut parser = ServerFrameParser::default();
+        let mut oversized = [
+            encode_server_output_frame(&vec![b'x'; MAX_FRAME_BYTES]),
+            encode_server_output_frame(&vec![b'y'; MAX_FRAME_BYTES]),
+            encode_server_stolen_frame(),
+        ]
+        .concat();
+        let mut stream = io::Cursor::new(std::mem::take(&mut oversized));
+        assert!(!read_stolen_after_write_failure(
+            &mut stream,
+            &mut parser,
+            &mut events,
+            &session.shared
+        ));
+        assert!(stream.position() as usize <= 2 * (MAX_FRAME_BYTES + SERVER_FRAME_HEADER_BYTES));
+
+        let mut events: VecDeque<_> = (0..DEFAULT_EVENT_QUEUE_CAPACITY)
+            .map(|_| SessionEvent::Output(b"retained".to_vec()))
+            .collect();
+        let mut parser = ServerFrameParser::default();
+        parser
+            .push(
+                &[
+                    encode_server_output_frame(b"cannot skip"),
+                    encode_server_stolen_frame(),
+                ]
+                .concat(),
+            )
+            .unwrap();
+        let mut stream = io::Cursor::new(Vec::new());
+        assert!(!read_stolen_after_write_failure(
+            &mut stream,
+            &mut parser,
+            &mut events,
+            &session.shared
+        ));
+        assert_eq!(events.len(), DEFAULT_EVENT_QUEUE_CAPACITY);
+        assert!(events
+            .iter()
+            .all(|event| matches!(event, SessionEvent::Output(bytes) if bytes == b"retained")));
+
+        struct SlowRead {
+            calls: usize,
+        }
+        impl Read for SlowRead {
+            fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+                self.calls += 1;
+                thread::sleep(POLL_INTERVAL * 2);
+                let frame = encode_server_stolen_frame();
+                bytes[..frame.len()].copy_from_slice(&frame);
+                Ok(frame.len())
+            }
+        }
+        impl Write for SlowRead {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                unreachable!()
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                unreachable!()
+            }
+        }
+        let mut slow = SlowRead { calls: 0 };
+        assert!(!read_stolen_after_write_failure(
+            &mut slow,
+            &mut ServerFrameParser::default(),
+            &mut VecDeque::new(),
+            &session.shared
+        ));
+        assert_eq!(slow.calls, 1, "an expired drain never starts another read");
+
+        session.shared.cancelled.store(true, Ordering::Release);
+        let mut stream = io::Cursor::new(encode_server_stolen_frame());
+        assert!(!read_stolen_after_write_failure(
+            &mut stream,
+            &mut ServerFrameParser::default(),
+            &mut VecDeque::new(),
+            &session.shared
+        ));
+        assert_eq!(stream.position(), 0, "cancellation reads no more bytes");
+    }
+
+    fn queued_input_after_peer_close(wire: Vec<u8>) -> (SessionError, Vec<u8>) {
+        let (client, mut server) = UnixStream::pair().unwrap();
+        client.set_read_timeout(Some(POLL_INTERVAL)).unwrap();
+        client.set_write_timeout(Some(WRITE_TIMEOUT)).unwrap();
+        server
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let terminal = Terminal::new(festerm_core::Dimensions::new(80, 24).unwrap()).unwrap();
+        let (adopted_tx, adopted_rx) = mpsc::sync_channel(1);
+        let (close_tx, close_rx) = mpsc::sync_channel(1);
+        let (closed_tx, closed_rx) = mpsc::sync_channel(1);
+        let server_thread = thread::spawn(move || {
+            server
+                .write_all(&encode_recovery_snapshot(&terminal).unwrap())
+                .unwrap();
+            assert_eq!(read_frame(&mut server).0, FRAME_RECOVERY_ADOPTED);
+            adopted_tx.send(()).unwrap();
+            close_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            server.write_all(&wire).unwrap();
+            server.flush().unwrap();
+            drop(server);
+            closed_tx.send(()).unwrap();
+        });
+        let session = PersistentSession::from_stream_with_protocol(
+            Box::new(client),
+            noop_session_event_notifier(),
+            None,
+            PROTOCOL_VERSION,
+            RECOVERY_SNAPSHOT_SCHEMA_VERSION,
+        )
+        .unwrap();
+        wait_for_lifecycle(&session, |state| matches!(state, SessionLifecycle::Running));
+        assert!(session.take_recovered_terminal().is_some());
+        adopted_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (paused_tx, paused_rx) = mpsc::sync_channel(1);
+        let (resume_tx, resume_rx) = mpsc::sync_channel(1);
+        *session.shared.before_command_drain.lock().unwrap() = Some(Box::new(move || {
+            paused_tx.send(()).unwrap();
+            resume_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        }));
+        paused_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        session
+            .try_send_input(b"queued before displacement")
+            .unwrap();
+        close_tx.send(()).unwrap();
+        closed_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        resume_tx.send(()).unwrap();
+        server_thread.join().unwrap();
+        let mut output = Vec::new();
+        let lifecycle = wait_for_lifecycle_with_output(&session, &mut output, |state| {
+            matches!(state, SessionLifecycle::Disconnected(_))
+        });
+        let SessionLifecycle::Disconnected(error) = lifecycle else {
+            unreachable!()
+        };
+        assert_eq!(
+            session.metrics().input_bytes,
+            0,
+            "failed input is never replayed"
+        );
+        (error, output)
+    }
+
+    #[test]
     fn protocol_v2_delivers_a_recovered_terminal_before_live_output() {
         let (client, mut server) = UnixStream::pair().unwrap();
         client.set_read_timeout(Some(POLL_INTERVAL)).unwrap();
@@ -7904,9 +8264,109 @@ mod registry_filtering_tests {
         }
     }
 
+    fn staging_fixture() -> RegistryFixture {
+        #[cfg(windows)]
+        {
+            RegistryFixture(private_storage::test_directory())
+        }
+        #[cfg(not(windows))]
+        {
+            RegistryFixture::new()
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_staging_initializes_private_runtime_before_native_capability() {
+        let fixture = private_storage::private_test_directory();
+        let package = fixture.path().join("package.exe");
+        fs::write(&package, b"fixture helper, never executed").unwrap();
+        let root = fixture.path().join("runtime/sessiond");
+        assert!(!root.exists());
+        let staged = stage_windows_daemon(&package, &root).unwrap();
+        assert_eq!(
+            fs::read(&staged).unwrap(),
+            b"fixture helper, never executed"
+        );
+        let directory = private_storage::private_directory(&root, false).unwrap();
+        let before = festerm_windows_security::security_metadata(&directory).unwrap();
+        let identity = festerm_windows_security::file_identity(&directory).unwrap();
+        let (_binding, owner) = native_binding::DaemonBinding::create(
+            &root,
+            NativeSessionIdentity {
+                name: "private-stage".into(),
+                pid: std::process::id(),
+                created_at_unix_ms: 123,
+                endpoint: "fixture-only-endpoint".into(),
+            },
+            format!("v1:{}", "0".repeat(64)),
+        )
+        .unwrap();
+        drop(owner);
+        assert_eq!(stage_windows_daemon(&package, &root).unwrap(), staged);
+        assert_eq!(
+            festerm_windows_security::file_identity(&directory).unwrap(),
+            identity
+        );
+        assert!(festerm_windows_security::security_metadata_matches(&directory, &before).unwrap());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_staging_refuses_inherited_runtime_without_repair_or_copy() {
+        let fixture = private_storage::private_test_directory();
+        let package = fixture.path().join("package.exe");
+        fs::write(&package, b"fixture helper, never executed").unwrap();
+        let root = fixture.path().join("unsafe-runtime");
+        fs::create_dir(&root).unwrap();
+        let directory = private_storage::trusted_directory(&root, false).unwrap();
+        assert!(!festerm_windows_security::is_current_user_only(&directory).unwrap());
+        let before = festerm_windows_security::security_metadata(&directory).unwrap();
+        let identity = festerm_windows_security::file_identity(&directory).unwrap();
+        fs::write(root.join("sentinel"), b"retained").unwrap();
+        assert!(stage_windows_daemon(&package, &root).is_err());
+        assert!(!root.join("helpers").exists());
+        assert_eq!(fs::read(root.join("sentinel")).unwrap(), b"retained");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        assert_eq!(
+            festerm_windows_security::file_identity(&directory).unwrap(),
+            identity
+        );
+        assert!(festerm_windows_security::security_metadata_matches(&directory, &before).unwrap());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_staging_refuses_file_and_reparse_runtime_without_target_changes() {
+        let fixture = private_storage::private_test_directory();
+        let package = fixture.path().join("package.exe");
+        fs::write(&package, b"fixture helper, never executed").unwrap();
+        let file = fixture.path().join("file-root");
+        fs::write(&file, b"retained file").unwrap();
+        assert!(stage_windows_daemon(&package, &file).is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"retained file");
+        let target = fixture.path().join("target");
+        let directory = private_storage::private_directory(&target, true).unwrap();
+        let before = festerm_windows_security::security_metadata(&directory).unwrap();
+        fs::write(target.join("sentinel"), b"retained target").unwrap();
+        let link = fixture.path().join("linked-runtime");
+        std::os::windows::fs::symlink_dir(&target, &link)
+            .expect("Windows workspace requires its existing symlink fixture privilege");
+        let result = stage_windows_daemon(&package, &link);
+        // Remove only this test's link, never its target recursively.
+        fs::remove_dir(&link).unwrap();
+        assert!(result.is_err());
+        assert_eq!(
+            fs::read(target.join("sentinel")).unwrap(),
+            b"retained target"
+        );
+        assert_eq!(fs::read_dir(&target).unwrap().count(), 1);
+        assert!(festerm_windows_security::security_metadata_matches(&directory, &before).unwrap());
+    }
+
     #[test]
     fn windows_helper_staging_is_versioned_and_prunes_only_unreferenced_builds() {
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"signed helper bytes").unwrap();
         let helpers = fixture.0.join("helpers");
@@ -7950,7 +8410,7 @@ mod registry_filtering_tests {
 
     #[test]
     fn the_conpty_sidecar_is_staged_beside_the_helper_that_loads_it() {
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"signed helper bytes").unwrap();
         let sidecar = festerm_windows_runtime::bundled_runtime_relative_paths();
@@ -7984,7 +8444,7 @@ mod registry_filtering_tests {
         // Development builds and installations that predate the sidecar have
         // none; the helper then uses the inbox ConPTY exactly as fesTerm does,
         // which ADR-0011 defines as a safe fallback.
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"signed helper bytes").unwrap();
 
@@ -8001,7 +8461,7 @@ mod registry_filtering_tests {
     fn re_staging_an_already_staged_helper_is_a_no_op() {
         // The daemon re-stages from its own `current_exe` on startup, so the
         // source and destination directories are the same file set.
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"signed helper bytes").unwrap();
         for relative in festerm_windows_runtime::bundled_runtime_relative_paths() {
@@ -8024,7 +8484,7 @@ mod registry_filtering_tests {
 
     #[test]
     fn a_stale_generation_directory_is_pruned_while_a_live_one_is_kept() {
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"signed helper bytes").unwrap();
         let helpers = fixture.0.join("helpers");
@@ -8112,7 +8572,7 @@ mod registry_filtering_tests {
 
     #[test]
     fn a_rebuilt_helper_replaces_an_unreferenced_staged_copy() {
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"second build").unwrap();
         let helpers = fixture.0.join("helpers");
@@ -8127,7 +8587,7 @@ mod registry_filtering_tests {
 
     #[test]
     fn a_rebuilt_helper_is_refused_while_a_live_session_still_runs_the_staged_copy() {
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"second build").unwrap();
         let helpers = fixture.0.join("helpers");

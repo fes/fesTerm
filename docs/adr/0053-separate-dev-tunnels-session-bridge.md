@@ -678,6 +678,12 @@ automatic helper deployment and daemon hot handoff remain out of scope.
 
 ## Validation impact
 
+- **Local starter readiness:** acceptance of a newly started daemon requires
+  its exact generation endpoint and held lifetime lease, in addition to the
+  requested identity and current protocol/schema. Deterministic tombstone,
+  identity-drift and legacy-endpoint controls cover this predicate; signed
+  native startup/cleanup qualification remains separate. This adds no tunnel
+  dependency to local attach and changes no legacy discovery policy.
 - **Invariants introduced or changed:** proposed separate network bridge;
   daemon stays local-only and owns PTY/recovery lifetime; exact session/host
   targeting; bounded network decode and queues; secrets stay outside ordinary

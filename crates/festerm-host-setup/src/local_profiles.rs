@@ -18,6 +18,13 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+#[path = "catalog_registration.rs"]
+mod catalog_registration;
+pub use catalog_registration::{
+    reconcile_catalog_registration, register_catalog_with_save, CatalogRegistration,
+    CatalogSaveOutcome, CatalogSaveRefusal, ConfigurationCommit,
+};
+
 pub struct Request<'a> {
     pub logical: &'a LogicalSessionId,
     pub consent: &'a str,
