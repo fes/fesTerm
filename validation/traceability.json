@@ -8471,6 +8471,9 @@
         "ADR-0092"
       ],
       "automated_tests": [
+        "shell_grace_diagnostics_keep_first_timed_cause_and_bound_history",
+        "shell_grace_diagnostic_stop_race_publishes_one_coherent_reason_and_time",
+        "shell_background_owner_preserves_exact_stop_source_once",
         "mobile_host_shell_grace_retains_only_established_transport_and_fences_each_cut",
         "selected_host_background_pause_refuses_writes_and_resumes_same_attachment",
         "selected_host_background_pause_cannot_resume_after_shared_token_cancellation",

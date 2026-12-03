@@ -2443,6 +2443,17 @@ impl MobileApp {
             if let Some(detail) = self.host_connection_details() {
                 diagnostics.push(("HOST connection details".into(), detail));
             }
+            diagnostics.extend(self.sink.live.host.shell_grace_diagnostics());
+            if let Some(id) = self
+                .sink
+                .live
+                .connection
+                .borrow()
+                .as_ref()
+                .and_then(live_ssh::LiveSsh::host_session_id)
+            {
+                diagnostics.push(("Current HOST attachment".into(), id.get().to_string()));
+            }
             diagnostics
         };
         diagnostics

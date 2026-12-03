@@ -689,6 +689,13 @@ fn settings_screen(
         row.trailing = Trailing::Text(env!("CARGO_PKG_VERSION"));
         ui.add_enabled_ui(false, |ui| list_row(ui, &row));
         for (name, value) in data.diagnostics {
+            // These bounded observations need wrapping; ordinary trailing row
+            // text is capped at 120 pixels and would hide the expiry/identity fact.
+            if name.starts_with("Shell grace ") {
+                ui.label(name);
+                footnote(ui, value);
+                continue;
+            }
             let mut row = RowSpec::new(name);
             row.trailing = Trailing::Text(value);
             row.divider = true;

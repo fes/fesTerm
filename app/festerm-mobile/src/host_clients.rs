@@ -162,6 +162,8 @@ struct Owners {
     shell_lifetimes: Vec<(Weak<HostSession>, Weak<CancellationToken>)>,
     inactive: bool,
     grace: Option<Arc<shell_grace::Episode>>,
+    // Two metadata-only observations; these never retain sessions or runtime.
+    grace_observations: [Option<Arc<shell_grace::Observation>>; 2],
 }
 
 enum FilesCut {
@@ -229,6 +231,7 @@ impl Privacy {
                 &owners.shell_lifetimes,
                 std::time::Duration::from_millis(self.shell_grace_millis.load(Ordering::Acquire)),
             );
+            self.observe_shell_episode(&mut owners, grace.as_ref());
             if let Some(grace) = grace {
                 owners.grace = Some(grace.clone());
                 start_grace = Some(grace);
