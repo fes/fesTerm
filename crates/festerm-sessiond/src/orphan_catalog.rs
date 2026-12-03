@@ -52,7 +52,7 @@ impl SessionControl {
         }
         // A legacy/missing namespace or a previously advanced issuer cannot be
         // described as a never-used profile-only catalog.
-        if tx.state.namespace.is_none() || tx.state.issuance_epoch.get() != 1 {
+        if !profile_metadata_only(&tx.state) {
             return Ok(CatalogMetadataObservation::Incomplete);
         }
         Ok(CatalogMetadataObservation::ProfileMetadataOnly {
@@ -61,7 +61,15 @@ impl SessionControl {
     }
 }
 
-fn metadata_entries_only(root: &Path) -> Result<bool, ControlError> {
+pub(super) fn profile_metadata_only(state: &State) -> bool {
+    state.sessions.is_empty()
+        && state.operations.is_empty()
+        && state.last_generation == 0
+        && state.namespace.is_some()
+        && state.issuance_epoch.get() == 1
+}
+
+pub(super) fn metadata_entries_only(root: &Path) -> Result<bool, ControlError> {
     // At most two expected entries; stop at the first unexpected entry rather
     // than enumerating or collecting arbitrary names.
     for entry in std::fs::read_dir(root).map_err(storage_error)? {
@@ -77,7 +85,7 @@ fn metadata_entries_only(root: &Path) -> Result<bool, ControlError> {
     Ok(true)
 }
 
-fn same_directory(left: &File, right: &File) -> Result<bool, ControlError> {
+pub(super) fn same_directory(left: &File, right: &File) -> Result<bool, ControlError> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;

@@ -7657,6 +7657,39 @@ These fixtures do not diagnose the creation history of an existing daemon-only
 root or qualify a recordless recovery initializer. Existing recovery, native
 host and durable-session acceptance requirements remain unchanged.
 
+### Explicit profile-only first-setup recovery
+
+Deterministic backend and rendered controller fixtures cover this explicit
+`HOST-04` recovery path. Signed Windows GUI/ACL and installed first-setup
+qualification remain pending; this does not diagnose or repair an existing
+profile connection or authorize permission changes on owner data.
+
+- From a protected-storage failure with unobserved scope, open **Advanced ·
+  saved profile recovery** and **Review saved profiles…**. Review the count and
+  consequences; Cancel (including Escape) must leave catalog, configuration
+  and lifecycle bytes unchanged. Other startup failures must not offer this
+  route automatically.
+- Confirm once on an owned profile-only fixture. Keep exact original bytes in
+  its private plan, preserve profile identities/commands, turn their sharing
+  off and create only the planned Disabled/unbound lifecycle. Remote access
+  remains off; no account, helper, vault, service or shell operation follows.
+  Normal On remains a separate explicit action with existing setup checks.
+- Interrupt at plan/catalog/lifecycle boundaries. **Check saved profiles
+  again** is read-only; only a freshly reviewed **Resume recovery** continues
+  the exact plan/UUID. A held planned lock is Busy. Unknown residues, duplicate
+  catalog keys, foreign identities or any session/history/native artifacts
+  refuse before initial publication, without deletion, adoption, ACL repair or a replacement source.
+- Cancel or close the controller while its worker is held. Keep admission
+  until it drains, distinguish no effect from retained partial state, and
+  retain an actual completed Disabled fact after cancellation. Stale root,
+  draft or review generation cannot confirm or receive a late review. Keep
+  unrelated preferences/workspaces unchanged. A completed plan is evidence
+  only and must not replay after legitimate catalog/lifecycle changes.
+
+Native qualification must use disposable, independently pinned private data,
+record first failures and preserve existing actors/catalogs. Portable fixtures
+are not a signed Windows first-host success or owner failure-cause claim.
+
 ### macOS Disable after post-stop contention
 
 Status: deterministic source regression coverage; corrected native check pending.

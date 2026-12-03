@@ -240,6 +240,104 @@ pub struct Store {
     origin: Origin,
 }
 
+/// Only the explicit metadata recovery orchestrator can construct this proof.
+pub(crate) struct ProfileMetadataRecoveryLease {
+    directory: File,
+    _lease: Lease,
+}
+
+pub(crate) fn lock_profile_metadata_recovery(
+    proof: crate::profile_metadata_recovery::RecordlessRoot,
+) -> io::Result<ProfileMetadataRecoveryLease> {
+    let directory = proof.into_directory();
+    let absent = || match storage::open_private_file(&directory, Path::new(RECORD), false) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        _ => Err(refused("host.metadata_recovery_record_not_absent")),
+    };
+    absent()?;
+    let lock = match storage::open_private_file(&directory, Path::new(LOCK), true) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            storage::open_private_file(&directory, Path::new(LOCK), false)?
+        }
+        Err(error) => return Err(error),
+    };
+    let lease = verified_metadata_recovery_lock(&directory, lock)?;
+    absent()?;
+    Ok(ProfileMetadataRecoveryLease {
+        directory,
+        _lease: lease,
+    })
+}
+
+/// Refresh observes an existing lock only. Keep this optional lease while
+/// reading catalog metadata, so the order remains lifecycle then catalog.
+pub(crate) fn inspect_metadata_recovery_lock(directory: &File) -> io::Result<Option<Lease>> {
+    let lock = match storage::open_private_file(directory, Path::new(LOCK), false) {
+        Ok(lock) => lock,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    verified_metadata_recovery_lock(directory, lock).map(Some)
+}
+
+fn verified_metadata_recovery_lock(directory: &File, lock: File) -> io::Result<Lease> {
+    if lock.metadata()?.len() != 0 {
+        return Err(refused("host.metadata_recovery_lock_not_empty"));
+    }
+    let identity = festerm_sessiond::host_control::RecoveryFileIdentity::of(&lock)?;
+    let lease = Lease::exclusive(lock)?;
+    let selected = storage::open_private_file(directory, Path::new(LOCK), false)?;
+    if selected.metadata()?.len() != 0
+        || festerm_sessiond::host_control::RecoveryFileIdentity::of(&selected)? != identity
+    {
+        return Err(refused("host.metadata_recovery_lock_changed"));
+    }
+    Ok(lease)
+}
+
+impl ProfileMetadataRecoveryLease {
+    pub(crate) fn publish_disabled(
+        &self,
+        installation: &str,
+        settings: Settings,
+    ) -> io::Result<Box<Snapshot>> {
+        crate::profile_metadata_recovery::validate_initial_settings(&settings)?;
+        let id = Uuid::parse_str(installation)
+            .map_err(|_| refused("host.metadata_recovery_identity"))?;
+        if id.get_version_num() != 4 || id.to_string() != installation {
+            return Err(refused("host.metadata_recovery_identity"));
+        }
+        // Allocate the result representation before the first record effect.
+        let snapshot = Box::new(Snapshot {
+            version: 1,
+            installation: installation.into(),
+            origin: Origin::Desktop,
+            settings,
+            epoch: 0,
+            phase: Phase::Disabled,
+            binding: None,
+            pending: None,
+        });
+        snapshot.validate(Origin::Desktop)?;
+        let bytes = snapshot.encoded()?;
+        if bytes.len() > LIMIT {
+            return Err(refused("host.metadata_recovery_snapshot_size"));
+        }
+        protected_state::publish_new(&self.directory, Path::new(RECORD), &bytes)?;
+        // Publication may have succeeded even if its caller later loses completion.
+        let store = Store {
+            directory: self.directory.try_clone()?,
+            origin: Origin::Desktop,
+        };
+        let actual = store.read()?;
+        if actual != *snapshot {
+            return Err(refused("host.metadata_recovery_completion_changed"));
+        }
+        Ok(snapshot)
+    }
+}
+
 impl Store {
     #[cfg(feature = "owner-enrollment")]
     pub(crate) fn with_owned_lease<T>(

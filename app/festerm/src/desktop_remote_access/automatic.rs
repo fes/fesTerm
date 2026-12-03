@@ -556,6 +556,8 @@ mod tests {
         });
         (
             Request {
+                metadata_review: None,
+                metadata_cancel: None,
                 operation: Operation::ApplyAccess(enabled),
                 expected: scope.clone(),
                 draft,

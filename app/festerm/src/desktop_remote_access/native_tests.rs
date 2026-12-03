@@ -300,6 +300,8 @@ fn desktop_remote_access_first_enable_windows_refuses_unsafe_native_parent_dacl(
 
 fn request(root: &Path, operation: Operation, expected: Scope) -> Request {
     Request {
+        metadata_review: None,
+        metadata_cancel: None,
         operation,
         expected,
         root: root.into(),
