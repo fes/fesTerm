@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "1758967bc4b2d43d6966aea8137f7e4ccb1fc6df67faf6ee53b746a75e2f0de8"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ad91ccb1c50e64291a04038eba0e2bba43764762d4a72a764e62fa31807b50b3"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns host approval, exact tunnel discovery binding, rooted file trust, and enterprise PowerShell over explicit SSH and PSRP.
+Owns host-local consent, exact tunnel discovery, rooted file transfer policy, and SSH-backed PowerShell over explicit trust boundaries.
 
 Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experiment.md), [docs/dev-tunnel-files-protocol.md](../../docs/dev-tunnel-files-protocol.md), [docs/remote-observation-protocol.md](../../docs/remote-observation-protocol.md), [docs/powershell-enterprise.md](../../docs/powershell-enterprise.md), [docs/host-release-artifacts.md](../../docs/host-release-artifacts.md), [docs/adr/0084-host-based-dev-tunnels.md](../../docs/adr/0084-host-based-dev-tunnels.md)
 
@@ -13,10 +13,10 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 Use for: Which host settings and policy are approved before remote access or file roots are enabled?
 
 - [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — approved desktop host settings and protected file policy before enable
-- [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — provider-authenticated ordinary policy and staged readiness refresh
+- [`CurrentHostPolicySource`](../../crates/festerm-host-setup/src/ordinary.rs) — provider-authenticated ordinary policy and readiness refresh
 
 Evidence:
-- [`host_desktop_consent_atomically_binds_settings_and_exact_snapshot`](../../crates/festerm-host-setup/src/lifecycle.rs) — rejects stale snapshot and drift when consent is approved
+- [`host_desktop_consent_atomically_binds_settings_and_exact_snapshot`](../../crates/festerm-host-setup/src/lifecycle.rs) — rejects stale snapshots and drift when consent is approved
 - [`readiness_diagnostic_is_bounded_per_static_reason_without_tick_noise`](../../crates/festerm-host-setup/src/ordinary.rs) — coalesces repeated readiness warnings to one event per reason
 
 Caveats:
