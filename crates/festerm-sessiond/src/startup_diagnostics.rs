@@ -170,9 +170,9 @@ mod tests {
         assert!(lifecycle::starter_history(&root, "../other", &identity).is_err());
         assert!(!root.join("lifecycle").exists());
         lifecycle::record_actor(&root, "owned", 7, 9, lifecycle::Event::Starting).unwrap();
-        let directory = private_storage::private_directory(&root.join("lifecycle"), false).unwrap();
+        let directory = private_storage::runtime_directory(&root.join("lifecycle"), false).unwrap();
         let lock =
-            private_storage::open_private_file(&directory, Path::new("owned.lock"), false).unwrap();
+            private_storage::open_runtime_file(&directory, Path::new("owned.lock"), false).unwrap();
         lock.try_lock_exclusive().unwrap();
         let busy = StartupDiagnostics::boundary(StartupPhase::ChildExit, None).for_attempt(
             &root,
@@ -183,7 +183,7 @@ mod tests {
         );
         assert_eq!(busy.history, History::JournalUnavailable);
         FileExt::unlock(&lock).unwrap();
-        private_storage::replace_private(&directory, Path::new("owned.json"), b"not-json secret")
+        private_storage::replace_runtime(&directory, Path::new("owned.json"), b"not-json secret")
             .unwrap();
         let corrupt = StartupDiagnostics::boundary(StartupPhase::ChildExit, None).for_attempt(
             &root,

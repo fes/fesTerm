@@ -1118,6 +1118,110 @@ mod imp {
         is_handle_current_user_only(file)
     }
 
+    /// Reports whether an object's owner and every DACL access grant are
+    /// limited to the current user, SYSTEM, or local Administrators.
+    ///
+    /// This intentionally permits a normal inherited AppData DACL for existing
+    /// runtime state. New private state still receives a strict protected
+    /// current-user-only DACL, while a migrated object may be administered by
+    /// the trusted Windows principals without admitting another ordinary user.
+    pub fn is_current_user_system_and_administrators_only(file: &File) -> io::Result<bool> {
+        const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
+        const ACCESS_ALLOWED_COMPOUND_ACE_TYPE: u8 = 4;
+        const ACCESS_ALLOWED_OBJECT_ACE_TYPE: u8 = 5;
+        const ACCESS_ALLOWED_CALLBACK_ACE_TYPE: u8 = 9;
+        const ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE: u8 = 11;
+
+        let mut token = ptr::null_mut();
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let token = unsafe { OwnedHandle::from_raw_handle(token) };
+        let user = token_information(token.as_raw_handle(), TokenUser)?;
+        let user = unsafe { &*user.as_ptr().cast::<TOKEN_USER>() };
+        let system = well_known_sid(WinLocalSystemSid)?;
+        let administrators = well_known_sid(WinBuiltinAdministratorsSid)?;
+
+        let mut owner = ptr::null_mut();
+        let mut dacl = ptr::null_mut();
+        let mut descriptor = ptr::null_mut();
+        let status = unsafe {
+            GetSecurityInfo(
+                file.as_raw_handle(),
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                &raw mut owner,
+                ptr::null_mut(),
+                &raw mut dacl,
+                ptr::null_mut(),
+                &raw mut descriptor,
+            )
+        };
+        if status != ERROR_SUCCESS {
+            return Err(io::Error::from_raw_os_error(status as i32));
+        }
+        let verified = (|| {
+            if owner.is_null()
+                || dacl.is_null()
+                || !trusted_parent_sid(owner, user.User.Sid, &system, &administrators, None)
+            {
+                return Ok(false);
+            }
+            let mut information = ACL_SIZE_INFORMATION::default();
+            if unsafe {
+                GetAclInformation(
+                    dacl,
+                    (&raw mut information).cast(),
+                    mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
+                    AclSizeInformation,
+                )
+            } == 0
+            {
+                return Ok(false);
+            }
+            let mut allowed = 0;
+            for index in 0..information.AceCount {
+                let mut raw_ace = ptr::null_mut();
+                if unsafe { GetAce(dacl, index, &raw mut raw_ace) } == 0 {
+                    return Ok(false);
+                }
+                let header = unsafe { &*raw_ace.cast::<ACE_HEADER>() };
+                match header.AceType {
+                    ACCESS_ALLOWED_ACE_TYPE => {
+                        if usize::from(header.AceSize) < mem::size_of::<ACCESS_ALLOWED_ACE>() {
+                            return Ok(false);
+                        }
+                        let ace = unsafe { &*raw_ace.cast::<ACCESS_ALLOWED_ACE>() };
+                        if ace.Mask == 0 {
+                            continue;
+                        }
+                        allowed += 1;
+                        if !trusted_parent_sid(
+                            (&raw const ace.SidStart).cast_mut().cast(),
+                            user.User.Sid,
+                            &system,
+                            &administrators,
+                            None,
+                        ) {
+                            return Ok(false);
+                        }
+                    }
+                    // Complex allow ACEs cannot be classified from the plain
+                    // SID prefix without parsing object/condition fields.
+                    ACCESS_ALLOWED_COMPOUND_ACE_TYPE
+                    | ACCESS_ALLOWED_OBJECT_ACE_TYPE
+                    | ACCESS_ALLOWED_CALLBACK_ACE_TYPE
+                    | ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE => return Ok(false),
+                    // Deny, audit, alarm and policy ACEs do not grant access.
+                    _ => {}
+                }
+            }
+            Ok(allowed > 0)
+        })();
+        let _ = unsafe { LocalFree(descriptor) };
+        verified
+    }
+
     pub(super) fn is_handle_current_user_only(handle: &impl AsRawHandle) -> io::Result<bool> {
         let mut token = ptr::null_mut();
         if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) } == 0 {
@@ -2504,7 +2608,7 @@ mod imp {
                 AclSizeInformation, AddAuditAccessAceEx,
                 Authorization::{GetSecurityInfo, SE_FILE_OBJECT},
                 GetAce, GetAclInformation, GetSecurityDescriptorControl, SetSecurityDescriptorSacl,
-                WinNetworkServiceSid, ACCESS_ALLOWED_ACE, ACL_SIZE_INFORMATION,
+                WinBuiltinUsersSid, WinNetworkServiceSid, ACCESS_ALLOWED_ACE, ACL_SIZE_INFORMATION,
                 DACL_SECURITY_INFORMATION, PROTECTED_SACL_SECURITY_INFORMATION,
                 SACL_SECURITY_INFORMATION, SE_DACL_PROTECTED, SE_SACL_PROTECTED, SYSTEM_AUDIT_ACE,
             },
@@ -3457,6 +3561,115 @@ mod imp {
         }
 
         #[test]
+        fn inherited_runtime_dacl_allows_only_user_system_and_administrators() {
+            const INHERITED_ACE: u32 = 0x10;
+
+            let directory = TemporaryDirectory::new();
+            let handle = OpenOptions::new()
+                .access_mode(GENERIC_READ | WRITE_DAC)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                .open(&directory.0)
+                .unwrap();
+            let mut token = ptr::null_mut();
+            assert_ne!(
+                unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) },
+                0
+            );
+            let token = unsafe { OwnedHandle::from_raw_handle(token) };
+            let user = token_information(token.as_raw_handle(), TokenUser).unwrap();
+            let user = unsafe { &*user.as_ptr().cast::<TOKEN_USER>() };
+            let system = well_known_sid(WinLocalSystemSid).unwrap();
+            let administrators = well_known_sid(WinBuiltinAdministratorsSid).unwrap();
+            let ordinary_users = well_known_sid(WinBuiltinUsersSid).unwrap();
+
+            let set_inherited_dacl = |file: &File, sids: &[*mut core::ffi::c_void]| {
+                let mut storage = [0usize; 512];
+                let acl = storage.as_mut_ptr().cast::<ACL>();
+                assert_ne!(
+                    unsafe { InitializeAcl(acl, mem::size_of_val(&storage) as u32, ACL_REVISION) },
+                    0
+                );
+                for sid in sids {
+                    assert_ne!(
+                        unsafe {
+                            AddAccessAllowedAceEx(
+                                acl,
+                                ACL_REVISION,
+                                INHERITED_ACE,
+                                FILE_ALL_ACCESS,
+                                *sid,
+                            )
+                        },
+                        0
+                    );
+                }
+                let mut descriptor = SECURITY_DESCRIPTOR::default();
+                assert_ne!(
+                    unsafe { InitializeSecurityDescriptor((&raw mut descriptor).cast(), 1) },
+                    0
+                );
+                assert_ne!(
+                    unsafe { SetSecurityDescriptorDacl((&raw mut descriptor).cast(), 1, acl, 0) },
+                    0
+                );
+                assert_ne!(
+                    unsafe {
+                        SetKernelObjectSecurity(
+                            file.as_raw_handle(),
+                            DACL_SECURITY_INFORMATION,
+                            (&raw mut descriptor).cast(),
+                        )
+                    },
+                    0
+                );
+            };
+
+            let trusted_sids = [
+                user.User.Sid,
+                system.as_ptr().cast_mut().cast(),
+                administrators.as_ptr().cast_mut().cast(),
+            ];
+            set_inherited_dacl(&handle, &trusted_sids);
+            assert!(is_current_user_system_and_administrators_only(&handle).unwrap());
+            assert!(
+                !is_current_user_only(&handle).unwrap(),
+                "the directory is accepted without claiming the exact private-DACL policy"
+            );
+
+            let path = directory.0.join("state.json");
+            fs::write(&path, b"state").unwrap();
+            let file = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .access_mode(GENERIC_READ | WRITE_DAC)
+                .open(&path)
+                .unwrap();
+            set_inherited_dacl(&file, &trusted_sids);
+            assert!(
+                is_current_user_system_and_administrators_only(&file).unwrap(),
+                "an inherited sessiond state file must remain usable"
+            );
+            assert!(!is_current_user_only(&file).unwrap());
+
+            let untrusted_sids = [
+                user.User.Sid,
+                system.as_ptr().cast_mut().cast(),
+                administrators.as_ptr().cast_mut().cast(),
+                ordinary_users.as_ptr().cast_mut().cast(),
+            ];
+            set_inherited_dacl(&handle, &untrusted_sids);
+            set_inherited_dacl(&file, &untrusted_sids);
+            assert!(
+                !is_current_user_system_and_administrators_only(&handle).unwrap(),
+                "an ordinary user-group grant must still refuse runtime state"
+            );
+            assert!(
+                !is_current_user_system_and_administrators_only(&file).unwrap(),
+                "an ordinary user-group grant must still refuse runtime files"
+            );
+        }
+
+        #[test]
         fn private_storage_ancestor_trust_adds_only_the_exact_servicing_sid() {
             let mut token = ptr::null_mut();
             assert_ne!(
@@ -4301,20 +4514,21 @@ pub use imp::{
     create_current_user_only_file_with_audit, current_user_profile_and_path,
     current_user_service_context, delete_directory_by_handle, disable_std_handle_inheritance,
     enable_security_privilege, file_change_time, file_identity, file_link_count,
-    is_current_user_only, lock_directory_for_sync, lock_directory_path_without_delete_sharing,
-    open_absolute_data_directory, open_contained_data_directory, open_contained_data_file,
-    open_directory_no_reparse, open_file_no_reparse, open_file_no_reparse_for_capture,
-    open_file_no_reparse_for_move, open_file_no_reparse_for_security_capture,
-    open_file_no_reparse_for_security_verification, open_file_no_reparse_for_verification,
-    open_file_read_write_no_reparse, open_lock_no_reparse_without_delete_sharing,
-    open_private_directory_for_move, open_reviewed_directory_for_move, opened_file_path,
-    qualify_data_mutation_ancestor, remove_private_staging_file, remove_reviewed_empty_directory,
-    remove_reviewed_file, rename_file_noreplace, rename_private_directory_noreplace,
-    rename_reviewed_directory_noreplace, replace_private_file, require_local_disk_root,
-    restrict_default_dacl_to_current_user, restrict_to_current_user, same_file_identity,
-    secure_staging_parent, security_metadata, security_metadata_matches, staging_parent_matches,
-    system_directory, trusted_legacy_lock_file, trusted_private_storage_ancestor, DefaultDaclGuard,
-    SecurityMetadata, SecurityPrivilegeGuard, StagingParentSecurity, UnsupportedSecurityMetadata,
+    is_current_user_only, is_current_user_system_and_administrators_only, lock_directory_for_sync,
+    lock_directory_path_without_delete_sharing, open_absolute_data_directory,
+    open_contained_data_directory, open_contained_data_file, open_directory_no_reparse,
+    open_file_no_reparse, open_file_no_reparse_for_capture, open_file_no_reparse_for_move,
+    open_file_no_reparse_for_security_capture, open_file_no_reparse_for_security_verification,
+    open_file_no_reparse_for_verification, open_file_read_write_no_reparse,
+    open_lock_no_reparse_without_delete_sharing, open_private_directory_for_move,
+    open_reviewed_directory_for_move, opened_file_path, qualify_data_mutation_ancestor,
+    remove_private_staging_file, remove_reviewed_empty_directory, remove_reviewed_file,
+    rename_file_noreplace, rename_private_directory_noreplace, rename_reviewed_directory_noreplace,
+    replace_private_file, require_local_disk_root, restrict_default_dacl_to_current_user,
+    restrict_to_current_user, same_file_identity, secure_staging_parent, security_metadata,
+    security_metadata_matches, staging_parent_matches, system_directory, trusted_legacy_lock_file,
+    trusted_private_storage_ancestor, DefaultDaclGuard, SecurityMetadata, SecurityPrivilegeGuard,
+    StagingParentSecurity, UnsupportedSecurityMetadata,
 };
 
 #[cfg(all(windows, feature = "test-support"))]

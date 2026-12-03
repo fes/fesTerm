@@ -260,24 +260,24 @@ fn uuid(value: &str) -> Result<Uuid, PersistentSessionError> {
 /// Creates missing runtime components privately; existing permissions are never repaired.
 #[doc(hidden)]
 pub fn prepare_native_runtime(root: &Path) -> Result<File, PersistentSessionError> {
-    match storage::private_directory(root, true) {
+    match storage::runtime_directory(root, true) {
         Ok(directory) => Ok(directory),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let parent = root
                 .parent()
                 .ok_or_else(|| refused("invalid runtime directory"))?;
             let _parent = prepare_native_runtime(parent)?;
-            storage::private_directory(root, true).map_err(storage_error)
+            storage::runtime_directory(root, true).map_err(storage_error)
         }
         Err(error) => Err(storage_error(error)),
     }
 }
 
 fn open_lock(directory: &File, name: &Path) -> Result<File, PersistentSessionError> {
-    match storage::open_private_file(directory, name, true) {
+    match storage::open_runtime_file(directory, name, true) {
         Ok(file) => Ok(file),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            storage::open_private_file(directory, name, false).map_err(storage_error)
+            storage::open_runtime_file(directory, name, false).map_err(storage_error)
         }
         Err(error) => Err(storage_error(error)),
     }
@@ -313,7 +313,7 @@ pub fn lock_native_start_in(
     name: &str,
 ) -> Result<storage::UnlockOnDrop, PersistentSessionError> {
     PersistentSessionName::new(name).map_err(|_| refused("invalid session name"))?;
-    let directory = storage::private_directory(root, false).map_err(storage_error)?;
+    let directory = storage::runtime_directory(root, false).map_err(storage_error)?;
     let file = open_lock(&directory, Path::new(&format!("{name}.start.lock")))?;
     lock(file, true)
 }
@@ -337,7 +337,7 @@ fn registry(directory: &File) -> Result<SessionRegistry, PersistentSessionError>
 }
 
 fn registry_contents(directory: &File) -> Result<Option<SessionRegistry>, PersistentSessionError> {
-    match storage::read_private(directory, Path::new("registry.json"), REGISTRY_LIMIT) {
+    match storage::read_runtime(directory, Path::new("registry.json"), REGISTRY_LIMIT) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
             .map_err(|_| refused("invalid native registry")),
@@ -371,7 +371,7 @@ fn verified_live(
     }
     // Inspect the lease through the pinned private directory, not an arbitrary
     // registry-supplied path. The endpoint itself is never opened for admission.
-    let lease = match storage::open_private_file(
+    let lease = match storage::open_runtime_file(
         directory,
         Path::new(&format!("lease-{generation}")),
         false,
@@ -561,7 +561,7 @@ fn ensure_reserved_with_launcher(
     )?;
     let start_lock = lock_native_start_in(root, request.name)?;
     let journal_name = PathBuf::from(format!("launch-{id}.json"));
-    let previous = match storage::read_private(&directory, &journal_name, JOURNAL_LIMIT) {
+    let previous = match storage::read_runtime(&directory, &journal_name, JOURNAL_LIMIT) {
         Ok(bytes) => Some(
             serde_json::from_slice::<LaunchJournal>(&bytes).map_err(|_| {
                 refused("invalid launch journal; new explicit fresh-shell consent is required")
@@ -676,7 +676,7 @@ fn write_reservation(
     journal: &LaunchJournal,
 ) -> Result<(), PersistentSessionError> {
     let bytes = serde_json::to_vec(journal).map_err(|_| refused("invalid launch journal"))?;
-    storage::write_new_private(directory, name, &bytes).map_err(storage_error)
+    storage::write_new_runtime(directory, name, &bytes).map_err(storage_error)
 }
 
 fn checkpoint(
@@ -685,7 +685,7 @@ fn checkpoint(
     journal: &LaunchJournal,
 ) -> Result<(), PersistentSessionError> {
     let bytes = serde_json::to_vec(journal).map_err(|_| refused("invalid launch journal"))?;
-    storage::replace_private(directory, name, &bytes).map_err(storage_error)
+    storage::replace_runtime(directory, name, &bytes).map_err(storage_error)
 }
 
 fn launch(
@@ -794,7 +794,7 @@ pub fn verify_spawn_fingerprint_in(
     expected: &str,
 ) -> Result<(), PersistentSessionError> {
     PersistentSessionName::new(&selected.name).map_err(|_| refused("invalid session name"))?;
-    let directory = storage::private_directory(root, false).map_err(storage_error)?;
+    let directory = storage::runtime_directory(root, false).map_err(storage_error)?;
     let records = registry(&directory)?;
     let record = matching_record(&records, &selected.name)?
         .ok_or_else(|| refused("selected generation unavailable"))?;
@@ -811,7 +811,7 @@ pub(crate) fn private_generation_fingerprint(
     selected: &NativeSessionIdentity,
 ) -> io::Result<String> {
     let unknown = || io::Error::other("native.private_generation_unknown");
-    let directory = storage::private_directory(root, false)?;
+    let directory = storage::runtime_directory(root, false)?;
     let records = registry(&directory).map_err(|_| unknown())?;
     let record = matching_record(&records, &selected.name)
         .map_err(|_| unknown())?
@@ -837,7 +837,7 @@ pub(crate) fn host_generation_state(
     selected: &NativeSessionIdentity,
     expected: &str,
 ) -> Result<bool, PersistentSessionError> {
-    let directory = storage::private_directory(root, false).map_err(storage_error)?;
+    let directory = storage::runtime_directory(root, false).map_err(storage_error)?;
     let records = registry(&directory)?;
     match generation_state(root, &directory, &records, selected, expected)? {
         GenerationState::Live => Ok(true),
@@ -864,9 +864,9 @@ pub(crate) fn host_generation_state_for_end(
     expected: &str,
 ) -> Result<bool, EndObservationError> {
     let directory =
-        storage::private_directory(root, false).map_err(|_| EndObservationError::Unknown)?;
+        storage::runtime_directory(root, false).map_err(|_| EndObservationError::Unknown)?;
     let records = {
-        let file = storage::open_private_file(&directory, Path::new("registry.lock"), false)
+        let file = storage::open_runtime_file(&directory, Path::new("registry.lock"), false)
             .map_err(|_| EndObservationError::Unknown)?;
         let guard = storage::UnlockOnDrop(file);
         FileExt::try_lock_shared(&*guard).map_err(|error| {
@@ -921,7 +921,7 @@ fn generation_state(
         )),
         None => {
             let name = format!("lease-{}-{}", selected.pid, selected.created_at_unix_ms);
-            match storage::open_private_file(directory, Path::new(&name), false) {
+            match storage::open_runtime_file(directory, Path::new(&name), false) {
                 Ok(lease) => match FileExt::try_lock_shared(&*storage::UnlockOnDrop(lease)) {
                     Ok(()) => Ok(GenerationState::Absent),
                     Err(_) => Err(refused("native generation outcome is unknown")),
@@ -943,7 +943,7 @@ pub(crate) fn host_generation_attached(
     root: &Path,
     selected: &NativeSessionIdentity,
 ) -> Result<bool, PersistentSessionError> {
-    let directory = storage::private_directory(root, false).map_err(storage_error)?;
+    let directory = storage::runtime_directory(root, false).map_err(storage_error)?;
     let records = registry(&directory)?;
     let record = matching_record(&records, &selected.name)?
         .ok_or_else(|| refused("native generation unavailable"))?;
@@ -960,10 +960,10 @@ pub(crate) fn host_generation_lease_live(
     root: &Path,
     selected: &NativeSessionIdentity,
 ) -> Result<bool, PersistentSessionError> {
-    let directory = storage::private_directory(root, false).map_err(storage_error)?;
+    let directory = storage::runtime_directory(root, false).map_err(storage_error)?;
     let name = format!("lease-{}-{}", selected.pid, selected.created_at_unix_ms);
     let file = storage::UnlockOnDrop(
-        storage::open_private_file(&directory, Path::new(&name), false).map_err(storage_error)?,
+        storage::open_runtime_file(&directory, Path::new(&name), false).map_err(storage_error)?,
     );
     match FileExt::try_lock_shared(&*file) {
         Ok(()) => Ok(false),
@@ -988,7 +988,7 @@ pub(crate) fn prove_host_reservation_absence(
     native_pid: Option<u32>,
     expected: &str,
 ) -> io::Result<HostRetirement> {
-    let directory = storage::private_directory(root, false)?;
+    let directory = storage::runtime_directory(root, false)?;
     let daemon = storage::UnlockOnDrop(
         open_lock(&directory, Path::new(&format!("{name}.daemon.lock")))
             .map_err(io::Error::other)?,
@@ -1030,7 +1030,7 @@ pub(crate) fn prove_host_reservation_absence(
     };
     if let Some(identity) = &identity {
         let name = format!("lease-{}-{}", identity.pid, identity.created_at_unix_ms);
-        match storage::open_private_file(&directory, Path::new(&name), false) {
+        match storage::open_runtime_file(&directory, Path::new(&name), false) {
             Ok(lease) => FileExt::try_lock_shared(&*storage::UnlockOnDrop(lease))?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
@@ -1052,18 +1052,18 @@ pub(crate) fn remove_host_generation_artifacts(
     if id.get_version_num() != 4 || id.hyphenated().to_string() != launch {
         return Err(refused("invalid launch identity"));
     }
-    let directory = storage::private_directory(root, false).map_err(storage_error)?;
+    let directory = storage::runtime_directory(root, false).map_err(storage_error)?;
     for name in [
         format!("launch-{launch}.json"),
         format!("launch-{launch}.lock"),
         format!("host-daemon-{generation}.json"),
         format!("host-daemon-{generation}.lock"),
     ] {
-        storage::remove_private_file(&directory, Path::new(&name)).map_err(storage_error)?;
+        storage::remove_runtime_file(&directory, Path::new(&name)).map_err(storage_error)?;
     }
     if let Some(identity) = &retirement.identity {
         let stem = format!("{}-{generation}", identity.pid);
-        storage::remove_private_file(&directory, Path::new(&format!("lease-{stem}")))
+        storage::remove_runtime_file(&directory, Path::new(&format!("lease-{stem}")))
             .map_err(storage_error)?;
         #[cfg(unix)]
         storage::remove_private_socket(&directory, Path::new(&format!("{stem}.sock")))
@@ -1100,7 +1100,7 @@ mod tests {
             let root = std::env::current_dir()
                 .unwrap()
                 .join(format!("nd-{}", &Uuid::new_v4().simple().to_string()[..8],));
-            let directory = storage::private_directory(&root, true).unwrap();
+            let directory = storage::runtime_directory(&root, true).unwrap();
             Self {
                 _cleanup: OwnedRoot(root.clone()),
                 root,
@@ -1145,7 +1145,7 @@ mod tests {
                 .to_owned();
             #[cfg(windows)]
             let endpoint = format!(r"\\.\pipe\festerm-sessiond-{suffix}");
-            let lease = storage::open_private_file(
+            let lease = storage::open_runtime_file(
                 &self.directory,
                 Path::new(&format!("lease-{suffix}")),
                 true,
@@ -1164,7 +1164,7 @@ mod tests {
             });
             let bytes =
                 serde_json::to_vec(&serde_json::json!({"sessions": {"owned": record}})).unwrap();
-            storage::replace_private(&self.directory, Path::new("registry.json"), &bytes).unwrap();
+            storage::replace_runtime(&self.directory, Path::new("registry.json"), &bytes).unwrap();
             NativeSessionIdentity {
                 name: "owned".into(),
                 pid,
@@ -1378,7 +1378,7 @@ mod tests {
             &fixture.root,
             fixture.request(&profile, &id),
             |_, _, normalized, generation| {
-                let bytes = storage::read_private(
+                let bytes = storage::read_runtime(
                     &fixture.directory,
                     Path::new(&format!("launch-{id}.json")),
                     JOURNAL_LIMIT,
@@ -1569,7 +1569,7 @@ mod tests {
             "owned-program"
         };
         for fixture in [&first, &second] {
-            storage::write_new_private(&fixture.directory, Path::new(filename), b"fixture program")
+            storage::write_new_runtime(&fixture.directory, Path::new(filename), b"fixture program")
                 .unwrap();
             #[cfg(unix)]
             {
@@ -1628,7 +1628,7 @@ mod tests {
         )
         .is_err());
         let id = Uuid::new_v4().to_string();
-        storage::write_new_private(&fixture.directory, Path::new("payload"), b"{}").unwrap();
+        storage::write_new_runtime(&fixture.directory, Path::new("payload"), b"{}").unwrap();
         symlink(
             fixture.root.join("payload"),
             fixture.root.join(format!("launch-{id}.json")),
@@ -1662,7 +1662,7 @@ mod tests {
             })).unwrap(),
         ] {
             let id = Uuid::new_v4().to_string();
-            storage::write_new_private(&fixture.directory, Path::new(&format!("launch-{id}.json")), &bytes).unwrap();
+            storage::write_new_runtime(&fixture.directory, Path::new(&format!("launch-{id}.json")), &bytes).unwrap();
             assert!(ensure_with_launcher(&fixture.root, fixture.request(&profile, &id), no_launch).is_err());
         }
     }

@@ -182,10 +182,10 @@ pub(crate) struct LeaseGuard {
 }
 
 fn open_lock(directory: &File, name: &Path) -> io::Result<File> {
-    match storage::open_private_file(directory, name, true) {
+    match storage::open_runtime_file(directory, name, true) {
         Ok(file) => Ok(file),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            storage::open_private_file(directory, name, false)
+            storage::open_runtime_file(directory, name, false)
         }
         Err(error) => Err(error),
     }
@@ -201,13 +201,13 @@ impl LeaseGuard {
     }
 
     fn open(root: &Path, generation: GenerationId, create: bool) -> io::Result<Self> {
-        let directory = storage::private_directory(root, false)?;
+        let directory = storage::runtime_directory(root, false)?;
         let stem = format!("host-daemon-{}", generation.get());
         let name = format!("{stem}.lock");
         let lock = if create {
             open_lock(&directory, Path::new(&name))?
         } else {
-            storage::open_private_file(&directory, Path::new(&name), false)?
+            storage::open_runtime_file(&directory, Path::new(&name), false)?
         };
         // Never queue a daemon or a control worker behind a stalled bridge.
         FileExt::try_lock_exclusive(&lock)?;
@@ -221,7 +221,7 @@ impl LeaseGuard {
     }
 
     pub fn read(&self) -> io::Result<DaemonLease> {
-        let bytes = storage::read_private(&self.directory, &self.name, LIMIT)?;
+        let bytes = storage::read_runtime(&self.directory, &self.name, LIMIT)?;
         let lease: DaemonLease = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
         lease.validate()?;
         if lease.generation != self.generation {
@@ -233,14 +233,14 @@ impl LeaseGuard {
     pub fn create(&self, lease: &DaemonLease) -> io::Result<()> {
         lease.validate()?;
         let bytes = serde_json::to_vec(lease).map_err(|_| invalid())?;
-        storage::write_new_private(&self.directory, &self.name, &bytes)
+        storage::write_new_runtime(&self.directory, &self.name, &bytes)
     }
 
     pub fn replace(&self, lease: &mut DaemonLease) -> io::Result<()> {
         lease.revision = lease.revision.checked_add(1).ok_or_else(invalid)?;
         lease.validate()?;
         let bytes = serde_json::to_vec(lease).map_err(|_| invalid())?;
-        storage::replace_private(&self.directory, &self.name, &bytes)
+        storage::replace_runtime(&self.directory, &self.name, &bytes)
     }
 }
 
@@ -611,7 +611,7 @@ mod tests {
             let root = std::env::current_dir()
                 .unwrap()
                 .join(format!("hl-{}", uuid::Uuid::new_v4()));
-            storage::private_directory(&root, true).unwrap();
+            storage::runtime_directory(&root, true).unwrap();
             Self(root)
         }
 
@@ -860,7 +860,7 @@ mod tests {
         let guard = LeaseGuard::acquire(&fixture.0, generation).unwrap();
         let active = guard.read().unwrap();
         let name = Path::new("host-daemon-1.json");
-        let before = storage::read_private(&guard.directory, name, 4096).unwrap();
+        let before = storage::read_runtime(&guard.directory, name, 4096).unwrap();
         assert!(active.connected);
         assert!(active.pending.is_none());
         assert_eq!(active.last_attachment.as_ref(), Some(&old_ticket));
@@ -870,7 +870,7 @@ mod tests {
         let delayed_old_disconnect = watch.disconnected_writer.clone();
         assert!(!watch.should_stop());
         assert_eq!(
-            storage::read_private(&guard.directory, name, 4096).unwrap(),
+            storage::read_runtime(&guard.directory, name, 4096).unwrap(),
             before
         );
         drop(guard);
@@ -903,7 +903,7 @@ mod tests {
         watch.commit_attachment(Some(&new_ticket), true).unwrap();
         let guard = LeaseGuard::acquire(&fixture.0, generation).unwrap();
         let current = guard.read().unwrap();
-        let committed = storage::read_private(&guard.directory, name, 4096).unwrap();
+        let committed = storage::read_runtime(&guard.directory, name, 4096).unwrap();
         assert!(current.connected);
         assert_eq!(current.writer_epoch.get(), 3);
         assert_eq!(current.last_attachment.as_ref(), Some(&new_ticket));
@@ -913,7 +913,7 @@ mod tests {
         assert!(!watch.should_stop());
         let guard = LeaseGuard::acquire(&fixture.0, generation).unwrap();
         assert_eq!(
-            storage::read_private(&guard.directory, name, 4096).unwrap(),
+            storage::read_runtime(&guard.directory, name, 4096).unwrap(),
             committed
         );
         let mut pending = guard.read().unwrap();
@@ -978,14 +978,14 @@ mod tests {
         watch.commit_attachment(Some(&ticket), true).unwrap();
         let guard = LeaseGuard::acquire(&fixture.0, generation).unwrap();
         let name = Path::new("host-daemon-1.json");
-        let before = storage::read_private(&guard.directory, name, 4096).unwrap();
+        let before = storage::read_runtime(&guard.directory, name, 4096).unwrap();
         drop(guard);
         watch.persistent_client_disconnected();
         watch.next_poll = Instant::now();
         assert!(!watch.should_stop());
         let guard = LeaseGuard::acquire(&fixture.0, generation).unwrap();
         assert_eq!(
-            storage::read_private(&guard.directory, name, 4096).unwrap(),
+            storage::read_runtime(&guard.directory, name, 4096).unwrap(),
             before
         );
         let mut lease = guard.read().unwrap();
@@ -1007,7 +1007,7 @@ mod tests {
         assert!(watch.allows_attachment(Some(&ticket), true));
         watch.commit_attachment(Some(&ticket), true).unwrap();
         let guard = LeaseGuard::acquire(&fixture.0, generation).unwrap();
-        let before = storage::read_private(&guard.directory, name, 4096).unwrap();
+        let before = storage::read_runtime(&guard.directory, name, 4096).unwrap();
         assert!(!guard.read().unwrap().connected);
         drop(guard);
         watch.persistent_client_disconnected();
@@ -1015,7 +1015,7 @@ mod tests {
         assert!(!watch.should_stop());
         let guard = LeaseGuard::acquire(&fixture.0, generation).unwrap();
         assert_eq!(
-            storage::read_private(&guard.directory, name, 4096).unwrap(),
+            storage::read_runtime(&guard.directory, name, 4096).unwrap(),
             before
         );
     }
@@ -1047,9 +1047,9 @@ mod tests {
         guard.replace(&mut lease).unwrap();
         drop(guard);
         assert!(!watch.should_stop());
-        let directory = storage::private_directory(&fixture.0, false).unwrap();
+        let directory = storage::runtime_directory(&fixture.0, false).unwrap();
         lease.revision = 1;
-        storage::replace_private(
+        storage::replace_runtime(
             &directory,
             Path::new("host-daemon-1.json"),
             &serde_json::to_vec(&lease).unwrap(),
@@ -1058,7 +1058,7 @@ mod tests {
         watch.next_poll = Instant::now();
         assert!(watch.should_stop());
         lease.generation = GenerationId::new(2).unwrap();
-        storage::replace_private(
+        storage::replace_runtime(
             &directory,
             Path::new("host-daemon-1.json"),
             &serde_json::to_vec(&lease).unwrap(),

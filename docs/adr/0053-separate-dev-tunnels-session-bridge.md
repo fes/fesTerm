@@ -466,10 +466,13 @@ without borrowing credentials or entering a repeated device-login loop.
 Windows private-storage ancestor validation additionally recognizes the exact
 `NT SERVICE\TrustedInstaller` SID, which owns normal OS-volume/system directories.
 This servicing identity joins the current user, SYSTEM and Administrators only
-for ancestors; final directories/files still require protected current-user-only
-ownership/DACLs. Other service accounts, ordinary users and foreign direct
-administrator-account grants remain refused. The existing document-save staging
-policy is unchanged. Absolute-path ancestors additionally reject foreign
+for ancestors. For the sessiond runtime namespace, an existing final directory
+or state file may also use an inherited DACL when every access grant is limited
+to the current user, SYSTEM, or local Administrators; other final private
+objects still require protected current-user-only ownership/DACLs. Other service
+accounts, ordinary users and foreign direct administrator-account grants remain
+refused. New sessiond directories and files retain the stricter creation
+policy. The existing document-save staging policy is unchanged. Absolute-path ancestors additionally reject foreign
 directory `DELETE` access, not only child-deletion/ACL/owner mutation, so another
 user cannot rename an ancestor itself. Windows positive fixtures first try user
 temporary storage, then system temporary storage only when accessible and
@@ -687,7 +690,9 @@ automatic helper deployment and daemon hot handoff remain out of scope.
 - **Invariants introduced or changed:** proposed separate network bridge;
   daemon stays local-only and owns PTY/recovery lifetime; exact session/host
   targeting; bounded network decode and queues; secrets stay outside ordinary
-  metadata; remote links never become client-local file authority.
+  metadata; remote links never become client-local file authority. The
+  sessiond inherited-ACL compatibility rule changes only local Windows state
+  admission, not bridge commands, GUI actions, or manual tunnel scenarios.
 - **GUI/action edges affected:** `TUNNEL-01`/`02`/`03`/`05`/`06`/`07`/`08`/`09`/`10`,
   `TERM-05` and `TERM-08` have restricted experimental implementation and partial automated evidence;
   `TUNNEL-04` remains deferred/unavailable. Existing local/SSH ownership and close semantics are
