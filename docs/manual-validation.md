@@ -6201,6 +6201,15 @@ claimed by the stage-1 protocol refusal fixture.
 
 ### Original local view take-back after mobile takeover
 
+The Windows fresh-runtime prerequisite also requires ordinary GUI helper
+staging to create a protected current-user-only runtime before helper copying.
+Verify the actual runtime, starter/daemon locks, registry and capability files
+are private. Existing unsafe roots must refuse unchanged; do not repair their
+ACLs to make the case pass. The retained signed .33 GUI failure supplies the
+old native storage fault, not proof of a .33-to-.38 regression. Qualification
+of the corrected native GUI path and its detached-helper Job lifetime remains
+separate from source-only Windows fixtures.
+
 For HOST-03, retain a supported Desktop local persistent profile and its exact
 runtime, daemon birth/generation, shell PID, endpoint and public sentinel. Let
 mobile explicitly take over that running shell. Returning focus to Desktop

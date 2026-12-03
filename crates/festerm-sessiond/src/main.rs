@@ -8169,6 +8169,63 @@ mod tests {
         fixture.assert_removed(&record);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_gui_staging_keeps_later_registry_and_locks_private() {
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let package = fixture.path().join("package.exe");
+        fs::write(&package, b"fixture helper, never executed").unwrap();
+        let root = fixture.path().join("runtime/sessiond");
+        festerm_sessiond::stage_windows_daemon(&package, &root).unwrap();
+        assert!(private_runtime_directory(&root).unwrap().is_some());
+        let start = lock_session_file(&root, "fixture", "start").unwrap();
+        let daemon = lock_session_file(&root, "fixture", "daemon").unwrap();
+        assert!(festerm_windows_security::is_current_user_only(&start).unwrap());
+        assert!(festerm_windows_security::is_current_user_only(&daemon).unwrap());
+        let access = open_registry_lock_file_in(&root).unwrap();
+        assert!(
+            access.directory.is_some(),
+            "never use the legacy file-creation fallback"
+        );
+        assert!(festerm_windows_security::is_current_user_only(&access.lock_file).unwrap());
+        drop(access);
+        let registry = SessionRegistry::default();
+        write_registry_at(&root.join("registry.json"), &registry).unwrap();
+        let directory = festerm_sessiond::private_storage::private_directory(&root, false).unwrap();
+        let file = festerm_sessiond::private_storage::open_private_file(
+            &directory,
+            Path::new("registry.json"),
+            false,
+        )
+        .unwrap();
+        assert!(festerm_windows_security::is_current_user_only(&file).unwrap());
+        assert!(load_registry_in(&root, || {}).unwrap().sessions.is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_private_staged_root_refuses_inherited_registry_lock_unchanged() {
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let package = fixture.path().join("package.exe");
+        fs::write(&package, b"fixture helper, never executed").unwrap();
+        let root = fixture.path().join("runtime/sessiond");
+        festerm_sessiond::stage_windows_daemon(&package, &root).unwrap();
+        let path = root.join("registry.lock");
+        fs::write(&path, b"retained lock bytes").unwrap();
+        let file = File::open(&path).unwrap();
+        assert!(!festerm_windows_security::is_current_user_only(&file).unwrap());
+        let before = festerm_windows_security::security_metadata(&file).unwrap();
+        let identity = festerm_windows_security::file_identity(&file).unwrap();
+        assert!(open_registry_lock_file_in(&root).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"retained lock bytes");
+        assert_eq!(
+            festerm_windows_security::file_identity(&file).unwrap(),
+            identity
+        );
+        assert!(festerm_windows_security::security_metadata_matches(&file, &before).unwrap());
+        assert!(!root.join("registry.json").exists());
+    }
+
     #[test]
     fn private_registry_snapshot_read_does_not_pin_publication_lock() {
         let fixture = festerm_sessiond::private_storage::private_test_directory();

@@ -3751,6 +3751,11 @@ pub fn stage_windows_daemon(
     packaged: &Path,
     runtime_root: &Path,
 ) -> Result<PathBuf, PersistentSessionError> {
+    // GUI staging precedes the starter. Recursive helper creation must not
+    // materialize the runtime with inherited, unprotected Windows permissions.
+    // Existing unsafe roots are refused, never repaired.
+    #[cfg(windows)]
+    let _runtime = prepare_native_runtime(runtime_root)?;
     let helpers = runtime_root.join("helpers");
     let identity = windows_helper_identity();
     let generation = helpers.join(helper_generation_directory(&identity));
@@ -8259,9 +8264,109 @@ mod registry_filtering_tests {
         }
     }
 
+    fn staging_fixture() -> RegistryFixture {
+        #[cfg(windows)]
+        {
+            RegistryFixture(private_storage::test_directory())
+        }
+        #[cfg(not(windows))]
+        {
+            RegistryFixture::new()
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_staging_initializes_private_runtime_before_native_capability() {
+        let fixture = private_storage::private_test_directory();
+        let package = fixture.path().join("package.exe");
+        fs::write(&package, b"fixture helper, never executed").unwrap();
+        let root = fixture.path().join("runtime/sessiond");
+        assert!(!root.exists());
+        let staged = stage_windows_daemon(&package, &root).unwrap();
+        assert_eq!(
+            fs::read(&staged).unwrap(),
+            b"fixture helper, never executed"
+        );
+        let directory = private_storage::private_directory(&root, false).unwrap();
+        let before = festerm_windows_security::security_metadata(&directory).unwrap();
+        let identity = festerm_windows_security::file_identity(&directory).unwrap();
+        let (_binding, owner) = native_binding::DaemonBinding::create(
+            &root,
+            NativeSessionIdentity {
+                name: "private-stage".into(),
+                pid: std::process::id(),
+                created_at_unix_ms: 123,
+                endpoint: "fixture-only-endpoint".into(),
+            },
+            format!("v1:{}", "0".repeat(64)),
+        )
+        .unwrap();
+        drop(owner);
+        assert_eq!(stage_windows_daemon(&package, &root).unwrap(), staged);
+        assert_eq!(
+            festerm_windows_security::file_identity(&directory).unwrap(),
+            identity
+        );
+        assert!(festerm_windows_security::security_metadata_matches(&directory, &before).unwrap());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_staging_refuses_inherited_runtime_without_repair_or_copy() {
+        let fixture = private_storage::private_test_directory();
+        let package = fixture.path().join("package.exe");
+        fs::write(&package, b"fixture helper, never executed").unwrap();
+        let root = fixture.path().join("unsafe-runtime");
+        fs::create_dir(&root).unwrap();
+        let directory = private_storage::trusted_directory(&root, false).unwrap();
+        assert!(!festerm_windows_security::is_current_user_only(&directory).unwrap());
+        let before = festerm_windows_security::security_metadata(&directory).unwrap();
+        let identity = festerm_windows_security::file_identity(&directory).unwrap();
+        fs::write(root.join("sentinel"), b"retained").unwrap();
+        assert!(stage_windows_daemon(&package, &root).is_err());
+        assert!(!root.join("helpers").exists());
+        assert_eq!(fs::read(root.join("sentinel")).unwrap(), b"retained");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        assert_eq!(
+            festerm_windows_security::file_identity(&directory).unwrap(),
+            identity
+        );
+        assert!(festerm_windows_security::security_metadata_matches(&directory, &before).unwrap());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_staging_refuses_file_and_reparse_runtime_without_target_changes() {
+        let fixture = private_storage::private_test_directory();
+        let package = fixture.path().join("package.exe");
+        fs::write(&package, b"fixture helper, never executed").unwrap();
+        let file = fixture.path().join("file-root");
+        fs::write(&file, b"retained file").unwrap();
+        assert!(stage_windows_daemon(&package, &file).is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"retained file");
+        let target = fixture.path().join("target");
+        let directory = private_storage::private_directory(&target, true).unwrap();
+        let before = festerm_windows_security::security_metadata(&directory).unwrap();
+        fs::write(target.join("sentinel"), b"retained target").unwrap();
+        let link = fixture.path().join("linked-runtime");
+        std::os::windows::fs::symlink_dir(&target, &link)
+            .expect("Windows workspace requires its existing symlink fixture privilege");
+        let result = stage_windows_daemon(&package, &link);
+        // Remove only this test's link, never its target recursively.
+        fs::remove_dir(&link).unwrap();
+        assert!(result.is_err());
+        assert_eq!(
+            fs::read(target.join("sentinel")).unwrap(),
+            b"retained target"
+        );
+        assert_eq!(fs::read_dir(&target).unwrap().count(), 1);
+        assert!(festerm_windows_security::security_metadata_matches(&directory, &before).unwrap());
+    }
+
     #[test]
     fn windows_helper_staging_is_versioned_and_prunes_only_unreferenced_builds() {
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"signed helper bytes").unwrap();
         let helpers = fixture.0.join("helpers");
@@ -8305,7 +8410,7 @@ mod registry_filtering_tests {
 
     #[test]
     fn the_conpty_sidecar_is_staged_beside_the_helper_that_loads_it() {
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"signed helper bytes").unwrap();
         let sidecar = festerm_windows_runtime::bundled_runtime_relative_paths();
@@ -8339,7 +8444,7 @@ mod registry_filtering_tests {
         // Development builds and installations that predate the sidecar have
         // none; the helper then uses the inbox ConPTY exactly as fesTerm does,
         // which ADR-0011 defines as a safe fallback.
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"signed helper bytes").unwrap();
 
@@ -8356,7 +8461,7 @@ mod registry_filtering_tests {
     fn re_staging_an_already_staged_helper_is_a_no_op() {
         // The daemon re-stages from its own `current_exe` on startup, so the
         // source and destination directories are the same file set.
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"signed helper bytes").unwrap();
         for relative in festerm_windows_runtime::bundled_runtime_relative_paths() {
@@ -8379,7 +8484,7 @@ mod registry_filtering_tests {
 
     #[test]
     fn a_stale_generation_directory_is_pruned_while_a_live_one_is_kept() {
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"signed helper bytes").unwrap();
         let helpers = fixture.0.join("helpers");
@@ -8467,7 +8572,7 @@ mod registry_filtering_tests {
 
     #[test]
     fn a_rebuilt_helper_replaces_an_unreferenced_staged_copy() {
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"second build").unwrap();
         let helpers = fixture.0.join("helpers");
@@ -8482,7 +8587,7 @@ mod registry_filtering_tests {
 
     #[test]
     fn a_rebuilt_helper_is_refused_while_a_live_session_still_runs_the_staged_copy() {
-        let fixture = RegistryFixture::new();
+        let fixture = staging_fixture();
         let packaged = fixture.0.join("festerm-sessiond.exe");
         std::fs::write(&packaged, b"second build").unwrap();
         let helpers = fixture.0.join("helpers");
