@@ -5,6 +5,317 @@ use festerm_tunnel_bridge::{
 };
 use festerm_tunnel_client::host_control::{Binding, ConnectionPermit};
 
+/// Real desktop owner and egui layout over the existing bound-stream fixture;
+/// this is not a native window/GPU or provider-authentication qualification.
+#[tokio::test]
+async fn desktop_host_session_tab_adopts_wide_snapshot_before_egui_layout_and_wire_resize() {
+    use egui_kittest::Harness;
+    use festerm_host_protocol::{
+        Budgets, Capabilities, Envelope, GenerationId, HostId, LogicalSessionId, OperationId,
+        Request, Response, Target,
+    };
+    use festerm_tunnel_bridge::{host_client, host_terminal, protocol};
+    use std::time::Duration;
+    use tokio::io::{AsyncWriteExt, DuplexStream};
+
+    struct Wake(tokio::sync::Notify);
+    impl SessionEventNotifier for Wake {
+        fn notify(&self) {
+            self.0.notify_one();
+        }
+    }
+    async fn frame(peer: &mut DuplexStream, kind: u8, bytes: &[u8]) {
+        peer.write_u8(kind).await.unwrap();
+        peer.write_u32(bytes.len() as u32).await.unwrap();
+        peer.write_all(bytes).await.unwrap();
+        peer.flush().await.unwrap();
+    }
+    async fn reply(peer: &mut DuplexStream, request: &Envelope<Request>, body: Response) {
+        let bytes = festerm_host_protocol::encode(&Envelope::new(
+            request.host.clone(),
+            request.operation.clone(),
+            body,
+        ))
+        .unwrap();
+        frame(peer, host_terminal::HOST_REPLY, &bytes).await;
+    }
+
+    let mut state = AppState::for_test();
+    let budgets = state.host_client_budgets.clone();
+    let binding = Binding::new(
+        HostId::new(),
+        "owned-account".into(),
+        "owned-endpoint".into(),
+    )
+    .unwrap();
+    let scope = Scope {
+        request: OperationId::new(),
+        generation: 1,
+        binding,
+    };
+    let target = Target {
+        logical: LogicalSessionId::new(),
+        generation: GenerationId::new(7).unwrap(),
+    };
+    let wake = Arc::new(Wake(tokio::sync::Notify::new()));
+    let (stream, mut peer) = tokio::io::duplex(8192);
+    let session = host_client::testing::session_from_stream(
+        stream,
+        ConnectionPermit::reserve(&budgets).unwrap(),
+        scope,
+        target,
+        wake.clone(),
+    )
+    .unwrap();
+    let session = Arc::try_unwrap(session).unwrap_or_else(|_| panic!("sole fixture session owner"));
+    let tab = SessionTab::from_session_result(
+        Ok::<_, std::convert::Infallible>(ApplicationSession::Host(Box::new(session))),
+        Dimensions::new(80, 24).unwrap(),
+        SessionResultMeta {
+            label: "Owned HOST fixture",
+            launch_secondary: None,
+            profile_identifier: None,
+            session_name: "Owned HOST fixture",
+            inspector_transport: InspectorTransport::DevTunnel {
+                host: "owned-host".into(),
+                port: 22,
+                account: None,
+            },
+            ssh_password_retry: None,
+        },
+    );
+    state.place_user_session(tab);
+    let tab_id = state.active();
+    let mut expected =
+        Terminal::with_scrollback_limit(Dimensions::new(384, 2).unwrap(), 4096).unwrap();
+    for index in 0..6 {
+        expected.ingest(format!("OWNER-HISTORY-{index}\r\n").as_bytes());
+    }
+    expected.ingest(b"\x1b[2J\x1b[H\x1b[31mOWNER-PRIMARY\x1b[?1049h\x1b[32mOWNER-ALTERNATE");
+    let expected = expected.recovery_clone();
+    let mut snapshot = vec![expected.semantics().wire_id()];
+    serde_json::to_writer(&mut snapshot, &expected).unwrap();
+    assert!(snapshot.len() <= festerm_host_protocol::MAX_SNAPSHOT_BYTES);
+    let (adopted_tx, mut adopted_rx) = tokio::sync::oneshot::channel();
+    let (rendered_tx, rendered_rx) = tokio::sync::oneshot::channel();
+    let (checked_tx, checked_rx) = tokio::sync::oneshot::channel();
+    let (activate_tx, activate_rx) = tokio::sync::oneshot::channel();
+    let server = tokio::spawn(async move {
+        let permit = ConnectionPermit::reserve(&Budgets::default()).unwrap();
+        let hello = host_terminal::read_frame(&mut peer, &permit, true)
+            .await
+            .unwrap();
+        let hello: Envelope<Request> = festerm_host_protocol::decode(hello.payload()).unwrap();
+        reply(
+            &mut peer,
+            &hello,
+            Response::Capabilities {
+                capabilities: Capabilities {
+                    attach: true,
+                    detach: true,
+                    ..Capabilities::default()
+                },
+            },
+        )
+        .await;
+        let request = host_terminal::read_frame(&mut peer, &permit, true)
+            .await
+            .unwrap();
+        let request: Envelope<Request> = festerm_host_protocol::decode(request.payload()).unwrap();
+        let Request::Attach {
+            target, attachment, ..
+        } = &request.body
+        else {
+            panic!("Attach expected")
+        };
+        frame(&mut peer, protocol::SNAPSHOT, &snapshot).await;
+        let adopted = host_terminal::read_frame(&mut peer, &permit, true)
+            .await
+            .unwrap();
+        assert_eq!(
+            adopted.kind(),
+            protocol::ADOPTED,
+            "no Resize before adoption"
+        );
+        adopted_tx.send(()).unwrap();
+        // The actual first egui layout has run, but Attached remains held.
+        // A frame here would violate the existing Starting resize barrier.
+        tokio::select! {
+            biased;
+            unexpected = host_terminal::read_frame(&mut peer, &permit, true) => {
+                panic!("wire frame before Attached: {:?}", unexpected.map(|frame| frame.kind()));
+            }
+            rendered = rendered_rx => { rendered.unwrap(); }
+        }
+        checked_tx.send(()).unwrap();
+        activate_rx.await.unwrap();
+        reply(
+            &mut peer,
+            &request,
+            Response::Attached {
+                target: target.clone(),
+                attachment: attachment.clone(),
+                lease: None,
+            },
+        )
+        .await;
+        let resize = host_terminal::read_frame(&mut peer, &permit, true)
+            .await
+            .unwrap();
+        assert_eq!(resize.kind(), protocol::RESIZE);
+        let columns = u16::from_be_bytes(resize.payload()[0..2].try_into().unwrap());
+        let rows = u16::from_be_bytes(resize.payload()[2..4].try_into().unwrap());
+        assert_eq!(columns, protocol::MAX_TERMINAL_COLUMNS);
+        assert!(rows > 0 && rows <= protocol::MAX_TERMINAL_ROWS);
+        frame(&mut peer, protocol::RESIZED, resize.payload()).await;
+        (columns, rows)
+    });
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let notified = wake.0.notified();
+            let Some(ApplicationSession::Host(session)) =
+                state.session_tab(tab_id).unwrap().controller.session()
+            else {
+                panic!("HOST owner")
+            };
+            if session.has_pending_snapshot() {
+                break;
+            }
+            notified.await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(matches!(
+        adopted_rx.try_recv(),
+        Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+    ));
+    let tab = state.session_tab_mut(tab_id).unwrap();
+    let old_dimensions = tab.terminal.dimensions();
+    assert_eq!(old_dimensions, Dimensions::new(80, 24).unwrap());
+    assert!(tab.adopt_recovered_terminal());
+    assert_eq!(tab.terminal.dimensions(), Dimensions::new(384, 2).unwrap());
+    assert!(
+        tab.terminal.primary_screen() == expected.primary_screen(),
+        "full primary contents and styles at owner adoption edge"
+    );
+    assert!(
+        tab.terminal.alternate_screen() == expected.alternate_screen(),
+        "full alternate contents and styles at owner adoption edge"
+    );
+    assert!(tab.terminal.scrollback_stats().charged_bytes() > 0);
+    assert!(
+        tab.terminal
+            .scrollback_lines()
+            .eq(expected.scrollback_lines()),
+        "full ordered history at owner adoption edge"
+    );
+    // No await between actual owner installation and all lossless assertions:
+    // this current-thread fixture peer cannot observe ADOPT first.
+    tokio::time::timeout(Duration::from_secs(2), &mut adopted_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(4000.0, 200.0))
+        .build_ui_state(
+            move |ui, state: &mut AppState| {
+                let tab = state.session_tab_mut(tab_id).unwrap();
+                tab.view.show_with_options(
+                    ui,
+                    &mut tab.terminal,
+                    &mut tab.controller,
+                    festerm_ui_egui::TerminalViewOptions {
+                        maximum_dimensions: Some(
+                            Dimensions::new(
+                                usize::from(protocol::MAX_TERMINAL_COLUMNS),
+                                usize::from(protocol::MAX_TERMINAL_ROWS),
+                            )
+                            .unwrap(),
+                        ),
+                        ..Default::default()
+                    },
+                );
+            },
+            state,
+        );
+    harness.run();
+    let tab = harness.state().session_tab(tab_id).unwrap();
+    assert_eq!(
+        tab.terminal.dimensions(),
+        Dimensions::new(384, 2).unwrap(),
+        "backend-owned model stays intact until actual resize acknowledgement"
+    );
+    assert_eq!(
+        tab.view
+            .diagnostics()
+            .calculated_dimensions
+            .unwrap()
+            .columns(),
+        usize::from(protocol::MAX_TERMINAL_COLUMNS)
+    );
+    assert!(
+        tab.view.diagnostics().grid_rect.is_some(),
+        "actual egui terminal layout"
+    );
+    let Some(ApplicationSession::Host(session)) = tab.controller.session() else {
+        panic!("HOST owner")
+    };
+    assert_eq!(session.lifecycle(), SessionLifecycle::Starting);
+    assert_eq!(
+        session.metrics().resize_count,
+        0,
+        "layout resize stays queued before Attached"
+    );
+    rendered_tx.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(2), checked_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    activate_tx.send(()).unwrap();
+    let mut server = server;
+    let (columns, rows) = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let notified = wake.0.notified();
+            // The real foreground keeps polling its owner while activation
+            // completes; that consumes the worker outcome and releases the
+            // latest Starting resize. Waiting only on the peer deadlocks it.
+            harness
+                .state_mut()
+                .session_tab_mut(tab_id)
+                .unwrap()
+                .pump_session_events_with_slice();
+            tokio::select! {
+                result = &mut server => break result.unwrap(),
+                () = notified => {},
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let applied = Dimensions::new(usize::from(columns), usize::from(rows)).unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let notified = wake.0.notified();
+            let tab = harness.state_mut().session_tab_mut(tab_id).unwrap();
+            tab.pump_session_events_with_slice();
+            if tab.terminal.dimensions() == applied {
+                break;
+            }
+            notified.await;
+        }
+    })
+    .await
+    .unwrap();
+    harness.run();
+    let tab = harness.state().session_tab(tab_id).unwrap();
+    assert_eq!(tab.terminal.dimensions(), applied);
+    let Some(ApplicationSession::Host(session)) = tab.controller.session() else {
+        panic!("HOST owner")
+    };
+    session.cancel();
+}
+
 #[test]
 fn desktop_host_constructor_account_changes_keep_one_compact_budget_domain() {
     use festerm_host_protocol::{ContractError, SnapshotRecoveryProfile};

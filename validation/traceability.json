@@ -1776,6 +1776,7 @@
         "desktop_first_viewport_precedes_immediate_input",
         "desktop_host_first_viewport_survives_starting_without_replaying_early_input",
         "desktop_host_production_compact_budget_installs_wide_model_before_adoption_and_resize",
+        "desktop_host_session_tab_adopts_wide_snapshot_before_egui_layout_and_wire_resize",
         "desktop_host_cached_resize_budget_failure_never_publishes_running_or_input",
         "selected_host_starting_resize_cache_is_discarded_on_failure_cancel_and_stop",
         "desktop_first_viewport_backpressure_precedes_immediate_input",

@@ -1,14 +1,14 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "27a03e4d4e6fab33452c154d17a277a67f32d5f8e5037d281c575722667638ff"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e189ab218523870f46f887b62d04c3301b135732db1362730f35cf04c49a60f7"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the canonical application command pipeline, tab lifecycle rules, and keyboard/input gating that decide which actions are allowed.
+This domain owns the canonical application command pipeline, tab lifecycle rules, keyboard/input gating, and editor-command parsing that route actions through app state instead of widgets.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
-## Command route
+## App command route
 
 Use for: Which app intent is the canonical mutation path for widgets and shortcuts?
 
@@ -24,7 +24,7 @@ Caveats:
 - dispatch is the single mutation path.
 - Launcher and Settings are singleton tabs, not close targets.
 
-## Close fallback
+## Tab close fallback
 
 Use for: When a tab closes, which tab should become active without violating opener history or singleton rules?
 
@@ -38,14 +38,14 @@ Evidence:
 Caveats:
 - Only remembered content tabs enter activation_history.
 - The closed tab is removed before fallback selection.
-- Root state reopens the launcher instead of going empty.
+- Root state reopens the launcher instead of leaving the window empty.
 
 ## Input gating
 
 Use for: Before terminal or app shortcuts run, which overlay and key scope should block them?
 
 - [`ShortcutContext`](../../app/festerm/src/keyboard.rs) — Scope gate for terminal, markdown, document, and global actions.
-- [`OverlayState`](../../app/festerm/src/overlay_state.rs) — Single blocker for confirmation and notice overlays intercepting input.
+- [`blocks_terminal_input`](../../app/festerm/src/overlay_state.rs) — Single blocker for confirmation and notice overlays intercepting input.
 
 Evidence:
 - [`keyboard_cancellation_and_consumption_share_contextual_eligibility`](../../app/festerm/src/keyboard.rs) — Scope gating and capture stay aligned for keyboard cancellation.
@@ -69,5 +69,5 @@ Evidence:
 
 Caveats:
 - Unsupported commands are refused with no side effects.
-- Substitution parsing reuses the shared Find bar engine.
+- Substitution parsing reuses the same Find bar engine.
 - Normal-mode ZZ and ZQ resolve to save-and-close and quit-discarding exactly.

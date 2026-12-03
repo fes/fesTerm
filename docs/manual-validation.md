@@ -9010,8 +9010,9 @@ The later #1014 mobile UI/main `b5db4f3a` is not the executed release source.
 
 ### HOST compact wide recovery
 
-Status: production composition candidate; constructor/frontend validation and
-fresh CI remain gates. The [pinned native component](../validation/dev-tunnels/host-compact-recovery-native-component.json)
+Status: production composition candidate; local constructor, shared-quota and
+frontend adapter tests pass. Fresh applicable CI and native production-owner
+qualification remain gates. The [pinned native component](../validation/dev-tunnels/host-compact-recovery-native-component.json)
 passed old-decoder cancellation and actual 384×90 native model handoff before
 ADOPT/Resize. This is not desktop GUI, physical mobile, RSS or release
 qualification (#1013).
@@ -9041,11 +9042,19 @@ preparation; generic defaults stay Legacy8. Validate the same one-snapshot and
 client counters across foreground, account and background workers, including
 late codec unwind after cancellation. Desktop/mobile adapter checks must install
 384-column primary/alternate contents and full ordered retained history before
-next layout or outgoing Resize. The desktop fixture uses the production
-AppState budget with SessionController/HostSession, not SessionTab's real
-adoption/rendered frame. The mobile fixture polls an installed connection without
-showing terminal layout. Actual GUI/layout, native larger-history and physical
-mobile checks remain open; the unavailable physical device is not a waiver.
+next layout or outgoing Resize. The earlier desktop fixture uses the production
+AppState budget with SessionController/HostSession, without SessionTab adoption
+or a rendered frame. A later desktop regression uses that production budget and
+an actual SessionTab: full 384-column primary/alternate contents, styles and
+ordered retained history are installed before peer-observed ADOPT. A headless
+TerminalView egui layout explicitly supplies the existing 256-column maximum;
+the model stays at 384 columns until Attached and the backend resize
+acknowledgement. This verifies owner adoption and layout ordering, not the full
+DesktopApp's option selection, native GPU/window rendering, FF fallback, larger
+native history or CPU/RSS. The mobile fixture polls an installed connection
+without showing terminal layout. Native GUI/layout, native larger-history and
+physical mobile checks remain open; the unavailable physical device is not a
+waiver.
 
 Compare fitting sparse-wide legacy bytes and a styled compact fallback with the
 current client. The frozen older decoder must refuse both before ADOPTED: FF

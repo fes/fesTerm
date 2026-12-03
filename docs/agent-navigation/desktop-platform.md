@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e087f432ed97d142dbd87b208d3dfb716dba0752d4ffcef7fbea8712c7b5e663"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "d2c55935b0a380f1060a772a3e9c3db8d4a71c58ac07fb794bb60fbc753aeaed"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,8 +12,8 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build is allowed to self-update, and what install gate is enforced?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that blocks install-only updates unless the package is self-updating.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Runs update checks and enforces installation policy for packaged builds.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that blocks install-only updates unless packaged for self-update.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Checks for updates and enforces install policy for packaged builds.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Self-updating builds refuse installs without a verification key.
@@ -28,8 +28,8 @@ Caveats:
 
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
-- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Live PTY and window smoke driver for CI and explicit smoke runs.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Parses smoke env and validates one mode and result-path pair.
+- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Live PTY and native-window smoke driver for CI and direct smoke runs.
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Parses env, enforces single smoke mode, and resolves the result path.
 
 Evidence:
 - [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — OS-input smoke requires real PTY input and focus, not startup text alone.
@@ -44,8 +44,8 @@ Caveats:
 
 Use for: How do Finder opens and menu actions cross into the app?
 
-- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — AppKit menu actions mapped to semantic app commands.
-- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open events until the app drains them.
+- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Maps AppKit menu actions to semantic app commands.
+- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open-document events until the app drains them.
 
 Evidence:
 - [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — Callback replacement avoids stale reentrancy.
@@ -60,12 +60,12 @@ Caveats:
 
 Use for: Which resume events wake the app or count as a loss?
 
-- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Linux logind listener for resume notifications.
-- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Windows power-broadcast listener for resume notifications.
+- [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind resume notifications and invokes wake once per resume.
+- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for resume broadcasts and invokes wake once per system resume.
 
 Evidence:
 - [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Linux treats resume as the only wake edge and ignores suspend.
-- [`automatic_and_user_visible_resume_events_wake`](../../crates/festerm-windows-power/src/lib.rs) — Automatic and user-visible resume broadcasts wake the app.
+- [`automatic_and_user_visible_resume_events_wake`](../../crates/festerm-windows-power/src/lib.rs) — Automatic and user-visible resumes wake the app.
 
 Caveats:
 - Resume is wake; suspend is intentionally ignored.
