@@ -511,6 +511,16 @@ admission, and native Running or journal history never becomes Ready.
 `run-desktop` is a protected Desktop-origin native-helper entrypoint, not
 headless-state adoption or a credential-storage selector.
 
+For first Windows Enable only, an absent default desktop installation prepares
+missing application-owned `fes/fesTerm/data` ancestors under the OS-resolved
+existing LocalAppData. Each component uses the existing trusted-directory and
+private no-follow creation primitives, retaining verified handles through
+exclusive installation-leaf creation. Existing permissions are never rewritten;
+unsafe/reparse parents, foreign/headless/recordless state and custom paths keep
+their refusals. Startup/Refresh remains noninitializing, and the global Store
+contract still creates only its final leaf. Source tests are not fresh installed
+Windows qualification, nor proof of a reported machine's failure cause.
+
 Primary Enable now explicitly acquires this build's exact official native host
 bundle on the bounded worker; no manual manifest/signature/archive paths are
 required. The default UI shows version, target and acquisition state. Owned

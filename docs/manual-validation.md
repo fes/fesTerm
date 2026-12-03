@@ -6190,6 +6190,26 @@ exact live generation, revalidated before the effect; stale confirmation must
 not stop a replacement. No such local confirmation UI or native evidence is
 claimed by the stage-1 protocol refusal fixture.
 
+### Original local view take-back after mobile takeover
+
+For HOST-03, retain a supported Desktop local persistent profile and its exact
+runtime, daemon birth/generation, shell PID, endpoint and public sentinel. Let
+mobile explicitly take over that running shell. Returning focus to Desktop
+must leave mobile attached. In the original displaced Local view, Reconnect
+must open **Take back session?** with Cancel focused. Cancel/Escape must leave
+mobile usable without IPC or a new tab/session. A fresh explicit Confirm must
+restore the same original Local view through local IPC, adopting the validated
+snapshot before displacing mobile and enabling input. Verify retained history,
+public PID/sentinel and fresh echo, no New/Ensure/replacement daemon, and a
+second mobile → Desktop reviewed take-back roundtrip. Ordinary reconnect to an
+occupied generation remains refused. Close/replace/move the original view or
+change its generation/profile while review is open: confirmation must refuse
+without affecting the current holder. No old input may replay or foreground
+activation steal the session. Native signed Windows/macOS/Linux and current
+mobile roundtrip qualification remain pending; protocol/rendered fixtures do
+not supply native GUI acceptance. Provider-authorized remote HOST view
+reconnect is a separate route and is not implemented by this local-view fix.
+
 ### Retained profile publication after a host upgrade
 
 For HOST-03 / HOST-06, open a saved profile on its original persistent shell,
@@ -8814,6 +8834,18 @@ without replay or grant expansion. Verify unchanged host/account/key, catalog,
 policies and live shell generation. An absent/removed installation must remain
 absent at startup. Multiple accounts require a choice, and required sign-in
 stays foreground.
+
+For fresh Windows first setup, use an owned disposable user context whose OS
+LocalAppData exists but `fes/fesTerm/data` does not. First Enable must initialize
+only those missing app-owned parents and then continue through normal signed
+setup/consent; no directory repair step is required. Check each created parent's
+native current-user-only DACL. Existing safe parents keep their ACLs; an unsafe
+ACE, reparse component, foreign/headless installation, recordless leaf or corrupt
+journal must refuse without permission reset, adoption or service effects.
+Retain first results and originals. The portable old-Enable regression reproduced
+PrivateStorage before publication; the corrected source and Windows-native ACL
+fixtures still require execution and installed qualification. This does not
+identify the owner PC's separate catalog-profile/Store-unavailable failure.
 
 With one current-daemon local persistent shell, export its profile while a
 sentinel process is running. Connect from Desktop and mobile to that exact

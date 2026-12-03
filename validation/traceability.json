@@ -7095,7 +7095,10 @@
         "recovery_adoption_never_reenables_current_ui_privacy_denials",
         "recovery_writer_preserves_fresh_disk_denials_and_ui_keeps_live_denials",
         "reloaded_pending_profile_editor_keeps_desired_on_without_publishing_route",
-        "unix_binding_connect_refuses_a_full_backlog_with_a_deadline"
+        "unix_binding_connect_refuses_a_full_backlog_with_a_deadline",
+        "original_local_take_back_reviews_cancel_stale_and_two_backend_roundtrips",
+        "local_take_back_rejects_changed_or_unoccupied_generation_before_admission",
+        "deliberate_takeover_alternates_between_remote_and_local_repeatedly"
       ],
       "manual_scenarios": [
         "DT-05",
@@ -7265,6 +7268,13 @@
         "desktop_remote_access_native_cancel_scope_cannot_revoke_a_new_epoch",
         "desktop_remote_access_native_error_ui_never_interpolates_credentials_or_urls",
         "desktop_remote_access_native_prerequisite_failure_reports_actual_disabled_partial_state",
+        "desktop_remote_access_first_enable_initializes_missing_windows_app_data_parents",
+        "desktop_remote_access_first_enable_never_creates_os_parent_or_custom_ancestry",
+        "desktop_remote_access_first_enable_preserves_foreign_recordless_and_corrupt_state",
+        "desktop_remote_access_first_enable_cancel_and_file_parent_have_no_effects",
+        "desktop_remote_access_first_enable_refuses_unsafe_or_linked_parent_without_repair",
+        "desktop_remote_access_first_enable_windows_layout_matches_known_folders",
+        "desktop_remote_access_first_enable_windows_refuses_unsafe_native_parent_dacl",
         "desktop_remote_access_automatic_owned_bytes_reach_only_existing_native_boundary",
         "desktop_remote_access_acquisition_404_and_failures_have_no_effect_or_fallback",
         "desktop_remote_access_cancellation_during_sync_verification_never_accepts_owned_bytes",
