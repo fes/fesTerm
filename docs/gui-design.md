@@ -451,6 +451,12 @@ attached clients; tmux/screen entries include them with **Attached elsewhere**
 even when a start time is shown. Counts describe eligible displayed entries,
 not a universally unattached-only population. Empty provider groups are omitted, and an entirely
 empty panel says that nothing local can be reattached right now.
+With local host settings available, native discovery also includes the Desktop
+host's `daemon` registry, alongside ordinary and legacy hosted runtimes.
+Host-managed rows retain their native session names and the **Hosted** suffix;
+Reattach and termination use the exact discovered runtime and generation,
+independently of subsequent saved-profile launch-setting changes. Discovery
+does not initialize missing host storage or start a session.
 
 Native rows also offer the same **Reattach**, **Take over session...**, and
 **Terminate session...** menu

@@ -254,6 +254,24 @@ pub fn inspect(root: &Path, friendly_name: &str) -> io::Result<RecoveryInspectio
     })
 }
 
+/// A completed profile-only recovery is intentionally still a local-off state.
+/// This marker permits ordinary local profile use without inventing host-owner
+/// authority. Any lifecycle advancement immediately leaves this route.
+pub fn completed_without_remote_access(root: &Path) -> io::Result<bool> {
+    let directory = storage::private_directory(root, false)?;
+    let identity = RecoveryFileIdentity::of(&directory)?;
+    let Some((plan, _)) = read_plan(&directory)? else {
+        return Ok(false);
+    };
+    if plan.root != identity || !record_exists(&directory)? {
+        return Ok(false);
+    }
+    let snapshot = completed(root, &plan)?;
+    Ok(snapshot.phase == crate::lifecycle::Phase::Disabled
+        && snapshot.binding.is_none()
+        && snapshot.pending_ticket().is_none())
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Boundary {
     BeforePlan,
@@ -720,6 +738,7 @@ mod tests {
     #[test]
     fn metadata_recovery_inspection_cancel_and_normal_create_have_no_effect() {
         let (_fixture, root, _, _) = fixture();
+        assert!(!completed_without_remote_access(&root).unwrap());
         let before = catalog(&root);
         let reviewed = review(&root);
         assert_eq!(reviewed.profile_count(), 1);
@@ -755,6 +774,7 @@ mod tests {
         assert_eq!(snapshot.epoch, 0);
         assert!(snapshot.binding.is_none());
         assert!(snapshot.pending_ticket().is_none());
+        assert!(completed_without_remote_access(&root).unwrap());
         validate_initial_settings(&snapshot.settings).unwrap();
         let plan: serde_json::Value =
             serde_json::from_slice(&std::fs::read(root.join(PLAN)).unwrap()).unwrap();
@@ -769,6 +789,9 @@ mod tests {
             RecoveryInspection::Completed(_)
         ));
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 4);
+        let store = Store::open(&root, Origin::Desktop).unwrap();
+        store.request_enable(&snapshot.settings).unwrap();
+        assert!(!completed_without_remote_access(&root).unwrap());
     }
     #[test]
     fn metadata_recovery_fault_boundaries_resume_one_uuid_and_one_revision() {

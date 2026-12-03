@@ -1206,6 +1206,28 @@ enum LocalProfileRoute {
     Legacy(Box<Consent>),
 }
 
+#[cfg(feature = "local-host-settings")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CatalogConnectionRoute {
+    Protected,
+    RecoveredLocalOnly,
+}
+
+#[cfg(feature = "local-host-settings")]
+fn catalog_connection_route(root: &Path) -> Result<CatalogConnectionRoute, String> {
+    festerm_host_setup::profile_metadata_recovery::completed_without_remote_access(root)
+        .map(|recovered| {
+            if recovered {
+                CatalogConnectionRoute::RecoveredLocalOnly
+            } else {
+                CatalogConnectionRoute::Protected
+            }
+        })
+        .map_err(|_| {
+            "The protected local host state could not be verified; no session was started.".into()
+        })
+}
+
 fn select_local_route(
     binding: &LocalTunnelHosting,
     catalog: Result<Option<(festerm_host_protocol::Epoch, bool)>, &'static str>,
@@ -1239,6 +1261,22 @@ fn connect_catalog_profile(
     let recipe = catalog_recipe(profile)?;
     let root = super::desktop_remote_access::Controller::state_root()
         .ok_or("Remote-access storage is unavailable on this system.")?;
+    if catalog_connection_route(&root)? == CatalogConnectionRoute::RecoveredLocalOnly {
+        let local = profile.as_local().ok_or("Select a local profile.")?;
+        let persistence = local
+            .persistence()
+            .ok_or("This profile has no durable local session.")?;
+        let native = crate::environment::with_corrected_local_path(local.to_local_profile());
+        return connect_unbound_profile(
+            persistence.session_name(),
+            &native,
+            size,
+            scrollback,
+            notifier,
+            allow_start,
+            None,
+        );
+    }
     let store = festerm_host_setup::lifecycle::Store::open(
         &root,
         festerm_host_setup::lifecycle::Origin::Desktop,
@@ -4397,6 +4435,57 @@ impl FesTermApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn recovered_catalog_without_remote_access_routes_local_profiles_unbound() {
+        use festerm_host_setup::profile_metadata_recovery::{confirm_or_resume, inspect};
+        use festerm_sessiond::private_storage as storage;
+        let fixture = storage::private_test_directory();
+        let root = fixture.path().join("host");
+        storage::private_directory(&root, true).unwrap();
+        let sessions =
+            festerm_sessiond::host_control::SessionControl::existing_only(&root.join("daemon"))
+                .unwrap();
+        sessions
+            .set_profile(
+                festerm_host_protocol::LogicalSessionId::new(),
+                &festerm_host_protocol::OperationId::new().to_string(),
+                "Recovered local profile",
+                festerm_host_protocol::Recipe::default(),
+                true,
+            )
+            .unwrap();
+
+        assert_eq!(
+            catalog_connection_route(&root).unwrap(),
+            CatalogConnectionRoute::Protected
+        );
+        let review = match inspect(&root, "Recovered profile host").unwrap() {
+            festerm_host_setup::profile_metadata_recovery::RecoveryInspection::Eligible(review) => {
+                review
+            }
+            _ => panic!("recordless profile catalog must be eligible for recovery"),
+        };
+        confirm_or_resume(review, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+        assert_eq!(
+            catalog_connection_route(&root).unwrap(),
+            CatalogConnectionRoute::RecoveredLocalOnly
+        );
+
+        let store = festerm_host_setup::lifecycle::Store::open(
+            &root,
+            festerm_host_setup::lifecycle::Origin::Desktop,
+        )
+        .unwrap();
+        store
+            .request_enable(&store.snapshot().unwrap().settings)
+            .unwrap();
+        assert_eq!(
+            catalog_connection_route(&root).unwrap(),
+            CatalogConnectionRoute::Protected
+        );
+    }
 
     #[cfg(feature = "local-host-settings")]
     #[test]
