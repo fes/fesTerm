@@ -1625,7 +1625,7 @@ fn deliberate_takeover_alternates_between_remote_and_local_repeatedly() {
     };
 
     // Identity for the remote path comes from a first local attach.
-    let first = PersistentSession::resume_discovered_in(
+    let first = PersistentSession::resume_unattached_in(
         &selected,
         &registry,
         noop_session_event_notifier(),
@@ -1688,12 +1688,14 @@ fn deliberate_takeover_alternates_between_remote_and_local_repeatedly() {
             },
             "attached session exclusion",
         );
-        let local = PersistentSession::take_over_discovered_in(
-            &running[0].session,
-            &registry,
-            noop_session_event_notifier(),
-        )
-        .unwrap_or_else(|error| panic!("round {round}: local takeover: {error}"));
+        // Retake through the SAME displaced local attachment, not a new session.
+        let local = current;
+        let target = local.local_session_target().unwrap();
+        let original_id = local.id();
+        local
+            .try_take_back(&target)
+            .unwrap_or_else(|error| panic!("round {round}: local take back: {error}"));
+        assert_eq!(local.id(), original_id);
         ready(&local);
         bounded_poll(|| ended(&remote), "remote displaced by local");
         bounded_poll(
@@ -1704,6 +1706,27 @@ fn deliberate_takeover_alternates_between_remote_and_local_repeatedly() {
         send(&local, &format!("l{round}"), tags[turn - 1]);
         current = local;
     }
+    // One-shot take-back must never turn ordinary reconnect into takeover.
+    let remote = PersistentSession::resume_remote_in(
+        &identity,
+        &registry,
+        true,
+        1024 * 1024,
+        noop_session_event_notifier(),
+    )
+    .unwrap();
+    ready(&remote);
+    bounded_poll(|| ended(&current), "final local displacement");
+    current.try_reconnect().unwrap();
+    bounded_poll(
+        || {
+            matches!(current.lifecycle(), SessionLifecycle::Disconnected(error)
+        if error.message().contains("attached elsewhere"))
+        },
+        "ordinary reconnect remains resume-only",
+    );
+    assert_eq!(holder(), Some(Some(AttachKind::Remote)));
+    drop(remote);
     drop(current);
     bounded_poll(|| holder() == Some(None), "released after the last detach");
 }

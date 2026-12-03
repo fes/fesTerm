@@ -296,6 +296,16 @@ impl std::fmt::Display for SessionReconnectError {
     }
 }
 
+/// Immutable original-view review, never a launch recipe or remote authority.
+#[derive(Clone, Debug)]
+pub(crate) struct LocalTakeBackReview {
+    pub(crate) tab: TabId,
+    pub(crate) lifecycle_generation: u64,
+    pub(crate) target: festerm_sessiond::LocalSessionTarget,
+    profile_id: Option<String>,
+    profile: Option<festerm_config::Profile>,
+}
+
 pub(crate) const SAVED_SSH_PROFILE_FORWARD_LIMIT_MESSAGE: &str =
     "This saved SSH profile has more than 128 port-forward mappings; reduce them before launching.";
 
@@ -2683,6 +2693,15 @@ impl SessionTab {
             }
             return Some("Dev Tunnel connection lost. Reconnect to resume it. Queued input is discarded, never replayed.");
         }
+        if matches!(
+            self.inspector_transport,
+            InspectorTransport::Local {
+                persistence: Some(_)
+            }
+        ) && error.message() == festerm_sessiond::DISPLACED_REASON
+        {
+            return Some("Another client took over this running shell. Reconnect to review taking it back. Queued input is never replayed.");
+        }
         (matches!(
             self.inspector_transport,
             InspectorTransport::Local {
@@ -4141,6 +4160,7 @@ pub struct AppState {
     pub discovery: crate::discovery::Discovery,
     pub resume_error: Option<String>,
     pending_resume: Option<PendingResume>,
+    pending_local_take_back: Option<LocalTakeBackReview>,
     #[cfg(feature = "javascript-program-dev")]
     pending_javascript_program: Option<PendingJavaScriptProgram>,
     #[cfg(feature = "javascript-program-dev")]
@@ -4361,6 +4381,7 @@ impl AppState {
             discovery: Default::default(),
             resume_error: None,
             pending_resume: None,
+            pending_local_take_back: None,
             #[cfg(feature = "javascript-program-dev")]
             pending_javascript_program: None,
             #[cfg(feature = "javascript-program-dev")]
@@ -8872,7 +8893,76 @@ impl AppState {
         let _ = tab.resolve_host_key_trust(decision);
     }
 
+    pub(crate) fn take_local_take_back_review(&mut self) -> Option<LocalTakeBackReview> {
+        self.pending_local_take_back.take()
+    }
+
+    pub(crate) fn confirm_local_take_back(
+        &mut self,
+        review: &LocalTakeBackReview,
+    ) -> Result<(), &'static str> {
+        if review
+            .profile_id
+            .as_deref()
+            .and_then(|id| self.configuration.profile(id))
+            != review.profile.as_ref()
+        {
+            return Err("The profile changed. Review this session again.");
+        }
+        let session = self
+            .session_tab_mut(review.tab)
+            .ok_or("The original view closed. No client was disconnected.")?;
+        if session.controller.lifecycle_generation() != review.lifecycle_generation
+            || session.profile_identifier != review.profile_id
+        {
+            return Err("The original view changed. No client was disconnected.");
+        }
+        let Some(ApplicationSession::Persistent(native)) = session.controller.session() else {
+            return Err("The original local route changed. No client was disconnected.");
+        };
+        native
+            .try_take_back(&review.target)
+            .map_err(|_| "The reviewed local session is unavailable. No takeover was queued.")?;
+        session.controller.advance_lifecycle_generation();
+        session.view.request_focus_on_next_frame();
+        Ok(())
+    }
+
     fn request_reconnect(&mut self, tab: TabId) {
+        let review = self.session_tab(tab).and_then(|session| {
+            if !matches!(
+                session.inspector_transport,
+                InspectorTransport::Local {
+                    persistence: Some(_)
+                }
+            ) {
+                return None;
+            }
+            let Some(ApplicationSession::Persistent(native)) = session.controller.session() else {
+                return None;
+            };
+            if !matches!(native.lifecycle(), SessionLifecycle::Disconnected(error)
+                if error.message() == festerm_sessiond::DISPLACED_REASON)
+                || !native.reconnect_available()
+            {
+                return None;
+            }
+            Some(LocalTakeBackReview {
+                tab,
+                lifecycle_generation: session.controller.lifecycle_generation(),
+                target: native.local_session_target()?,
+                profile_id: session.profile_identifier.clone(),
+                profile: session
+                    .profile_identifier
+                    .as_deref()
+                    .and_then(|id| self.configuration.profile(id))
+                    .cloned(),
+            })
+        });
+        if let Some(review) = review {
+            self.pending_local_take_back = Some(review);
+            return;
+        }
         let Some(session) = self.session_tab_mut(tab) else {
             return;
         };
@@ -9541,6 +9631,25 @@ impl AppState {
                 });
             self.set_active(next);
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+impl AppState {
+    pub(crate) fn place_take_back_fixture(&mut self, native: PersistentSession) -> TabId {
+        let tab = SessionTab::from_local_persistent_session_result(
+            Ok(ApplicationSession::Persistent(native)),
+            Dimensions::new(8, 2).unwrap(),
+            "take-back fixture",
+            None,
+            None,
+            Some(InspectorPersistence {
+                provider_label: PersistenceProviderKind::FestermSessiond.label(),
+                session_name: "take-back fixture".into(),
+            }),
+        );
+        self.place_session(tab);
+        self.active()
     }
 }
 

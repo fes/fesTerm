@@ -15,6 +15,50 @@ mod sharing;
 
 pub(super) struct Native;
 
+/// Prepare only the application's fixed Windows data ancestors. The OS-owned
+/// LocalAppData must already exist; the protected installation leaf is still
+/// created exclusively by Store::create, never adopted here.
+#[cfg(any(windows, test))]
+fn windows_default_state_parents(
+    root: &Path,
+    local_app_data: &Path,
+) -> io::Result<Vec<std::fs::File>> {
+    use festerm_sessiond::private_storage as storage;
+    let data = local_app_data.join("fes").join("fesTerm").join("data");
+    if root != data.join("remote-access-desktop-v1") {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
+    // Keep each verified handle live through installation-leaf creation.
+    // Existing parent permissions are checked, not rewritten. Missing app-only
+    // components use the existing private, no-follow creation primitive.
+    let mut parents = vec![storage::trusted_directory(local_app_data, false)?];
+    let mut path = local_app_data.to_path_buf();
+    for component in ["fes", "fesTerm", "data"] {
+        path.push(component);
+        parents.push(storage::trusted_directory(&path, true)?);
+    }
+    Ok(parents)
+}
+
+fn default_state_parents(root: &Path) -> io::Result<Vec<std::fs::File>> {
+    #[cfg(test)]
+    if let Some(base) = tests::windows_local_data() {
+        return windows_default_state_parents(root, &base);
+    }
+    #[cfg(windows)]
+    {
+        let base =
+            directories::BaseDirs::new().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        // Custom/test roots retain their old leaf-only contract. No portable
+        // recipe, supplied root or headless origin selects ancestor creation.
+        if Controller::state_root().as_deref() == Some(root) {
+            return windows_default_state_parents(root, base.data_local_dir());
+        }
+    }
+    let _ = root;
+    Ok(Vec::new())
+}
+
 // Foreground completion evidence only; no runtime reservation or new authority.
 #[derive(Clone, Copy)]
 enum CompletionBoundary {
@@ -1070,15 +1114,21 @@ impl Native {
         verify(existing.as_ref(), &request.expected)?;
         let store = match existing {
             Some(store) => store,
-            None if request.operation == Operation::Enable => Store::create(
-                &request.root,
-                Origin::Desktop,
-                request
-                    .draft
-                    .settings()
-                    .map_err(|_| Failure::InvalidDraft)?,
-            )
-            .map_err(failure)?,
+            None if request.operation == Operation::Enable => {
+                if cancel.is_cancelled() {
+                    return Err(Failure::Cancelled);
+                }
+                let _parents = default_state_parents(&request.root).map_err(failure)?;
+                Store::create(
+                    &request.root,
+                    Origin::Desktop,
+                    request
+                        .draft
+                        .settings()
+                        .map_err(|_| Failure::InvalidDraft)?,
+                )
+                .map_err(failure)?
+            }
             None => return Err(Failure::ScopeChanged),
         };
         if !request.cancel_fence {

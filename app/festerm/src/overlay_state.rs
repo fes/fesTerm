@@ -109,6 +109,7 @@ pub(crate) struct PendingNativeTerminationConfirmation {
 
 #[derive(Clone, Debug)]
 pub(crate) enum NativeTakeoverSelection {
+    OriginalView(crate::tabs::LocalTakeBackReview),
     Discovered(crate::discovery::NativeSession),
     #[cfg(feature = "experimental-dev-tunnels")]
     HostedProfile {
