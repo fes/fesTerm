@@ -9197,6 +9197,13 @@ impl FesTermApp {
             self.show_clipboard_discard_notice(tab);
         }
         self.sync_port_forward_manager();
+        if let Some(review) = self.state.take_local_take_back_review() {
+            self.overlays.pending_native_takeover =
+                Some(crate::overlay_state::PendingNativeTakeoverConfirmation {
+                    selection: crate::overlay_state::NativeTakeoverSelection::OriginalView(review),
+                    cancel_focus_requested: false,
+                });
+        }
         if self.overlays.pending_close.is_some() {
             self.show_close_confirmation(ui.ctx(), confirmation_escape);
         } else if self.overlays.pending_document_close.is_some() {
@@ -14834,6 +14841,258 @@ mod tests {
             .pending_native_termination
             .is_none());
         assert!(!harness.state().state.native_termination_pending());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn original_local_take_back_reviews_cancel_stale_and_two_backend_roundtrips() {
+        use festerm_session::{Session, SessionLifecycle};
+        use festerm_sessiond::{PersistentSession, UnattachedSession};
+        use std::io::{Read, Write};
+        use std::os::unix::{fs::PermissionsExt, net::UnixListener};
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            mpsc, Arc,
+        };
+
+        // Existing sessiond admission/recovery wire, with owned socket/registry.
+        // No real shell, user data, environment routing or external service.
+        let fixture = tempfile::Builder::new()
+            .prefix(".takeback-")
+            .tempdir_in(std::env::current_dir().unwrap())
+            .unwrap();
+        let endpoint = fixture
+            .path()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned()
+            + "/socket";
+        let listener = UnixListener::bind(&endpoint).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let registry = fixture.path().join("registry.json");
+        let write_registry =
+            |attached: bool| {
+                std::fs::write(&registry, serde_json::to_vec(&serde_json::json!({
+                "sessions": {"takeback": {
+                    "name":"takeback", "pid":std::process::id(), "socket":endpoint,
+                    "created_at_unix_ms":123, "attached":attached,
+                    "protocol_version":3,
+                    "snapshot_schema_version":festerm_sessiond::RECOVERY_SNAPSHOT_SCHEMA_VERSION
+                }}
+            })).unwrap()).unwrap();
+                std::fs::set_permissions(&registry, std::fs::Permissions::from_mode(0o600))
+                    .unwrap();
+            };
+        write_registry(false);
+        let admissions = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&admissions);
+        let (displace, commands) = mpsc::channel();
+        let (adopted, adoption) = mpsc::channel();
+        let server = std::thread::spawn(move || {
+            for takeover in [false, true, true] {
+                let deadline = Instant::now() + Duration::from_secs(10);
+                let mut stream = loop {
+                    match listener.accept() {
+                        Ok((stream, _)) => break stream,
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            assert!(Instant::now() < deadline, "takeback admission stalled");
+                            std::thread::sleep(Duration::from_millis(1));
+                        }
+                        Err(error) => panic!("{error}"),
+                    }
+                };
+                // The listener polls nonblocking; the accepted protocol stream
+                // must be blocking before bounded read_exact on every platform.
+                stream.set_nonblocking(false).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(10)))
+                    .unwrap();
+                let mut request = [0; festerm_sessiond::ADMISSION_BYTES];
+                stream.read_exact(&mut request).unwrap();
+                assert_eq!(
+                    festerm_sessiond::decode_admission_header(&request),
+                    Some((takeover, festerm_sessiond::AttachKind::Local))
+                );
+                observed.fetch_add(1, Ordering::SeqCst);
+                stream.write_all(&[1]).unwrap();
+                let mut terminal =
+                    festerm_core::Terminal::new(festerm_core::Dimensions::new(8, 2).unwrap())
+                        .unwrap();
+                terminal.ingest(b"original");
+                stream
+                    .write_all(&festerm_sessiond::encode_recovery_snapshot(&terminal).unwrap())
+                    .unwrap();
+                loop {
+                    let mut header = [0; 9];
+                    stream.read_exact(&mut header).unwrap();
+                    assert_eq!(&header[..4], b"FSD1");
+                    let mut payload =
+                        vec![0; u32::from_be_bytes(header[5..9].try_into().unwrap()) as usize];
+                    stream.read_exact(&mut payload).unwrap();
+                    if header[4] == 4 {
+                        break;
+                    }
+                }
+                adopted.send(()).unwrap();
+                commands.recv_timeout(Duration::from_secs(10)).unwrap();
+                stream
+                    .write_all(&festerm_sessiond::encode_server_stolen_frame())
+                    .unwrap();
+            }
+        });
+        let native = PersistentSession::resume_unattached_in(
+            &UnattachedSession {
+                name: "takeback".into(),
+                pid: std::process::id(),
+                endpoint: endpoint.clone(),
+                created_at_unix_ms: 123,
+                shell: String::new(),
+                arguments: Vec::new(),
+                working_directory: None,
+            },
+            fixture.path(),
+            festerm_session::noop_session_event_notifier(),
+        )
+        .unwrap();
+        let native_id = native.id();
+        let mut app = FesTermApp::for_test_with_configuration(Configuration::empty());
+        let tab = app.state.place_take_back_fixture(native);
+        let context = egui::Context::default();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(1000.0, 700.0))
+            .build_ui_state(|ui, app: &mut FesTermApp| app.ui_content(ui), app);
+        let pump = |h: &mut egui_kittest::Harness<'_, FesTermApp>, adopted: bool| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                // Real eframe updates pump/adopt independently of UI redraws.
+                // The fixture uses a no-op notifier, so run that owner boundary
+                // explicitly even when kittest has no new repaint request.
+                h.state_mut().pump_all_sessions(&context);
+                h.step();
+                let ready = if adopted {
+                    adoption.try_recv().is_ok()
+                } else {
+                    matches!(h.state().state.session_tab(tab).unwrap().controller.lifecycle(),
+                        Some(SessionLifecycle::Disconnected(error))
+                        if error.message() == festerm_sessiond::DISPLACED_REASON)
+                };
+                if ready {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "takeback transition stalled");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        pump(&mut harness, true);
+        write_registry(true);
+        displace.send(()).unwrap();
+        pump(&mut harness, false);
+        let count = harness.state().state.tabs().len();
+        harness
+            .state_mut()
+            .state
+            .dispatch(AppCommand::ReconnectSession(tab), &context);
+        harness.run();
+        assert!(harness.get_by_label("Cancel").is_focused());
+        harness.get_by_label("Cancel").click();
+        harness.step();
+        assert_eq!(admissions.load(Ordering::SeqCst), 1);
+        // Confirm from the original tab restores it through local admission.
+        harness
+            .state_mut()
+            .state
+            .dispatch(AppCommand::ReconnectSession(tab), &context);
+        harness.run();
+        let crate::overlay_state::NativeTakeoverSelection::OriginalView(mut dropped) = harness
+            .state()
+            .overlays
+            .pending_native_takeover
+            .as_ref()
+            .unwrap()
+            .selection
+            .clone()
+        else {
+            panic!("original view review");
+        };
+        dropped.tab = crate::tabs::TabId::next_for_test();
+        assert!(harness
+            .state_mut()
+            .state
+            .confirm_local_take_back(&dropped)
+            .is_err());
+        assert_eq!(
+            admissions.load(Ordering::SeqCst),
+            1,
+            "dropped view cannot attach"
+        );
+        harness.get_by_label("Take back").click();
+        pump(&mut harness, true);
+        assert_eq!(harness.state().state.active(), tab);
+        assert_eq!(harness.state().state.tabs().len(), count);
+        assert_eq!(
+            harness
+                .state()
+                .state
+                .session_tab(tab)
+                .unwrap()
+                .controller
+                .session()
+                .unwrap()
+                .id(),
+            native_id
+        );
+        displace.send(()).unwrap();
+        pump(&mut harness, false);
+        harness
+            .state_mut()
+            .state
+            .dispatch(AppCommand::ReconnectSession(tab), &context);
+        harness.run();
+        harness
+            .state_mut()
+            .state
+            .session_tab_mut(tab)
+            .unwrap()
+            .controller
+            .advance_lifecycle_generation();
+        harness.get_by_label("Take back").click();
+        harness.step();
+        assert_eq!(
+            admissions.load(Ordering::SeqCst),
+            2,
+            "stale review cannot attach"
+        );
+        harness
+            .state_mut()
+            .state
+            .dispatch(AppCommand::ReconnectSession(tab), &context);
+        harness.run();
+        harness.get_by_label("Take back").click();
+        pump(&mut harness, true);
+        assert_eq!(admissions.load(Ordering::SeqCst), 3);
+        displace.send(()).unwrap();
+        pump(&mut harness, false);
+        // Explicit takebacks never change the stored ordinary reconnect policy.
+        let session = harness
+            .state()
+            .state
+            .session_tab(tab)
+            .unwrap()
+            .controller
+            .session()
+            .unwrap();
+        session.try_reconnect().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !matches!(session.lifecycle(), SessionLifecycle::Disconnected(error)
+            if error.message().contains("attached elsewhere"))
+        {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(admissions.load(Ordering::SeqCst), 3);
+        server.join().unwrap();
     }
 
     #[test]

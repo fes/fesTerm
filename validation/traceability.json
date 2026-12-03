@@ -7095,7 +7095,10 @@
         "recovery_adoption_never_reenables_current_ui_privacy_denials",
         "recovery_writer_preserves_fresh_disk_denials_and_ui_keeps_live_denials",
         "reloaded_pending_profile_editor_keeps_desired_on_without_publishing_route",
-        "unix_binding_connect_refuses_a_full_backlog_with_a_deadline"
+        "unix_binding_connect_refuses_a_full_backlog_with_a_deadline",
+        "original_local_take_back_reviews_cancel_stale_and_two_backend_roundtrips",
+        "local_take_back_rejects_changed_or_unoccupied_generation_before_admission",
+        "deliberate_takeover_alternates_between_remote_and_local_repeatedly"
       ],
       "manual_scenarios": [
         "DT-05",

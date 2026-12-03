@@ -6190,6 +6190,26 @@ exact live generation, revalidated before the effect; stale confirmation must
 not stop a replacement. No such local confirmation UI or native evidence is
 claimed by the stage-1 protocol refusal fixture.
 
+### Original local view take-back after mobile takeover
+
+For HOST-03, retain a supported Desktop local persistent profile and its exact
+runtime, daemon birth/generation, shell PID, endpoint and public sentinel. Let
+mobile explicitly take over that running shell. Returning focus to Desktop
+must leave mobile attached. In the original displaced Local view, Reconnect
+must open **Take back session?** with Cancel focused. Cancel/Escape must leave
+mobile usable without IPC or a new tab/session. A fresh explicit Confirm must
+restore the same original Local view through local IPC, adopting the validated
+snapshot before displacing mobile and enabling input. Verify retained history,
+public PID/sentinel and fresh echo, no New/Ensure/replacement daemon, and a
+second mobile → Desktop reviewed take-back roundtrip. Ordinary reconnect to an
+occupied generation remains refused. Close/replace/move the original view or
+change its generation/profile while review is open: confirmation must refuse
+without affecting the current holder. No old input may replay or foreground
+activation steal the session. Native signed Windows/macOS/Linux and current
+mobile roundtrip qualification remain pending; protocol/rendered fixtures do
+not supply native GUI acceptance. Provider-authorized remote HOST view
+reconnect is a separate route and is not implemented by this local-view fix.
+
 ### Retained profile publication after a host upgrade
 
 For HOST-03 / HOST-06, open a saved profile on its original persistent shell,
