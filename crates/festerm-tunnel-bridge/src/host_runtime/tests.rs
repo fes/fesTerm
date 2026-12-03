@@ -30,7 +30,7 @@ fn runtime_recovery_constructor_preserves_default_and_one_domain_through_files_p
         );
         let alias = runtime.budgets.clone();
         let control = ConnectionPermit::reserve(&alias).unwrap();
-        let snapshot = control.budgets().reserve_snapshot().unwrap();
+        let snapshot = control.reserve_snapshot().unwrap();
         assert_eq!(
             snapshot.recovery_profile(),
             SnapshotRecoveryProfile::Compact32
@@ -61,13 +61,10 @@ fn runtime_recovery_constructor_preserves_default_and_one_domain_through_files_p
         let terminal = ConnectionPermit::reserve(&runtime.budgets).unwrap();
         let files = ConnectionPermit::reserve(&alias).unwrap();
         assert!(matches!(
-            terminal.budgets().reserve_snapshot(),
+            terminal.reserve_snapshot(),
             Err(ContractError::Busy)
         ));
-        assert!(matches!(
-            files.budgets().reserve_snapshot(),
-            Err(ContractError::Busy)
-        ));
+        assert!(matches!(files.reserve_snapshot(), Err(ContractError::Busy)));
         drop(control); // The actual snapshot still retains its client charge.
         let last = ConnectionPermit::reserve(&runtime.budgets).unwrap();
         assert!(matches!(
@@ -75,7 +72,7 @@ fn runtime_recovery_constructor_preserves_default_and_one_domain_through_files_p
             Err(ContractError::Busy)
         ));
         drop(snapshot);
-        let next = files.budgets().reserve_snapshot().unwrap();
+        let next = files.reserve_snapshot().unwrap();
         assert_eq!(next.recovery_profile(), SnapshotRecoveryProfile::Compact32);
         drop((next, terminal, files, last));
         assert!(ConnectionPermit::reserve(&runtime.budgets).is_ok());
