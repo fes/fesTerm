@@ -8970,6 +8970,18 @@ history is absent, with no second Start or required repair click. Native
 qualification of that correction passed in the signed 0.17.36
 [component record](../validation/dev-tunnels/host-upgrade-0.17.36-components.json).
 
+The [public 0.17.39 component record](../validation/dev-tunnels/host-upgrade-0.17.39-components.json)
+adds a Linux automatic 035 On127 → 039 On129 upgrade and a separate ordinary
+provider connection to the same existing shell. The restored sentinel and shell
+PID 156654 matched; normal client Quit left all 15 pairs and HOST healthy.
+The original closed observer failed an incorrect unchanged-lease expectation;
+separate captured-data validation matches the released disconnect fence
+(revision 5/writer 3). The original failure remains retained. Windows normal
+stopped-036 recovery to 039 Listening108 was observed, but firewall consent
+prevented profile checks and whole-cloud-byte stability remained unqualified.
+These components do not qualify later #1024/#1025 Windows fixes, physical mobile,
+wide recovery or the complete #1000 matrix.
+
 ### Existing-profile publication after an On upgrade
 
 The signed Mac 0.17.37 automatic On upgrade preserved the original running
