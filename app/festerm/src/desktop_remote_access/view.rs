@@ -22,6 +22,10 @@ pub(crate) fn show(
                 Some((snapshot.installation.clone(), snapshot.epoch)),
             ))
         }
+        (_, Some(Operation::RecoverProfileMetadata)) => Some((
+            Operation::RecoverProfileMetadata,
+            Some(("profile-metadata".into(), view.metadata_review_generation)),
+        )),
         _ => None,
     };
     let reveal_review = ui.data_mut(|data| {
@@ -400,6 +404,28 @@ pub(crate) fn show(
             settings_note(ui, &format!("Native process: {process}. Not endpoint readiness."));
         }
         ui.label("Enable acquires only this exact build's official native host bundle. No installer script runs from Settings.");
+        if view.metadata_recovery_available() {
+            ui.collapsing("Advanced · saved profile recovery", |ui| {
+                settings_note(ui, "Review saved profile records when first-time setup cannot open protected storage. Recovery keeps remote access off.");
+                match view.metadata_recovery {
+                    MetadataRecoveryState::Eligible(count) => { ui.label(format!("{count} saved profile records can be recovered.")); }
+                    MetadataRecoveryState::Pending(count) => { ui.label(format!("A previous recovery for {count} profile records needs review.")); }
+                    MetadataRecoveryState::Checking => { ui.label("Checking saved profile records…"); }
+                    MetadataRecoveryState::Incomplete => { ui.label("Recovery is incomplete or unconfirmed. Check again before continuing."); }
+                    MetadataRecoveryState::Busy => { ui.label("The saved records are in use. Check again after the current operation finishes."); }
+                    MetadataRecoveryState::Refused => { ui.label("Safe profile-only recovery is unavailable. Existing files were kept."); }
+                    MetadataRecoveryState::NoEffect => { ui.label("This request made no changes."); }
+                    MetadataRecoveryState::Recovered => { ui.label("Profile records recovered. Remote access is off."); }
+                    MetadataRecoveryState::AlreadyCompleted => { ui.label("Recovery is already complete. Refresh local status to review this host."); }
+                    MetadataRecoveryState::Hidden => {}
+                }
+                let label = if view.metadata_recovery == MetadataRecoveryState::Hidden { "Review saved profiles…" } else { "Check saved profiles again" };
+                if action_button(ui, ActionButtonRole::Secondary, label).clicked() { action = Some(Action::InspectProfileMetadata); }
+                if matches!(view.metadata_recovery, MetadataRecoveryState::Eligible(_) | MetadataRecoveryState::Pending(_))
+                    && action_button(ui, ActionButtonRole::Secondary, "Review recovery…").clicked()
+                { action = Some(Action::ReviewProfileMetadata); }
+            });
+        }
         ui.collapsing("Advanced · explicit signed local bundle", |ui| {
             ui.checkbox(&mut draft.manual_bundle, "Use manually selected signed files instead of official acquisition");
             settings_note(ui, "An explicit alternative, never a download, sign-in or vault failure fallback.");
@@ -480,7 +506,9 @@ pub(crate) fn show(
         }
         if let Some(operation) = view.review {
             let review = ui.group(|ui| {
-                let (title, confirm_label) = confirmation_labels(operation, &draft);
+                let (title, confirm_label) = if operation == Operation::RecoverProfileMetadata && matches!(view.metadata_recovery, MetadataRecoveryState::Pending(_)) {
+                    ("Resume profile recovery?", "Resume recovery")
+                } else { confirmation_labels(operation, &draft) };
                 ui.strong(title);
                 if operation == Operation::Reconcile {
                     settings_note(ui, "Recovery can retire an unsupported request only after verifying that its cloud host is absent. Review Enable again afterward.");
@@ -495,6 +523,12 @@ pub(crate) fn show(
                     settings_note(ui, "Keep remote access off and preserve this host and its sessions. This clears the interrupted setup; it does not stop the host or check its cloud status. Review Disable next, then Enable to sign in again.");
                 }
                 match operation {
+                    Operation::RecoverProfileMetadata => {
+                        if let MetadataRecoveryState::Eligible(count) | MetadataRecoveryState::Pending(count) = view.metadata_recovery { ui.label(format!("Keep {count} saved profile records.")); }
+                        ui.label("Profile names and commands will be kept. Their sharing will be turned off.");
+                        ui.label("Remote access will stay off. Choose On separately when you are ready.");
+                        settings_note(ui, "This does not start, stop or replace any session.");
+                    }
                     Operation::Enable => {
                         ui.label(format!("Host: {}", draft.friendly_name));
                         let account = view.accounts.iter()
@@ -591,7 +625,7 @@ pub(crate) fn show(
                     if action_button(ui, role, confirm_label).clicked() {
                         action = Some(Action::Confirm);
                     }
-                    let cancel = action_button(ui, ActionButtonRole::Secondary, "Not now");
+                    let cancel = action_button(ui, ActionButtonRole::Secondary, if operation == Operation::RecoverProfileMetadata { "Cancel" } else { "Not now" });
                     if reveal_review { cancel.request_focus(); }
                     if cancel.clicked() {
                         action = Some(Action::Dismiss);
@@ -610,6 +644,11 @@ pub(crate) fn show(
             }
         }
     });
+    if view.review == Some(Operation::RecoverProfileMetadata)
+        && ui.input(|input| input.key_pressed(egui::Key::Escape))
+    {
+        action = Some(Action::Dismiss);
+    }
     if draft != view.draft {
         action = Some(Action::Edit(draft));
     }
@@ -816,6 +855,8 @@ fn field(ui: &mut egui::Ui, label: &str, value: &mut String) {
 // are carried unchanged by the existing Review/Confirm command path.
 fn confirmation_labels(operation: Operation, draft: &Draft) -> (&'static str, &'static str) {
     match operation {
+        Operation::InspectProfileMetadata => ("Review saved profiles?", "Review profiles"),
+        Operation::RecoverProfileMetadata => ("Recover saved profiles?", "Recover profiles"),
         Operation::Enable if draft.ordinary_access == OrdinaryAccess::ProviderOwner => {
             ("Enable remote access?", "Enable and start")
         }

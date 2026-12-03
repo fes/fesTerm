@@ -3653,3 +3653,31 @@ classification, normal/protocol/auth/unknown refusal, unchanged legacy rows,
 wrong-run/epoch/PID/attempt rejection and collapsed projection. Existing runtime
 recovery tests retain the original delay, full-snapshot and cancellation fences.
 Native longevity and the historical failure cause remain separate under #780.
+
+
+### Explicit profile-metadata first-setup recovery
+
+A separately reviewed foreground operation may recover a private, strictly
+profile-only recordless Desktop host root. Ordinary `Store::create` and Enable
+still refuse existing recordless roots. Review/Check again only inspect; one
+current, opaque review authorizes Confirm or explicit Resume. It retains exact
+original catalog bytes in a bounded private plan, disables sharing once, accepts
+and synchronizes disabled bytes, then publishes the planned fresh Disabled,
+unbound Desktop lifecycle. It adopts no owner, key, binding or session authority.
+Before initial publication, unknown artifacts/history, duplicate keys and
+foreign or changed facts refuse without permission repair, cleanup or initialization fallback.
+
+The existing Remote access worker owns the one-shot review and paired atomic
+cancellation flag. Its metadata branch bypasses artifact, native, vault, cloud
+and automatic Enable/Disable work; admission remains held until worker drain.
+Known completion remains an actual fact after Cancel, while partial effects need
+fresh read-only observation and explicit review. A valid published planned UUID
+makes the immutable plan evidence only, including later same-epoch metadata
+edits or legitimate lifecycle advancement. Configuration and original sessions
+are outside this operation. Remote access On remains a separate normal action.
+
+Validation impact: GUI:HOST-04 and ADR-0084. Actual backend/controller and rendered
+fixtures exercise review/Cancel/default focus, Confirm, partial Resume, Busy,
+stale root/draft/request, controller drop and post-commit cancellation without a
+native fence or automatic follow-up. Signed native Windows ACL/identity/GUI
+qualification and the owner's actual first-setup/profile failure remain separate.

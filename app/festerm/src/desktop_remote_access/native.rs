@@ -1032,6 +1032,9 @@ impl Backend for Native {
         cancel: &CancellationToken,
         progress: SyncSender<Progress>,
     ) -> Result<Report, Failure> {
+        if request.operation.metadata_only() {
+            return execute_metadata_recovery(request, cancel);
+        }
         if request.operation == Operation::AbandonMaintenance {
             return super::automatic::abandon(request, cancel, progress);
         }
@@ -1050,6 +1053,101 @@ impl Backend for Native {
             Ok(report)
         }
     }
+}
+
+// Local metadata only: deliberately before normal setup/artifact/native/cloud
+// admission. Its opaque review and cancel flag belong to this one foreground job.
+fn execute_metadata_recovery(
+    request: Request,
+    cancel: &CancellationToken,
+) -> Result<Report, Failure> {
+    use festerm_host_setup::profile_metadata_recovery::{
+        self as recovery, RecoveryInspection, RecoveryOutcome,
+    };
+    let mut result = MetadataReport {
+        state: MetadataRecoveryState::NoEffect,
+        review: None,
+        completed: None,
+    };
+    if request.operation == Operation::InspectProfileMetadata {
+        if !cancel.is_cancelled() {
+            match recovery::inspect(&request.root, &request.draft.friendly_name) {
+                Ok(RecoveryInspection::Eligible(review)) => {
+                    result.state = MetadataRecoveryState::Eligible(review.profile_count());
+                    result.review = Some(review);
+                }
+                Ok(RecoveryInspection::Pending(review)) => {
+                    result.state = MetadataRecoveryState::Pending(review.profile_count());
+                    result.review = Some(review);
+                }
+                Ok(RecoveryInspection::Completed(snapshot)) => {
+                    result.state = MetadataRecoveryState::AlreadyCompleted;
+                    result.completed = Some(Box::new(snapshot));
+                }
+                Err(error) => {
+                    result.state = if error.kind() == io::ErrorKind::WouldBlock {
+                        MetadataRecoveryState::Busy
+                    } else {
+                        MetadataRecoveryState::Refused
+                    }
+                }
+            }
+        }
+    } else {
+        let reviewed = request
+            .metadata_review
+            .as_ref()
+            .filter(|review| {
+                review.root == request.root && review.friendly_name == request.draft.friendly_name
+            })
+            .ok_or(Failure::ScopeChanged)?;
+        let flag = request
+            .metadata_cancel
+            .as_ref()
+            .ok_or(Failure::ScopeChanged)?;
+        if cancel.is_cancelled() {
+            flag.store(true, Ordering::Release);
+        }
+        let review = reviewed
+            .token
+            .lock()
+            .map_err(|_| Failure::Reconciliation)?
+            .take()
+            .ok_or(Failure::ScopeChanged)?;
+        match recovery::confirm_or_resume(review, flag) {
+            Ok(RecoveryOutcome::NoEffect) => {}
+            Ok(RecoveryOutcome::Pending) => result.state = MetadataRecoveryState::Incomplete,
+            Ok(RecoveryOutcome::Completed(snapshot)) => {
+                result.state = if snapshot.phase == Phase::Disabled
+                    && snapshot.binding.is_none()
+                    && snapshot.epoch == 0
+                {
+                    MetadataRecoveryState::Recovered
+                } else {
+                    MetadataRecoveryState::AlreadyCompleted
+                };
+                result.completed = Some(snapshot);
+            }
+            Err(error) => {
+                result.state = if error.kind == io::ErrorKind::WouldBlock {
+                    MetadataRecoveryState::Busy
+                } else if error.effect == recovery::RecoveryEffect::NoEffect {
+                    MetadataRecoveryState::Refused
+                } else {
+                    MetadataRecoveryState::Incomplete
+                }
+            }
+        }
+    }
+    if let Some(snapshot) = &result.completed {
+        *request.owned.lock().map_err(|_| Failure::Reconciliation)? =
+            Some(snapshot.as_ref().clone());
+    }
+    Ok(Report {
+        metadata: Some(result),
+        scope: request.expected,
+        ..Report::default()
+    })
 }
 
 pub(super) fn execute_step(
@@ -1607,7 +1705,9 @@ impl Native {
                 }
                 Ok(result)
             }
-            Operation::Refresh => unreachable!(),
+            Operation::Refresh
+            | Operation::InspectProfileMetadata
+            | Operation::RecoverProfileMetadata => unreachable!(),
         }
     }
 }
