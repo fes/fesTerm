@@ -8815,6 +8815,18 @@ policies and live shell generation. An absent/removed installation must remain
 absent at startup. Multiple accounts require a choice, and required sign-in
 stays foreground.
 
+For fresh Windows first setup, use an owned disposable user context whose OS
+LocalAppData exists but `fes/fesTerm/data` does not. First Enable must initialize
+only those missing app-owned parents and then continue through normal signed
+setup/consent; no directory repair step is required. Check each created parent's
+native current-user-only DACL. Existing safe parents keep their ACLs; an unsafe
+ACE, reparse component, foreign/headless installation, recordless leaf or corrupt
+journal must refuse without permission reset, adoption or service effects.
+Retain first results and originals. The portable old-Enable regression reproduced
+PrivateStorage before publication; the corrected source and Windows-native ACL
+fixtures still require execution and installed qualification. This does not
+identify the owner PC's separate catalog-profile/Store-unavailable failure.
+
 With one current-daemon local persistent shell, export its profile while a
 sentinel process is running. Connect from Desktop and mobile to that exact
 shell, toggle export Off/On twice and verify access withdrawal/restoration with
