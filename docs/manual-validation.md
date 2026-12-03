@@ -8926,3 +8926,12 @@ show a reconciliation requirement, without remaining indefinitely busy or
 restoring stale pending intent. An unrelated profile added on disk must survive
 recovery adoption and the next ordinary autosave. These composed portable
 regressions do not substitute for native window/lifecycle acceptance.
+
+For HOST-02/03 / MOB-06 mobile card presentation, automated headless geometry
+covers 280/320/390 pt widths, long names, equal full-width actions and a 44 pt
+semantic overflow target. Offline screenshots include occupied, idle and
+not-started cards, the secondary menu and concise takeover review. This is
+presentation evidence only. On a physical phone, review long-name truncation,
+VoiceOver full identity/status and overflow actions, mobile palette, and Cancel,
+Escape/backdrop dismissal before an explicit exact-session takeover. Existing
+permission, unknown-target and reviewed-scope checks remain required.

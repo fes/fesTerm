@@ -4354,7 +4354,13 @@ recipe. When no shell exists, the profile may publish its normal launch recipe.
 An imported shell that has ended requires explicit repair before replacement.
 
 Desktop and mobile clients list running sessions first, with Connect for each
-exact live generation. Save as profile and Terminate live under session Details.
+exact live generation. Save as profile and Terminate live under session Details (the upper-right overflow
+menu on mobile). Mobile cards place the session name at left and a concise
+status at right on one row, with the standard full-width primary action below.
+Long names truncate visually and remain complete in accessibility and the menu.
+Takeover review uses “Take over session?”, names the session and host, and says
+“Disconnect the current view and continue here.” Cancel remains the initial
+choice; the reviewed exact target and explicit confirmation are unchanged.
 New host shell is a separate host action below sessions and appears only when
 allowed. A launch recipe never offers Start for a logical session already live.
 See [ADR 0091](adr/0091-automatic-host-maintenance-and-live-profile-sharing.md).

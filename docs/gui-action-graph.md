@@ -2519,3 +2519,12 @@ Missing or stale ancillary runtime history cannot cause a second Start after
 that completed effect. The witness is neither persisted nor a Listening claim;
 failed observation, cancellation, changed scope and unsettled maintenance retain
 their existing failure gates. An independent explicit Start remains available.
+
+HOST-02/03 mobile presentation: running and not-started cards use one bounded
+name-left/status-right row and equal full-width primary actions. The upper-right
+semantic overflow owns full identity, Save as profile and capability-gated
+Terminate; unknown-target refusals are unchanged. Takeover uses a fixed short
+heading, session/host context and one consequence sentence. Default Cancel,
+Escape/outside dismissal, exact reviewed scope and explicit confirmation remain.
+Headless 280/320/390 pt geometry is automated; native visual/accessibility review
+remains under MOB-06. No automatic takeover or new authority is introduced.

@@ -109,6 +109,62 @@ fn card<R>(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
     })
 }
 
+/// One compact row: identity at left, state and overflow at right. The 44 pt
+/// overflow target uses 8 pt of card padding and 8 pt of the 12 pt action gap,
+/// remaining inside the card and clear of its primary action.
+fn session_header(ui: &mut egui::Ui, name: &str, status: &str) -> egui::Response {
+    use crate::theme::{color, type_scale};
+    use festerm_ui_egui::icon::{self, Icon};
+    let (rect, heading) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), egui::Sense::hover());
+    heading.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Label, true, format!("{name} · {status}"))
+    });
+    let menu_rect = egui::Rect::from_min_max(
+        egui::pos2((rect.right() - 44.0).max(rect.left()), rect.top() - 8.0),
+        egui::pos2(rect.right(), rect.bottom() + 8.0),
+    );
+    let more = ui.interact(menu_rect, ui.id().with("session-more"), egui::Sense::CLICK);
+    icon::paint(
+        ui.painter(),
+        Icon::Overflow,
+        egui::Rect::from_center_size(menu_rect.center(), egui::vec2(22.0, 22.0)),
+        color::TEXT,
+    );
+    let text_right = menu_rect.left() - 8.0;
+    let status_width = ui
+        .painter()
+        .layout_no_wrap(
+            status.to_owned(),
+            type_scale::font(type_scale::CAPTION),
+            color::TEXT_MUTED,
+        )
+        .size()
+        .x;
+    let status_width = status_width.min((text_right - rect.left()).max(0.0) * 0.5);
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    paint_fit(
+        &painter,
+        egui::pos2(text_right, rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        status,
+        type_scale::font(type_scale::CAPTION),
+        color::TEXT_MUTED,
+        status_width,
+    );
+    paint_fit(
+        &painter,
+        egui::pos2(rect.left(), rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        name,
+        type_scale::font(type_scale::BODY),
+        color::TEXT,
+        (text_right - status_width - 12.0 - rect.left()).max(0.0),
+    );
+    labelled(more, &format!("Session options · {name}"), true)
+        .on_hover_text(format!("{name} · {status}"))
+}
+
 fn navigation(ui: &mut egui::Ui, title: &str, back: bool) -> bool {
     ui.horizontal(|ui| {
         let done = button_sized(
@@ -265,7 +321,12 @@ impl MobileApp {
             .fixed_pos(bounds.min)
             .fixed_size(bounds.size())
             .vscroll(true)
+            .frame(
+                egui::Frame::window(&crate::theme::apply(&ctx.global_style()))
+                    .fill(crate::theme::color::BG),
+            )
             .show(ctx, |ui| {
+                ui.set_style(crate::theme::apply(ui.style()));
                 ui.horizontal(|ui| {
                     let width = (ui.available_width() - 16.0).clamp(0.0, 560.0);
                     let inset = (ui.available_width() - width) / 2.0;
@@ -541,10 +602,6 @@ impl MobileApp {
                     });
                 });
             });
-        #[cfg(all(test, unix))]
-        if self.hosts.gallery_display.is_some() {
-            return;
-        }
         if old_locator != self.hosts.locator
             || old_fingerprint != self.hosts.fingerprint
             || old_prerequisite != self.hosts.prerequisite
@@ -557,15 +614,32 @@ impl MobileApp {
             action = None;
         }
         if let Some(review) = &mut self.hosts.takeover_review {
-            let response = egui::Modal::new(egui::Id::new(("take_over_host_session", review.reviewed.scope().request.to_string())))
-                .show(ctx, |ui| {
-                    ui.heading(format!("Take over {} on {}?", review.name, review.host_name));
-                    ui.label("Disconnect the other client and continue this exact running shell here. The shell and its programs keep running.");
-                    let cancel = button(ui, ButtonKind::Secondary, "Cancel", true);
-                    if !review.cancel_focused { cancel.request_focus(); review.cancel_focused = true; }
-                    if cancel.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) { action = Some(Action::CancelTakeover); }
-                    else if button(ui, ButtonKind::Primary, "Take over", true).clicked() { action = Some(Action::ConfirmTakeover); }
-                });
+            let response = egui::Modal::new(egui::Id::new((
+                "take_over_host_session",
+                review.reviewed.scope().request.to_string(),
+            )))
+            .frame(egui::Frame::popup(&crate::theme::apply(
+                &ctx.global_style(),
+            )))
+            .backdrop_color(crate::theme::color::SCRIM)
+            .show(ctx, |ui| {
+                ui.set_style(crate::theme::apply(ui.style()));
+                ui.set_width((bounds.width() - 48.0).clamp(160.0, 360.0));
+                ui.spacing_mut().item_spacing.y = 12.0;
+                ui.heading("Take over session?");
+                ui.label(format!("{} on {}", review.name, review.host_name));
+                ui.label("Disconnect the current view and continue here.");
+                let cancel = button(ui, ButtonKind::Secondary, "Cancel", true);
+                if !review.cancel_focused {
+                    cancel.request_focus();
+                    review.cancel_focused = true;
+                }
+                if cancel.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    action = Some(Action::CancelTakeover);
+                } else if button(ui, ButtonKind::Primary, "Take over", true).clicked() {
+                    action = Some(Action::ConfirmTakeover);
+                }
+            });
             if response.should_close() {
                 action = Some(Action::CancelTakeover);
             }
@@ -594,6 +668,10 @@ impl MobileApp {
             if response.should_close() {
                 action = Some(Action::CancelEnd);
             }
+        }
+        #[cfg(all(test, unix))]
+        if self.hosts.gallery_display.is_some() {
+            return;
         }
         if let Some(action) = action {
             self.hosts.error = None;
@@ -729,86 +807,89 @@ impl MobileApp {
                 ),
                 |ui| {
                     card(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let width = (ui.available_width() - 108.0).max(0.0);
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(width, 48.0),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing.y = 4.0;
-                                    ui.label(egui::RichText::new(&session.name).strong());
-                                    footnote(
-                                        ui,
-                                        if session.attached {
-                                            "Session · In use"
-                                        } else if matches!(
-                                            session.lifetime,
-                                            festerm_host_protocol::Lifetime::Persistent {}
-                                        ) {
-                                            "Persistent session · Running"
-                                        } else {
-                                            "Temporary session · Running"
-                                        },
-                                    );
-                                },
-                            );
-                            if labelled(
-                                button_sized(
+                        let more = session_header(
+                            ui,
+                            &session.name,
+                            if session.attached {
+                                "In use"
+                            } else {
+                                "Running"
+                            },
+                        );
+                        egui::Popup::menu(&more)
+                            .width(ui.available_width())
+                            .frame(egui::Frame::popup(&crate::theme::apply(ui.style())))
+                            .show(|ui| {
+                                ui.set_style(crate::theme::apply(ui.style()));
+                                ui.spacing_mut().item_spacing.y = 12.0;
+                                ui.add(egui::Label::new(&session.name).wrap());
+                                footnote(
                                     ui,
-                                    ButtonKind::Primary,
-                                    if session.attached {
-                                        "Take over…"
+                                    if matches!(
+                                        session.lifetime,
+                                        festerm_host_protocol::Lifetime::Persistent {}
+                                    ) {
+                                        "Persistent session"
                                     } else {
-                                        "Connect"
+                                        "Temporary session"
                                     },
-                                    permitted && !busy,
-                                    egui::vec2(96.0, 44.0),
-                                ),
-                                &format!(
-                                    "{} · {}",
-                                    if session.attached {
-                                        "Take over"
-                                    } else {
-                                        "Connect"
-                                    },
-                                    session.name
-                                ),
-                                permitted && !busy,
-                            )
-                            .clicked()
-                            {
-                                *action = Some(if session.attached {
-                                    Action::ReviewTakeover(index)
+                                );
+                                ui.add(
+                                    egui::Label::new(format!(
+                                        "{} · generation {}",
+                                        session.target.logical,
+                                        session.target.generation.get()
+                                    ))
+                                    .wrap(),
+                                );
+                                if saved {
+                                    footnote(ui, "Saved locally · edit in Profiles");
+                                } else if secondary(ui, "Save as profile…", !busy) {
+                                    *action = Some(Action::SaveSession(index));
+                                    ui.close();
+                                }
+                                if inventory.capabilities.explicit_end
+                                    && !inventory
+                                        .unknown
+                                        .iter()
+                                        .any(|unknown| unknown.logical == session.target.logical)
+                                    && button(ui, ButtonKind::Destructive, "Terminate…", !busy)
+                                        .clicked()
+                                {
+                                    *action = Some(Action::ReviewEnd(index));
+                                    ui.close();
+                                }
+                            });
+                        if labelled(
+                            button(
+                                ui,
+                                ButtonKind::Primary,
+                                if session.attached {
+                                    "Take over…"
                                 } else {
-                                    Action::Attach(index)
-                                });
-                            }
-                        });
-                        ui.add_space(12.0);
-                        ui.menu_button("Details", |ui| {
-                            ui.label(format!(
-                                "{} · generation {}",
-                                session.target.logical,
-                                session.target.generation.get()
-                            ));
-                            if saved {
-                                footnote(ui, "Saved locally · edit in Profiles");
-                            } else if secondary(ui, "Save as profile…", !busy) {
-                                *action = Some(Action::SaveSession(index));
-                                ui.close();
-                            }
-                            if inventory.capabilities.explicit_end
-                                && !inventory
-                                    .unknown
-                                    .iter()
-                                    .any(|unknown| unknown.logical == session.target.logical)
-                                && button(ui, ButtonKind::Destructive, "Terminate…", !busy)
-                                    .clicked()
-                            {
-                                *action = Some(Action::ReviewEnd(index));
-                                ui.close();
-                            }
-                        });
+                                    "Connect"
+                                },
+                                permitted && !busy,
+                            ),
+                            &format!(
+                                "{} · {}",
+                                if session.attached {
+                                    "Take over"
+                                } else {
+                                    "Connect"
+                                },
+                                session.name
+                            ),
+                            permitted && !busy,
+                        )
+                        .clicked()
+                        {
+                            *action = Some(if session.attached {
+                                Action::ReviewTakeover(index)
+                            } else {
+                                Action::Attach(index)
+                            });
+                        }
                     });
                 },
             );
@@ -835,15 +916,32 @@ impl MobileApp {
                     && inventory.capabilities.creation_allowed;
                 ui.push_id(("host-shared", profile.logical.to_string()), |ui| {
                     card(ui, |ui| {
-                        ui.label(egui::RichText::new(&profile.name).strong());
-                        footnote(
+                        let more = session_header(
                             ui,
+                            &profile.name,
                             if unknown {
-                                "Shared shell · State unknown"
+                                "State unknown"
                             } else {
-                                "Shared shell · Not started"
+                                "Not started"
                             },
                         );
+                        egui::Popup::menu(&more)
+                            .width(ui.available_width())
+                            .frame(egui::Frame::popup(&crate::theme::apply(ui.style())))
+                            .show(|ui| {
+                                ui.set_style(crate::theme::apply(ui.style()));
+                                ui.spacing_mut().item_spacing.y = 12.0;
+                                ui.add(egui::Label::new(&profile.name).wrap());
+                                footnote(ui, "Shared shell");
+                                ui.add(
+                                    egui::Label::new(format!(
+                                        "{} · revision {}",
+                                        profile.logical,
+                                        profile.revision.get()
+                                    ))
+                                    .wrap(),
+                                );
+                            });
                         if labelled(
                             button(
                                 ui,
