@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "deb57d07df91083cb6b25a4e307bc45a96cb148aae62068399fd2666fc15298d"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "4e7f9f87f96e681fbebf20f5ff9a188cda5d69ed33d2028919653d0ef279bdea"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the app-level command pipeline, tab lifecycle rules, and keyboard/overlay gates that decide which actions may run.
+This domain owns the application command pipeline, tab lifecycle rules, and keyboard/overlay gates that decide which app mutations are allowed.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 

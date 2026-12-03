@@ -131,6 +131,9 @@ const HOST_STATES: &[&str] = &[
     "hosts-before-discovery",
     "hosts-found",
     "hosts-sessions",
+    "hosts-session-polish",
+    "hosts-session-menu",
+    "hosts-takeover",
     "hosts-unavailable",
     "hosts-unknown",
     "hosts-approval-unavailable",
@@ -735,7 +738,15 @@ fn capture_host_workflow_ui_review() {
 #[test]
 #[ignore = "one actual host-detail widget review; no native acceptance"]
 fn capture_host_detail_ui_review() {
-    capture_gallery(&["hosts-sessions"], &[("phone", 390.0, 844.0, 0.0)]);
+    capture_gallery(
+        &[
+            "hosts-sessions",
+            "hosts-session-polish",
+            "hosts-session-menu",
+            "hosts-takeover",
+        ],
+        &[("narrow", 280.0, 844.0, 0.0), ("phone", 390.0, 844.0, 0.0)],
+    );
 }
 
 #[cfg(all(feature = "host-clients", unix))]
@@ -774,6 +785,12 @@ fn prepare_host_gallery(
             harness.get_by_label("Import public profiles").click();
             harness.run_steps(3);
         }
+    }
+    if state == "hosts-session-menu" {
+        harness
+            .get_by_label("Session options · Copilot Default — a long development session name")
+            .click();
+        harness.run_steps(3);
     }
     let anchor = match state {
         "hosts-owner" => Some("Independent host fingerprint"),
@@ -1256,6 +1273,33 @@ fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
                     harness.run();
                 }
             }
+            // Geometry comes from the actual painted card frames, including
+            // baseline comparisons; it does not infer height from constants.
+            fn card_geometry(shape: &egui::Shape, rects: &mut Vec<[f32; 4]>) {
+                match shape {
+                    egui::Shape::Vec(shapes) => {
+                        for shape in shapes {
+                            card_geometry(shape, rects);
+                        }
+                    }
+                    egui::Shape::Rect(shape)
+                        if shape.fill == crate::theme::color::SURFACE
+                            && shape.corner_radius == crate::theme::card_radius() =>
+                    {
+                        rects.push([
+                            shape.rect.left(),
+                            shape.rect.top(),
+                            shape.rect.width(),
+                            shape.rect.height(),
+                        ]);
+                    }
+                    _ => {}
+                }
+            }
+            let mut painted_card_rects = Vec::new();
+            for shape in &harness.output().shapes {
+                card_geometry(&shape.shape, &mut painted_card_rects);
+            }
             let image = harness.render().expect("headless mobile rendering");
             let filename = format!("{family}-{state}.png");
             let path = output.join(&filename);
@@ -1269,6 +1313,7 @@ fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
                 "state": state,
                 "viewport_class": family,
                 "logical_size": [width, height],
+                "painted_card_rects_xywh": painted_card_rects,
                 "pixel_size": [image.width(), image.height()],
                 "simulated_keyboard_occlusion_fraction": state_occlusion,
                 "native_keyboard_rendered": false,

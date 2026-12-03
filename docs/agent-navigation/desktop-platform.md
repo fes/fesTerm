@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "4d206b9929c922328c3db44d0c5709183938acc552e716446bf748c4f1feca2c"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "cac3b6f8a6fa0f105b6bc8d4b5d242ca7d400d62035e31cedaca2c29710dc33a"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns packaged desktop update gates, native app bridges, and OS wake hooks that connect the app to real platform events.
+Desktop integration owns native OS hooks, installation gates, and platform-specific smoke checks that connect the app to real machine events.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,8 +12,8 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build is allowed to self-update, and what install gate is enforced?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that decides whether a packaged app may install updates.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Runs update checks and install worker state across the app lifecycle.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that decides whether the app may install updates.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Runs check/install state and worker transitions across the app lifecycle.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Rejects self-updating builds without a verification key.

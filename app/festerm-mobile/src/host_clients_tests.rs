@@ -1298,6 +1298,19 @@ impl MobileApp {
                 fixture.hosts.quick_save = true;
                 fixture.hosts.quick_profile_name = "Release shortcut".into();
             }
+            "hosts-session-polish" | "hosts-session-menu" | "hosts-takeover" => {
+                let inventory = fixture.hosts.inventory.as_mut().unwrap();
+                inventory.sessions[0].name =
+                    "Copilot Default — a long development session name".into();
+                inventory.sessions[0].attached = true;
+                inventory.capabilities.explicit_end = true;
+                inventory.profiles[1].name = "VFP/Backplane Process-Environment Testing".into();
+                if state == "hosts-takeover" {
+                    fixture
+                        .host_action(&egui::Context::default(), Action::ReviewTakeover(0))
+                        .unwrap();
+                }
+            }
             "hosts-save-session" => {
                 let session = &fixture.hosts.inventory.as_ref().unwrap().sessions[0];
                 let recipe = session_shortcut(
@@ -4958,7 +4971,9 @@ fn mobile_host_save_session_is_local_reviewed_exact_target_and_refuses_changed_a
         .build_ui_state(|ui, app: &mut MobileApp| app.show_hosts(ui.ctx()), app);
     harness.run_steps(3);
     use egui_kittest::kittest::{By, Queryable};
-    harness.get(By::new().label("Details")).click();
+    harness
+        .get(By::new().label("Session options · Existing shell"))
+        .click();
     harness.run_steps(2);
     harness.get(By::new().label("Saved locally · edit in Profiles"));
     assert!(harness.query(By::new().label("Save as profile…")).is_none());
@@ -5062,9 +5077,9 @@ fn mobile_host_session_rows_deduplicate_only_exact_logical_identity_and_gate_unk
             generation: GenerationId::new(99).unwrap(),
         });
     harness.run_steps(2);
-    harness.get(By::new().label("Shared shell · State unknown"));
+    harness.get(By::new().label("Same label · State unknown"));
     assert!(harness
-        .query(By::new().label("Shared shell · Not started"))
+        .query(By::new().label("Same label · Not started"))
         .is_none());
     harness.get(
         By::new()
@@ -5187,27 +5202,73 @@ fn mobile_host_creation_and_save_forms_keep_44point_native_fields_and_12point_ac
 
 #[cfg(unix)]
 #[test]
-fn mobile_host_session_card_keeps_secondary_actions_in_touch_sized_details() {
+fn mobile_host_session_cards_keep_one_row_headers_and_full_width_actions() {
     use egui_kittest::kittest::{By, Queryable};
-    let mut app = app();
-    app.configure_host_gallery("hosts-sessions");
-    let mut harness = egui_kittest::Harness::builder()
-        .with_size(egui::vec2(390.0, 844.0))
-        .build_ui_state(|ui, app: &mut MobileApp| app.show_hosts(ui.ctx()), app);
-    harness.run_steps(3);
-    let connect = harness.get(By::new().label("Connect · Lab shared")).rect();
-    assert!(harness.query(By::new().label("Save as profile…")).is_none());
-    assert!(harness.query(By::new().label("Terminate…")).is_none());
-    let details = harness.get(By::new().label("Details")).rect();
-    assert!(
-        details.top() - connect.bottom() >= 11.9,
-        "{connect:?} {details:?}"
-    );
-    assert!(details.height() >= 44.0, "{details:?}");
-    harness.get(By::new().label("Details")).click();
-    harness.run_steps(2);
-    harness.get(By::new().label("Save as profile…"));
-    assert!(harness.state().hosts.worker.is_none() && harness.state().hosts.pending.is_none());
+    for width in [280.0, 320.0, 390.0] {
+        let mut app = app();
+        app.configure_host_gallery("hosts-session-polish");
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(width, 844.0))
+            .build_ui_state(|ui, app: &mut MobileApp| app.show_hosts(ui.ctx()), app);
+        harness.run_steps(3);
+        let name = "Copilot Default — a long development session name";
+        let heading = harness
+            .get(By::new().label(&format!("{name} · In use")))
+            .rect();
+        let more = harness
+            .get(By::new().label(&format!("Session options · {name}")))
+            .rect();
+        let connect = harness
+            .get(By::new().label(&format!("Take over · {name}")))
+            .rect();
+        let start = harness
+            .get(By::new().label("Start & Connect · VFP/Backplane Process-Environment Testing"))
+            .rect();
+        eprintln!("mobile-card geometry viewport={width}: heading={heading:?}, overflow={more:?}, primary={connect:?}, start={start:?}");
+        assert_eq!(heading.height(), 28.0);
+        assert_eq!(more.height(), 44.0);
+        assert_eq!(more.width(), 44.0);
+        assert!((more.center().y - heading.center().y).abs() < 0.1);
+        assert!((heading.left() - connect.left()).abs() < 0.1);
+        assert!((more.right() - connect.right()).abs() < 0.1);
+        assert!((connect.width() - start.width()).abs() < 0.1);
+        assert!(connect.height() >= 48.0 && start.height() >= 48.0);
+        assert!(connect.left() >= 0.0 && connect.right() <= width);
+        assert!((connect.top() - heading.bottom() - 12.0).abs() < 0.1);
+        assert!((connect.top() - more.bottom() - 4.0).abs() < 0.1);
+        assert!(more.top() >= heading.top() - 8.0);
+        assert!(harness.query(By::new().label("Save as profile…")).is_none());
+        assert!(harness.query(By::new().label("Terminate…")).is_none());
+        harness
+            .get(By::new().label(&format!("Session options · {name}")))
+            .click();
+        harness.run_steps(2);
+        assert!(
+            harness
+                .get(By::new().label("Save as profile…"))
+                .rect()
+                .height()
+                >= 44.0
+        );
+        assert!(harness.get(By::new().label("Terminate…")).rect().height() >= 44.0);
+        assert!(harness.state().hosts.worker.is_none() && harness.state().hosts.pending.is_none());
+        harness
+            .state_mut()
+            .hosts
+            .inventory
+            .as_mut()
+            .unwrap()
+            .capabilities
+            .explicit_end = false;
+        harness.run_steps(2);
+        assert!(harness.query(By::new().label("Terminate…")).is_none());
+        let inventory = harness.state_mut().hosts.inventory.as_mut().unwrap();
+        inventory.capabilities.explicit_end = true;
+        inventory.unknown.push(inventory.sessions[0].target.clone());
+        harness.run_steps(2);
+        assert!(harness.query(By::new().label("Terminate…")).is_none());
+        assert!(harness.state().hosts.worker.is_none() && harness.state().hosts.pending.is_none());
+    }
 }
 
 #[cfg(unix)]
@@ -5644,5 +5705,70 @@ fn mobile_occupied_session_requires_cancelable_exact_takeover_review() {
         );
         assert!(app.host_action(&ctx, Action::ConfirmTakeover).is_err());
         app.sink.live.host.invalidate();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn mobile_takeover_modal_keeps_cancel_first_and_phone_bounds() {
+    use egui_kittest::kittest::{By, Queryable};
+    for width in [280.0, 390.0] {
+        for dismissal in ["cancel", "escape", "outside"] {
+            let mut app = app();
+            app.configure_host_gallery("hosts-takeover");
+            // The fixture contains only a reviewed display target. Permit the
+            // existing Cancel action so this checks the actual modal routing.
+            app.hosts.gallery_display = None;
+            let mut harness = egui_kittest::Harness::builder()
+                .with_size(egui::vec2(width, 844.0))
+                .build_ui_state(|ui, app: &mut MobileApp| app.show_hosts(ui.ctx()), app);
+            harness.run_steps(3);
+            harness.get(By::new().label("Take over session?"));
+            let cancel = harness.get(By::new().label("Cancel")).rect();
+            let confirm = harness.get(By::new().label("Take over")).rect();
+            for rect in [cancel, confirm] {
+                assert!(
+                    rect.height() >= 44.0 && rect.left() >= 0.0 && rect.right() <= width,
+                    "{rect:?}"
+                );
+            }
+            eprintln!("takeover geometry viewport={width} dismissal={dismissal}: cancel={cancel:?}, confirm={confirm:?}");
+            assert!(confirm.top() - cancel.bottom() >= 11.9);
+            assert!(
+                harness
+                    .state()
+                    .hosts
+                    .takeover_review
+                    .as_ref()
+                    .unwrap()
+                    .cancel_focused
+            );
+            harness.key_press(egui::Key::Enter);
+            harness.run_steps(1);
+            assert!(harness.state().hosts.worker.is_none() && harness.state().tabs.is_empty());
+            match dismissal {
+                "cancel" => harness.get(By::new().label("Cancel")).click(),
+                "escape" => harness.key_press(egui::Key::Escape),
+                _ => {
+                    let pos = egui::pos2(2.0, 2.0);
+                    harness.event(egui::Event::PointerMoved(pos));
+                    for pressed in [true, false] {
+                        harness.event(egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        });
+                        harness.step();
+                    }
+                }
+            }
+            harness.run_steps(2);
+            assert!(
+                harness.state().hosts.takeover_review.is_none(),
+                "{width} {dismissal}"
+            );
+            assert!(harness.state().hosts.worker.is_none() && harness.state().tabs.is_empty());
+        }
     }
 }

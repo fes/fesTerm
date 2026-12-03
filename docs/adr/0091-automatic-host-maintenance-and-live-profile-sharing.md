@@ -52,7 +52,9 @@ Unsupported, ambiguous or unverified existing shells refuse export with a
 useful explanation. No recipe is substituted for them. Imported bound profiles
 reuse only their exact running generation; an ended source cannot implicitly
 start a replacement. Clients list running sessions with Connect, retain
-Save/Terminate under Details and offer New host shell separately when permitted.
+Save/Terminate under Details (upper-right overflow on mobile) and offer New host
+shell separately when permitted. Mobile uses a single name/status row, equal
+full-width primary actions and concise Cancel-first takeover review.
 Both client dispatchers refuse recipe Ensure for an already-listed live logical
 identity, independent of the UI label.
 
@@ -125,7 +127,9 @@ and may report that in-place profile sharing is unsupported.
 - **Automated tests required:** Automatic controller/native sequencing,
   explicit Off after failure, checkpoint/scope mismatch refusal, same-source
   Off/On and old-capability refusal, and Desktop/mobile live-profile dispatch
-  and layout regressions. See the traceability registry for exact test names.
+  and layout regressions, including narrow mobile one-row headers, full-width
+  actions, overflow hit targets and exact-scope takeover cancellation. See the
+  traceability registry for exact test names.
   Start completion additionally covers real history-lock contention, unchanged
   scope, the original deadline, cancellation and non-contention refusals without
   replaying the effect. Component coverage does not attribute an earlier native
