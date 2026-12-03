@@ -1673,6 +1673,8 @@ async fn mobile_host_shell_grace_retains_only_established_transport_and_fences_e
     for cut in [
         "return",
         "expiry",
+        "os_expiry",
+        "protected_data",
         "lock",
         "signout",
         "close",
@@ -1946,6 +1948,10 @@ async fn installed_host_round_trip_with_grace(
                 privacy.owners.lock().unwrap().grace.is_none(),
                 "persisted immediate-lock policy forbids a native grant before any UI frame"
             );
+            let diagnostic = privacy.shell_grace_diagnostics();
+            assert!(diagnostic
+                .iter()
+                .any(|(_, value)| value.contains("admission=policy_zero")));
             assert!(foreground.is_cancelled() && lifetime.is_cancelled());
             assert_ne!(session.lifecycle(), SessionLifecycle::Running);
             policy_lock
@@ -1962,6 +1968,10 @@ async fn installed_host_round_trip_with_grace(
             return;
         }
         let episode = privacy.owners.lock().unwrap().grace.clone().unwrap();
+        let before_duplicate = privacy.shell_grace_diagnostics();
+        assert!(before_duplicate
+            .iter()
+            .any(|(_, value)| value.contains(&format!("attachments=[{}]", id.get()))));
         app.sink.live.suspend();
         app.suspend_sessions();
         assert!(
@@ -1970,6 +1980,11 @@ async fn installed_host_round_trip_with_grace(
                 privacy.owners.lock().unwrap().grace.as_ref().unwrap()
             ),
             "duplicate callbacks never renew grace"
+        );
+        assert_eq!(
+            privacy.shell_grace_diagnostics(),
+            before_duplicate,
+            "duplicate callbacks cannot replace the observation"
         );
         assert!(
             foreground.is_cancelled(),
@@ -2011,7 +2026,17 @@ async fn installed_host_round_trip_with_grace(
                     .as_ref()
                     .unwrap()
                     .input_enabled());
+                let returned = privacy.shell_grace_diagnostics();
+                assert!(returned
+                    .iter()
+                    .any(|(_, value)| value.contains("end=returned")
+                        && value.contains("resumed_mask=1")));
                 episode.stop();
+                assert_eq!(
+                    privacy.shell_grace_diagnostics(),
+                    returned,
+                    "old expiry cannot rewrite successful return facts"
+                );
                 assert_eq!(
                     session.lifecycle(),
                     SessionLifecycle::Running,
@@ -2025,8 +2050,14 @@ async fn installed_host_round_trip_with_grace(
                 next.stop();
             }
             "expiry" => {
-                episode.stop();
-                episode.stop();
+                episode.native_stopped(festerm_ios_window::ShellBackgroundStop::LocalDeadline);
+                episode.native_stopped(festerm_ios_window::ShellBackgroundStop::OsExpiration);
+            }
+            "os_expiry" => {
+                episode.native_stopped(festerm_ios_window::ShellBackgroundStop::OsExpiration)
+            }
+            "protected_data" => {
+                episode.native_stopped(festerm_ios_window::ShellBackgroundStop::ProtectedDataLoss)
             }
             "lock" => policy_lock.handle_lifecycle(LifecycleEvent::DeviceLocked),
             "tighten" => {
@@ -2050,6 +2081,20 @@ async fn installed_host_round_trip_with_grace(
             assert_ne!(session.lifecycle(), SessionLifecycle::Running);
             assert!(lifetime.is_cancelled());
             assert!(app.hosts.ends.is_empty());
+            let diagnostic = privacy.shell_grace_diagnostics();
+            let expected = match cut {
+                "expiry" => Some("end=local_deadline"),
+                "os_expiry" => Some("end=os_expiration"),
+                "protected_data" => Some("end=protected_data_loss"),
+                "tighten" => Some("end=policy_tightened"),
+                _ => None,
+            };
+            if let Some(expected) = expected {
+                assert!(
+                    diagnostic.iter().any(|(_, value)| value.contains(expected)),
+                    "{diagnostic:?}"
+                );
+            }
             drop(app);
             drop(session);
             server.await.unwrap();

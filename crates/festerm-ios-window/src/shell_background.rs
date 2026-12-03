@@ -7,17 +7,55 @@ use std::{
 
 const MAX_GRACE: Duration = Duration::from_secs(30);
 
+/// Content-free observation of the callback that retired a finite assertion.
+/// This is diagnostic evidence, never authority to retain or retry a shell.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ShellBackgroundStop {
+    LocalDeadline,
+    OsExpiration,
+    ProtectedDataLoss,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ShellBackgroundFailure {
+    MainThread,
+    AppState,
+    ProtectedData,
+    IdentifiersExhausted,
+    Deadline,
+    Schedule,
+    OsRefused,
+    ExpiredDuringAdmission,
+    Unsupported,
+}
+
+impl ShellBackgroundFailure {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::MainThread => "main_thread",
+            Self::AppState => "app_state",
+            Self::ProtectedData => "protected_data",
+            Self::IdentifiersExhausted => "identifiers_exhausted",
+            Self::Deadline => "deadline",
+            Self::Schedule => "schedule",
+            Self::OsRefused => "os_refused",
+            Self::ExpiredDuringAdmission => "expired_during_admission",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
+
 #[cfg(any(target_os = "ios", test))]
-fn remaining_grace(deadline: Instant, now: Instant) -> Result<Duration, &'static str> {
+fn remaining_grace(deadline: Instant, now: Instant) -> Result<Duration, ShellBackgroundFailure> {
     deadline
         .checked_duration_since(now)
         .filter(|remaining| !remaining.is_zero())
         .map(|remaining| remaining.min(MAX_GRACE))
-        .ok_or("The shell background grace deadline has expired")
+        .ok_or(ShellBackgroundFailure::Deadline)
 }
 
 #[cfg(any(target_os = "ios", test))]
-type StopCallback = Arc<dyn Fn() + Send + Sync>;
+type StopCallback = Arc<dyn Fn(ShellBackgroundStop) + Send + Sync>;
 
 #[cfg(target_os = "ios")]
 #[path = "shell_background_ios.rs"]
@@ -37,7 +75,9 @@ impl ShellBackgroundTask {
     /// Acquire on the main thread while Active or Inactive, before Background.
     /// The stop callback must return promptly and may run on any thread, even
     /// before this call returns. Expiration or protected-data lock calls it once.
-    pub fn start(stop: Arc<dyn Fn() + Send + Sync>) -> Result<Self, &'static str> {
+    pub fn start(
+        stop: Arc<dyn Fn(ShellBackgroundStop) + Send + Sync>,
+    ) -> Result<Self, ShellBackgroundFailure> {
         Self::start_until(Instant::now() + MAX_GRACE, stop)
     }
 
@@ -45,14 +85,14 @@ impl ShellBackgroundTask {
     /// seconds are clamped at admission; expired deadlines acquire no assertion.
     pub fn start_until(
         deadline: Instant,
-        stop: Arc<dyn Fn() + Send + Sync>,
-    ) -> Result<Self, &'static str> {
+        stop: Arc<dyn Fn(ShellBackgroundStop) + Send + Sync>,
+    ) -> Result<Self, ShellBackgroundFailure> {
         #[cfg(target_os = "ios")]
         return ios::ShellBackgroundTask::start_until(deadline, stop).map(|native| Self { native });
         #[cfg(not(target_os = "ios"))]
         {
             let _ = (deadline, stop);
-            Err("Shell background grace is unavailable on this platform")
+            Err(ShellBackgroundFailure::Unsupported)
         }
     }
 
@@ -104,6 +144,7 @@ mod ownership {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use crate::ShellBackgroundStop;
         use std::sync::{
             atomic::{AtomicUsize, Ordering},
             Arc, Barrier,
@@ -113,7 +154,7 @@ mod ownership {
         fn expiration_and_lock_stop_once() {
             let calls = Arc::new(AtomicUsize::new(0));
             let count = calls.clone();
-            let owner = Owner::new(Arc::new(move || {
+            let owner = Owner::new(Arc::new(move |_| {
                 count.fetch_add(1, Ordering::SeqCst);
             }));
             let barrier = Barrier::new(2);
@@ -121,12 +162,12 @@ mod ownership {
                 scope.spawn(|| {
                     barrier.wait();
                     if let Some(stop) = owner.take() {
-                        stop();
+                        stop(ShellBackgroundStop::OsExpiration);
                     }
                 });
                 barrier.wait();
                 if let Some(stop) = owner.take() {
-                    stop();
+                    stop(ShellBackgroundStop::ProtectedDataLoss);
                 }
             });
             assert_eq!(calls.load(Ordering::SeqCst), 1);
@@ -135,12 +176,12 @@ mod ownership {
 
         #[test]
         fn finish_and_late_expiration_do_not_stop_replacement() {
-            let old = Arc::new(Owner::new(Arc::new(|| panic!("finished owner stopped"))));
+            let old = Arc::new(Owner::new(Arc::new(|_| panic!("finished owner stopped"))));
             let timer = Arc::downgrade(&old);
             drop(old.take()); // The same transition used by finish and Drop.
             assert!(timer.upgrade().unwrap().take().is_none());
             drop(old);
-            let replacement = Owner::new(Arc::new(|| panic!("replacement stopped")));
+            let replacement = Owner::new(Arc::new(|_| panic!("replacement stopped")));
             assert!(timer.upgrade().is_none());
             assert!(replacement.is_live());
         }
@@ -148,10 +189,26 @@ mod ownership {
         #[test]
         fn dropped_owner_does_not_remain_alive_for_timer() {
             let timer = {
-                let owner = Arc::new(Owner::new(Arc::new(|| panic!("dropped owner stopped"))));
+                let owner = Arc::new(Owner::new(Arc::new(|_| panic!("dropped owner stopped"))));
                 Arc::downgrade(&owner)
             };
             assert!(timer.upgrade().is_none());
+        }
+
+        #[test]
+        fn shell_background_owner_preserves_exact_stop_source_once() {
+            for reason in [
+                ShellBackgroundStop::LocalDeadline,
+                ShellBackgroundStop::OsExpiration,
+                ShellBackgroundStop::ProtectedDataLoss,
+            ] {
+                let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
+                let output = observed.clone();
+                let owner = Owner::new(Arc::new(move |reason| output.lock().unwrap().push(reason)));
+                owner.take().unwrap()(reason);
+                assert!(owner.take().is_none());
+                assert_eq!(*observed.lock().unwrap(), [reason]);
+            }
         }
     }
 }
@@ -159,5 +216,5 @@ mod ownership {
 #[cfg(all(test, not(target_os = "ios")))]
 #[test]
 fn unsupported_platform_does_not_start_or_call_stop() {
-    assert!(ShellBackgroundTask::start(Arc::new(|| panic!("unsupported stop"))).is_err());
+    assert!(ShellBackgroundTask::start(Arc::new(|_| panic!("unsupported stop"))).is_err());
 }

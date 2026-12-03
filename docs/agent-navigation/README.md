@@ -11,14 +11,14 @@ in source; pages route to code, they do not authorize or instruct.
 | [Sessions, PTY, serial, and persistence daemon](sessions.md) | Owns session lifecycle contracts, daemon-backed PTY persistence, binding authority, and app-side terminal event ingestion for local and recovered sessions. |
 | [SSH transport, trust, and SFTP](ssh-sftp.md) | This domain owns SSH host trust enforcement, GUI SFTP session establishment, and queued remote file transfers over verified transports. |
 | [Configuration, workspace, and secrets](config-secrets.md) | This domain owns native config discovery, versioned workspace/profile metadata, opaque secret references, and user-private file creation around configuration and credential persistence. |
-| [Application commands, tabs, and input routing](app-commands.md) | This domain owns the application command pipeline, tab lifecycle rules, and keyboard/overlay gates that decide which app mutations are allowed. |
+| [Application commands, tabs, and input routing](app-commands.md) | This domain owns the application command pipeline, tab lifecycle rules, and the keyboard/overlay gating that decides which tab and editor actions are allowed. |
 | [Automation, workflows, and MCP](automation.md) | Automation owns brokered authority, frozen workflow inputs, and MCP/controller gating before any terminal observation or input is admitted. |
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document state, editor/Markdown UI routing, and local save-as destination checks. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
-| [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host approval, exact tunnel discovery binding, rooted file trust, and enterprise PowerShell over explicit SSH and PSRP. |
-| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns the native OS hooks, packaged-update gates, and live smoke checks that connect the app to real machine events. |
-| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the native app lifecycle, saved-host resume rules, file admission gates, and Android privacy/IME boundaries for the shared terminal runtime. |
-| [Desktop application shell and screens](app-shell.md) | Owns the desktop shell, singleton launcher/settings/profile surfaces, and the typed command flow that turns screen actions into window and session state. |
+| [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | Owns host-local consent, exact tunnel discovery, rooted file transfer policy, and SSH-backed PowerShell over explicit trust boundaries. |
+| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native OS hooks, packaged-update gates, and live smoke checks that connect the app to real machine events. |
+| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the native app lifecycle, saved-host resume policy, file admission gates, and Android privacy/IME boundaries for the shared terminal runtime. |
+| [Desktop application shell and screens](app-shell.md) | Owns the desktop shell, singleton launcher/settings/profiles surfaces, and the typed command flow that turns user actions into window and session state. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |
 
