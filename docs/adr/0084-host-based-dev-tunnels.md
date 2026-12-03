@@ -3595,6 +3595,10 @@ current, opaque review authorizes Confirm or explicit Resume. It retains exact
 original catalog bytes in a bounded private plan, disables sharing once, accepts
 and synchronizes disabled bytes, then publishes the planned fresh Disabled,
 unbound Desktop lifecycle. It adopts no owner, key, binding or session authority.
+While that completed lifecycle remains Disabled and unbound, saved local profiles
+use the ordinary persistent-session route so local use does not require a
+Dev Tunnels owner. A lifecycle advancement returns them to the protected owner
+catalog path; the recovery marker neither creates nor adopts remote authority.
 Before initial publication, unknown artifacts/history, duplicate keys and
 foreign or changed facts refuse without permission repair, cleanup or initialization fallback.
 
@@ -3607,7 +3611,7 @@ makes the immutable plan evidence only, including later same-epoch metadata
 edits or legitimate lifecycle advancement. Configuration and original sessions
 are outside this operation. Remote access On remains a separate normal action.
 
-Validation impact: GUI:HOST-04 and ADR-0084. Actual backend/controller and rendered
+Validation impact: GUI:HOST-04, GUI:PROF-06 and ADR-0084. Actual backend/controller and rendered
 fixtures exercise review/Cancel/default focus, Confirm, partial Resume, Busy,
 stale root/draft/request, controller drop and post-commit cancellation without a
 native fence or automatic follow-up. Signed native Windows ACL/identity/GUI
