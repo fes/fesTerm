@@ -420,6 +420,303 @@ mod tests {
         assert_eq!(state["last_generation"], 0);
         assert_eq!(state["issuance_epoch"], 1);
     }
+
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+    enum ProcessExitPoint {
+        BeforePlan,
+        AfterPlan,
+        AfterLock,
+        CatalogPrepared,
+        CatalogPublished,
+        CatalogBeforeSync,
+        CatalogAccepted,
+        BeforeLifecycle,
+        AfterLifecycle,
+    }
+    impl ProcessExitPoint {
+        fn boundary(self) -> Boundary {
+            match self {
+                Self::BeforePlan => Boundary::BeforePlan,
+                Self::AfterPlan => Boundary::AfterPlan,
+                Self::AfterLock => Boundary::AfterLock,
+                Self::CatalogPrepared => Boundary::Catalog(Catalog::Prepared),
+                Self::CatalogPublished => Boundary::Catalog(Catalog::Published),
+                Self::CatalogBeforeSync => Boundary::Catalog(Catalog::BeforeSync),
+                Self::CatalogAccepted => Boundary::Catalog(Catalog::Accepted),
+                Self::BeforeLifecycle => Boundary::BeforeLifecycle,
+                Self::AfterLifecycle => Boundary::AfterLifecycle,
+            }
+        }
+    }
+    #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct ProcessExitContext {
+        root: PathBuf,
+        identity: RecoveryFileIdentity,
+        point: ProcessExitPoint,
+    }
+    const PROCESS_EXIT_CONTEXT: &str = "FESTERM_METADATA_RECOVERY_TEST_CHILD";
+    const PROCESS_EXIT_CODE: i32 = 86;
+
+    #[test]
+    #[ignore = "explicit child of metadata_recovery_process_exit_boundaries_preserve_originals_and_resume_one_uuid"]
+    fn metadata_recovery_process_exit_child() {
+        let encoded = std::env::var(PROCESS_EXIT_CONTEXT).expect("explicit owned fixture context");
+        assert!(encoded.len() <= 4096);
+        let context: ProcessExitContext = serde_json::from_str(&encoded).unwrap();
+        assert!(context.root.is_absolute());
+        selected_root(&context.root, &context.identity).unwrap();
+        let result = run(
+            review(&context.root),
+            &AtomicBool::new(false),
+            &mut |boundary| {
+                if boundary == context.point.boundary() {
+                    eprintln!(
+                        "metadata recovery process exit {:?} pid={}",
+                        context.point,
+                        std::process::id()
+                    );
+                    // Deliberately bypass Rust Drop, including checkpoint cleanup.
+                    // The OS/filesystem stays running: this is not power loss.
+                    std::process::exit(PROCESS_EXIT_CODE);
+                }
+                Ok(())
+            },
+        );
+        panic!(
+            "selected process exit boundary was not reached: {:?}",
+            result.err()
+        );
+    }
+
+    fn run_process_exit(context: ProcessExitContext) {
+        use std::{
+            process::{Command, Stdio},
+            time::{Duration, Instant},
+        };
+        let encoded = serde_json::to_string(&context).unwrap();
+        assert!(encoded.len() <= 4096);
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "profile_metadata_recovery::tests::metadata_recovery_process_exit_child",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(PROCESS_EXIT_CONTEXT, encoded)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(10))
+                }
+                result => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    panic!(
+                        "owned recovery child {:?} exceeded deadline or wait failed: {result:?}",
+                        context.point
+                    );
+                }
+            }
+        };
+        assert_eq!(
+            status.code(),
+            Some(PROCESS_EXIT_CODE),
+            "{:?}: child did not exit at the selected boundary",
+            context.point
+        );
+        eprintln!(
+            "metadata recovery process reaped {:?} pid={pid} exit={PROCESS_EXIT_CODE}",
+            context.point
+        );
+    }
+
+    fn assert_process_inventory(root: &Path, point: ProcessExitPoint) -> Option<PathBuf> {
+        use std::collections::BTreeSet;
+        let expected: BTreeSet<_> = match point {
+            ProcessExitPoint::BeforePlan => vec!["daemon"],
+            ProcessExitPoint::AfterPlan => vec!["daemon", PLAN],
+            ProcessExitPoint::AfterLifecycle => vec!["daemon", PLAN, LOCK, RECORD],
+            _ => vec!["daemon", PLAN, LOCK],
+        }
+        .into_iter()
+        .map(std::ffi::OsString::from)
+        .collect();
+        let actual: BTreeSet<_> = std::fs::read_dir(root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(actual, expected, "no native/helper/key artifacts");
+        let directory = storage::private_directory(&root.join("daemon"), false).unwrap();
+        let mut checkpoint = None;
+        let mut metadata = BTreeSet::new();
+        for entry in std::fs::read_dir(root.join("daemon")).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name();
+            storage::open_private_file(&directory, Path::new(&name), false).unwrap();
+            if name.to_str().unwrap().starts_with(".checkpoint-") {
+                assert_eq!(point, ProcessExitPoint::CatalogPrepared);
+                assert!(checkpoint.replace(entry.path()).is_none());
+            } else {
+                metadata.insert(name);
+            }
+        }
+        assert_eq!(
+            metadata,
+            ["host-sessions.json", "host-sessions.lock"]
+                .into_iter()
+                .map(std::ffi::OsString::from)
+                .collect()
+        );
+        assert_eq!(
+            checkpoint.is_some(),
+            point == ProcessExitPoint::CatalogPrepared
+        );
+        checkpoint
+    }
+
+    #[test]
+    fn metadata_recovery_process_exit_boundaries_preserve_originals_and_resume_one_uuid() {
+        use ProcessExitPoint as Exit;
+        for point in [
+            Exit::BeforePlan,
+            Exit::AfterPlan,
+            Exit::AfterLock,
+            Exit::CatalogPrepared,
+            Exit::CatalogPublished,
+            Exit::CatalogBeforeSync,
+            Exit::CatalogAccepted,
+            Exit::BeforeLifecycle,
+            Exit::AfterLifecycle,
+        ] {
+            let (_fixture, root, logical, consent) = fixture();
+            let original = catalog(&root);
+            // Retain a genuine Pending review for lost completion/Cancel. This
+            // setup error unwinds; only the later selected child exit is a crash.
+            if point == Exit::AfterLifecycle {
+                assert!(run(review(&root), &AtomicBool::new(false), &mut |stage| {
+                    if stage == Boundary::AfterPlan {
+                        Err(io::Error::other("prepare pending review"))
+                    } else {
+                        Ok(())
+                    }
+                })
+                .is_err());
+            }
+            let retained_review = review(&root);
+            let directory = storage::private_directory(&root, false).unwrap();
+            let identity = RecoveryFileIdentity::of(&directory).unwrap();
+            run_process_exit(ProcessExitContext {
+                root: root.clone(),
+                identity: identity.clone(),
+                point,
+            });
+            selected_root(&root, &identity).unwrap();
+            let checkpoint = assert_process_inventory(&root, point);
+            if point == Exit::BeforePlan {
+                assert!(catalog(&root) == original);
+                assert!(matches!(
+                    inspect(&root, "ignored").unwrap(),
+                    RecoveryInspection::Eligible(_)
+                ));
+                assert!(matches!(
+                    confirm_or_resume(retained_review, &AtomicBool::new(true)).unwrap(),
+                    RecoveryOutcome::NoEffect
+                ));
+                eprintln!("metadata recovery process outcome {point:?}: NoEffect original catalog retained");
+                continue;
+            }
+            let (plan, plan_hash) = read_plan(&directory).unwrap().unwrap();
+            let raw_plan = std::fs::read(root.join(PLAN)).unwrap();
+            let private: serde_json::Value = serde_json::from_slice(&raw_plan).unwrap();
+            assert!(private["catalog"]["original"].as_str().unwrap().as_bytes() == original);
+            assert_eq!(
+                private["catalog"]["original_hash"],
+                serde_json::to_value(digest(&original)).unwrap()
+            );
+            if let Some(checkpoint) = checkpoint {
+                assert!(catalog(&root) == original);
+                let staged = std::fs::read(&checkpoint).unwrap();
+                assert_eq!(
+                    private["catalog"]["disabled_hash"],
+                    serde_json::to_value(digest(&staged)).unwrap()
+                );
+                assert!(inspect(&root, "ignored").is_err());
+                assert!(confirm_or_resume(retained_review, &AtomicBool::new(false)).is_err());
+                assert!(std::fs::read(&checkpoint).unwrap() == staged);
+                assert!(catalog(&root) == original);
+                assert!(std::fs::read(root.join(PLAN)).unwrap() == raw_plan);
+                assert!(!root.join(RECORD).exists());
+                eprintln!(
+                    "metadata recovery process outcome {point:?}: Refused checkpoint retained"
+                );
+                continue;
+            }
+            if matches!(point, Exit::AfterPlan | Exit::AfterLock) {
+                assert!(catalog(&root) == original);
+            } else {
+                assert_disabled(&root, &logical, &consent);
+            }
+            let before_refresh = catalog(&root);
+            let snapshot = match inspect(&root, "ignored").unwrap() {
+                RecoveryInspection::Pending(pending) => {
+                    assert_eq!(pending.plan.installation, plan.installation);
+                    assert!(catalog(&root) == before_refresh, "Refresh never writes");
+                    assert!(matches!(
+                        confirm_or_resume(pending, &AtomicBool::new(true)).unwrap(),
+                        RecoveryOutcome::Pending
+                    ));
+                    assert!(catalog(&root) == before_refresh, "Cancel never rolls back");
+                    complete(&root)
+                }
+                RecoveryInspection::Completed(snapshot) if point == Exit::AfterLifecycle => {
+                    let cancelled =
+                        confirm_or_resume(retained_review, &AtomicBool::new(true)).unwrap();
+                    assert!(
+                        matches!(cancelled, RecoveryOutcome::Completed(actual) if *actual == snapshot)
+                    );
+                    snapshot
+                }
+                _ => panic!("{point:?}: unexpected fresh eligibility/completion"),
+            };
+            assert_eq!(snapshot.installation, plan.installation);
+            assert_eq!(snapshot.phase, lifecycle::Phase::Disabled);
+            assert_eq!(snapshot.epoch, 0);
+            assert!(snapshot.binding.is_none() && snapshot.pending_ticket().is_none());
+            validate_initial_settings(&snapshot.settings).unwrap();
+            assert_disabled(&root, &logical, &consent);
+            let disabled = catalog(&root);
+            assert_eq!(
+                private["catalog"]["disabled_hash"],
+                serde_json::to_value(digest(&disabled)).unwrap()
+            );
+            assert!(std::fs::read(root.join(PLAN)).unwrap() == raw_plan);
+            assert_eq!(read_plan(&directory).unwrap().unwrap().1, plan_hash);
+            assert!(
+                matches!(inspect(&root, "ignored").unwrap(), RecoveryInspection::Completed(actual) if actual == snapshot)
+            );
+            assert!(
+                catalog(&root) == disabled,
+                "completed evidence never replays disable"
+            );
+            assert_process_inventory(&root, Exit::AfterLifecycle);
+            eprintln!("metadata recovery process outcome {point:?}: Completed same UUID and disabled revision");
+            if point == Exit::AfterLifecycle {
+                assert_completed_evidence_after_later_changes(&root, &logical, &consent, snapshot);
+                assert!(std::fs::read(root.join(PLAN)).unwrap() == raw_plan);
+                assert_process_inventory(&root, Exit::AfterLifecycle);
+            }
+        }
+    }
     #[test]
     fn metadata_recovery_inspection_cancel_and_normal_create_have_no_effect() {
         let (_fixture, root, _, _) = fixture();
@@ -610,33 +907,43 @@ mod tests {
     fn metadata_recovery_completed_plan_never_blocks_same_epoch_edits_or_advanced_host() {
         let (_fixture, root, logical, consent) = fixture();
         let original = complete(&root);
+        assert_completed_evidence_after_later_changes(&root, &logical, &consent, original);
+    }
+
+    fn assert_completed_evidence_after_later_changes(
+        root: &Path,
+        logical: &str,
+        consent: &str,
+        original: Snapshot,
+    ) {
         let sessions = SessionControl::retained_namespace(&root.join("daemon")).unwrap();
         sessions
             .set_profile(
-                logical.clone().try_into().unwrap(),
-                &consent,
+                logical.to_owned().try_into().unwrap(),
+                consent,
                 "legitimate metadata edit",
                 Default::default(),
                 false,
             )
             .unwrap();
-        let changed_catalog = catalog(&root);
-        let snapshot = match inspect(&root, "ignored").unwrap() {
+        let changed_catalog = catalog(root);
+        let snapshot = match inspect(root, "ignored").unwrap() {
             RecoveryInspection::Completed(snapshot) => snapshot,
             _ => panic!("same epoch completed"),
         };
         assert_eq!(snapshot, original);
-        let store = Store::open(&root, Origin::Desktop).unwrap();
+        let store = Store::open(root, Origin::Desktop).unwrap();
         let mut settings = original.settings;
         settings.friendly_name = "legitimately changed".into();
         store.configure(settings.clone()).unwrap();
         store.request_enable(&settings).unwrap();
         let advanced = store.snapshot().unwrap();
+        assert_eq!(advanced.installation, original.installation);
         assert!(advanced.epoch > 0);
         assert!(
-            matches!(inspect(&root, "ignored").unwrap(), RecoveryInspection::Completed(actual) if actual == advanced)
+            matches!(inspect(root, "ignored").unwrap(), RecoveryInspection::Completed(actual) if actual == advanced)
         );
-        assert_eq!(catalog(&root), changed_catalog);
+        assert_eq!(catalog(root), changed_catalog);
     }
     #[test]
     fn metadata_recovery_unknown_residue_partial_plan_and_nonempty_lock_refuse() {

@@ -7724,6 +7724,7 @@
         "desktop_metadata_recovery_unknown_files_refuse_and_drop_cancels_owned_worker",
         "desktop_metadata_recovery_cancelled_late_read_only_review_never_becomes_pending_work",
         "metadata_recovery_fault_boundaries_resume_one_uuid_and_one_revision",
+        "metadata_recovery_process_exit_boundaries_preserve_originals_and_resume_one_uuid",
         "metadata_recovery_failed_existing_disabled_sync_blocks_initial_publish",
         "metadata_recovery_duplicate_profile_keys_refuse_without_rewriting",
         "metadata_recovery_refresh_reports_busy_for_held_planned_lock"
