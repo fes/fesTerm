@@ -316,6 +316,25 @@ struct LimitedJson {
     maximum: usize,
 }
 
+/// Test-only representation measurement. No production codec calls this path.
+/// The caller supplies a closed fixture limit; normal encoding still clamps
+/// to SNAPSHOT_LIMIT and invokes its existing validation decoder.
+#[cfg(all(test, feature = "host-routing"))]
+pub(crate) fn encode_snapshot_for_measurement(
+    terminal: &Terminal,
+    maximum: usize,
+) -> io::Result<Vec<u8>> {
+    if maximum == 0 {
+        return Err(invalid());
+    }
+    let mut output = LimitedJson {
+        bytes: vec![terminal.semantics().wire_id()],
+        maximum,
+    };
+    serde_json::to_writer(&mut output, terminal).map_err(|_| invalid())?;
+    Ok(output.bytes)
+}
+
 impl io::Write for LimitedJson {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         if self.bytes.len() + bytes.len() > self.maximum {

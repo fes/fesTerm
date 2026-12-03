@@ -46,8 +46,16 @@ impl Resource {
     }
 }
 
+/// Fixed local resource policy, never a wire capability or access grant.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SnapshotRecoveryProfile {
+    #[default]
+    Legacy8,
+    Compact32,
+}
+
 #[derive(Clone, Default)]
-pub struct Budgets(Arc<Mutex<[usize; 9]>>);
+pub struct Budgets(Arc<Mutex<[usize; 9]>>, SnapshotRecoveryProfile);
 
 pub struct BudgetPermit {
     state: Arc<Mutex<[usize; 9]>>,
@@ -71,6 +79,7 @@ pub struct ClientBytesPermit {
 /// Retains the admitted client and the one shared recovery transaction slot.
 /// This is a codec/work bound, not a process RSS measurement or authority.
 pub struct SnapshotPermit {
+    profile: SnapshotRecoveryProfile,
     _snapshot: BudgetPermit,
     _client: Arc<BudgetPermit>,
 }
@@ -116,7 +125,19 @@ impl std::fmt::Debug for AdmittedRequest {
     }
 }
 
+impl SnapshotPermit {
+    pub fn recovery_profile(&self) -> SnapshotRecoveryProfile {
+        self.profile
+    }
+}
+
 impl Budgets {
+    /// Construct a new quota domain with an immutable recovery policy. Clones
+    /// share its existing one-snapshot slot; this is not a process-wide quota.
+    pub fn with_recovery_profile(profile: SnapshotRecoveryProfile) -> Self {
+        Self(Arc::new(Mutex::new([0; 9])), profile)
+    }
+
     pub fn admit_client(&self) -> Result<ClientBudget, ContractError> {
         Ok(ClientBudget {
             budgets: self.clone(),
@@ -155,6 +176,7 @@ impl Budgets {
 impl ClientBudget {
     pub fn reserve_snapshot(&self) -> Result<SnapshotPermit, ContractError> {
         Ok(SnapshotPermit {
+            profile: self.budgets.1,
             _snapshot: self.budgets.reserve(Resource::Snapshot, 1)?,
             _client: self.client.clone(),
         })
@@ -293,5 +315,33 @@ mod snapshot_tests {
         drop(late_reader);
         assert!(budgets.admit_client().is_ok());
         assert!(others[0].reserve_snapshot().is_ok());
+    }
+}
+
+#[cfg(test)]
+mod snapshot_profile_tests {
+    use super::*;
+    #[test]
+    fn snapshot_recovery_profile_is_immutable_per_shared_domain_and_default_stays_legacy() {
+        let default = Budgets::default();
+        let legacy = default.admit_client().unwrap().reserve_snapshot().unwrap();
+        assert_eq!(legacy.recovery_profile(), SnapshotRecoveryProfile::Legacy8);
+        let compact = Budgets::with_recovery_profile(SnapshotRecoveryProfile::Compact32);
+        let clone = compact.clone();
+        let client = compact.admit_client().unwrap();
+        let slot = client.reserve_snapshot().unwrap();
+        assert_eq!(slot.recovery_profile(), SnapshotRecoveryProfile::Compact32);
+        assert!(matches!(
+            clone.admit_client().unwrap().reserve_snapshot(),
+            Err(ContractError::Busy)
+        ));
+        let independent = Budgets::with_recovery_profile(SnapshotRecoveryProfile::Compact32);
+        assert!(independent
+            .admit_client()
+            .unwrap()
+            .reserve_snapshot()
+            .is_ok());
+        drop(slot);
+        assert!(clone.admit_client().unwrap().reserve_snapshot().is_ok());
     }
 }

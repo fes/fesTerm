@@ -175,4 +175,60 @@ mod tests {
             assert!(local_file_hyperlink_path(&normalized).is_none());
         }
     }
+
+    #[test]
+    fn osc_link_normalization_boundaries_preserve_recovery_metadata() {
+        let mut accepted = 0;
+        let mut expanded = false;
+        for prefix in [
+            "https://example.com/",
+            "http://127.1/",
+            "https://example.com/?q=",
+            "https://example.com/#",
+            "file:///tmp/",
+            "file://remote.example/work/",
+        ] {
+            for byte in ['a', '\"', '<', '>', '`', '%'] {
+                for length in [2047, 2048, 2049] {
+                    let target =
+                        format!("{prefix}{}", byte.to_string().repeat(length - prefix.len()));
+                    let normalized = normalize_terminal_hyperlink(&target);
+                    if length > 2048 {
+                        assert!(normalized.is_none());
+                        continue;
+                    }
+                    let Some(normalized) = normalized else {
+                        continue;
+                    };
+                    accepted += 1;
+                    assert!(
+                        normalized.len() <= 3 * 2048,
+                        "normalized target exceeds candidate bound"
+                    );
+                    expanded |= normalized.len() > 4096;
+                    let mut terminal =
+                        crate::Terminal::new(crate::Dimensions::new(8, 2).unwrap()).unwrap();
+                    terminal.ingest(format!("\x1b]8;;{target}\x1b\\X\x1b]8;;\x1b\\").as_bytes());
+                    assert_eq!(
+                        terminal.cell(0, 0).unwrap().hyperlink(),
+                        Some(normalized.as_str())
+                    );
+                    let recovered = terminal.recovery_clone();
+                    recovered.validate_recovery_snapshot().unwrap();
+                    assert_eq!(
+                        recovered.cell(0, 0).unwrap().hyperlink(),
+                        Some(normalized.as_str())
+                    );
+                }
+            }
+        }
+        assert!(
+            accepted >= 40,
+            "normalizer boundary corpus unexpectedly empty"
+        );
+        assert!(expanded, "corpus must cover normalization beyond4096bytes");
+        for target in ["https://example.com/é", "https://example.com/a b"] {
+            assert!(normalize_terminal_hyperlink(target).is_none());
+        }
+    }
 }

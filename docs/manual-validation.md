@@ -8878,6 +8878,38 @@ with no newly inferred inner cause. No new Windows client, complete 24-case
 matrix, #1013 wide-product or physical mobile UI qualification is supplied.
 The later #1014 mobile UI/main `b5db4f3a` is not the executed release source.
 
+
+### HOST compact wide recovery
+
+Status: implementation candidate with composition opt-ins held for review.
+Portable codec/permit fixtures and owned native old-decoder cancellation are
+component evidence, not wide desktop or physical mobile qualification (#1013).
+
+In a separately admitted disposable fixture, retain an existing 384×90 styled
+screen with modest history and public sentinels. Capture daemon/shell birth,
+logical/generation and writer identity before attachment. Require the recovered
+screen/history and exact same generation to reach the frontend before ADOPTED,
+then require confirmed native activation and public I/O. No early Resize,
+Create/Ensure, replacement shell, queue replay or history truncation can make a
+refusal pass. Keep existing live Resize/SYNC limits and measure the actual
+post-adoption size separately.
+
+Compare fitting sparse-wide legacy bytes and a styled compact fallback with the
+current client. The frozen older decoder must refuse both before ADOPTED: FF
+refuses before model construction, while fitting legacy bytes hit its existing
+geometry check after bounded model construction. Require pending-ticket
+retirement and continued original-writer I/O. Preserve the first refusal. Initial desktop/mobile snapshot failure must
+not immediately reattach. For an earlier adopted mobile viewer, separately test
+its existing one-foreground same-target retry on a later lifecycle event; do not
+label all reconnects explicit-only.
+
+Record actual wire/raw/capacity, old/new model, parser scratch and renderer/GPU
+peak overlap plus CPU/deadline/cancellation on release-like desktop and physical
+mobile. One permit is per shared budget domain; 64 MiB projected storage is not
+an RSS ceiling. Test slow peers, incompressible/malformed input, account/worker
+drop during decode and slot retention until actual unwind. No composition
+activation or platform acceptance follows from the host debug measurements.
+
 ### macOS development launch context (developer tooling)
 
 For #1001, the isolated macOS development build passed canonical `--check`

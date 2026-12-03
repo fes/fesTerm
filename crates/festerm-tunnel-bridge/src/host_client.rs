@@ -898,6 +898,9 @@ async fn execute(
     wake: &Arc<dyn Fn() + Send + Sync>,
 ) -> Result<Outcome, Failure> {
     let (operation, end_attempt) = operation;
+    // Retain the existing account lifetime for synchronous recovery checkpoints;
+    // an outer current-thread select cannot observe it while parsing JSON.
+    let owner_cancel = context.ordinary_guard().map(|guard| guard.cancel.clone());
     let role = match operation {
         Operation::Inventory
         | Operation::EnsureProfile { .. }
@@ -932,7 +935,18 @@ async fn execute(
         }
         Operation::Attach { target } => {
             debug_assert_eq!(&binding, &scope.binding);
-            attach_authenticated(stream, permit, scope, target, cancel, events, wake).await
+            attach_selected_with_owner(
+                stream,
+                permit,
+                scope,
+                (target, AttachmentId::new()),
+                false,
+                cancel,
+                owner_cancel.as_ref(),
+                events,
+                wake,
+            )
+            .await
         }
         Operation::Create(intent) => {
             let mut client = ControlClient::on_authenticated_stream(stream, binding, permit);
@@ -950,25 +964,28 @@ async fn execute(
         }
         Operation::Takeover(proof) => {
             let ConfirmedTakeover(attempt) = *proof;
-            attach_selected_authenticated(
+            attach_selected_with_owner(
                 stream,
                 permit,
                 scope,
                 (attempt.target, attempt.attachment),
                 true,
                 cancel,
+                owner_cancel.as_ref(),
                 events,
                 wake,
             )
             .await
         }
         Operation::AttachReserved { target, attachment } => {
-            attach_reserved_authenticated(
+            attach_selected_with_owner(
                 stream,
                 permit,
                 scope,
                 (target, attachment),
+                false,
                 cancel,
+                owner_cancel.as_ref(),
                 events,
                 wake,
             )
@@ -977,6 +994,7 @@ async fn execute(
     }
 }
 
+#[cfg(any(test, feature = "testing"))]
 pub(crate) async fn attach_authenticated<S>(
     stream: S,
     permit: ConnectionPermit,
@@ -1001,6 +1019,7 @@ where
     .await
 }
 
+#[cfg(any(test, feature = "testing"))]
 pub(crate) async fn attach_reserved_authenticated<S>(
     stream: S,
     permit: ConnectionPermit,
@@ -1019,6 +1038,7 @@ where
     .await
 }
 
+#[cfg(any(test, feature = "testing"))]
 #[allow(clippy::too_many_arguments)]
 async fn attach_selected_authenticated<S>(
     stream: S,
@@ -1033,7 +1053,28 @@ async fn attach_selected_authenticated<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let mut pending = host_terminal::establish_diagnostic(
+    attach_selected_with_owner(
+        stream, permit, scope, selection, takeover, cancel, None, events, wake,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn attach_selected_with_owner<S>(
+    stream: S,
+    permit: ConnectionPermit,
+    scope: &Scope,
+    selection: (Target, AttachmentId),
+    takeover: bool,
+    cancel: &CancellationToken,
+    owner_cancel: Option<&CancellationToken>,
+    events: &flume::Sender<Completion>,
+    wake: &Arc<dyn Fn() + Send + Sync>,
+) -> Result<Outcome, Failure>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let mut pending = host_terminal::establish_guarded(
         stream,
         permit,
         scope.binding.clone(),
@@ -1042,6 +1083,7 @@ where
         selection.1,
         takeover,
         cancel,
+        owner_cancel,
     )
     .await
     .map_err(|(stage, error)| Failure::Attachment { stage, error })?;

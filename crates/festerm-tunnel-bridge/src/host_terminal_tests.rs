@@ -5,6 +5,10 @@ use festerm_host_protocol::{
 };
 use tokio::io::duplex;
 
+// Private compact-codec proof only; no production caller or policy change.
+#[path = "host_terminal_compact_tests.rs"]
+mod compact_tests;
+
 fn binding() -> Binding {
     Binding::new(
         HostId::new(),
@@ -932,6 +936,249 @@ mod native_routes {
 
     #[tokio::test]
     #[ignore = "requires explicitly built owned native helper and fixture child"]
+    async fn native_compact_old_client_refusal_cancels_pending_takeover_and_preserves_writer() {
+        incompatible_snapshot_retains_original_writer(false).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requires explicitly built owned native helper and fixture child"]
+    async fn native_sparse_wide_old_client_refusal_cancels_pending_takeover_and_preserves_writer() {
+        incompatible_snapshot_retains_original_writer(true).await;
+    }
+
+    // Payload injection qualifies refusal/real reservation cancellation only,
+    // not a wide native frontend/geometry handoff.
+    async fn incompatible_snapshot_retains_original_writer(sparse_wide: bool) {
+        use festerm_sessiond::private_storage as storage;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let mut fixture = NativeFixture::new(true);
+        fixture.policy.capabilities.detach = true;
+        let (backend, source) = fixture.backend();
+        let budgets = Budgets::default();
+        let scheduler = OutputScheduler::default();
+        let (mut control, control_server) =
+            fixture.connect(backend, source.clone(), &budgets).await;
+        let mut creation = fixture.creation();
+        creation.recipe.args = vec![
+            "emit:ready".into(),
+            "read-line".into(),
+            "echo:before".into(),
+            "read-line".into(),
+            "echo:after".into(),
+            "spin".into(),
+        ];
+        // Existing bounded fixture setup only. The refusal attempt below uses
+        // pending_once_with_backend, never an Ensure/Attach retry or fallback.
+        let target = create(&fixture, &mut control, creation).await;
+        let (mut original, original_server, _) = live(
+            &fixture,
+            source.clone(),
+            target.clone(),
+            false,
+            &budgets,
+            &scheduler,
+        )
+        .await;
+        original.input(b"old-before\n").unwrap();
+        until(&mut original, b"before:old-before").await;
+        let lease_name = format!("host-daemon-{}.json", target.generation.get());
+        let before = fixture.checkpoint(&lease_name, 4096);
+        assert!(before["pending"].is_null());
+        let catalog_before = fixture.checkpoint("host-sessions.json", 4 * 1024 * 1024);
+        let sessions = catalog_before["sessions"].as_object().unwrap();
+        assert_eq!(sessions.len(), 1);
+        let selected = sessions.get(&target.logical.to_string()).unwrap();
+        let native_pid = before["native_pid"].as_u64().unwrap();
+        assert!(native_pid > 0);
+        let lease_generation: festerm_host_protocol::GenerationId =
+            serde_json::from_value(before["generation"].clone()).unwrap();
+        assert_eq!(lease_generation, target.generation);
+        assert!(before["writer_epoch"].as_u64().unwrap() > 0);
+        assert!(!before["last_attachment"].as_str().unwrap().is_empty());
+        assert!(before["grant"].is_object());
+        assert_eq!(selected["identity"]["pid"].as_u64().unwrap(), native_pid);
+        let catalog_generation: festerm_host_protocol::GenerationId =
+            serde_json::from_value(selected["generation"].clone()).unwrap();
+        assert_eq!(catalog_generation, target.generation);
+        // Catalog Identity stores PID/endpoint; its generation is the native
+        // created_at_unix_ms. Verify the actual registry spelling as well.
+        let running = festerm_sessiond::list_running_sessions_in(&fixture.root).unwrap();
+        assert_eq!(running.len(), 1);
+        assert!(running[0].session.pid > 0);
+        assert_eq!(u64::from(running[0].session.pid), native_pid);
+        assert!(running[0].session.created_at_unix_ms > 0);
+        assert_eq!(
+            running[0].session.created_at_unix_ms,
+            target.generation.get()
+        );
+        eprintln!(
+            "owned compact refusal fixture root={} pid={native_pid} generation={} writer_epoch={}",
+            fixture.root.display(),
+            target.generation.get(),
+            before["writer_epoch"]
+        );
+        let prepares = Arc::new(AtomicUsize::new(0));
+        let observed = prepares.clone();
+        let root = fixture.root.clone();
+        let original_lease = before.clone();
+        let observed_lease = lease_name.clone();
+        let observed_budgets = budgets.clone();
+        let terminal_backend = native::NativeTerminal::new(fixture.control(), source)
+            .with_snapshot_encoder(move |terminal| {
+                assert_eq!(observed.fetch_add(1, Ordering::SeqCst), 0);
+                let directory = storage::private_directory(&root, false).unwrap();
+                let bytes =
+                    storage::read_private(&directory, std::path::Path::new(&observed_lease), 4096)
+                        .unwrap();
+                let pending: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                assert!(!pending["pending"].is_null(), "actual native reservation");
+                for field in [
+                    "writer_epoch",
+                    "last_attachment",
+                    "native_pid",
+                    "generation",
+                    "grant",
+                ] {
+                    assert_eq!(pending[field], original_lease[field], "pending {field}");
+                }
+                assert!(
+                    matches!(
+                        observed_budgets.reserve(Resource::Snapshot, 1),
+                        Err(ContractError::Busy)
+                    ),
+                    "actual native snapshot permit is still retained"
+                );
+                let frame = if sparse_wide {
+                    let wide = Terminal::new(Dimensions::new(384, 2).unwrap())
+                        .unwrap()
+                        .recovery_clone();
+                    let guard = snapshot::Guard::new(
+                        std::time::Instant::now() + Duration::from_secs(15),
+                        &|| false,
+                    );
+                    snapshot::encode(
+                        &wide,
+                        festerm_host_protocol::SnapshotRecoveryProfile::Compact32,
+                        &guard,
+                    )
+                    .map_err(|_| std::io::Error::other("wide fixture encoding refused"))?
+                } else {
+                    compact_tests::encode_for_native_old_client_refusal(terminal)?
+                };
+                assert!(frame.len() <= HOST_SNAPSHOT_LIMIT);
+                assert_eq!(
+                    festerm_core::TerminalSemantics::from_wire_id(frame[0]).is_some(),
+                    sparse_wide
+                );
+                Ok(frame)
+            });
+        let request = Envelope::new(
+            fixture.policy.host.host.clone(),
+            OperationId::new(),
+            Request::Attach {
+                target: target.clone(),
+                attachment: AttachmentId::new(),
+                takeover: true,
+            },
+        );
+        // Legacy8 calls the unchanged old decoder. FF fails before model;
+        // sparse wide legacy fails its existing geometry validation. Neither
+        // returns PendingTerminal, so neither can send ADOPTED.
+        let (refused, refused_server) = pending_once_with_backend(
+            &fixture,
+            &request,
+            &budgets,
+            &scheduler,
+            Arc::new(terminal_backend),
+        )
+        .await;
+        assert!(matches!(
+            refused,
+            Err(Error::Io(std::io::ErrorKind::InvalidData))
+        ));
+        assert!(tokio::time::timeout(DEADLINE, refused_server)
+            .await
+            .expect("refused old client must retire native route")
+            .unwrap()
+            .is_err());
+        wait_for_pending_clear(&fixture, &target).await;
+        assert_eq!(
+            prepares.load(Ordering::SeqCst),
+            1,
+            "one attachment preparation"
+        );
+        let cancelled = fixture.checkpoint(&lease_name, 4096);
+        assert!(cancelled["pending"].is_null());
+        for field in [
+            "writer_epoch",
+            "last_attachment",
+            "native_pid",
+            "generation",
+            "grant",
+        ] {
+            assert_eq!(cancelled[field], before[field], "cancelled {field}");
+        }
+        // Use the same existing writer, never reconnect or acquire a new one.
+        original.input(b"old-after\n").unwrap();
+        until(&mut original, b"after:old-after").await;
+        let after = fixture.checkpoint(&lease_name, 4096);
+        for field in [
+            "writer_epoch",
+            "last_attachment",
+            "native_pid",
+            "generation",
+            "grant",
+        ] {
+            assert_eq!(after[field], before[field], "continuing original {field}");
+        }
+        let catalog_after = fixture.checkpoint("host-sessions.json", 4 * 1024 * 1024);
+        assert_eq!(catalog_after["sessions"], catalog_before["sessions"]);
+        assert_eq!(
+            catalog_after["last_generation"],
+            catalog_before["last_generation"]
+        );
+        // The async route can return before its blocking actor has unwound.
+        // Observe retirement, without reissuing any Attach/Ensure operation.
+        tokio::time::timeout(DEADLINE, async {
+            loop {
+                match budgets.reserve(Resource::Snapshot, 1) {
+                    Ok(slot) => {
+                        drop(slot);
+                        break;
+                    }
+                    Err(ContractError::Busy) => {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                    Err(error) => panic!("snapshot retirement observation: {error:?}"),
+                }
+            }
+        })
+        .await
+        .expect("native cancellation must retire its actual snapshot permit");
+        detached(&mut original).await;
+        assert!(tokio::time::timeout(DEADLINE, original_server)
+            .await
+            .expect("owned original server must close after detach")
+            .unwrap()
+            .is_ok());
+        drop(original);
+        drop(control);
+        assert!(tokio::time::timeout(DEADLINE, control_server)
+            .await
+            .expect("owned control server must close")
+            .unwrap()
+            .is_err());
+        let root = fixture.root.clone();
+        drop(fixture);
+        assert!(!root.exists(), "owned native fixture must positively close");
+        eprintln!(
+            "compact old-client refusal retained original writer; owned fixture cleanup confirmed"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires explicitly built owned native helper and fixture child"]
     async fn native_committed_observation_rechecks_contended_lease_without_readoption() {
         use festerm_sessiond::private_storage as storage;
         use std::sync::{
@@ -1496,18 +1743,12 @@ async fn snapshot_frame_slot_is_owned_by_frame_and_live_bytes_remain_independent
 #[test]
 #[ignore = "explicit bounded recovery-grid resource measurements"]
 fn measure_wide_recovery_snapshot_sizes_without_changing_protocol_limits() {
-    struct Count(usize);
-    impl std::io::Write for Count {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0 = self
-                .0
-                .checked_add(bytes.len())
-                .ok_or_else(|| std::io::Error::other("measurement overflow"))?;
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
+    if let Some(case) = std::env::var_os("FESTERM_RECOVERY_MEASURE_CASE") {
+        let case = case.to_str().expect("measurement case must be UTF-8");
+        let phase = std::env::var("FESTERM_RECOVERY_MEASURE_PHASE")
+            .unwrap_or_else(|_| "receiver".to_owned());
+        measure_allocation_preflight_case(case, &phase);
+        return;
     }
     for (columns, rows) in [(292, 64), (384, 90), (512, 64), (512, 128)] {
         for styled in [false, true] {
@@ -1539,7 +1780,7 @@ fn measure_wide_recovery_snapshot_sizes_without_changing_protocol_limits() {
                     }
                 }
                 let recovered = terminal.recovery_clone();
-                let mut count = Count(1); // TerminalSemantics wire byte.
+                let mut count = MeasurementByteCounter(1); // TerminalSemantics wire byte.
                 serde_json::to_writer(&mut count, &recovered).unwrap();
                 let fits = count.0 <= HOST_SNAPSHOT_LIMIT;
                 let native_bytes = festerm_sessiond::encode_recovery_snapshot_with_limit(
@@ -1568,4 +1809,499 @@ fn measure_wide_recovery_snapshot_sizes_without_changing_protocol_limits() {
             }
         }
     }
+}
+
+struct MeasurementByteCounter(usize);
+impl std::io::Write for MeasurementByteCounter {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_add(bytes.len())
+            .ok_or_else(|| std::io::Error::other("measurement overflow"))?;
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+// Measurement-only policy. No frame reader, native caller or production limit
+// uses these values. One selected case/phase runs per existing test process.
+const MEASUREMENT_SNAPSHOT_BYTES: usize = 32 * 1024 * 1024;
+const MEASUREMENT_HISTORY_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Default, serde::Serialize)]
+struct RecoveryDecodeMeasurement {
+    preflight_ms: f64,
+    model_decode_ms: f64,
+    semantic_validation_ms: f64,
+    restore_ms: f64,
+    preflight_started: usize,
+    model_decode_started: usize,
+    restore_started: usize,
+    estimated_storage_bytes: usize,
+    observed_history_storage_bytes: usize,
+    logical_history_charge_bytes: usize,
+}
+
+fn measurement_preflight(
+    bytes: &[u8],
+    stats: &mut RecoveryDecodeMeasurement,
+) -> Result<festerm_core::TerminalSemantics, &'static str> {
+    if bytes.len() > MEASUREMENT_SNAPSHOT_BYTES {
+        return Err("frame_budget");
+    }
+    let (&semantics, json) = bytes.split_first().ok_or("semantics")?;
+    let semantics = festerm_core::TerminalSemantics::from_wire_id(semantics).ok_or("semantics")?;
+    let started = std::time::Instant::now();
+    stats.preflight_started += 1;
+    let result: Result<festerm_core::RecoveryAllocationCharges, &'static str> = (|| {
+        // Scope ends BEFORE model allocation: no retained preflight scratch.
+        let mut decoder = serde_json::Deserializer::from_slice(json);
+        let charge = festerm_core::preflight_recovery_snapshot_allocations(
+            &mut decoder,
+            festerm_core::RecoveryAllocationLimits::measurement_candidate(),
+        )
+        .map_err(|_| "preflight")?;
+        decoder.end().map_err(|_| "trailing")?;
+        Ok(charge)
+    })();
+    stats.preflight_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let charge = result?;
+    stats.estimated_storage_bytes = charge.estimated_storage_bytes();
+    stats.observed_history_storage_bytes = charge.observed_history_storage_bytes();
+    stats.logical_history_charge_bytes = charge.logical_history_charge_bytes();
+    Ok(semantics)
+}
+
+fn measurement_decode_snapshot(
+    bytes: &[u8],
+    stats: &mut RecoveryDecodeMeasurement,
+) -> Result<Terminal, &'static str> {
+    let semantics = measurement_preflight(bytes, stats)?;
+    let started = std::time::Instant::now();
+    stats.model_decode_started += 1;
+    let result = serde_json::from_slice::<Terminal>(&bytes[1..]).map_err(|_| "model_decode");
+    stats.model_decode_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let mut terminal = result?;
+    terminal.set_semantics(semantics);
+    let started = std::time::Instant::now();
+    let result = terminal
+        .validate_recovery_snapshot()
+        .map_err(|_| "semantic_validation");
+    stats.semantic_validation_ms = started.elapsed().as_secs_f64() * 1000.0;
+    result?;
+    let size = terminal.dimensions();
+    if size.columns() > 512
+        || size.rows() > 128
+        || terminal.scrollback_stats().charged_bytes() > MEASUREMENT_HISTORY_BYTES
+        || terminal.scrollback_stats().limit_bytes() > 64 * 1024 * 1024
+    {
+        return Err("measurement_resource_policy");
+    }
+    let started = std::time::Instant::now();
+    stats.restore_started += 1;
+    terminal.restore_recovery_snapshot_allocations();
+    stats.restore_ms = started.elapsed().as_secs_f64() * 1000.0;
+    Ok(terminal)
+}
+
+fn measurement_source(case: &str) -> Terminal {
+    let (columns, rows) = match case {
+        "narrow" | "near-history" | "links" => (80, 24),
+        "wide292" => (292, 64),
+        "wide384" => (384, 90),
+        "wide512" | "wide512-styled" | "wide512-history" | "wide512-over" => (512, 128),
+        _ => (8, 3),
+    };
+    let history_limit = if matches!(case, "near-history" | "wide512-over") {
+        MEASUREMENT_HISTORY_BYTES
+    } else {
+        512 * 1024
+    };
+    let mut terminal =
+        Terminal::with_scrollback_limit(Dimensions::new(columns, rows).unwrap(), history_limit)
+            .unwrap();
+    if matches!(case, "near-history" | "wide512-history" | "wide512-over") {
+        let line = format!("{}\r\n", "history-".repeat(32));
+        for _ in 0..2048 {
+            terminal.ingest(line.as_bytes());
+        }
+        if matches!(case, "near-history" | "wide512-over") {
+            assert!(terminal.scrollback_stats().charged_bytes() > 7 * 1024 * 1024);
+        }
+    }
+    let link = if matches!(case, "links" | "links-fit") {
+        let prefix = "https://example.org/";
+        Some(prefix.to_owned() + &"\"".repeat(2048 - prefix.len()))
+    } else {
+        None
+    };
+    for screen in 0..2 {
+        if screen == 1 {
+            terminal.ingest(b"\x1b[?1049h");
+        }
+        if let Some(link) = &link {
+            terminal.ingest(format!("\x1b]8;;{link}\x07").as_bytes());
+        }
+        for row in 1..=rows {
+            let style = if matches!(case, "wide512-styled" | "wide512-history" | "wide512-over") {
+                "\x1b[1;3;4;38;2;123;45;67;48;2;9;87;65m"
+            } else {
+                "\x1b[0m"
+            };
+            terminal.ingest(format!("\x1b[{row};1H{style}").as_bytes());
+            if case == "grapheme" {
+                let cluster = "é".to_owned() + &"\u{0301}".repeat(127);
+                assert_eq!(cluster.len(), 256);
+                for _ in 0..columns {
+                    terminal.ingest(cluster.as_bytes());
+                }
+            } else {
+                terminal.ingest("X".repeat(columns).as_bytes());
+            }
+        }
+    }
+    if case == "title" {
+        terminal.ingest(format!("\x1b]0;{}\x07", "🙂".repeat(256)).as_bytes());
+    }
+    if case == "partial" {
+        terminal.ingest(b"\x1b]0;unfinished");
+    }
+    terminal
+}
+
+fn measurement_fixture_bytes(source: &Terminal, case: &str) -> Vec<u8> {
+    let mut bytes = encode_snapshot_for_measurement(source, MEASUREMENT_SNAPSHOT_BYTES).unwrap();
+    match case {
+        "frame32" | "frame32plus" => {
+            let size = MEASUREMENT_SNAPSHOT_BYTES + usize::from(case == "frame32plus");
+            bytes.reserve_exact(size - bytes.len());
+            bytes.resize(size, b' ');
+        }
+        "invalid-capacity" | "invalid-queue" | "invalid-action" | "invalid-cells"
+        | "invalid-lines" => {
+            // Dev-only bounded fixture mutation. No model/Value tree is decoded.
+            let text = std::str::from_utf8(&bytes[1..]).unwrap();
+            let (needle, replacement) = match case {
+                "invalid-capacity" => (
+                    "\"text_capacity_bytes\":24".to_owned(),
+                    format!("\"text_capacity_bytes\":{}", usize::MAX),
+                ),
+                "invalid-queue" => (
+                    "\"input_queue\":[]".to_owned(),
+                    "\"input_queue\":[1]".to_owned(),
+                ),
+                "invalid-action" => (
+                    "\"osc_action\":null".to_owned(),
+                    format!("\"osc_action\":{{\"SetTitle\":\"{}\"}}", "x".repeat(1025)),
+                ),
+                "invalid-cells" => {
+                    // Duplicate projected field refuses before any model, even
+                    // though its arbitrary element payload is much larger.
+                    (
+                        "\"cells\":[".to_owned(),
+                        "\"cells\":[],\"cells\":[".to_owned(),
+                    )
+                }
+                "invalid-lines" => (
+                    "\"lines\":[]".to_owned(),
+                    format!("\"lines\":[{}]", vec!["{}"; 100_000].join(",")),
+                ),
+                _ => unreachable!(),
+            };
+            assert!(text.contains(&needle), "fixture path must exist");
+            let changed = text.replacen(&needle, &replacement, 1);
+            let mut output = vec![bytes[0]];
+            output.extend_from_slice(changed.as_bytes());
+            bytes = output;
+        }
+        "unknown-string" | "unknown-escaped" | "unknown-key" | "unknown-deep"
+        | "unknown-number" => {
+            assert_eq!(bytes.pop(), Some(b'}'));
+            let remaining = MEASUREMENT_SNAPSHOT_BYTES - bytes.len() - 64;
+            match case {
+                "unknown-key" => {
+                    bytes.extend_from_slice(b",\"");
+                    for _ in 0..remaining / 6 {
+                        bytes.extend_from_slice(b"\\u0061");
+                    }
+                    bytes.extend_from_slice(b"\":null}");
+                }
+                "unknown-deep" => {
+                    bytes.extend_from_slice(b",\"measurement_unknown\":");
+                    let depth = remaining / 2;
+                    bytes.extend(std::iter::repeat_n(b'[', depth));
+                    bytes.extend_from_slice(b"null");
+                    bytes.extend(std::iter::repeat_n(b']', depth));
+                    bytes.push(b'}');
+                }
+                "unknown-number" => {
+                    bytes.extend_from_slice(b",\"measurement_unknown\":1e");
+                    bytes.extend(std::iter::repeat_n(b'9', remaining));
+                    bytes.push(b'}');
+                }
+                _ => {
+                    bytes.extend_from_slice(b",\"measurement_unknown\":\"");
+                    if case == "unknown-escaped" {
+                        for _ in 0..remaining / 6 {
+                            bytes.extend_from_slice(b"\\u0061");
+                        }
+                    } else {
+                        bytes.extend(std::iter::repeat_n(b'a', remaining));
+                    }
+                    bytes.extend_from_slice(b"\"}");
+                }
+            }
+            assert!(bytes.len() <= MEASUREMENT_SNAPSHOT_BYTES);
+        }
+        _ => {}
+    }
+    bytes
+}
+
+fn measure_allocation_preflight_case(case: &str, phase: &str) {
+    assert!(
+        [
+            "narrow",
+            "wide292",
+            "wide384",
+            "wide512",
+            "wide512-styled",
+            "wide512-history",
+            "wide512-over",
+            "near-history",
+            "grapheme",
+            "links",
+            "links-fit",
+            "title",
+            "partial",
+            "unknown-string",
+            "unknown-escaped",
+            "unknown-key",
+            "unknown-deep",
+            "unknown-number",
+            "frame32",
+            "frame32plus",
+            "invalid-capacity",
+            "invalid-queue",
+            "invalid-action",
+            "invalid-cells",
+            "invalid-lines",
+        ]
+        .contains(&case),
+        "select one closed measurement case"
+    );
+    assert!(
+        [
+            "sender-native",
+            "native-read",
+            "sender-json",
+            "preflight",
+            "receiver",
+            "pending-adoption"
+        ]
+        .contains(&phase),
+        "select one closed phase"
+    );
+    let started = std::time::Instant::now();
+    let source = measurement_source(case);
+    let source_setup_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let size = source.dimensions();
+    let history_charge = source.scrollback_stats().charged_bytes();
+    let counted = std::time::Instant::now();
+    let mut count = MeasurementByteCounter(1);
+    serde_json::to_writer(&mut count, &source).unwrap();
+    let json_size = count.0;
+    let json_count_ms = counted.elapsed().as_secs_f64() * 1000.0;
+    let mut stats = RecoveryDecodeMeasurement::default();
+    let mut native_bytes = None;
+    let mut candidate_bytes = None;
+    let mut candidate_capacity = None;
+    let mut native_capacity = None;
+    let mut native_failure_category = None;
+    let mut native_encode_ms = 0.0;
+    let mut native_read_ms = 0.0;
+    let mut json_encode_ms = 0.0;
+    let result;
+    if matches!(phase, "sender-native" | "native-read") {
+        // Actual encoder internally clones. Do NOT retain another recovery_clone.
+        let encoded_at = std::time::Instant::now();
+        let encoded =
+            festerm_sessiond::encode_recovery_snapshot_with_limit(&source, HOST_SNAPSHOT_LIMIT);
+        native_encode_ms = encoded_at.elapsed().as_secs_f64() * 1000.0;
+        match encoded {
+            Ok(encoded) if phase == "sender-native" => {
+                native_bytes = Some(encoded.len());
+                native_capacity = Some(encoded.capacity());
+                std::hint::black_box((&source, &encoded));
+                result = Ok(());
+            }
+            Ok(encoded) => {
+                native_bytes = Some(encoded.len());
+                native_capacity = Some(encoded.capacity());
+                drop(source);
+                let read_at = std::time::Instant::now();
+                let mut reader = std::io::Cursor::new(&encoded);
+                // Real owned native read component; its general768MiB reader is
+                // NOT an8MiB HOST admission test. Input was already capped above.
+                let decoded = festerm_sessiond::read_attach_recovery_terminal(
+                    &mut reader,
+                    festerm_sessiond::PROTOCOL_VERSION,
+                    festerm_sessiond::RECOVERY_SNAPSHOT_SCHEMA_VERSION,
+                    std::time::Instant::now() + Duration::from_secs(15),
+                )
+                .expect("owned native fixture decode")
+                .expect("snapshot present");
+                native_read_ms = read_at.elapsed().as_secs_f64() * 1000.0;
+                assert_eq!(decoded.dimensions(), size);
+                std::hint::black_box(&decoded);
+                result = Ok(());
+            }
+            Err(error) => {
+                native_failure_category = Some(error.recovery_failure_category());
+                result = Err("native_refusal");
+            }
+        }
+    } else if json_size > MEASUREMENT_SNAPSHOT_BYTES {
+        // Count first; bounded writer refuses before a completed oversized frame.
+        let encoded_at = std::time::Instant::now();
+        assert!(encode_snapshot_for_measurement(&source, MEASUREMENT_SNAPSHOT_BYTES).is_err());
+        json_encode_ms = encoded_at.elapsed().as_secs_f64() * 1000.0;
+        result = Err("json_byte_budget");
+    } else {
+        let encoded_at = std::time::Instant::now();
+        let bytes = measurement_fixture_bytes(&source, case);
+        json_encode_ms = encoded_at.elapsed().as_secs_f64() * 1000.0;
+        candidate_bytes = Some(bytes.len());
+        candidate_capacity = Some(bytes.capacity());
+        // Source retained only for sender's real source+frame+validation-model
+        // overlap. Receiver/pending phases discard the setup source first.
+        let sender_source = if phase == "sender-json" {
+            Some(source)
+        } else {
+            drop(source);
+            None
+        };
+        let old_frontend = if phase == "pending-adoption" {
+            Some(Terminal::with_scrollback_limit(size, MEASUREMENT_HISTORY_BYTES).unwrap())
+        } else {
+            None
+        };
+        if phase == "preflight" {
+            result = measurement_preflight(&bytes, &mut stats).map(drop);
+        } else {
+            result = measurement_decode_snapshot(&bytes, &mut stats).map(|decoded| {
+                std::hint::black_box((&decoded, &old_frontend, &sender_source, &bytes));
+            });
+        }
+    }
+    eprintln!(
+        "WIDE_ALLOCATION_MEASUREMENT {}",
+        serde_json::json!({
+            "case": case, "phase": phase, "outcome": result.err().unwrap_or("component_pass"),
+            "columns": size.columns(), "rows": size.rows(), "both_screens": true,
+            "json_size_counted": json_size, "candidate_frame_bytes": candidate_bytes,
+            "candidate_frame_capacity_bytes": candidate_capacity,
+            "native_bincode_bytes_admitted_at8mib": native_bytes, "native_buffer_capacity_bytes": native_capacity, "history_charged_bytes": history_charge,
+            "candidate_measurement_cap": MEASUREMENT_SNAPSHOT_BYTES, "production_cap_unchanged": HOST_SNAPSHOT_LIMIT,
+            "decode": &stats, "source_setup_ms": source_setup_ms, "json_count_ms": json_count_ms,
+            "native_encode_ms": native_encode_ms, "native_read_ms": native_read_ms, "json_encode_or_fixture_setup_ms": json_encode_ms,
+            "native_failure_category": native_failure_category,
+            "total_including_setup_ms": started.elapsed().as_secs_f64()*1000.0,
+            "deadline_seconds_unchanged": 15, "end_to_end_qualified": false,
+            "process_peak_includes_setup": true, "old_frontend_is_model_simulation": phase=="pending-adoption",
+            "native_reader_retains_test_Cursor_backing": phase=="native-read",
+            "normalizer_and_completed_actions_policy_provisional": true,
+            "production_refusal_assertions_retained_in_default16case_fixture": true,
+        })
+    );
+    // Emit the actual finite result BEFORE enforcing case expectations so a
+    // first unexpected refusal remains attributable in raw measurement output.
+    if matches!(
+        case,
+        "invalid-capacity"
+            | "invalid-queue"
+            | "invalid-action"
+            | "invalid-cells"
+            | "invalid-lines"
+            | "frame32plus"
+    ) && !matches!(phase, "sender-native" | "native-read")
+    {
+        assert!(result.is_err());
+        assert_eq!(stats.model_decode_started, 0);
+        assert_eq!(stats.restore_started, 0);
+    } else if !matches!(phase, "sender-native" | "native-read")
+        && json_size <= MEASUREMENT_SNAPSHOT_BYTES
+    {
+        assert_eq!(
+            result,
+            Ok(()),
+            "fitting valid component unexpectedly refused"
+        );
+    }
+}
+
+#[test]
+fn measurement_preflight_precedes_model_and_semantics_precede_restore() {
+    let source = measurement_source("narrow");
+    for case in [
+        "invalid-capacity",
+        "invalid-queue",
+        "invalid-action",
+        "invalid-cells",
+        "invalid-lines",
+    ] {
+        let bytes = measurement_fixture_bytes(&source, case);
+        let mut stats = RecoveryDecodeMeasurement::default();
+        assert!(measurement_decode_snapshot(&bytes, &mut stats).is_err());
+        assert_eq!(stats.model_decode_started, 0);
+        assert_eq!(stats.restore_started, 0);
+    }
+    let valid = measurement_fixture_bytes(&source, "narrow");
+    let mut trailing = valid.clone();
+    trailing.extend_from_slice(b" null");
+    let mut stats = RecoveryDecodeMeasurement::default();
+    assert_eq!(
+        measurement_decode_snapshot(&trailing, &mut stats).err(),
+        Some("trailing")
+    );
+    assert_eq!(stats.model_decode_started, 0);
+    assert_eq!(stats.restore_started, 0);
+    let text = std::str::from_utf8(&valid[1..]).unwrap();
+    assert!(text.contains("\"limit_bytes\":524288"));
+    let changed = text.replacen("\"limit_bytes\":524288", "\"limit_bytes\":67108865", 1);
+    let mut over_policy = vec![valid[0]];
+    over_policy.extend_from_slice(changed.as_bytes());
+    let mut stats = RecoveryDecodeMeasurement::default();
+    assert_eq!(
+        measurement_decode_snapshot(&over_policy, &mut stats).err(),
+        Some("measurement_resource_policy")
+    );
+    assert_eq!(stats.model_decode_started, 1);
+    assert_eq!(stats.restore_started, 0);
+    let source = measurement_source("title");
+    let bytes = measurement_fixture_bytes(&source, "title");
+    let mut value: serde_json::Value = serde_json::from_slice(&bytes[1..]).unwrap();
+    value["title"] = serde_json::json!("x".repeat(257));
+    let mut invalid = vec![bytes[0]];
+    invalid.extend_from_slice(&serde_json::to_vec(&value).unwrap());
+    let mut stats = RecoveryDecodeMeasurement::default();
+    assert_eq!(
+        measurement_decode_snapshot(&invalid, &mut stats).err(),
+        Some("semantic_validation")
+    );
+    assert_eq!(stats.model_decode_started, 1);
+    assert_eq!(stats.restore_started, 0);
+}
+
+#[test]
+fn measurement_valid_snapshot_uses_one_model_decode_and_restore() {
+    let source = measurement_source("narrow");
+    let bytes = measurement_fixture_bytes(&source, "narrow");
+    let mut stats = RecoveryDecodeMeasurement::default();
+    let decoded = measurement_decode_snapshot(&bytes, &mut stats).unwrap();
+    assert_eq!(decoded, source);
+    assert_eq!(stats.model_decode_started, 1);
+    assert_eq!(stats.restore_started, 1);
 }
