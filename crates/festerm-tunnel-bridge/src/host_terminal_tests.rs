@@ -993,15 +993,32 @@ mod native_routes {
     }
 
     fn native_wide_fixture_model() -> Terminal {
-        // HOST Create's unchanged native policy, not the synthetic FF
-        // envelope's separately qualified 512KiB history allowance.
+        native_wide_fixture_model_with_history(4096)
+    }
+
+    fn native_wide_fixture_model_with_history(history_limit: usize) -> Terminal {
         let mut terminal =
-            Terminal::with_scrollback_limit(Dimensions::new(384, 90).unwrap(), 4096).unwrap();
-        terminal.ingest(&native_wide_output());
+            Terminal::with_scrollback_limit(Dimensions::new(384, 90).unwrap(), history_limit)
+                .unwrap();
+        if history_limit == 4096 {
+            terminal.ingest(&native_wide_output());
+        } else {
+            assert_eq!(history_limit, 512 * 1024);
+            // Matches the existing child emit-frames:4096:0 action after
+            // normal PTY newline translation, not injected native history.
+            for index in 0..4096 {
+                terminal.ingest(format!("FRAME:{index:02}\r\n").as_bytes());
+            }
+            terminal.ingest(&wide_grid_output());
+        }
         terminal.recovery_clone()
     }
 
     fn assert_native_wide_history(terminal: &Terminal) {
+        assert_native_wide_history_with_limit(terminal, 4096);
+    }
+
+    fn assert_native_wide_history_with_limit(terminal: &Terminal, history_limit: usize) {
         let stats = terminal.scrollback_stats();
         eprintln!(
             "owned actual-wide history limit={} charged={} logical_lines={} physical_rows={}",
@@ -1012,11 +1029,21 @@ mod native_routes {
         );
         assert_eq!(
             stats.limit_bytes(),
-            4096,
-            "unchanged native HOST history policy"
+            history_limit,
+            "exact selected native history policy"
         );
         assert!(stats.charged_bytes() > 0 && stats.charged_bytes() <= stats.limit_bytes());
         assert!(stats.logical_lines() > 0);
+        if history_limit == 512 * 1024 {
+            assert!(
+                stats.charged_bytes() >= history_limit * 3 / 4,
+                "512KiB history must be substantially filled, not only configured"
+            );
+            assert!(
+                stats.logical_lines() >= 256,
+                "substantial retained history line count"
+            );
+        }
         let mut previous = None;
         for line in terminal.scrollback_lines() {
             let text: String = line.cells().iter().map(|cell| cell.text()).collect();
@@ -1177,38 +1204,56 @@ mod native_routes {
         drop(assert_wide_resource_shape(&wide_fixture_model()));
     }
 
+    #[test]
+    fn native_compact_local_512k_history_fixture_is_filled_and_fits_unchanged_recovery_caps() {
+        let model = native_wide_fixture_model_with_history(512 * 1024);
+        assert_native_wide_history_with_limit(&model, 512 * 1024);
+        drop(assert_wide_resource_shape(&model));
+    }
+
     #[tokio::test]
     #[ignore = "requires explicitly built owned native helper and fixture child"]
     async fn native_compact_actual_wide_same_generation_installs_snapshot_before_adopt_and_resize()
     {
+        native_compact_actual_wide_handoff(4096).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requires explicitly built owned native helper and fixture child"]
+    async fn native_compact_actual_local_512k_history_same_generation_handoff() {
+        native_compact_actual_wide_handoff(512 * 1024).await;
+    }
+
+    async fn native_compact_actual_wide_handoff(history_limit: usize) {
+        assert!(matches!(history_limit, 4096 | 524288));
         use festerm_host_protocol::SnapshotRecoveryProfile;
         use festerm_session::{Session, SessionEvent, SessionTryReceiveError, TerminalSize};
         use festerm_sessiond::PersistentSession;
 
         // Portable shape proof happens before creating any native fixture.
-        let native_shape = native_wide_fixture_model();
-        assert_native_wide_history(&native_shape);
+        let native_shape = native_wide_fixture_model_with_history(history_limit);
+        assert_native_wide_history_with_limit(&native_shape, history_limit);
         drop(assert_wide_resource_shape(&native_shape));
         drop(native_shape);
         let mut fixture = NativeFixture::new(true);
         fixture.policy.capabilities.detach = true;
         let client_budgets = Budgets::with_recovery_profile(SnapshotRecoveryProfile::Compact32);
         let runtime = crate::host_runtime::tests::NativeWideRuntime::new(&mut fixture);
-        let (stream, permit, control_server, control_ssh) = runtime
-            .connect(crate::host_runtime::StreamRole::Control, &client_budgets)
-            .await;
         let binding = Binding::new(
             fixture.policy.host.host.clone(),
             "github:runtime-test".into(),
             "owned-endpoint".into(),
         )
         .unwrap();
-        let mut control = ControlClient::on_authenticated_stream(stream, binding.clone(), permit);
-        let caps = control.handshake(&CancellationToken::new()).await.unwrap();
-        assert!(caps.inventory && caps.create && caps.ensure && caps.attach && caps.detach);
         let mut creation = fixture.creation();
         creation.recipe.args = vec!["emit:ready".into(), "read-line".into()];
-        for chunk in native_wide_output().chunks(400) {
+        let output = if history_limit == 4096 {
+            native_wide_output()
+        } else {
+            creation.recipe.args.push("emit-frames:4096:0".into());
+            wide_grid_output()
+        };
+        for chunk in output.chunks(400) {
             let hex: String = chunk.iter().map(|byte| format!("{byte:02x}")).collect();
             creation.recipe.args.push(format!("emit-bytes-hex:{hex}"));
         }
@@ -1217,14 +1262,30 @@ mod native_routes {
             .args
             .extend(["read-line".into(), "echo:wide-after".into(), "spin".into()]);
         creation.recipe.validate().unwrap();
-        let target = create(&fixture, &mut control, creation).await;
-        // Roles use the same runtime/domain sequentially. The fixture's
-        // try-lock policy is unchanged; cross-connection contention is not
-        // qualified by keeping an idle control connection alive here.
-        drop(control);
-        assert!(control_server.await.unwrap().is_err());
-        control_ssh.abort();
-        let _ = control_ssh.await;
+        let target = if history_limit == 4096 {
+            // Preserve the remote control baseline's unchanged4KiB policy.
+            let (stream, permit, control_server, control_ssh) = runtime
+                .connect(crate::host_runtime::StreamRole::Control, &client_budgets)
+                .await;
+            let mut control =
+                ControlClient::on_authenticated_stream(stream, binding.clone(), permit);
+            let caps = control.handshake(&CancellationToken::new()).await.unwrap();
+            assert!(caps.inventory && caps.create && caps.ensure && caps.attach && caps.detach);
+            let target = create(&fixture, &mut control, creation).await;
+            // Same runtime/domain, sequential roles; no mutable-policy
+            // contention claim or idle control lease held during attachment.
+            drop(control);
+            assert!(control_server.await.unwrap().is_err());
+            control_ssh.abort();
+            let _ = control_ssh.await;
+            target
+        } else {
+            // Public OS-local profile creation only. No remote Create history
+            // field, journal override, injected model or changed native cap.
+            runtime
+                .create_local_profile(&fixture, creation, history_limit)
+                .await
+        };
         let running = festerm_sessiond::list_running_sessions_in(&fixture.root).unwrap();
         assert_eq!(running.len(), 1);
         let selected = running[0].session.clone();
@@ -1311,7 +1372,7 @@ mod native_routes {
         .await
         .unwrap();
         let expected = presented.recovery_clone();
-        assert_native_wide_history(&expected);
+        assert_native_wide_history_with_limit(&expected, history_limit);
         drop(assert_wide_resource_shape(&expected));
         let lease_name = format!("host-daemon-{}.json", target.generation.get());
         let before = fixture.checkpoint(&lease_name, 4096);

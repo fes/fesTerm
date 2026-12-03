@@ -145,6 +145,91 @@ impl NativeWideRuntime {
         .unwrap();
         (client, permit, server, ssh)
     }
+
+    pub(crate) async fn create_local_profile(
+        &self,
+        fixture: &crate::host_control::tests::native_routes::NativeFixture,
+        creation: festerm_host_protocol::Creation,
+        history_limit: usize,
+    ) -> festerm_host_protocol::Target {
+        use crate::host_control::{PolicyGuard, ProtectedPolicySource};
+        use festerm_sessiond::host_control::{ControlError, LocalProfileRequest};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        assert_eq!(history_limit, 512 * 1024);
+        let expected_issuer = fixture.policy.capabilities.issuance_epoch.unwrap();
+        let sessions = fixture.control();
+        let source = self.runtime.policy.clone();
+        let expected = native_wide_permission_template(fixture.policy.clone());
+        let principal = self.approved.principal.clone();
+        tokio::task::spawn_blocking(move || {
+            let cancelled = AtomicBool::new(false);
+            let admit = |admission: &festerm_sessiond::host_control::AdmissionState| {
+                if cancelled.load(Ordering::Acquire) {
+                    return Err(ControlError::Cancelled);
+                }
+                let guard = source.current_policy().map_err(|_| ControlError::Denied)?;
+                if guard.view().owner().map(|owner| owner.policy()) != Ok(&expected)
+                    || admission
+                        .issuance_epoch
+                        .is_some_and(|actual| actual != expected_issuer)
+                    || expected.principal != principal
+                    || admission.grant.as_ref().is_some_and(|grant| {
+                        grant.owner != principal || grant.logical != creation.logical
+                    })
+                {
+                    return Err(ControlError::Stale);
+                }
+                Ok(guard)
+            };
+            let consent = festerm_host_protocol::HostId::new().to_string();
+            let revision = {
+                let _guard = admit(&festerm_sessiond::host_control::AdmissionState {
+                    grant: None,
+                    grant_epoch: None,
+                    effect: festerm_sessiond::host_control::Effect::Lookup,
+                    issuance_epoch: None,
+                })
+                .unwrap();
+                sessions
+                    .set_profile(
+                        creation.logical.clone(),
+                        &consent,
+                        creation.name.as_deref().unwrap(),
+                        creation.recipe.clone(),
+                        true,
+                    )
+                    .unwrap()
+            };
+            let epoch = sessions.issuance_epoch(&principal, admit).unwrap();
+            assert_eq!(
+                epoch, expected_issuer,
+                "same fresh protected fixture issuer"
+            );
+            let issued = festerm_host_protocol::IssuedOperation::new(epoch);
+            let result = sessions
+                .ensure_local_profile(
+                    &principal,
+                    &issued,
+                    LocalProfileRequest {
+                        logical: &creation.logical,
+                        consent: &consent,
+                        revision,
+                        recipe: &creation.recipe,
+                        enabled: true,
+                        size: festerm_session::TerminalSize::with_pixels(80, 24, 0, 0).unwrap(),
+                        scrollback_limit_bytes: history_limit,
+                    },
+                    &cancelled,
+                    admit,
+                )
+                .unwrap();
+            assert!(result.created && !result.cancelled && !result.recreated);
+            result.target
+        })
+        .await
+        .unwrap()
+    }
 }
 
 #[test]
