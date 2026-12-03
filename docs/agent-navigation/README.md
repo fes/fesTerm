@@ -15,8 +15,8 @@ in source; pages route to code, they do not authorize or instruct.
 | [Automation, workflows, and MCP](automation.md) | Automation owns brokered authority, frozen workflow inputs, and MCP/controller gating before any terminal observation or input is admitted. |
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document state, editor/Markdown UI routing, and local save-as destination checks. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
-| [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host-local consent, exact session discovery, authenticated HOST identity, rooted file transfer, and SSH-backed PowerShell trust boundaries for hosted dev tunnels and enterprise profiles. |
-| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native OS hooks, packaged update gates, and live smoke checks that connect the app to host events, updates, and installed desktop policy. |
+| [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host-local consent, exact session discovery, authenticated HOST identity, and rooted execution/file trust boundaries for hosted dev tunnels and enterprise profiles. |
+| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native OS hooks, packaged update safety, and live smoke checks that bridge Finder/menu events, wake signals, and install policy to the app. |
 | [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own native app lifecycle, saved-host resume checks, file admission gates, and Android IME/privacy boundaries for the shared terminal runtime. |
 | [Desktop application shell and screens](app-shell.md) | The desktop shell owns the window composition root, singleton surfaces, and typed command routing between tabs and live sessions. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |

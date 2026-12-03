@@ -996,6 +996,15 @@ mod native_routes {
         native_wide_fixture_model_with_history(4096)
     }
 
+    fn native_wide_frame_count(history_limit: usize) -> usize {
+        match history_limit {
+            4096 => 256,
+            524288 => 4096,
+            8388608 => 16384,
+            _ => panic!("unsupported owned history fixture"),
+        }
+    }
+
     fn native_wide_fixture_model_with_history(history_limit: usize) -> Terminal {
         let mut terminal =
             Terminal::with_scrollback_limit(Dimensions::new(384, 90).unwrap(), history_limit)
@@ -1003,10 +1012,9 @@ mod native_routes {
         if history_limit == 4096 {
             terminal.ingest(&native_wide_output());
         } else {
-            assert_eq!(history_limit, 512 * 1024);
-            // Matches the existing child emit-frames:4096:0 action after
-            // normal PTY newline translation, not injected native history.
-            for index in 0..4096 {
+            // Matches the existing bounded emit-frames action after normal
+            // PTY newline translation, not injected native history.
+            for index in 0..native_wide_frame_count(history_limit) {
                 terminal.ingest(format!("FRAME:{index:02}\r\n").as_bytes());
             }
             terminal.ingest(&wide_grid_output());
@@ -1034,15 +1042,21 @@ mod native_routes {
         );
         assert!(stats.charged_bytes() > 0 && stats.charged_bytes() <= stats.limit_bytes());
         assert!(stats.logical_lines() > 0);
-        if history_limit == 512 * 1024 {
+        if history_limit >= 512 * 1024 {
             assert!(
                 stats.charged_bytes() >= history_limit * 3 / 4,
-                "512KiB history must be substantially filled, not only configured"
+                "selected history must be substantially filled, not only configured"
             );
             assert!(
                 stats.logical_lines() >= 256,
                 "substantial retained history line count"
             );
+            if history_limit == 8 * 1024 * 1024 {
+                assert!(
+                    stats.logical_lines() >= 4096,
+                    "substantial8MiB retained line count"
+                );
+            }
         }
         let mut previous = None;
         for line in terminal.scrollback_lines() {
@@ -1091,6 +1105,10 @@ mod native_routes {
         // enforces that cap; record full native bytes separately from HOST JSON.
         let json = serde_json::to_vec(terminal).unwrap();
         assert!(json.len() + 1 > HOST_SNAPSHOT_LIMIT);
+        assert!(
+            json.len() < 32 * 1024 * 1024,
+            "unchanged HOST raw32MiB envelope"
+        );
         let mut decoder = serde_json::Deserializer::from_slice(&json);
         let charges = preflight_recovery_snapshot_allocations(
             &mut decoder,
@@ -1211,6 +1229,13 @@ mod native_routes {
         drop(assert_wide_resource_shape(&model));
     }
 
+    #[test]
+    fn native_compact_local_8m_history_fixture_is_filled_and_fits_unchanged_recovery_caps() {
+        let model = native_wide_fixture_model_with_history(8 * 1024 * 1024);
+        assert_native_wide_history_with_limit(&model, 8 * 1024 * 1024);
+        drop(assert_wide_resource_shape(&model));
+    }
+
     #[tokio::test]
     #[ignore = "requires explicitly built owned native helper and fixture child"]
     async fn native_compact_actual_wide_same_generation_installs_snapshot_before_adopt_and_resize()
@@ -1224,8 +1249,14 @@ mod native_routes {
         native_compact_actual_wide_handoff(512 * 1024).await;
     }
 
+    #[tokio::test]
+    #[ignore = "requires explicitly built owned native helper and fixture child"]
+    async fn native_compact_actual_local_8m_history_same_generation_handoff() {
+        native_compact_actual_wide_handoff(8 * 1024 * 1024).await;
+    }
+
     async fn native_compact_actual_wide_handoff(history_limit: usize) {
-        assert!(matches!(history_limit, 4096 | 524288));
+        assert!(matches!(history_limit, 4096 | 524288 | 8388608));
         use festerm_host_protocol::SnapshotRecoveryProfile;
         use festerm_session::{Session, SessionEvent, SessionTryReceiveError, TerminalSize};
         use festerm_sessiond::PersistentSession;
@@ -1250,7 +1281,10 @@ mod native_routes {
         let output = if history_limit == 4096 {
             native_wide_output()
         } else {
-            creation.recipe.args.push("emit-frames:4096:0".into());
+            creation.recipe.args.push(format!(
+                "emit-frames:{}:0",
+                native_wide_frame_count(history_limit)
+            ));
             wide_grid_output()
         };
         for chunk in output.chunks(400) {

@@ -156,7 +156,7 @@ impl NativeWideRuntime {
         use festerm_sessiond::host_control::{ControlError, LocalProfileRequest};
         use std::sync::atomic::{AtomicBool, Ordering};
 
-        assert_eq!(history_limit, 512 * 1024);
+        assert!(matches!(history_limit, 524288 | 8388608));
         let expected_issuer = fixture.policy.capabilities.issuance_epoch.unwrap();
         let sessions = fixture.control();
         let source = self.runtime.policy.clone();

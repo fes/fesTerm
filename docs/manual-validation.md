@@ -9053,6 +9053,21 @@ template correction leaves issuer projection and production validation intact.
 An initial zero-selected portable run is also retained without qualification;
 the corrected explicit HOST feature graph selected the required tests.
 
+Fresh native runs then requalified the 4 KiB remote baseline and exercised
+512 KiB and 8 MiB public OS-local profile requests under the fixture's exact
+current owner policy, consent/revision and protected issuer. Existing child
+emit-frames output substantially filled the local histories: 524,000 charged
+bytes across 524 ordered lines, and 8,387,960 bytes across 7,834 lines. Full
+384×90 primary/alternate styles and retained history reached the component
+frontend before ADOPT/Resize, with the same identity/writer and cleanup checks.
+The 8 MiB history shape encoded to about 6.1 MB of native bincode under the
+unchanged 8 MiB native cap. These controlled short-line shapes do not qualify
+other history/content extremes, production desktop lifecycle/enrollment UI,
+provider service, GPU rendering, CPU/RSS or physical mobile. Exact sources,
+binaries and actual model encoding facts are separately pinned in the component
+record; earlier native results are not attributed to later fixture changes.
+First fixture compiler and assertion-style lint failures remain retained.
+
 Explicit production constructors select Compact32 before quota aliases or Files
 preparation; generic defaults stay Legacy8. Validate the same one-snapshot and
 client counters across foreground, account and background workers, including
@@ -9068,8 +9083,8 @@ the model stays at 384 columns until Attached and the backend resize
 acknowledgement. This verifies owner adoption and layout ordering, not the full
 DesktopApp's option selection, native GPU/window rendering, FF fallback, larger
 native history or CPU/RSS. The mobile fixture polls an installed connection
-without showing terminal layout. Native GUI/layout, native larger-history and
-physical mobile checks remain open; the unavailable physical device is not a
+without showing terminal layout. Native GUI/layout, other history shapes and
+resource bounds, and physical mobile checks remain open; the unavailable physical device is not a
 waiver.
 
 Compare fitting sparse-wide legacy bytes and a styled compact fallback with the
