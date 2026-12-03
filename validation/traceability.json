@@ -2410,6 +2410,8 @@
         "ADR-0041"
       ],
       "automated_tests": [
+        "host_managed_inventory_finds_detached_sessions_without_changing_their_registry",
+        "host_managed_discovery_keeps_absence_read_only_and_reports_invalid_registries",
         "rapid_refresh_is_coalesced_and_stale_results_are_discarded",
         "unchanged_inventory_keeps_polling_until_a_visible_change",
         "unchanged_discovery_does_not_schedule_a_gui_repaint",

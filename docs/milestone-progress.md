@@ -15911,3 +15911,14 @@ decision barrier. Sixel, Kitty file/temp/shared-memory transports, image
 recovery, recording, scrollback retention, animation, placeholders and relative
 placements remain deferred. This allows real-client research without turning
 renderer-only image work into a second terminal authority.
+
+## Finding detached host-managed sessions from the Launcher
+
+The Launcher scanned ordinary and older hosted session registries but missed
+the Desktop host's newer daemon registry. A detached shell could therefore
+block profile reopening after its starting folder changed while remaining
+invisible in Running Sessions. Discovery now includes that registry and keeps
+the existing exact-generation Reattach and termination actions independent of
+the edited profile. Missing host storage remains read-only absence. Isolated
+tests cover detached discovery, attached exclusion, unchanged registry bytes
+and invalid-registry errors; packaged GUI recovery remains native follow-up.
