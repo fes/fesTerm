@@ -1339,7 +1339,7 @@ impl MobileApp {
     pub fn new(lifecycle: Rc<Cell<Lifecycle>>) -> Self {
         Self {
             #[cfg(feature = "host-clients")]
-            hosts: host_clients::HostUi::default(),
+            hosts: host_clients::HostUi::for_host_clients(),
             #[cfg(all(
                 target_os = "ios",
                 target_abi = "sim",

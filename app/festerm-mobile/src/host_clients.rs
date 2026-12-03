@@ -808,6 +808,18 @@ pub(super) struct HostUi {
 }
 
 impl HostUi {
+    /// Fresh production owner; select admission before any foreground/account
+    /// or background worker can clone this one quota domain. Generic Default
+    /// remains Legacy8. There is no live-domain reconfiguration operation.
+    pub(super) fn for_host_clients() -> Self {
+        Self {
+            budgets: Budgets::with_recovery_profile(
+                festerm_host_protocol::SnapshotRecoveryProfile::Compact32,
+            ),
+            ..Self::default()
+        }
+    }
+
     #[cfg(unix)]
     pub(super) fn background_budgets(&self) -> Budgets {
         self.budgets.clone()

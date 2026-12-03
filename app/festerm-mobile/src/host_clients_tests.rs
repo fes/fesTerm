@@ -14,6 +14,60 @@ pub(super) fn app() -> MobileApp {
 }
 
 #[test]
+fn mobile_host_constructor_account_and_background_aliases_share_compact_budget() {
+    use festerm_host_protocol::{ContractError, SnapshotRecoveryProfile};
+    let generic = HostUi::default();
+    assert_eq!(
+        generic
+            .budgets
+            .admit_client()
+            .unwrap()
+            .reserve_snapshot()
+            .unwrap()
+            .recovery_profile(),
+        SnapshotRecoveryProfile::Legacy8
+    );
+    let mut app = app();
+    let foreground = app.hosts.budgets.clone();
+    #[cfg(unix)]
+    let background = app.hosts.background_budgets();
+    #[cfg(not(unix))]
+    let background = app.hosts.budgets.clone();
+    let client = foreground.admit_client().unwrap();
+    let snapshot = client.reserve_snapshot().unwrap();
+    assert_eq!(
+        snapshot.recovery_profile(),
+        SnapshotRecoveryProfile::Compact32
+    );
+    app.hosts.account = "retired-owner".into();
+    app.invalidate_host_account("retired-owner");
+    app.hosts.cancel();
+    assert!(matches!(
+        background.admit_client().unwrap().reserve_snapshot(),
+        Err(ContractError::Busy)
+    ));
+    assert!(matches!(
+        app.hosts.budgets.admit_client().unwrap().reserve_snapshot(),
+        Err(ContractError::Busy)
+    ));
+    drop(client);
+    assert!(matches!(
+        foreground.admit_client().unwrap().reserve_snapshot(),
+        Err(ContractError::Busy)
+    ));
+    drop(snapshot);
+    assert_eq!(
+        background
+            .admit_client()
+            .unwrap()
+            .reserve_snapshot()
+            .unwrap()
+            .recovery_profile(),
+        SnapshotRecoveryProfile::Compact32
+    );
+}
+
+#[test]
 fn files_host_picker_refuses_terminal_mutation_and_attachment_actions() {
     let mut app = app();
     app.open_files_hosts_named("Typed Files name".into());
@@ -1689,10 +1743,24 @@ async fn installed_host_round_trip(intentional_close: bool, disconnect: bool) {
     installed_host_round_trip_with_grace(intentional_close, disconnect, None).await;
 }
 
+#[tokio::test]
+async fn mobile_host_production_compact_budget_installs_wide_model_before_adoption_and_resize() {
+    installed_host_round_trip_with_snapshot(false, false, None, true).await;
+}
+
 async fn installed_host_round_trip_with_grace(
     intentional_close: bool,
     disconnect: bool,
     grace_cut: Option<&str>,
+) {
+    installed_host_round_trip_with_snapshot(intentional_close, disconnect, grace_cut, false).await;
+}
+
+async fn installed_host_round_trip_with_snapshot(
+    intentional_close: bool,
+    disconnect: bool,
+    grace_cut: Option<&str>,
+    wide: bool,
 ) {
     let context = egui::Context::default();
     let host = HostId::new();
@@ -1705,8 +1773,17 @@ async fn installed_host_round_trip_with_grace(
         logical: LogicalSessionId::new(),
         generation: GenerationId::new(9).unwrap(),
     };
+    let profiles = crate::profiles::testing::profiles();
+    let store = profiles.store_handle();
+    let account = festerm_mobile_tunnels::testing::seed_account(&store, 7, "mobile", false);
+    let mut app = app().with_profiles(profiles);
     let (stream, mut peer) = tokio::io::duplex(128 * 1024);
-    let permit = ConnectionPermit::reserve(&Budgets::default()).unwrap();
+    let budgets = if wide {
+        app.hosts.budgets.clone()
+    } else {
+        Budgets::default()
+    };
+    let permit = ConnectionPermit::reserve(&budgets).unwrap();
     let session = host_client::testing::session_from_stream(
         stream,
         permit,
@@ -1715,10 +1792,6 @@ async fn installed_host_round_trip_with_grace(
         Arc::new(live_ssh::Repaint(context.clone())),
     )
     .unwrap();
-    let profiles = crate::profiles::testing::profiles();
-    let store = profiles.store_handle();
-    let account = festerm_mobile_tunnels::testing::seed_account(&store, 7, "mobile", false);
-    let mut app = app().with_profiles(profiles);
     app.open_hosts();
     app.hosts.account = account.clone();
     app.hosts.approval_account = store
@@ -1748,6 +1821,17 @@ async fn installed_host_round_trip_with_grace(
         .as_ref()
         .unwrap()
         .input_enabled());
+    let expected_wide = wide.then(|| {
+        let mut model =
+            Terminal::with_scrollback_limit(Dimensions::new(384, 2).unwrap(), 4096).unwrap();
+        for index in 0..6 {
+            model.ingest(format!("MOBILE-HISTORY-{index}\r\n").as_bytes());
+        }
+        model
+            .ingest(b"\x1b[2J\x1b[H\x1b[31mMOBILE-PRIMARY\x1b[?1049h\x1b[32mOWNED-MOBILE-SNAPSHOT");
+        model.recovery_clone()
+    });
+    let peer_wide = expected_wide.clone();
     let (snapshot_sent, received_snapshot) = tokio::sync::oneshot::channel();
     let (activation_allowed, allow_activation) = tokio::sync::oneshot::channel();
     let (detach_allowed, allow_detach) = tokio::sync::oneshot::channel();
@@ -1774,10 +1858,21 @@ async fn installed_host_round_trip_with_grace(
         };
         let target = target.clone();
         let attachment = attachment.clone();
-        let mut terminal = Terminal::new(Dimensions::new(80, 24).unwrap()).unwrap();
-        terminal.ingest(b"OWNED-MOBILE-SNAPSHOT");
-        let snapshot =
-            festerm_tunnel_bridge::protocol::encode_snapshot(&terminal.recovery_clone()).unwrap();
+        let recovered = peer_wide.unwrap_or_else(|| {
+            let mut terminal = Terminal::new(Dimensions::new(80, 24).unwrap()).unwrap();
+            terminal.ingest(b"OWNED-MOBILE-SNAPSHOT");
+            terminal.recovery_clone()
+        });
+        let snapshot = if wide {
+            // UI/worker fixture's fitting unchanged legacy representation;
+            // the independent actual native producer is qualified separately.
+            let mut bytes = vec![recovered.semantics().wire_id()];
+            serde_json::to_writer(&mut bytes, &recovered).unwrap();
+            assert!(bytes.len() <= festerm_host_protocol::MAX_SNAPSHOT_BYTES);
+            bytes
+        } else {
+            festerm_tunnel_bridge::protocol::encode_snapshot(&recovered).unwrap()
+        };
         frame(
             &mut peer,
             festerm_tunnel_bridge::protocol::SNAPSHOT,
@@ -1866,6 +1961,26 @@ async fn installed_host_round_trip_with_grace(
             .input_enabled(),
         "snapshot acknowledgment alone is not activation"
     );
+    if let Some(expected) = expected_wide.as_ref() {
+        assert_eq!(app.terminal.dimensions(), Dimensions::new(384, 2).unwrap());
+        assert!(
+            app.terminal.primary_screen() == expected.primary_screen(),
+            "wide primary contents/styles installed before layout"
+        );
+        assert!(
+            app.terminal.alternate_screen() == expected.alternate_screen(),
+            "wide alternate contents/styles installed before layout"
+        );
+        assert!(app.terminal.scrollback_stats().charged_bytes() > 0);
+        assert!(
+            app.terminal
+                .scrollback_lines()
+                .eq(expected.scrollback_lines()),
+            "ordered history installed before layout"
+        );
+    }
+    // poll -> adopt_into replaces the model before its acknowledgement;
+    // the peer's first client frame above is ADOPTED, never an early Resize.
     activation_allowed.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(3), async {
         while !app

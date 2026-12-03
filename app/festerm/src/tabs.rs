@@ -4389,7 +4389,9 @@ impl AppState {
             #[cfg(feature = "javascript-program-dev")]
             javascript_program_coordinator: Default::default(),
             #[cfg(feature = "experimental-dev-tunnels")]
-            host_client_budgets: Default::default(),
+            host_client_budgets: festerm_tunnel_bridge::host_client::Budgets::with_recovery_profile(
+                festerm_host_protocol::SnapshotRecoveryProfile::Compact32,
+            ),
             #[cfg(feature = "experimental-dev-tunnels")]
             host_creation_intents: Vec::new(),
             #[cfg(feature = "experimental-dev-tunnels")]

@@ -9007,6 +9007,114 @@ with no newly inferred inner cause. No new Windows client, complete 24-case
 matrix, #1013 wide-product or physical mobile UI qualification is supplied.
 The later #1014 mobile UI/main `b5db4f3a` is not the executed release source.
 
+
+### HOST compact wide recovery
+
+Status: production composition candidate; local constructor, shared-quota,
+frontend adapter and actual HostRuntime/native-PTY component checks pass. Fresh
+applicable CI, provider service and native GUI/resource qualification remain
+gates. The [pinned native component](../validation/dev-tunnels/host-compact-recovery-native-component.json)
+passed old-decoder cancellation and actual 384×90 native model handoff before
+ADOPT/Resize. This is not desktop GUI, physical mobile, RSS or release
+qualification (#1013).
+
+In a separately admitted disposable fixture, retain an existing 384×90 styled
+screen with modest history and public sentinels. Capture daemon/shell birth,
+logical/generation and writer identity before attachment. Require the recovered
+screen/history and exact same generation to reach the frontend before ADOPTED,
+then require confirmed native activation and public I/O. No early Resize,
+Create/Ensure, replacement shell, queue replay or history truncation can make a
+refusal pass. Keep existing live Resize/SYNC limits and measure the actual
+post-adoption size separately.
+
+The native component uses the existing local API and actual gated child PTY
+output for both styled screens and four retained short hard-broken lines under
+HOST Create's unchanged 4 KiB history policy. Actual native bincode stayed below
+8 MiB while HOST JSON exceeded it; the production compact encoding fit the wire
+cap. Same generation/grant, exact ticket, one writer transition, original local
+displacement/no replay, new I/O and normal owned cleanup passed. The synthetic
+old-decoder FF fixture's 512 KiB history envelope is separate. Static codec
+fixtures use exact independently verified immutable policy copies per connection;
+they do not qualify cross-connection policy-mutex contention or mutable-policy
+revocation, and production Busy is unchanged.
+
+A later pinned native case uses one actual HostRuntime Compact32 constructor:
+control and terminal both pass through serve_stream, the existing pinned inner
+SSH loopback owner proof and the real native PTY. Control retires after initial
+fixture creation before terminal attachment; the runtime and budget domain stay
+the same. The 384×90 full-screen/history, same-generation/grant/ticket, writer
+transition, displacement/no-replay, later allowed Resize and cleanup assertions
+passed again. This qualifies runtime role dispatch with the loopback fixture
+owner, not a provider-hosted service, the full desktop GUI, concurrent policy
+contention, larger history, CPU/RSS or physical mobile. The first adapter run's
+Malformed refusal before Create is retained: it incorrectly passed a cached
+runtime issuer into the protected permission-template constructor. The test-only
+template correction leaves issuer projection and production validation intact.
+An initial zero-selected portable run is also retained without qualification;
+the corrected explicit HOST feature graph selected the required tests.
+
+Fresh native runs then requalified the 4 KiB remote baseline and exercised
+512 KiB and 8 MiB public OS-local profile requests under the fixture's exact
+current owner policy, consent/revision and protected issuer. Existing child
+emit-frames output substantially filled the local histories: 524,000 charged
+bytes across 524 ordered lines, and 8,387,960 bytes across 7,834 lines. Full
+384×90 primary/alternate styles and retained history reached the component
+frontend before ADOPT/Resize, with the same identity/writer and cleanup checks.
+The 8 MiB history shape encoded to about 6.1 MB of native bincode under the
+unchanged 8 MiB native cap. These controlled short-line shapes do not qualify
+other history/content extremes, production desktop lifecycle/enrollment UI,
+provider service, GPU rendering, CPU/RSS or physical mobile. Exact sources,
+binaries and actual model encoding facts are separately pinned in the component
+record; earlier native results are not attributed to later fixture changes.
+First fixture compiler and assertion-style lint failures remain retained.
+
+The first fresh CI on source07387878 failed four unoptimized 8 MiB deadline
+checks: portable encoding on Linux/macOS, the Mac native case's prelaunch
+capacity check, and Linux's actual attachment. Those failures remain retained;
+4 KiB and 512 KiB native cases passed on both platforms. One isolated Mac
+release-profile 8 MiB case then passed with optimized test/helper/child and
+unchanged production 15-second deadlines. The capacity-only helper now has a
+separate finite 60-second test budget; the existing native CI job uses a coherent
+optimized graph. Fresh CI for that adjustment is still required. About one-second
+samples observed a maximum combined RSS of 154,704 KiB across the exact owned
+test/helper/child identities; these are sampled observations, not true peaks,
+full process-tree CPU, an RSS quota or complete resource qualification.
+
+Explicit production constructors select Compact32 before quota aliases or Files
+preparation; generic defaults stay Legacy8. Validate the same one-snapshot and
+client counters across foreground, account and background workers, including
+late codec unwind after cancellation. Desktop/mobile adapter checks must install
+384-column primary/alternate contents and full ordered retained history before
+next layout or outgoing Resize. The earlier desktop fixture uses the production
+AppState budget with SessionController/HostSession, without SessionTab adoption
+or a rendered frame. A later desktop regression uses that production budget and
+an actual SessionTab: full 384-column primary/alternate contents, styles and
+ordered retained history are installed before peer-observed ADOPT. A headless
+TerminalView egui layout explicitly supplies the existing 256-column maximum;
+the model stays at 384 columns until Attached and the backend resize
+acknowledgement. This verifies owner adoption and layout ordering, not the full
+DesktopApp's option selection, native GPU/window rendering, FF fallback, larger
+native history or CPU/RSS. The mobile fixture polls an installed connection
+without showing terminal layout. Native GUI/layout, other history shapes and
+resource bounds, and physical mobile checks remain open; the unavailable physical device is not a
+waiver.
+
+Compare fitting sparse-wide legacy bytes and a styled compact fallback with the
+current client. The frozen older decoder must refuse both before ADOPTED: FF
+refuses before model construction, while fitting legacy bytes hit its existing
+geometry check after bounded model construction. Require pending-ticket
+retirement and continued original-writer I/O. Preserve the first refusal. Initial desktop/mobile snapshot failure must
+not immediately reattach. For an earlier adopted mobile viewer, separately test
+its existing one-foreground same-target retry on a later lifecycle event; do not
+label all reconnects explicit-only.
+
+Record actual wire/raw/capacity, old/new model, parser scratch and renderer/GPU
+peak overlap plus CPU/deadline/cancellation on release-like desktop and physical
+mobile. One permit is per shared budget domain; 64 MiB projected storage is not
+an RSS ceiling. Test slow peers, incompressible/malformed input, account/worker
+drop during decode and slot retention until actual unwind. No composition
+activation or platform acceptance follows from the host debug measurements.
+
 ### macOS development launch context (developer tooling)
 
 For #1001, the isolated macOS development build passed canonical `--check`

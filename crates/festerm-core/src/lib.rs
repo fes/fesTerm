@@ -17,9 +17,16 @@ pub mod kitty;
 mod modes;
 mod parser;
 mod replies;
+// Unwired experimental allocation API; production decoder policies stay unchanged.
+mod recovery_preflight;
 mod screen;
 mod terminal;
 mod unicode;
+
+#[doc(hidden)]
+pub use recovery_preflight::{
+    preflight_recovery_snapshot_allocations, RecoveryAllocationCharges, RecoveryAllocationLimits,
+};
 
 pub use hyperlink::{local_file_hyperlink_path, normalize_terminal_hyperlink};
 
@@ -2138,6 +2145,30 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("tab stops"));
+    }
+
+    #[test]
+    fn recovery_snapshots_accept_sanitized_unicode_titles_and_reject_invalid_titles() {
+        let mut terminal = terminal(8, 2);
+        let title = "🙂".repeat(256);
+        terminal.ingest(format!("\x1b]2;{title}extra\x07").as_bytes());
+        assert_eq!(terminal.title(), title);
+        assert_eq!(terminal.title().len(), 1024);
+        terminal
+            .recovery_clone()
+            .validate_recovery_snapshot()
+            .unwrap();
+
+        for invalid_title in ["x".repeat(257), format!("ok{}bad", '\u{0001}')] {
+            let mut value = serde_json::to_value(terminal.recovery_clone()).unwrap();
+            value["title"] = serde_json::json!(invalid_title);
+            let invalid: Terminal = serde_json::from_value(value).unwrap();
+            assert!(invalid
+                .validate_recovery_snapshot()
+                .unwrap_err()
+                .to_string()
+                .contains("invalid OSC title"));
+        }
     }
 
     #[test]

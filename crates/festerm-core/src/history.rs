@@ -1115,10 +1115,19 @@ fn compact_line_charge(
     row_end_capacity: usize,
     cell_owned_bytes: usize,
 ) -> usize {
+    checked_compact_line_charge(cell_capacity, row_end_capacity, cell_owned_bytes)
+        .unwrap_or(usize::MAX)
+}
+
+pub(crate) fn checked_compact_line_charge(
+    cell_capacity: usize,
+    row_end_capacity: usize,
+    cell_owned_bytes: usize,
+) -> Option<usize> {
     size_of::<LogicalLine>()
-        .saturating_add(HISTORY_CELL_CHARGE.saturating_mul(cell_capacity))
-        .saturating_add(cell_owned_bytes)
-        .saturating_add(size_of::<usize>().saturating_mul(row_end_capacity))
+        .checked_add(HISTORY_CELL_CHARGE.checked_mul(cell_capacity)?)?
+        .checked_add(cell_owned_bytes)?
+        .checked_add(size_of::<usize>().checked_mul(row_end_capacity)?)
 }
 
 #[cfg(test)]

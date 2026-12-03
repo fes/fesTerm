@@ -648,3 +648,107 @@ async fn definitive_remote_end_or_displacement_survives_privacy_cancellation() {
         assert!(session.attachment_ended());
     }
 }
+
+#[tokio::test]
+async fn selected_host_snapshot_refusal_fails_once_without_adoption_resize_or_immediate_attach_retry(
+) {
+    for profile in [
+        festerm_host_protocol::SnapshotRecoveryProfile::Legacy8,
+        festerm_host_protocol::SnapshotRecoveryProfile::Compact32,
+    ] {
+        let (stream, mut peer) = tokio::io::duplex(4096);
+        let scope = scope();
+        let target = Target {
+            logical: LogicalSessionId::new(),
+            generation: GenerationId::new(7).unwrap(),
+        };
+        let notifier = Arc::new(Notify(tokio::sync::Notify::new()));
+        let wake = notifier.clone();
+        let budgets = Budgets::with_recovery_profile(profile);
+        let permit = ConnectionPermit::reserve(&budgets).unwrap();
+        let worker = Worker::spawn_with_guard(
+            scope,
+            Arc::new(move || wake.notify()),
+            CancellationToken::new(),
+            None,
+            move |scope, cancel, events, wake| async move {
+                attach_authenticated(stream, permit, &scope, target, &cancel, &events, &wake).await
+            },
+        )
+        .unwrap();
+        let session = HostSession::from_worker(worker, notifier.clone());
+        let server = tokio::spawn(async move {
+            let permit = ConnectionPermit::reserve(&Budgets::default()).unwrap();
+            let hello = host_terminal::read_frame(&mut peer, &permit, true)
+                .await
+                .unwrap();
+            let hello: Envelope<Request> = festerm_host_protocol::decode(hello.payload()).unwrap();
+            assert!(matches!(hello.body, Request::Capabilities {}));
+            response(
+                &mut peer,
+                &hello,
+                Response::Capabilities {
+                    capabilities: Capabilities {
+                        attach: true,
+                        ..Capabilities::default()
+                    },
+                },
+            )
+            .await;
+            let request = host_terminal::read_frame(&mut peer, &permit, true)
+                .await
+                .unwrap();
+            let request: Envelope<Request> =
+                festerm_host_protocol::decode(request.payload()).unwrap();
+            assert!(matches!(
+                request.body,
+                Request::Attach {
+                    takeover: false,
+                    ..
+                }
+            ));
+            frame(
+                &mut peer,
+                crate::protocol::SNAPSHOT,
+                &[0xff, 1, 1, 0, 0, 0, 0],
+            )
+            .await;
+            use tokio::io::AsyncReadExt;
+            // EOF is required: no ADOPTED, early Resize, replay or second request.
+            assert_eq!(
+                tokio::time::timeout(Duration::from_secs(2), peer.read_u8())
+                    .await
+                    .unwrap()
+                    .unwrap_err()
+                    .kind(),
+                std::io::ErrorKind::UnexpectedEof
+            );
+        });
+        let mut original = Terminal::new(Dimensions::new(80, 24).unwrap()).unwrap();
+        original.ingest(b"retained frontend");
+        let before = original.clone();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                session.adopt_into(&mut original).unwrap();
+                if matches!(session.lifecycle(), SessionLifecycle::Failed(_)) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        for _ in 0..16 {
+            session.adopt_into(&mut original).unwrap();
+            assert!(matches!(session.lifecycle(), SessionLifecycle::Failed(_)));
+            assert!(session
+                .try_resize(TerminalSize::new(80, 24).unwrap())
+                .is_err());
+            assert!(session.try_send_input(b"no replay").is_err());
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(original, before);
+        server.await.unwrap();
+        assert!(budgets.admit_client().unwrap().reserve_snapshot().is_ok());
+    }
+}
