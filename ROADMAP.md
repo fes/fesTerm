@@ -34,6 +34,12 @@ file jobs, durable recovery and automatic Files view reconnect are implemented
 in the active candidate; Android and physical iOS runtime qualification remain
 open under MOB-14. This does not qualify background shell continuity (item 27).
 
+The [signed Mac038 component](validation/dev-tunnels/host-upgrade-0.17.38-components.json)
+qualifies zero-repair On upgrade, original-profile On/Off/On, reviewed same-Mac
+takeover and ordinary reconnect to the retained original shell. It retains the
+first 037 Busy refusal and honest original-helper remainder; wider upgrade,
+client matrix and allocation-safe wide recovery (#1013) remain separate gates.
+
 Issue #681 is staged owner-authorized ADR 0084 work, not whole-host acceptance.
 The contracts, local durable session control, protected enrollment and bounded
 framed/native-control adapters have focused evidence, including actual signed

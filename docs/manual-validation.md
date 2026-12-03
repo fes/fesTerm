@@ -8861,6 +8861,23 @@ A same-Mac client result is diagonal component evidence, not a Windows-to-Mac
 or other cross-platform matrix result. Retain the first result and native
 closure evidence; deterministic lock tests do not substitute for this check.
 
+The [signed Mac 0.17.38 component](../validation/dev-tunnels/host-upgrade-0.17.38-components.json)
+qualifies original-profile On/Off/On on release source `7268e0f8` (#1011 and
+#1012), after zero-repair 037 On79 → 038 On81 upgrade. First On5/Off6/On7
+preserved daemon 60276, shell 60282, generation 1796214406268 and both binding
+hashes. A separate reviewed same-Mac takeover Cancel preserved the local writer;
+fresh Confirm attached that exact generation and returned the public shell PID
+and original sentinel. After closing only its owned remote attachment, fresh
+Running/Connect reattached without Takeover and returned a public echo. Final
+source state was On7/unattached and HOST038 remained healthy/listening81.
+All originals survived. Normal Quit preceded the canonical alarm by 303.8 seconds;
+owned frontend/wrapper/carrier were absent. Canonical status remained failed
+with shutdown unverified because original helpers 42533/60276 were intentionally
+retained; this is not global cleanup. The first 037 Busy result remains a failure
+with no newly inferred inner cause. No new Windows client, complete 24-case
+matrix, #1013 wide-product or physical mobile UI qualification is supplied.
+The later #1014 mobile UI/main `b5db4f3a` is not the executed release source.
+
 ### macOS development launch context (developer tooling)
 
 For #1001, the isolated macOS development build passed canonical `--check`

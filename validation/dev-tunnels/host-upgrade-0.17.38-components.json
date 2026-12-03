@@ -1,0 +1,194 @@
+{
+  "record_version": 1,
+  "observed_date": "2026-12-03",
+  "status": "Qualified scoped Mac038 automatic On upgrade, original-profile publication and same-Mac client continuity; retained originals and limits explicit",
+  "trace_ids": [
+    "DT-05",
+    "DT-08",
+    "HOST-01",
+    "HOST-03",
+    "HOST-04"
+  ],
+  "release": {
+    "version": "0.17.38",
+    "source": "7268e0f865d00d85904231a2e31ed79ab0077360",
+    "run": 47029256738,
+    "release_id": 467275461,
+    "public_selected_files_verified": 50,
+    "GUI_archive_bytes": 49505810,
+    "GUI_archive_sha256": "11a7cf6ca26d24b3110e92ad0c8c3974c624349623510ad6a1264b83c24cccec",
+    "native_host_sha256": "434a951c5a62a9ed83db3597032c9deb9c63833a8f8601736c1f16506b3c50e8",
+    "attribution": "Executed release source7268, containing #1011 acquisition-only contention handling and #1012 local-profile preservation/reviewed takeover. Later main b5db4f3a includes #1014 mobile UI and is not the tested release; no new physical UI qualification."
+  },
+  "macos_components": {
+    "automatic_On_upgrade": "PASS first automatic037 On79/worker10452 to038 On81/worker35506, same authority, listening and committed37-to38; zero repair clicks.",
+    "original_profile": {
+      "name": "Upgrade1000-034-export",
+      "logical": "df2b2a07-47de-49e1-b51b-280c14773c5c",
+      "generation": "1796214406268",
+      "daemon": 60276,
+      "shell": 60282,
+      "cycle": "firstOn5/Off6/On7, every firstresultPASS",
+      "immutable_binding_sha256": "cef8acab5a862f945f5157a97d2c030feaf13813226b779005128d7217249677",
+      "catalog_binding_sha256": "afc8a72cab984b74560b93f2b8ae8d206965ca5eede51786ea2f0c4c13451ad9"
+    },
+    "profile_cycle": "PASS first ordinary On Save5, Off Save6, On Save7; original daemon60276/shell60282/generation1796214406268, immutable/catalog binding hashes and local writer preserved.",
+    "client": {
+      "component": "Mac038\u2192sameMac038 diagonal selfclient",
+      "cancel": "Original localwriter retained, On7 andsamegeneration",
+      "confirmed_takeover": "FirstStarting observation stilllocal; laterremoteattached samegeneration/restoredoldhistory. Publicprintf returned shell60282 and originalMAC034_EXPORT_20261202_R1sentinel.",
+      "adoption_order_scope": "Native before/after composition plus alreadyqualified automated pending-adoption/writer-order tests; no new fine-grained native adoption instrumentation claim",
+      "ordinary_reconnect": "Close ownremote; nativeunattachedproof; freshauthenticatedRunning/Connect (noTakeover); samegenerationremoteattached and publicechoUPGRADE1000_MAC038_PROFILE034; finalownClose/unattached",
+      "grid": "Source292x64\u2192273x59\u2192256x56 through2ordinaryZoomIn steps; attachedclient256x64. Not #1013 wideproductqualification."
+    },
+    "closure": {
+      "normal_Quit_unix": 1796275718.747901,
+      "original_alarm_unix": 1796276022.553199,
+      "margin_seconds": 303.8052980899811,
+      "owned_frontend_wrapper_carrier_absent": true,
+      "canonical_status": "failed",
+      "canonical_shutdown_verified": false,
+      "canonical_remaining_original_helpers": [
+        42533,
+        60276
+      ],
+      "all_original9_and033034pairs_preserved": true,
+      "source_final": "On7 andunattached",
+      "host_final": "038 On81/listening35506; lefthealthy",
+      "Windows_final_preservation": "Readonlyoriginal11generations plus14908/Cmd7764/OpenConsole3216 present; no newWinclienttest"
+    }
+  },
+  "historical_first_failure": "Signed037 automatic On upgrade passed but first original-profile On Save refused Busy. The export boundary was identified; inner lock holder and historical cause were not observed. This new signed038 result qualifies corrected behavior, not retrospective causality. Earlier035/036 evidence remains separately attributed.",
+  "qualification_limits": [
+    "No complete24matrix orblanketupgrade/platformqualification",
+    "OptionalMac038\u2192Windows036clientnotadmitted: no freshcurrenttarget attachment authority was established within remaining normalQuit budget; prior036 andphysicalphonecomponents separately attributed",
+    "NativeLastUsed singleclick add-on not executed; portable/rendered regression remains qualified",
+    "Old033source retained; no new033\u2192037migration claim (ownerwaived)",
+    "#1013 allocation-safe wideHOST recovery remains separate unwired measurement work",
+    "No physicalmobile visual/VoiceOver qualification of PR1014 UI by thiscase",
+    "Not global cleanup: canonical failed/shutdown_verified=false is expected with intentionally retained originals42533/60276. Only owned frontend/wrapper/carrier closure is qualified.",
+    "No new Windows client test, whole24-case matrix, or #1013 wide recovery qualification. Supported-grid client connection does not approve larger production limits."
+  ],
+  "first_non_product_observation_failures": [
+    "PIL absent during localimageinspection; system sips used instead; no nativeinput retried",
+    "Pointer command35 landed in retainedDisconnected localtab afterClose; no inventoryrefresh/sessioneffect. Corrected by explicitNewSession/hostselect; details in35-pointer-observation-correction.json"
+  ],
+  "private_audit": {
+    "availability": "Private local audit locators only, not public or portable repository evidence links. All listed bytes checked during reconciliation.",
+    "root": "/Users/fes/Documents/Codex/2026-11-14/i-ha/work",
+    "receipts": [
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/MAC038-AUTOMATIC-UPGRADE-FIRST-RESULT.json",
+        "sha256": "f757281bd86cee3e5c0448f5288063ae22721e8cadc3c2b6c8c06ba3e87d9548"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/MAC038-PROFILE-ON-OFF-ON-RESULT.json",
+        "sha256": "f1f31515ecb876473312ff6cd4099c9f13b636e40b22fa023e2c6e0708d567be"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/27-exact-source-details.png",
+        "sha256": "3898dc53a817ae3886d725cd647f592c3586758d1e58b412475120d675b0ec4c"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/28-takeover-review-before-Cancel.png",
+        "sha256": "457deacf380cdba3bfb762fb5092cae181193d3cfc85e5ea96ad52112cdcd07e"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/29-after-Cancel-native.stdout",
+        "sha256": "9b1698897231c3ed88e21c722f0ee96debac238a498745652494762fe597f848"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/30-fresh-inventory-after-Cancel.png",
+        "sha256": "71772884ae65698884dedb55fa7ddde0282d9bbb311a3159562bcc2f7e0f3ed7"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/31-fresh-review-before-Confirm.png",
+        "sha256": "588275727c80f9dbde24297e563075aac2e5c8375d582edbd26b473686f48bbe"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/32-FIRST-confirm-native.stdout",
+        "sha256": "5622666b6105b961aec25a24e4658314a03a3788456bfb3bfdd44c275b02dae9"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/33-takeover-settled-native.stdout",
+        "sha256": "b155bcdbc5fcd80811bec5bc6203213667b71c928f321f31c629a4c02b5e68b3"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/35-takeover-echo-settled.png",
+        "sha256": "b2d57fc2eba0c1b181e69231c824e20208f944ab6a15414a93216dea93ab57b6"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/36-after-own-remote-Close-native.stdout",
+        "sha256": "de7c09b51592b5f653e3fefec63f519ef1b758bd9defdb9f9c1a768403482bdc"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/40-fresh-ordinary-inventory.png",
+        "sha256": "a16d8409cd332d43e5d1b2148833e79dfc3d759eb2d872c6e7e16ff23cbfc86d"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/42-ordinary-Connect-native.stdout",
+        "sha256": "b155bcdbc5fcd80811bec5bc6203213667b71c928f321f31c629a4c02b5e68b3"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/43-ordinary-Connect-echo.png",
+        "sha256": "9f1368e4c7ef728c287de8ef6aa1dfc923f6288602724aaf9f6181d20eb545e7"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/44-final-owned-remote-detach-native.stdout",
+        "sha256": "de7c09b51592b5f653e3fefec63f519ef1b758bd9defdb9f9c1a768403482bdc"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/50-normal-canonical-Quit.stdout",
+        "sha256": "921d74881c24560f128ba85bd96a693f2bfb9a4c31586becf829ed916f174915"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/51-completed-owned-carrier-cleanup.stdout",
+        "sha256": "a142a94ac11abb8d381d3e5943fd1b2061816a2ac7ff784606096aad2a88335a"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/52-final-native-preservation.stdout",
+        "sha256": "de7c09b51592b5f653e3fefec63f519ef1b758bd9defdb9f9c1a768403482bdc"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/52-final-binding.stdout",
+        "sha256": "efdfc4a99494dbfedba65b343d113ad4a42401871671dd92585ba818a6f4e61e"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/53-final-Windows-generations.stdout",
+        "sha256": "fff0cce05b43bf6bdf255e627e4534c49a048a551b506ea3116f93af600fec25"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/53-final-Windows-children.stdout",
+        "sha256": "33b5f3d418e469c530d70185fde9b4c803d6286bfe4bd5f4f43de442da854fe7"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/NATIVE-FINAL-QUALIFICATION.json",
+        "sha256": "742bb01ca9b62d41bfd26e47c83f4b53dc1423c911056b80f398798a0599a004"
+      },
+      {
+        "path": "host-upgrade-public-038-prepublish/public-byte-verification.json",
+        "sha256": "4bb152a8372f604bf84df78f69e4d164b8d007110986a3e7bcd6040c3f51c765"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/ARTIFACT-DERIVED-PAYLOAD-PINS.json",
+        "sha256": "0db39ced06d40716a38aad5a118e7f34c87c328a8338bc6e822656bad0780917"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/19-FIRST-OnSave-native.stdout",
+        "sha256": "d11320e5c6dcd1e2e279dcf4064cc540e8a4fb04d72630a1915fc6596ee7dfc9"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/20-FIRST-OffSave-native.stdout",
+        "sha256": "8af1613cc7c712b6953a3ddf669645aabfa87018f478f297692ed5ea60361f8d"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/21-FIRST-OnAgain-native.stdout",
+        "sha256": "0687f5cc422d2936b9f93dc3f726e4e6afb3b0690892f100663806529ccf6a47"
+      },
+      {
+        "path": "host-upgrade-macos-prep/public038-On-upgrade-profile-local-review/35-pointer-observation-correction.json",
+        "sha256": "80542286c6003d44e2a7daed437af62f6bdc7818dfff80f5c7b980022ff2f786"
+      }
+    ]
+  }
+}
