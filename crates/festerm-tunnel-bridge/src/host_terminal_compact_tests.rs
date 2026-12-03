@@ -209,13 +209,6 @@ fn encode_snapshot(source: &Terminal, guard: &Checkpoint) -> Result<Vec<u8>, Fai
     )
 }
 
-// Only the owned native cancellation fixture may substitute this test codec.
-#[cfg(all(feature = "relay", unix))]
-pub(super) fn encode_for_native_old_client_refusal(source: &Terminal) -> std::io::Result<Vec<u8>> {
-    encode_snapshot(source, &Checkpoint::new())
-        .map_err(|failure| std::io::Error::other(format!("compact test encoding: {failure:?}")))
-}
-
 fn decode_raw(frame: &[u8], limits: Limits, guard: &Checkpoint) -> Result<Vec<u8>, Failure> {
     guard.check()?;
     if limits.wire > WIRE_CAP || limits.raw > RAW_CAP || frame.len() > limits.wire {

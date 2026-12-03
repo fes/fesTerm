@@ -86,15 +86,21 @@ run, revoke-first disable/removal and authenticated stopped-version update.
 Compilation/configuration/import does not enable a listener or grant; no legacy
 profile is converted. Independent combined-source review and real release/cloud/
 vault/service/migration/client-first-connect/device qualification remain open.
-The HOST Compact32 candidate keeps default budget domains on Legacy8. Explicitly
-admitted domains retain the 8 MiB wire ceiling and use a bounded 32 MiB decoded
+The HOST Compact32 candidate keeps generic budget/runtime/mobile-UI defaults on
+Legacy8. Explicit production HOST server, desktop and shared mobile constructors
+select Compact32 before any quota alias or Files preparation; account/background
+workers retain the same domain. Admitted domains retain the 8 MiB wire ceiling
+and use a bounded 32 MiB decoded
 compact envelope only when legacy raw size would already refuse. Existing
 fitting legacy bytes, control protocol, native limits, Resize and SYNC remain
 unchanged. Compact32 admits its 512×128 snapshot profile for either encoding:
 sparse wider snapshots retain fitting legacy bytes. Older clients reject either
 the reserved prefix or their existing geometry limit with generic InvalidData
 before adoption; no negotiation, automatic format retry or replacement session
-is introduced. Wide native and physical mobile qualification remain pending;
+is introduced. A [scoped native component](validation/dev-tunnels/host-compact-recovery-native-component.json)
+passed actual 384×90 same-generation model adoption with 4 KiB history and
+old-decoder cancellation. Production composition, GUI rendering, larger native
+history, RSS, physical mobile and release qualification remain separate gates;
 see ADR 0084's compact recovery contract.
 
 The coupled update regression launches the authenticated old cached helper in

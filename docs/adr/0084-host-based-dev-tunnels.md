@@ -761,10 +761,12 @@ last permit. No terminal history is truncated to satisfy a live queue budget.
 ### HOST Compact32 recovery profile
 
 The optional, immutable `SnapshotRecoveryProfile::Compact32` is local admission
-policy on a shared `Budgets` domain and its snapshot permits. `Budgets::default`
-remains `Legacy8`; production composition opt-ins require separate review after
-the codec checks. Independent domains remain independent, not a process-wide
-memory quota. The existing one-snapshot slot, native 8 MiB recovery input,
+policy on a shared `Budgets` domain and its snapshot permits. `Budgets::default`,
+`HostRuntime::new` and `HostUi::default` remain `Legacy8`. Explicit production
+HOST runtime, desktop and shared mobile constructors choose `Compact32` before
+any budget alias, worker or Files preparation. No live builder replaces a quota
+domain; foreground, account and background workers retain its shared counters.
+Independent domains remain independent, not a process-wide memory quota. The existing one-snapshot slot, native 8 MiB recovery input,
 256×128 live Resize limit, live queues, SYNC and deadlines do not increase.
 
 A Compact32 sender preserves the legacy byte representation when the raw
@@ -808,16 +810,26 @@ mobile viewer retains its existing, separately fenced one-foreground-reattach
 opportunity on a later lifecycle event; this is not a global explicit-Retry-only
 policy.
 
-The retained codec/owned-process measurements and native cancellation proof do
-not qualify a release, wide native handoff, rich frontend/GPU overlap or physical
-mobile memory/CPU. Production opt-ins, actual same-generation 384×90 styled
-history adoption before Resize, and desktop/mobile platform qualification remain
-separate acceptance gates. Source codec tests cannot close #1013 alone.
+The [scoped native component](../../validation/dev-tunnels/host-compact-recovery-native-component.json)
+qualifies old-decoder cancellation and an actual same-generation 384×90 styled
+native handoff, with four retained logical lines under the unchanged 4 KiB native
+history policy, installed in an owned component frontend before ADOPT/Resize.
+The synthetic FF fixture's 512 KiB history envelope is separate. These components
+do not qualify production composition, GUI rendering, larger native history,
+rich frontend/GPU overlap, physical mobile memory/CPU or a release. Source codec
+and constructor tests cannot close #1013 alone.
 
 Version mismatch and unsupported capabilities produce clear refusal. Changed
 generation retires pending input, file reads, observation, selection and recovery
 bindings. Existing file/observation grants must not expand through host migration.
 Security-sensitive downgrade/fallback and automatic weaker ACLs are forbidden.
+
+Validation impact: GUI:HOST-03 and GUI:MOB-06. Constructor fixtures keep generic
+Legacy8 defaults and prove shared quotas survive Files preparation, account
+retirement and background aliases. Desktop/mobile frontend fixtures compare wide
+primary/alternate screens and ordered retained history at adoption before layout
+or outgoing Resize. Their bound streams remain UI components, distinct from the
+separately pinned native result and pending physical/rendered acceptance.
 
 ### 11. Migration and rollout
 

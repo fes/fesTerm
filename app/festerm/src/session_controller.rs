@@ -6410,7 +6410,19 @@ mod tests {
     }
 
     #[cfg(feature = "experimental-dev-tunnels")]
+    #[tokio::test]
+    async fn desktop_host_production_compact_budget_installs_wide_model_before_adoption_and_resize()
+    {
+        host_starting_resize_fixture_with_snapshot(false, true).await;
+    }
+
+    #[cfg(feature = "experimental-dev-tunnels")]
     async fn host_starting_resize_fixture(exhaust_resize_budget: bool) {
+        host_starting_resize_fixture_with_snapshot(exhaust_resize_budget, false).await;
+    }
+
+    #[cfg(feature = "experimental-dev-tunnels")]
+    async fn host_starting_resize_fixture_with_snapshot(exhaust_resize_budget: bool, wide: bool) {
         use festerm_host_protocol::{
             Budgets, Capabilities, Envelope, GenerationId, HostId, LogicalSessionId, OperationId,
             Request, Response, Target,
@@ -6467,7 +6479,13 @@ mod tests {
             ready: tokio::sync::Notify::new(),
             count: AtomicUsize::new(0),
         });
-        let budgets = Budgets::default();
+        let budgets = if wide {
+            crate::tabs::AppState::for_test()
+                .host_client_budgets
+                .clone()
+        } else {
+            Budgets::default()
+        };
         let session = host_client::testing::session_from_stream(
             stream,
             ConnectionPermit::reserve(&budgets).unwrap(),
@@ -6480,6 +6498,13 @@ mod tests {
             Arc::try_unwrap(session).unwrap_or_else(|_| panic!("sole fixture session owner"));
         let mut controller: SessionController<host_client::HostSession> =
             SessionController::for_test(session);
+        let expected_wide = wide.then(|| {
+            let mut model = Terminal::with_scrollback_limit(Dimensions::new(384, 2).unwrap(), 4096).unwrap();
+            for index in 0..6 { model.ingest(format!("DESKTOP-HISTORY-{index}\r\n").as_bytes()); }
+            model.ingest(b"\x1b[2J\x1b[H\x1b[31mDESKTOP-PRIMARY\x1b[?1049h\x1b[32mDESKTOP-SNAPSHOT-INSTALLED");
+            model.recovery_clone()
+        });
+        let peer_wide = expected_wide.clone();
         let (activate, activation) = tokio::sync::oneshot::channel();
         let server = tokio::spawn(async move {
             let permit = ConnectionPermit::reserve(&Budgets::default()).unwrap();
@@ -6510,8 +6535,21 @@ mod tests {
             else {
                 panic!("attach");
             };
-            let terminal = Terminal::new(Dimensions::new(80, 24).unwrap()).unwrap();
-            let snapshot = protocol::encode_snapshot(&terminal.recovery_clone()).unwrap();
+            let recovered = peer_wide.unwrap_or_else(|| {
+                Terminal::new(Dimensions::new(80, 24).unwrap())
+                    .unwrap()
+                    .recovery_clone()
+            });
+            let snapshot = if wide {
+                // Fitting unchanged legacy representation, UI/worker fixture
+                // only. The separately qualified native producer is not used.
+                let mut bytes = vec![recovered.semantics().wire_id()];
+                serde_json::to_writer(&mut bytes, &recovered).unwrap();
+                assert!(bytes.len() <= festerm_host_protocol::MAX_SNAPSHOT_BYTES);
+                bytes
+            } else {
+                protocol::encode_snapshot(&recovered).unwrap()
+            };
             frame(&mut peer, protocol::SNAPSHOT, &snapshot).await;
             let adopted = host_terminal::read_frame(&mut peer, &permit, true)
                 .await
@@ -6563,6 +6601,29 @@ mod tests {
             controller.session().unwrap().lifecycle(),
             SessionLifecycle::Starting
         );
+        if wide {
+            assert_eq!(terminal.dimensions(), Dimensions::new(384, 2).unwrap());
+            assert!(terminal
+                .text_snapshot()
+                .text()
+                .contains("DESKTOP-SNAPSHOT-INSTALLED"));
+            let expected = expected_wide.as_ref().unwrap();
+            assert!(
+                terminal.primary_screen() == expected.primary_screen(),
+                "wide primary contents/styles installed before layout"
+            );
+            assert!(
+                terminal.alternate_screen() == expected.alternate_screen(),
+                "wide alternate contents/styles installed before layout"
+            );
+            assert!(terminal.scrollback_stats().charged_bytes() > 0);
+            assert!(
+                terminal.scrollback_lines().eq(expected.scrollback_lines()),
+                "ordered retained history installed before layout"
+            );
+        }
+        // adopt_into physically replaces the model before acknowledging it;
+        // the peer's first frame above is ADOPTED, never an early Resize.
         controller.record_terminal_resize(Dimensions::new(119, 16).unwrap());
         assert!(controller.pending_resize.is_none()); // Accepted by the backend's bounded latest slot.
         controller.record_encoded_input(b"must-not-replay");

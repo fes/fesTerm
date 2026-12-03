@@ -8913,9 +8913,11 @@ The later #1014 mobile UI/main `b5db4f3a` is not the executed release source.
 
 ### HOST compact wide recovery
 
-Status: implementation candidate with composition opt-ins held for review.
-Portable codec/permit fixtures and owned native old-decoder cancellation are
-component evidence, not wide desktop or physical mobile qualification (#1013).
+Status: production composition candidate; constructor/frontend validation and
+fresh CI remain gates. The [pinned native component](../validation/dev-tunnels/host-compact-recovery-native-component.json)
+passed old-decoder cancellation and actual 384×90 native model handoff before
+ADOPT/Resize. This is not desktop GUI, physical mobile, RSS or release
+qualification (#1013).
 
 In a separately admitted disposable fixture, retain an existing 384×90 styled
 screen with modest history and public sentinels. Capture daemon/shell birth,
@@ -8925,6 +8927,28 @@ then require confirmed native activation and public I/O. No early Resize,
 Create/Ensure, replacement shell, queue replay or history truncation can make a
 refusal pass. Keep existing live Resize/SYNC limits and measure the actual
 post-adoption size separately.
+
+The native component uses the existing local API and actual gated child PTY
+output for both styled screens and four retained short hard-broken lines under
+HOST Create's unchanged 4 KiB history policy. Actual native bincode stayed below
+8 MiB while HOST JSON exceeded it; the production compact encoding fit the wire
+cap. Same generation/grant, exact ticket, one writer transition, original local
+displacement/no replay, new I/O and normal owned cleanup passed. The synthetic
+old-decoder FF fixture's 512 KiB history envelope is separate. Static codec
+fixtures use exact independently verified immutable policy copies per connection;
+they do not qualify cross-connection policy-mutex contention or mutable-policy
+revocation, and production Busy is unchanged.
+
+Explicit production constructors select Compact32 before quota aliases or Files
+preparation; generic defaults stay Legacy8. Validate the same one-snapshot and
+client counters across foreground, account and background workers, including
+late codec unwind after cancellation. Desktop/mobile adapter checks must install
+384-column primary/alternate contents and full ordered retained history before
+next layout or outgoing Resize. The desktop fixture uses the production
+AppState budget with SessionController/HostSession, not SessionTab's real
+adoption/rendered frame. The mobile fixture polls an installed connection without
+showing terminal layout. Actual GUI/layout, native larger-history and physical
+mobile checks remain open; the unavailable physical device is not a waiver.
 
 Compare fitting sparse-wide legacy bytes and a styled compact fallback with the
 current client. The frozen older decoder must refuse both before ADOPTED: FF

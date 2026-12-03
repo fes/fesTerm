@@ -5,6 +5,58 @@ use festerm_tunnel_bridge::{
 };
 use festerm_tunnel_client::host_control::{Binding, ConnectionPermit};
 
+#[test]
+fn desktop_host_constructor_account_changes_keep_one_compact_budget_domain() {
+    use festerm_host_protocol::{ContractError, SnapshotRecoveryProfile};
+    let mut state = AppState::for_test();
+    let before = state.host_client_budgets.clone();
+    let client = before.admit_client().unwrap();
+    let snapshot = client.reserve_snapshot().unwrap();
+    assert_eq!(
+        snapshot.recovery_profile(),
+        SnapshotRecoveryProfile::Compact32
+    );
+    let alias = state.host_client_budgets.clone();
+    assert!(matches!(
+        alias.admit_client().unwrap().reserve_snapshot(),
+        Err(ContractError::Busy)
+    ));
+    state.replace_configuration(festerm_config::Configuration::empty());
+    state.request_background_shutdown();
+    assert!(matches!(
+        state
+            .host_client_budgets
+            .admit_client()
+            .unwrap()
+            .reserve_snapshot(),
+        Err(ContractError::Busy)
+    ));
+    drop(client); // Actual snapshot retirement, not owner/waiter cancellation.
+    assert!(matches!(
+        before.admit_client().unwrap().reserve_snapshot(),
+        Err(ContractError::Busy)
+    ));
+    drop(snapshot);
+    assert_eq!(
+        alias
+            .admit_client()
+            .unwrap()
+            .reserve_snapshot()
+            .unwrap()
+            .recovery_profile(),
+        SnapshotRecoveryProfile::Compact32
+    );
+    assert_eq!(
+        festerm_host_protocol::Budgets::default()
+            .admit_client()
+            .unwrap()
+            .reserve_snapshot()
+            .unwrap()
+            .recovery_profile(),
+        SnapshotRecoveryProfile::Legacy8
+    );
+}
+
 fn attachment() -> ApprovedAttachment {
     use russh::keys::{Algorithm, HashAlg, PrivateKey};
     let key = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();

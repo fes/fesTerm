@@ -497,6 +497,28 @@ mod native_routes {
         Result<PendingTerminal<tokio::io::DuplexStream>, Error>,
         tokio::task::JoinHandle<Result<(), Error>>,
     ) {
+        pending_once_with_backend_and_client_budgets(
+            fixture,
+            request,
+            budgets,
+            &Budgets::default(),
+            scheduler,
+            backend,
+        )
+        .await
+    }
+
+    async fn pending_once_with_backend_and_client_budgets(
+        fixture: &NativeFixture,
+        request: &Envelope<Request>,
+        budgets: &Budgets,
+        client_budgets: &Budgets,
+        scheduler: &OutputScheduler,
+        backend: Arc<native::NativeTerminal<Policy>>,
+    ) -> (
+        Result<PendingTerminal<tokio::io::DuplexStream>, Error>,
+        tokio::task::JoinHandle<Result<(), Error>>,
+    ) {
         let Request::Attach {
             target,
             attachment,
@@ -524,7 +546,7 @@ mod native_routes {
         .unwrap();
         let pending = establish(
             stream,
-            permit(),
+            ConnectionPermit::reserve(client_budgets).unwrap(),
             binding,
             request.operation.clone(),
             target.clone(),
@@ -934,6 +956,535 @@ mod native_routes {
         assert!(control_server.await.unwrap().is_err());
     }
 
+    // Compact ANSI REP output keeps the public recipe below its unchanged
+    // per-argument/count/total limits while the child emits a real wide grid.
+    fn wide_grid_output() -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for alternate in [false, true] {
+            bytes.extend_from_slice(if alternate {
+                b"\x1b[?1049h"
+            } else {
+                b"\x1b[2J\x1b[H"
+            });
+            bytes.extend_from_slice(b"\x1b[1;3;4;38;2;123;45;67;48;2;9;87;65m");
+            for row in 1..=90 {
+                bytes.extend_from_slice(format!("\x1b[{row};1HX\x1b[383b").as_bytes());
+            }
+        }
+        bytes.extend_from_slice(b"\x1b]0;owned-wide-ready\x07");
+        bytes
+    }
+
+    fn wide_fixture_model() -> Terminal {
+        let mut terminal =
+            Terminal::with_scrollback_limit(Dimensions::new(384, 90).unwrap(), 512 * 1024).unwrap();
+        terminal.ingest("history-".repeat(8192).as_bytes());
+        terminal.ingest(&wide_grid_output());
+        terminal.recovery_clone()
+    }
+
+    fn native_wide_output() -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for index in 0..256 {
+            bytes.extend_from_slice(format!("FRAME:{index:02}\r\n").as_bytes());
+        }
+        bytes.extend(wide_grid_output());
+        bytes
+    }
+
+    fn native_wide_fixture_model() -> Terminal {
+        // HOST Create's unchanged native policy, not the synthetic FF
+        // envelope's separately qualified 512KiB history allowance.
+        let mut terminal =
+            Terminal::with_scrollback_limit(Dimensions::new(384, 90).unwrap(), 4096).unwrap();
+        terminal.ingest(&native_wide_output());
+        terminal.recovery_clone()
+    }
+
+    fn assert_native_wide_history(terminal: &Terminal) {
+        let stats = terminal.scrollback_stats();
+        eprintln!(
+            "owned actual-wide history limit={} charged={} logical_lines={} physical_rows={}",
+            stats.limit_bytes(),
+            stats.charged_bytes(),
+            stats.logical_lines(),
+            stats.physical_rows()
+        );
+        assert_eq!(
+            stats.limit_bytes(),
+            4096,
+            "unchanged native HOST history policy"
+        );
+        assert!(stats.charged_bytes() > 0 && stats.charged_bytes() <= stats.limit_bytes());
+        assert!(stats.logical_lines() > 0);
+        let mut previous = None;
+        for line in terminal.scrollback_lines() {
+            let text: String = line.cells().iter().map(|cell| cell.text()).collect();
+            let index: u16 = text
+                .strip_prefix("FRAME:")
+                .expect("retained short child history")
+                .parse()
+                .unwrap();
+            if let Some(before) = previous {
+                assert_eq!(index, before + 1, "ordered child history");
+            }
+            assert!(
+                line.has_hard_break(),
+                "short child history retains hard boundaries"
+            );
+            previous = Some(index);
+        }
+    }
+
+    #[test]
+    fn native_compact_native_history_fixture_retains_short_lines_at_unchanged_4k_limit() {
+        let mut old =
+            Terminal::with_scrollback_limit(Dimensions::new(384, 90).unwrap(), 4096).unwrap();
+        old.ingest("history-".repeat(8192).as_bytes());
+        old.ingest(&wide_grid_output());
+        assert_eq!(
+            old.scrollback_stats().charged_bytes(),
+            0,
+            "prior long wrapped fixture cannot retain a row under4KiB"
+        );
+        let native = native_wide_fixture_model();
+        assert_native_wide_history(&native);
+        drop(assert_wide_resource_shape(&native));
+    }
+
+    fn assert_wide_resource_shape(terminal: &Terminal) -> Vec<u8> {
+        use festerm_core::{preflight_recovery_snapshot_allocations, RecoveryAllocationLimits};
+        assert_eq!(terminal.dimensions(), Dimensions::new(384, 90).unwrap());
+        assert!(terminal.alternate_screen().is_some());
+        assert!(terminal.scrollback_stats().charged_bytes() > 0);
+        let native =
+            festerm_sessiond::encode_recovery_snapshot_with_limit(terminal, HOST_SNAPSHOT_LIMIT)
+                .expect("actual bincode must fit unchanged native8MiB cap");
+        // The native prelude is outside its payload cap. Its encoder already
+        // enforces that cap; record full native bytes separately from HOST JSON.
+        let json = serde_json::to_vec(terminal).unwrap();
+        assert!(json.len() + 1 > HOST_SNAPSHOT_LIMIT);
+        let mut decoder = serde_json::Deserializer::from_slice(&json);
+        let charges = preflight_recovery_snapshot_allocations(
+            &mut decoder,
+            RecoveryAllocationLimits::host_compact(),
+        )
+        .unwrap();
+        decoder.end().unwrap();
+        assert!(charges.estimated_storage_bytes() <= 64 * 1024 * 1024);
+        let guard =
+            snapshot::Guard::new(std::time::Instant::now() + Duration::from_secs(15), &|| {
+                false
+            });
+        let frame = snapshot::encode(
+            terminal,
+            festerm_host_protocol::SnapshotRecoveryProfile::Compact32,
+            &guard,
+        )
+        .unwrap();
+        assert_eq!(frame[0], 0xff);
+        assert!(frame.len() <= HOST_SNAPSHOT_LIMIT);
+        eprintln!("owned wide resource shape native_bincode_with_prelude={} host_json_with_semantics={} compact_wire={} estimated_storage={}",
+            native.len(), json.len() + 1, frame.len(), charges.estimated_storage_bytes());
+        frame
+    }
+
+    #[test]
+    fn native_compact_static_policy_copies_preserve_exact_authority_without_shared_mutex_contention(
+    ) {
+        use crate::host_control::{PolicyGuard, ProtectedPolicySource};
+        use crate::owner_auth::{OwnerPolicy, PinnedHost};
+        use festerm_host_protocol::Epoch;
+        let policy = OwnerPolicy {
+            host: PinnedHost {
+                host: HostId::new(),
+                host_key_fingerprint: format!("SHA256:{}", "a".repeat(43)),
+            },
+            principal: festerm_host_protocol::PrincipalId::new(),
+            host_epoch: Epoch::new(1).unwrap(),
+            grant_epoch: Epoch::new(1).unwrap(),
+            remote_access: true,
+            capabilities: Capabilities {
+                inventory: true,
+                issuance_epoch: Some(Epoch::new(1).unwrap()),
+                ..Capabilities::default()
+            },
+        };
+        let (owner, _connection_guard, old) = verified(&policy);
+        let (_, _, candidate) = verified(&policy);
+        assert!(!Arc::ptr_eq(&old, &candidate));
+        let old_guard = old.current_policy().unwrap();
+        assert!(matches!(old.current_policy(), Err(ContractError::Busy)));
+        let candidate_guard = candidate.current_policy().unwrap();
+        let current = candidate_guard.view();
+        assert_eq!(
+            current.owner().unwrap().policy(),
+            old_guard.view().owner().unwrap().policy()
+        );
+        assert_eq!(current.owner().unwrap().policy(), &policy);
+        let request = Envelope::new(
+            policy.host.host.clone(),
+            OperationId::new(),
+            Request::Capabilities {},
+        );
+        owner
+            .authorize(
+                current.owner().unwrap(),
+                &request,
+                Epoch::new(1).unwrap(),
+                None,
+            )
+            .unwrap();
+        // This is a static codec fixture arrangement, not cross-connection
+        // mutable-policy contention/revocation qualification or production advice.
+    }
+
+    #[test]
+    fn native_compact_resize_ack_normalization_preserves_native_wide_and_host_live_limits() {
+        use festerm_session::TerminalSize;
+        for (columns, rows) in [(384, 90), (120, 40)] {
+            let unspecified = TerminalSize::new(columns, rows).unwrap();
+            let canonical = TerminalSize::with_pixels(columns, rows, 0, 0).unwrap();
+            assert_ne!(unspecified, canonical);
+            let payload = crate::wire::encode_size(unspecified);
+            assert_eq!(payload, crate::wire::encode_size(canonical));
+            let mut parser = festerm_sessiond::ServerFrameParser::default();
+            parser
+                .push(&festerm_sessiond::encode_server_resize_applied_frame(
+                    &payload,
+                ))
+                .unwrap();
+            match parser.next_event().unwrap() {
+                Some(festerm_sessiond::ServerFrameEvent::ResizeApplied(applied)) => {
+                    assert_eq!(applied, canonical);
+                    assert_ne!(applied, unspecified);
+                }
+                _ => panic!("native acknowledgement must decode exact normalized size"),
+            }
+            if columns == 120 {
+                assert_eq!(crate::wire::decode_size(&payload).unwrap(), canonical);
+            } else {
+                assert!(
+                    crate::wire::decode_size(&payload).is_err(),
+                    "HOST live Resize remains capped below384"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn native_compact_wide_fixture_admits_bincode8_and_requires_host_compact() {
+        drop(assert_wide_resource_shape(&wide_fixture_model()));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires explicitly built owned native helper and fixture child"]
+    async fn native_compact_actual_wide_same_generation_installs_snapshot_before_adopt_and_resize()
+    {
+        use festerm_host_protocol::SnapshotRecoveryProfile;
+        use festerm_session::{Session, SessionEvent, SessionTryReceiveError, TerminalSize};
+        use festerm_sessiond::PersistentSession;
+
+        // Portable shape proof happens before creating any native fixture.
+        let native_shape = native_wide_fixture_model();
+        assert_native_wide_history(&native_shape);
+        drop(assert_wide_resource_shape(&native_shape));
+        drop(native_shape);
+        let mut fixture = NativeFixture::new(true);
+        fixture.policy.capabilities.detach = true;
+        let budgets = Budgets::with_recovery_profile(SnapshotRecoveryProfile::Compact32);
+        let client_budgets = Budgets::with_recovery_profile(SnapshotRecoveryProfile::Compact32);
+        let scheduler = OutputScheduler::default();
+        let (backend, source) = fixture.backend();
+        let (mut control, control_server) =
+            fixture.connect(backend, source.clone(), &budgets).await;
+        let mut creation = fixture.creation();
+        creation.recipe.args = vec!["emit:ready".into(), "read-line".into()];
+        for chunk in native_wide_output().chunks(400) {
+            let hex: String = chunk.iter().map(|byte| format!("{byte:02x}")).collect();
+            creation.recipe.args.push(format!("emit-bytes-hex:{hex}"));
+        }
+        creation
+            .recipe
+            .args
+            .extend(["read-line".into(), "echo:wide-after".into(), "spin".into()]);
+        creation.recipe.validate().unwrap();
+        let target = create(&fixture, &mut control, creation).await;
+        let running = festerm_sessiond::list_running_sessions_in(&fixture.root).unwrap();
+        assert_eq!(running.len(), 1);
+        let selected = running[0].session.clone();
+        let native_pid = selected.pid;
+        assert_eq!(selected.created_at_unix_ms, target.generation.get());
+        eprintln!(
+            "owned actual wide created root={} pid={} generation={}",
+            fixture.root.display(),
+            native_pid,
+            target.generation.get()
+        );
+        let local = PersistentSession::resume_unattached_in(
+            &selected,
+            &fixture.root,
+            festerm_session::noop_session_event_notifier(),
+        )
+        .unwrap();
+        let mut presented = tokio::time::timeout(DEADLINE, async {
+            loop {
+                if let Some(model) = local.take_recovered_terminal() {
+                    break model;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let size = TerminalSize::with_pixels(384, 90, 0, 0).unwrap();
+        local.try_resize(size).unwrap();
+        let mut last_resize = None;
+        tokio::time::timeout(DEADLINE, async {
+            loop {
+                match local.try_recv_event() {
+                    Ok(SessionEvent::ResizeApplied(applied)) => {
+                        last_resize = Some(applied);
+                        eprintln!("owned local resize ack columns={} rows={} pixel_width={:?} pixel_height={:?}", applied.columns(), applied.rows(), applied.pixel_width(), applied.pixel_height());
+                        assert_eq!(applied, size, "exact canonical local resize acknowledgement");
+                        presented.resize(Dimensions::new(384, 90).unwrap()).unwrap();
+                        break;
+                    }
+                    Ok(SessionEvent::Output(bytes)) => {
+                        presented.ingest(&bytes);
+                    }
+                    Ok(SessionEvent::Error(error)) => panic!("owned local resize error_kind={:?}", error.kind()),
+                    Ok(SessionEvent::Lifecycle(festerm_session::SessionLifecycle::Disconnected(error) | festerm_session::SessionLifecycle::Failed(error))) => panic!("owned local resize lost lifecycle error_kind={:?}", error.kind()),
+                    Ok(_) | Err(SessionTryReceiveError::Empty) => {
+                        tokio::time::sleep(Duration::from_millis(10)).await
+                    }
+                    Err(error) => panic!("owned local resize events: {error:?}"),
+                }
+            }
+        })
+        .await
+        .unwrap_or_else(|_| {
+            let state = match local.lifecycle() {
+                festerm_session::SessionLifecycle::Starting => "starting",
+                festerm_session::SessionLifecycle::Running => "running",
+                festerm_session::SessionLifecycle::Stopping => "stopping",
+                festerm_session::SessionLifecycle::Disconnected(_) => "disconnected",
+                festerm_session::SessionLifecycle::Exited(_) => "exited",
+                festerm_session::SessionLifecycle::Failed(_) => "failed",
+                festerm_session::SessionLifecycle::Stopped => "stopped",
+            };
+            panic!("owned local resize deadline; lifecycle={state} last_ack={last_resize:?}");
+        });
+        local.try_send_input(b"paint-wide\n").unwrap();
+        tokio::time::timeout(DEADLINE, async {
+            loop {
+                match local.try_recv_event() {
+                    Ok(SessionEvent::Output(bytes)) => {
+                        presented.ingest(&bytes);
+                        if presented.title() == "owned-wide-ready" {
+                            break;
+                        }
+                    }
+                    Ok(SessionEvent::Error(error)) => panic!("owned local paint: {error:?}"),
+                    Ok(_) | Err(SessionTryReceiveError::Empty) => {
+                        tokio::time::sleep(Duration::from_millis(10)).await
+                    }
+                    Err(error) => panic!("owned local paint events: {error:?}"),
+                }
+            }
+        })
+        .await
+        .unwrap();
+        let expected = presented.recovery_clone();
+        assert_native_wide_history(&expected);
+        drop(assert_wide_resource_shape(&expected));
+        let lease_name = format!("host-daemon-{}.json", target.generation.get());
+        let before = fixture.checkpoint(&lease_name, 4096);
+        assert!(before["pending"].is_null());
+        let requested_attachment = AttachmentId::new();
+        let original_input_bytes = local.metrics().input_bytes;
+        let request = Envelope::new(
+            fixture.policy.host.host.clone(),
+            OperationId::new(),
+            Request::Attach {
+                target: target.clone(),
+                attachment: requested_attachment.clone(),
+                takeover: true,
+            },
+        );
+        // Static codec qualification uses a separately validated exact policy
+        // copy per connection. Keep production Busy and shared-journal checks;
+        // cross-connection policy-mutex contention/revocation is not this case.
+        let (_, _, codec_policy) = verified(&fixture.policy);
+        let terminal_backend =
+            Arc::new(native::NativeTerminal::new(fixture.control(), codec_policy));
+        let (pending, server) = pending_once_with_backend_and_client_budgets(
+            &fixture,
+            &request,
+            &budgets,
+            &client_budgets,
+            &scheduler,
+            terminal_backend,
+        )
+        .await;
+        let mut pending = pending.unwrap();
+        let reserved = fixture.checkpoint(&lease_name, 4096);
+        assert!(!reserved["pending"].is_null());
+        assert_eq!(
+            reserved["pending"]["attachment"],
+            serde_json::to_value(&requested_attachment).unwrap()
+        );
+        // last_attachment names the internal reservation OperationId ticket,
+        // not the public AttachmentId. The pending row binds both exactly.
+        let expected_ticket = reserved["pending"]["ticket"].clone();
+        assert!(expected_ticket.is_string());
+
+        for field in [
+            "native_pid",
+            "generation",
+            "grant",
+            "writer_epoch",
+            "last_attachment",
+        ] {
+            assert_eq!(reserved[field], before[field], "before adopt {field}");
+        }
+        assert!(matches!(
+            local.lifecycle(),
+            festerm_session::SessionLifecycle::Running
+        ));
+        // The pending client still owns the recovered model/permit. The
+        // server may already have retired PreparedSnapshot bytes and its
+        // codec permit after wire completion; frontend ADOPT is not its fence.
+        assert!(matches!(
+            client_budgets.reserve(Resource::Snapshot, 1),
+            Err(ContractError::Busy)
+        ));
+
+        // Install the actual native recovery, then assert BEFORE the only
+        // ADOPT call and before any HOST Resize. No snapshot encoder injection.
+        presented = pending.take_snapshot().unwrap();
+        assert_eq!(presented.dimensions(), Dimensions::new(384, 90).unwrap());
+        assert_eq!(presented.title(), "owned-wide-ready");
+        assert!(
+            presented.primary_screen() == expected.primary_screen(),
+            "primary screen contents/metadata must survive"
+        );
+        assert!(
+            presented.alternate_screen() == expected.alternate_screen(),
+            "alternate screen contents/metadata must survive"
+        );
+        assert_eq!(
+            presented.scrollback_stats().charged_bytes(),
+            expected.scrollback_stats().charged_bytes()
+        );
+        // LogicalLine equality includes ordered cells, wrapping/line metadata
+        // and charged accounting, rather than equating equal byte totals.
+        assert!(
+            presented.scrollback_lines().eq(expected.scrollback_lines()),
+            "retained logical history content/order/metadata must survive losslessly"
+        );
+        let still_running = festerm_sessiond::list_running_sessions_in(&fixture.root).unwrap();
+        assert_eq!(still_running.len(), 1);
+        assert_eq!(still_running[0].session.pid, native_pid);
+        assert_eq!(
+            still_running[0].session.created_at_unix_ms,
+            target.generation.get()
+        );
+        eprintln!(
+            "owned actual wide fixture root={} pid={} generation={} installed_before_adopt=384x90",
+            fixture.root.display(),
+            native_pid,
+            target.generation.get()
+        );
+        let mut terminal = pending
+            .adopt(&CancellationToken::new())
+            .await
+            .unwrap()
+            .spawn()
+            .unwrap();
+        let adopted = fixture.checkpoint(&lease_name, 4096);
+        assert!(adopted["pending"].is_null());
+        for field in ["native_pid", "generation", "grant"] {
+            assert_eq!(adopted[field], before[field], "after adopt {field}");
+        }
+        assert_eq!(
+            adopted["writer_epoch"].as_u64().unwrap(),
+            before["writer_epoch"]
+                .as_u64()
+                .unwrap()
+                .checked_add(1)
+                .unwrap(),
+            "one confirmed writer transition"
+        );
+        assert_eq!(
+            adopted["last_attachment"], expected_ticket,
+            "exact reserved ticket committed"
+        );
+        tokio::time::timeout(DEADLINE, async {
+            loop {
+                if let festerm_session::SessionLifecycle::Disconnected(error) = local.lifecycle() {
+                    assert_eq!(error.message(), festerm_sessiond::DISPLACED_REASON);
+                    break;
+                }
+                // Preserve the bounded existing event delivery path; no input,
+                // reconnect, replacement or output replay during observation.
+                match local.try_recv_event() {
+                    Ok(_) | Err(SessionTryReceiveError::Empty) => {}
+                    Err(SessionTryReceiveError::Closed) => {
+                        panic!("local event channel closed without displacement")
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("original local connection must observe confirmed displacement");
+        assert!(matches!(
+            local.try_send_input(b"must-not-replay\n"),
+            Err(festerm_session::SessionSendError::Closed { .. })
+        ));
+        assert_eq!(
+            local.metrics().input_bytes,
+            original_input_bytes,
+            "displaced input is never sent or replayed"
+        );
+        terminal.input(b"same-wide-generation\n").unwrap();
+        until(&mut terminal, b"wide-after:same-wide-generation").await;
+        terminal
+            .resize(TerminalSize::with_pixels(120, 40, 0, 0).unwrap())
+            .unwrap();
+        tokio::time::timeout(DEADLINE, async {
+            loop {
+                let frame = terminal.next_event().await.unwrap();
+                if frame.kind == RESIZED {
+                    assert_eq!(
+                        crate::wire::decode_size(&frame.bytes).unwrap(),
+                        TerminalSize::with_pixels(120, 40, 0, 0).unwrap()
+                    );
+                    break;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        detached(&mut terminal).await;
+        assert!(server.await.unwrap().is_ok());
+        drop((local, terminal, control));
+        assert!(control_server.await.unwrap().is_err());
+        let owned_root = fixture.root.clone();
+        drop(fixture); // Existing bounded RAII end + registry/lifecycle absence.
+        assert!(!owned_root.exists(), "owned fixture root must retire");
+        assert!(
+            !festerm_sessiond::process_alive(native_pid),
+            "owned native actor must retire"
+        );
+        eprintln!(
+            "owned actual wide cleanup root={} pid={} root_absent=true pid_absent=true",
+            owned_root.display(),
+            native_pid
+        );
+    }
+
     #[tokio::test]
     #[ignore = "requires explicitly built owned native helper and fixture child"]
     async fn native_compact_old_client_refusal_cancels_pending_takeover_and_preserves_writer() {
@@ -1024,8 +1575,12 @@ mod native_routes {
         let original_lease = before.clone();
         let observed_lease = lease_name.clone();
         let observed_budgets = budgets.clone();
-        let terminal_backend = native::NativeTerminal::new(fixture.control(), source)
-            .with_snapshot_encoder(move |terminal| {
+        // The old live/control route keeps its original policy source. This
+        // static candidate uses an exact independently verified copy, rather
+        // than racing the fixture's exclusive test mutex or retrying Attach.
+        let (_, _, codec_policy) = verified(&fixture.policy);
+        let terminal_backend = native::NativeTerminal::new(fixture.control(), codec_policy)
+            .with_snapshot_encoder(move |_terminal| {
                 assert_eq!(observed.fetch_add(1, Ordering::SeqCst), 0);
                 let directory = storage::private_directory(&root, false).unwrap();
                 let bytes =
@@ -1064,7 +1619,7 @@ mod native_routes {
                     )
                     .map_err(|_| std::io::Error::other("wide fixture encoding refused"))?
                 } else {
-                    compact_tests::encode_for_native_old_client_refusal(terminal)?
+                    assert_wide_resource_shape(&wide_fixture_model())
                 };
                 assert!(frame.len() <= HOST_SNAPSHOT_LIMIT);
                 assert_eq!(
@@ -1093,10 +1648,13 @@ mod native_routes {
             Arc::new(terminal_backend),
         )
         .await;
-        assert!(matches!(
-            refused,
-            Err(Error::Io(std::io::ErrorKind::InvalidData))
-        ));
+        match refused {
+            Err(Error::Io(std::io::ErrorKind::InvalidData)) => {}
+            Err(error) => {
+                panic!("old decoder must refuse codec payload with InvalidData; actual={error:?}")
+            }
+            Ok(_) => panic!("old decoder unexpectedly accepted incompatible codec payload"),
+        }
         assert!(tokio::time::timeout(DEADLINE, refused_server)
             .await
             .expect("refused old client must retire native route")

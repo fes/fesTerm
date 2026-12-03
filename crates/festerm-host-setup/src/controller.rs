@@ -17,7 +17,7 @@ use crate::{
     protected_state::Lease,
     services::{Observation, ProcessState, Services, TrustedStage},
 };
-use festerm_host_protocol::{Capabilities, ContractError};
+use festerm_host_protocol::{Capabilities, ContractError, SnapshotRecoveryProfile};
 use festerm_sessiond::{host_control::SessionControl, private_storage as storage};
 use festerm_tunnel_bridge::host_runtime::HostRuntime;
 use serde::{Deserialize, Serialize};
@@ -1421,7 +1421,12 @@ async fn run_admitted(
         };
         let runtime_policy = policy.clone();
         let preparing = tokio::task::spawn_blocking(move || {
-            HostRuntime::new(sessions, runtime_policy).with_filesystem(files)
+            HostRuntime::new_with_recovery_profile(
+                sessions,
+                runtime_policy,
+                SnapshotRecoveryProfile::Compact32,
+            )
+            .with_filesystem(files)
         });
         tokio::select! { biased;
             _ = cancel.cancelled() => return Ok(()),
@@ -1431,7 +1436,11 @@ async fn run_admitted(
             }
         }
     } else {
-        HostRuntime::new(sessions, policy.clone())
+        HostRuntime::new_with_recovery_profile(
+            sessions,
+            policy.clone(),
+            SnapshotRecoveryProfile::Compact32,
+        )
     };
     let host = RunningHost {
         store: &store,

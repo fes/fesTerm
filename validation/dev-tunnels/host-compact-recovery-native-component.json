@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "status": "scoped-native-component-passed",
+  "date": "2026-12-03",
+  "aggregate_evidence_sha256": "03e0d76a230b7be4be5c900323455ea3dfbdd174b0876f0f1515d710054adc69",
+  "scope": "Owned local native HOST protocol/component model, before production composition changes. Not GUI rendering, physical mobile, RSS or release qualification.",
+  "cases": [
+    {
+      "case": "old-decoder FF refusal",
+      "binary_sha256": "e61affdde03e0611a4c9f0c9d3cd2c62f84039cfa735b0b8cb9e1c12055fc6bf",
+      "test_source_sha256": "68f740f9f78c37e89c2de635c918e83536c5bc88ece7a6e33404989937706695",
+      "raw_sha256": "51631bc38ca6f1f3dcef003705c7eed393c00fbbf0025baf825a9c332548ca9e",
+      "result": "1 passed; synthetic styled 384-column/512KiB-history model, production encoder, real pending reservation cancelled; original writer continues."
+    },
+    {
+      "case": "old-decoder sparse-wide refusal",
+      "binary_sha256": "e61affdde03e0611a4c9f0c9d3cd2c62f84039cfa735b0b8cb9e1c12055fc6bf",
+      "test_source_sha256": "68f740f9f78c37e89c2de635c918e83536c5bc88ece7a6e33404989937706695",
+      "raw_sha256": "880fd7ec3f3a62b3aefce07b05d6eb4f98a895562cf55b983558192baa696aba",
+      "result": "1 passed; synthetic sparse 384x2 unchanged legacy bytes, real reservation cancelled on old geometry refusal; original writer continues."
+    },
+    {
+      "case": "actual 384x90 native handoff",
+      "binary_sha256": "aef60f595caa0dc12d51568352a789e01837b2ffc2dab7f304089a8022b4265b",
+      "test_source_sha256": "31b65d89e62aca7b64acfa12291a9b7ae3c40b18f4bf986b0d6e4af474438617",
+      "raw_sha256": "24fc504be08ee7884fcdf64eb90295c61d6065f45a4c346e02707cfc1de2f746",
+      "result": "1 passed; actual child PTY output, both styled screens and full ordered retained history installed in owned component frontend before ADOPT/Resize; same native PID/generation/grant, exact ticket, one writer transition, old local displacement/no replay, fresh I/O and later allowed 120x40 Resize."
+    }
+  ],
+  "actual_native_history": {
+    "configured_bytes": 4096,
+    "retained_charged_bytes": 3648,
+    "retained_logical_lines": 4,
+    "retained_physical_rows": 4,
+    "qualification": "Short hard-broken child lines under unchanged native HOST Create policy; not native512KiB/8MiB history coverage."
+  },
+  "actual_presented_model_resources": {
+    "native_bincode_with_prelude_bytes": 2700193,
+    "HOST_JSON_with_semantics_bytes": 14391232,
+    "production_encoded_compact_bytes": 153949,
+    "estimated_storage_bytes": 12189120,
+    "qualification": "Encoding facts from actual presented model; not raw network capture or RSS quota."
+  },
+  "helper_sha256": "5e6c66a1d3cd81c9d9271507580983e1cbf093eadcd762f4199431e9b055c351",
+  "child_sha256": "116e9422d8ff66e3991e0cdc7ececbc47e33129fb1ced600aecca14546157d47",
+  "cleanup": "Each owned root/PID absent, all pre-existing actors preserved by PID/birth/path, no new actors/roots, qualified lease removed.",
+  "retained_initial_failures": [
+    {
+      "raw_sha256": "5b3da292edb10e92458ea48bfeedd9d97dc89695880ed9d5120aa0f4330c0bc6",
+      "scope": "Pre-codec shared test-policy mutex Busy; static per-route exact policy copies isolate codec fixture, not production Busy/revocation qualification."
+    },
+    {
+      "raw_sha256": "58b05542f885030d669f8d408ae2a46f8d8612ec345a8c476ab00d6be5cbccab",
+      "scope": "Pre-HOST local resize wait; absent-vs-zero pixel equality fixed in fixture, original raw had no acknowledgement observation."
+    },
+    {
+      "raw_sha256": "d3b15db15caec5957df7a99c789ab45a551ebdfb0d97d46ab7c187adf10cc557",
+      "scope": "Pre-HOST retained history zero; long wrapped line replaced with short hard-broken fixture output at unchanged4KiB policy."
+    }
+  ],
+  "remaining": [
+    "Production composition review and fresh CI",
+    "Actual desktop GUI and mobile rendering/layout",
+    "Release-like CPU/RSS/old-new-model/GPU overlap and larger native history envelopes",
+    "Physical mobile unavailable; no acceptance waiver",
+    "Full #1013 and combined-release acceptance"
+  ]
+}

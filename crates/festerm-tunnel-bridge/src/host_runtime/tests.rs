@@ -12,6 +12,76 @@ use festerm_tunnel_client::host_control::{Binding, ControlClient};
 use russh::keys::{Algorithm, HashAlg, PrivateKey};
 use std::path::PathBuf;
 
+#[test]
+fn runtime_recovery_constructor_preserves_default_and_one_domain_through_files_preparation() {
+    let fixture = Fixture::new();
+    let legacy_client = fixture.runtime.budgets.admit_client().unwrap();
+    assert_eq!(
+        legacy_client.reserve_snapshot().unwrap().recovery_profile(),
+        SnapshotRecoveryProfile::Legacy8
+    );
+    for with_files in [false, true] {
+        let sessions =
+            SessionControl::with_helper(&fixture.root, &std::env::current_exe().unwrap()).unwrap();
+        let runtime = HostRuntime::new_with_recovery_profile(
+            sessions,
+            fixture.source.clone(),
+            SnapshotRecoveryProfile::Compact32,
+        );
+        let alias = runtime.budgets.clone();
+        let control = ConnectionPermit::reserve(&alias).unwrap();
+        let snapshot = control.budgets().reserve_snapshot().unwrap();
+        assert_eq!(
+            snapshot.recovery_profile(),
+            SnapshotRecoveryProfile::Compact32
+        );
+        let root = fixture.root.join(if with_files {
+            "compact-files"
+        } else {
+            "compact-no-files"
+        });
+        std::fs::create_dir(&root).unwrap();
+        let runtime = runtime
+            .with_filesystem(crate::file_protocol::HostPolicy {
+                scope: crate::file_protocol::HostScope {
+                    host: fixture.policy.host.host.clone(),
+                    installation: fixture.approved.installation.clone().try_into().unwrap(),
+                    epoch: "1".into(),
+                },
+                filesystem: with_files.then_some(crate::file_protocol::Policy {
+                    start_in: None,
+                    locations: None,
+                    delete: false,
+                    root,
+                    write: false,
+                }),
+            })
+            .unwrap();
+        assert_eq!(runtime.filesystem.is_some(), with_files);
+        let terminal = ConnectionPermit::reserve(&runtime.budgets).unwrap();
+        let files = ConnectionPermit::reserve(&alias).unwrap();
+        assert!(matches!(
+            terminal.budgets().reserve_snapshot(),
+            Err(ContractError::Busy)
+        ));
+        assert!(matches!(
+            files.budgets().reserve_snapshot(),
+            Err(ContractError::Busy)
+        ));
+        drop(control); // The actual snapshot still retains its client charge.
+        let last = ConnectionPermit::reserve(&runtime.budgets).unwrap();
+        assert!(matches!(
+            ConnectionPermit::reserve(&alias),
+            Err(ContractError::Busy)
+        ));
+        drop(snapshot);
+        let next = files.budgets().reserve_snapshot().unwrap();
+        assert_eq!(next.recovery_profile(), SnapshotRecoveryProfile::Compact32);
+        drop((next, terminal, files, last));
+        assert!(ConnectionPermit::reserve(&runtime.budgets).is_ok());
+    }
+}
+
 #[tokio::test]
 async fn ordinary_request_is_denied_without_legacy_owner_challenge_or_rpc_authority() {
     let fixture = Fixture::new();
