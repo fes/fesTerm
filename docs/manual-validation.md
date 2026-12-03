@@ -8876,3 +8876,15 @@ macOS developer-tooling components, not a product GUI edge or proof of
 supervisor liveness. Production/unmarked builds and other OSs bypass the guard.
 The recorded duplicate-frontend incident does not attribute every reported
 local disconnect or change explicit session takeover policy.
+
+
+### Launcher profile selection and recent order
+
+For LAUNCH-07/14/15, single-click a saved profile below a more recently used
+profile. Verify that selection changes but Last Used and row order remain
+unchanged. Start it with double-click, Enter or the row-menu Connect action;
+only that connection attempt may update Last Used and recent order. Repeat
+with keyboard navigation and with both name and recent sorting. The separate
+Profiles management surface retains single-click Edit. The deterministic UI
+regression checks actual row geometry, stored timestamps and dispatch; native
+mouse/keyboard acceptance remains separate.

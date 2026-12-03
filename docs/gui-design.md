@@ -417,7 +417,10 @@ Profiles…** (`AppCommand::OpenProfiles`) and a primary **New Profile** menu
 whose Local Shell, SSH, SFTP, and Serial entries dispatch
 `AppCommand::CreateProfile` with the selected kind.
 
-Each saved-profile row launches its normal profile command when activated:
+A single click selects a saved-profile row without launching it, changing
+Last Used, or moving it in recently-used order. Double-clicking the row,
+pressing Enter on the selected row, or choosing Connect starts its connection
+attempt and records Last Used. Each activated profile uses its normal command:
 local, SSH, SFTP, and serial profiles dispatch their corresponding
 `StartConfigured*Profile` command. The row's `⋮` overflow control and a
 right-click anywhere on the row open the same menu. **Connect** dispatches the

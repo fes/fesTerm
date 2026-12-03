@@ -3409,15 +3409,16 @@ fn show_profile_row(
         action = show_profile_row_menu(ui, item, menu_kind).or(action.take());
     });
 
-    if response.clicked() {
-        // Activating a row means different things on the two surfaces it
-        // appears on: the Launcher exists to start sessions, while the
-        // Profiles tab exists to manage them. Connecting from Profiles
-        // stays available from the row menu.
-        action = Some(match menu_kind {
-            ProfileTableMenu::Launcher => ProfileTableAction::Connect,
-            ProfileTableMenu::Profiles => ProfileTableAction::Edit,
-        });
+    match menu_kind {
+        // A single click selects a Launcher row without starting a connection
+        // or recording profile usage. Enter and the menu also offer Connect.
+        ProfileTableMenu::Launcher if response.double_clicked() => {
+            action = Some(ProfileTableAction::Connect);
+        }
+        ProfileTableMenu::Profiles if response.clicked() => {
+            action = Some(ProfileTableAction::Edit);
+        }
+        _ => {}
     }
 
     ProfileTableRowResponse { response, action }
@@ -4736,9 +4737,9 @@ fn show_saved_profiles_panel(
                             inner,
                             ProfileTableOptions::launcher(width),
                         );
-                        let selected = state.selected;
+                        let mut selected = state.selected;
                         let search_is_empty = state.profile_search.trim().is_empty();
-                        let rows = |ui: &mut Ui, command: &mut Option<AppCommand>| {
+                        let mut rows = |ui: &mut Ui, command: &mut Option<AppCommand>| {
                             if order.is_empty() {
                                 ui.add_space(12.0);
                                 ui.horizontal(|ui| {
@@ -4765,6 +4766,9 @@ fn show_saved_profiles_panel(
                                     ProfileTableOptions::launcher(width),
                                     ProfileTableMenu::Launcher,
                                 );
+                                if row.response.clicked() {
+                                    selected = *index;
+                                }
                                 if let Some(action) = row.action {
                                     *command = Some(match action {
                                         ProfileTableAction::Connect => item.connect_command(),
@@ -4813,6 +4817,7 @@ fn show_saved_profiles_panel(
                                 ui.add_space(LAUNCHER_FOOTER_GAP);
                             }
                         }
+                        state.selected = selected;
                         ui.horizontal(|ui| {
                             ui.add_space(LAUNCHER_PANEL_PADDING);
                             if launcher_button(ui, Icon::Settings, "Manage Profiles…", None, false)
@@ -6838,6 +6843,15 @@ mod tests {
         let mut harness = harness_with_profiles(vec![profile]);
         harness.run();
 
+        // The harness defaults to 250 ms per event; pin click times to
+        // model a real double-click within egui's activation interval.
+        harness.input_mut().time = Some(10.0);
+        harness
+            .get_by_label("build — SSH · ssh.example.test")
+            .click();
+        harness.run();
+        assert!(harness.state().command.is_none());
+        harness.input_mut().time = Some(10.1);
         harness
             .get_by_label("build — SSH · ssh.example.test")
             .click();
@@ -7550,6 +7564,57 @@ mod tests {
     }
 
     #[test]
+    fn selecting_a_saved_profile_preserves_last_used_and_order_until_connect() {
+        let profiles = vec![
+            Profile::local("alpha", "cargo", Vec::new(), None).unwrap(),
+            Profile::local("beta", "npm", Vec::new(), None).unwrap(),
+        ];
+        let mut harness = harness_with_profiles(profiles);
+        harness.state_mut().configuration = harness
+            .state()
+            .configuration
+            .with_profile_last_used("alpha", 100)
+            .unwrap()
+            .with_profile_last_used("beta", 200)
+            .unwrap();
+        harness.run();
+        let alpha = "alpha — Local · cargo";
+        let beta = "beta — Local · npm";
+        let alpha_rect = harness.get_by_label(alpha).rect();
+        let beta_rect = harness.get_by_label(beta).rect();
+        assert!(beta_rect.top() < alpha_rect.top());
+
+        harness.get_by_label(alpha).click();
+        harness.run();
+        assert!(
+            harness.state().command.is_none(),
+            "selection must not dispatch a launch or trigger profile usage persistence"
+        );
+        assert_eq!(
+            harness.state().configuration.profile_last_used("alpha"),
+            Some(100)
+        );
+        assert_eq!(
+            harness.state().configuration.profile_last_used("beta"),
+            Some(200)
+        );
+        assert_eq!(harness.get_by_label(alpha).rect(), alpha_rect);
+        assert_eq!(harness.get_by_label(beta).rect(), beta_rect);
+
+        harness.key_press(egui::Key::Enter);
+        harness.run();
+        assert_eq!(
+            harness
+                .state()
+                .command
+                .as_ref()
+                .and_then(AppCommand::launched_profile_id),
+            Some("alpha"),
+            "Connect must launch the clicked selection and permit the normal usage stamp"
+        );
+    }
+
+    #[test]
     fn saved_ssh_profile_appears_as_a_launcher_card_without_password_ui() {
         let profiles = vec![Profile::ssh(
             "production",
@@ -8022,7 +8087,7 @@ mod tests {
                 Some(AppCommand::StartConfiguredLocalProfile { ref profile_id })
                     if profile_id == "development"
             ),
-            "the row menu's Connect entry must take the same path as clicking the row"
+            "the row menu's Connect entry must take the same path as double-clicking the row"
         );
     }
 
@@ -8127,6 +8192,15 @@ mod tests {
         .expect("SSH profile accepts an opaque reference");
         let mut harness = harness_with_profiles(vec![profile]);
         harness.run();
+        // The harness defaults to 250 ms per event; pin click times to
+        // model a real double-click within egui's activation interval.
+        harness.input_mut().time = Some(10.0);
+        harness
+            .get_by_label("production — SSH · ssh.example.test")
+            .click();
+        harness.run();
+        assert!(harness.state().command.is_none());
+        harness.input_mut().time = Some(10.1);
         harness
             .get_by_label("production — SSH · ssh.example.test")
             .click();

@@ -2384,7 +2384,8 @@
         "launcher_marks_keep_the_mockups_relative_widths_at_card_and_row_sizes",
         "source_strokes_scale_at_card_and_profile_row_sizes",
         "remote_globe_overlay_matches_the_complete_ssh_mark",
-        "serial_mark_has_two_staggered_rows_of_nine_filled_pins"
+        "serial_mark_has_two_staggered_rows_of_nine_filled_pins",
+        "selecting_a_saved_profile_preserves_last_used_and_order_until_connect"
       ],
       "manual_scenarios": [
         "AS-01",
@@ -2537,7 +2538,8 @@
       ],
       "automated_tests": [
         "searching_saved_profiles_filters_the_table_without_dispatching_a_command",
-        "the_sort_toggle_switches_between_last_used_and_name_without_dispatching"
+        "the_sort_toggle_switches_between_last_used_and_name_without_dispatching",
+        "selecting_a_saved_profile_preserves_last_used_and_order_until_connect"
       ],
       "manual_scenarios": [],
       "status": "automated"

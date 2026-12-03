@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "46470e7e10ac9f58f89b948f362962a4dd2d8b3d58e6b4e770c80e9cd7297b4a"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "200710071b0c1b0ff73fb27566f441e7d5d2c39e13e1ebb76cb07161f2e51e9a"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the app-level command pipeline, tab lifecycle decisions, and the input gates that decide whether terminal actions, editor commands, or overlays may run.
+This domain owns the app-level command pipeline, tab lifecycle decisions, and the keyboard/overlay gates that decide which actions may run.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -12,13 +12,13 @@ Canonical docs: [docs/application-command-model.md](../../docs/application-comma
 
 Use for: Which app intent is the canonical mutation path for widgets, menus, and shortcuts?
 
-- [`AppCommand`](../../app/festerm/src/tabs.rs) — canonical app intent emitted by menus, chips, and shortcuts
-- [`dispatch`](../../app/festerm/src/tabs.rs) — single mutation handoff from commands into tab and session state
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — canonical action emitted by launcher, chips, and shortcuts
+- [`dispatch`](../../app/festerm/src/tabs.rs) — single mutation handoff from command into tab and session state
 - [`AppState`](../../app/festerm/src/tabs.rs) — window-owned tab stack, active tab, and activation history
 
 Evidence:
 - [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — close path prefers opener history over neighbor fallback
-- [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — fallback picks the left neighbor when activation history is empty
+- [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — fallback selects the left neighbor when history is empty
 
 Caveats:
 - Widgets do not own tab policy.
@@ -29,7 +29,7 @@ Caveats:
 
 Use for: When a tab closes, which tab should become active without violating opener history or singleton rules?
 
-- [`AppState`](../../app/festerm/src/tabs.rs) — stores the live tab stack, active tab, and activation history
+- [`AppState`](../../app/festerm/src/tabs.rs) — stores live tabs, active tab, and activation history
 - [`close`](../../app/festerm/src/tabs.rs) — removes the tab, resolves the next target, and reopens launcher if empty
 
 Evidence:
