@@ -106,7 +106,7 @@ pub fn prepare(root: &Path, generation: &str) -> io::Result<Option<SocketDirecto
         .and_then(Path::file_name)
         .ok_or_else(invalid)?
         .to_owned();
-    let directory = festerm_unix_security::create_runtime_directory(&base, Path::new(&name))?;
+    let directory = festerm_unix_security::create_private_directory(&base, Path::new(&name))?;
     let owned = SocketDirectory {
         base,
         directory,
@@ -120,7 +120,7 @@ impl Drop for SocketDirectory {
     fn drop(&mut self) {
         // Never unlink a socket or another entry. Normal cleanup reports
         // errors; unwind can only retire this same empty owned child.
-        let _ = festerm_unix_security::remove_empty_runtime_directory(
+        let _ = festerm_unix_security::remove_empty_private_directory(
             &self.base,
             Path::new(&self.name),
             &self.directory,
@@ -181,7 +181,7 @@ pub fn cleanup_short(
     if socket_owned {
         crate::private_storage::remove_private_socket(&directory, Path::new("s"))?;
     }
-    festerm_unix_security::remove_empty_runtime_directory(&base, Path::new(name), &directory)?;
+    festerm_unix_security::remove_empty_private_directory(&base, Path::new(name), &directory)?;
     base.sync_all()?;
     Ok(true)
 }
