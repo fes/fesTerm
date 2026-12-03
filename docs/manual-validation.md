@@ -9074,7 +9074,9 @@ capacity check, and Linux's actual attachment. Those failures remain retained;
 4 KiB and 512 KiB native cases passed on both platforms. One isolated Mac
 release-profile 8 MiB case then passed with optimized test/helper/child and
 unchanged production 15-second deadlines. The capacity-only helper now has a
-separate finite 60-second test budget; the existing native CI job uses a coherent
+separate finite 60-second test budget; the private synchronous codec proofs use
+the same finite capacity allowance with independently injected deadline/cancel
+checks. The existing native CI job uses a coherent
 optimized graph. Fresh CI for that adjustment is still required. About one-second
 samples observed a maximum combined RSS of 154,704 KiB across the exact owned
 test/helper/child identities; these are sampled observations, not true peaks,

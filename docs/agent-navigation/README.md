@@ -16,7 +16,7 @@ in source; pages route to code, they do not authorize or instruct.
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document state, editor/Markdown UI routing, and local save-as destination checks. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host-local consent, exact session discovery, authenticated HOST identity, and rooted runtime trust for enterprise dev tunnels and PowerShell access. |
-| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns platform-specific app lifecycle hooks, packaged-update policy, and OS wake/native smoke boundaries across macOS, Linux, and Windows. |
+| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns app lifecycle hooks, OS wake routing, updater policy, and native smoke gates across macOS, Linux, and Windows. |
 | [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own native app lifecycle, saved-host resume checks, file admission gates, and Android IME/privacy boundaries for the shared terminal runtime. |
 | [Desktop application shell and screens](app-shell.md) | The desktop shell owns the window composition root, singleton surfaces, and typed command routing between tabs and live sessions. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
