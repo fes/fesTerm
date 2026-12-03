@@ -1386,7 +1386,12 @@ impl FesTermApp {
         let Some(pending) = self.overlays.pending_native_takeover.as_ref().cloned() else {
             return;
         };
+        let take_back = matches!(&pending.selection, NativeTakeoverSelection::OriginalView(_));
         let (name, pid, generation) = match &pending.selection {
+            NativeTakeoverSelection::OriginalView(review) => {
+                let target = review.target.identity();
+                (target.name.clone(), target.pid, target.created_at_unix_ms)
+            }
             NativeTakeoverSelection::Discovered(session) => (
                 session.display_name(),
                 session.pid,
@@ -1406,13 +1411,21 @@ impl FesTermApp {
             |ui| {
                 prepare_confirmation(ui, context, 440.0);
                 confirmation_body(ui, |ui| {
-                    ui.heading("Take over native session?");
+                    ui.heading(if take_back {
+                        "Take back session?"
+                    } else {
+                        "Take over native session?"
+                    });
                     ui.add_space(6.0);
-                    ui.label(format!(
-                        "Take over '{name}' (PID {pid}, generation {generation})? \
-                         Any current local or remote client will be disconnected. \
-                         The shell continues running; no replacement is started."
-                    ));
+                    if take_back {
+                        ui.label(format!("Move '{name}' here? The other client disconnects; your programs keep running."));
+                    } else {
+                        ui.label(format!(
+                            "Take over '{name}' (PID {pid}, generation {generation})? \
+                             Any current local or remote client will be disconnected. \
+                             The shell continues running; no replacement is started."
+                        ));
+                    }
                 });
                 ui.add_space(12.0);
                 ui.horizontal_wrapped(|ui| {
@@ -1421,9 +1434,16 @@ impl FesTermApp {
                         cancel_button.request_focus();
                     }
                     cancel |= cancel_button.clicked();
-                    confirm =
-                        dialog_action(ui, ActionButtonRole::DangerOutline, "Take over session")
-                            .clicked();
+                    confirm = dialog_action(
+                        ui,
+                        ActionButtonRole::DangerOutline,
+                        if take_back {
+                            "Take back"
+                        } else {
+                            "Take over session"
+                        },
+                    )
+                    .clicked();
                 });
             },
         );
@@ -1435,6 +1455,11 @@ impl FesTermApp {
         } else if confirm {
             self.overlays.pending_native_takeover = None;
             match pending.selection {
+                NativeTakeoverSelection::OriginalView(review) => {
+                    if let Err(message) = self.state.confirm_local_take_back(&review) {
+                        self.secure_storage_feedback = Some(message);
+                    }
+                }
                 NativeTakeoverSelection::Discovered(session) => self
                     .state
                     .dispatch(AppCommand::TakeOverDiscoveredSession { session }, context),

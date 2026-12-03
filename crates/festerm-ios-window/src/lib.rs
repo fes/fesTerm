@@ -22,7 +22,7 @@ pub use background_transfer::{
     BackgroundTransferCapability, BackgroundTransferStop, BackgroundTransferTask,
     PendingBackgroundTransferTask,
 };
-pub use shell_background::ShellBackgroundTask;
+pub use shell_background::{ShellBackgroundFailure, ShellBackgroundStop, ShellBackgroundTask};
 mod field;
 pub use field::{FieldDocument, FieldInput, FieldKey, FieldModel, FieldSync};
 mod dictation;

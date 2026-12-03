@@ -1,6 +1,303 @@
 use super::*;
 use festerm_sessiond::private_storage as storage;
 
+// A thread-local OS-known-folder substitute, never a process environment change.
+// The old Enable path ignores it; the first-setup regression fails in storage.
+thread_local! {
+    static WINDOWS_LOCAL_DATA: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(super) fn windows_local_data() -> Option<PathBuf> {
+    WINDOWS_LOCAL_DATA.with_borrow(Clone::clone)
+}
+
+fn with_windows_local_data<T>(base: &Path, operation: impl FnOnce() -> T) -> T {
+    struct Reset(Option<PathBuf>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            WINDOWS_LOCAL_DATA.with_borrow_mut(|slot| *slot = self.0.take());
+        }
+    }
+    let previous = WINDOWS_LOCAL_DATA.with_borrow_mut(|slot| slot.replace(base.to_path_buf()));
+    let _reset = Reset(previous);
+    operation()
+}
+
+#[test]
+fn desktop_remote_access_first_enable_initializes_missing_windows_app_data_parents() {
+    let local = storage::private_test_directory();
+    let state = local
+        .path()
+        .join("fes/fesTerm/data/remote-access-desktop-v1");
+    assert!(!local.path().join("fes").exists());
+    let published = std::cell::Cell::new(false);
+    let mut work = request(&state, Operation::Enable, Scope::Absent);
+    work.draft.account = "42".into();
+    let result = with_windows_local_data(local.path(), || {
+        assert_eq!(windows_local_data().as_deref(), Some(local.path()));
+        Native.execute_with(
+            work,
+            &CancellationToken::new(),
+            mpsc::sync_channel(1).0,
+            |_, _| Ok(()),
+            |_, cache| {
+                published.set(true);
+                assert_eq!(cache, state.join("signed-release-cache"));
+                // Stop before any cache publication, native service or vault work.
+                Err(Failure::PlatformPrerequisite)
+            },
+        )
+    });
+    assert!(
+        published.get(),
+        "first Enable must pass fresh local storage initialization; storage_failure={:?}",
+        result.as_ref().err()
+    );
+    let report = result.unwrap();
+    assert_eq!(report.failure, Some(Failure::PlatformPrerequisite));
+    let Scope::Present(snapshot) = report.scope else {
+        panic!("fresh Disabled installation must be observed")
+    };
+    assert_eq!(snapshot.phase, Phase::Disabled);
+    assert!(snapshot.binding.is_none() && snapshot.pending_ticket().is_none());
+    for name in ["fes", "fes/fesTerm", "fes/fesTerm/data"] {
+        drop(storage::private_directory(&local.path().join(name), false).unwrap());
+    }
+    for name in [
+        "signed-release-cache",
+        "native-service.json",
+        "owner-enrollment.json",
+        "host-cloud.json",
+        "daemon",
+    ] {
+        assert!(!state.join(name).exists(), "{name}");
+    }
+}
+
+fn refused_first_windows_enable(local: &Path, state: &Path) -> Failure {
+    let mut work = request(state, Operation::Enable, Scope::Absent);
+    work.draft.account = "42".into();
+    with_windows_local_data(local, || {
+        Native
+            .execute_with(
+                work,
+                &CancellationToken::new(),
+                mpsc::sync_channel(1).0,
+                |_, _| Ok(()),
+                |_, _| panic!("refused parent or installation cannot publish or invoke a service"),
+            )
+            .err()
+            .expect("unsafe or foreign first setup must refuse")
+    })
+}
+
+#[test]
+fn desktop_remote_access_first_enable_never_creates_os_parent_or_custom_ancestry() {
+    let fixture = storage::private_test_directory();
+    let missing_os = fixture.path().join("missing-LocalAppData");
+    let state = missing_os.join("fes/fesTerm/data/remote-access-desktop-v1");
+    assert_eq!(
+        refused_first_windows_enable(&missing_os, &state),
+        Failure::PrivateStorage
+    );
+    assert!(
+        !missing_os.exists(),
+        "OS-owned anchor is not application initialization scope"
+    );
+    let custom = fixture.path().join("other-app/remote-access-desktop-v1");
+    assert_eq!(
+        refused_first_windows_enable(fixture.path(), &custom),
+        Failure::PrivateStorage
+    );
+    assert!(!fixture.path().join("fes").exists());
+    assert!(!fixture.path().join("other-app").exists());
+}
+
+#[test]
+fn desktop_remote_access_first_enable_preserves_foreign_recordless_and_corrupt_state() {
+    for state_kind in ["headless", "recordless", "corrupt"] {
+        let local = storage::private_test_directory();
+        let state = local
+            .path()
+            .join("fes/fesTerm/data/remote-access-desktop-v1");
+        let parents = windows_default_state_parents(&state, local.path()).unwrap();
+        if state_kind == "recordless" {
+            drop(storage::private_directory(&state, true).unwrap());
+        } else {
+            let store = Store::create(
+                &state,
+                if state_kind == "headless" {
+                    Origin::Headless
+                } else {
+                    Origin::Desktop
+                },
+                Draft::default().settings().unwrap(),
+            )
+            .unwrap();
+            drop(store);
+            if state_kind == "corrupt" {
+                std::fs::write(state.join("host-lifecycle.json"), b"{").unwrap();
+            }
+        }
+        let before = std::fs::read(state.join("host-lifecycle.json")).ok();
+        assert_eq!(
+            refused_first_windows_enable(local.path(), &state),
+            Failure::PrivateStorage
+        );
+        assert_eq!(
+            std::fs::read(state.join("host-lifecycle.json")).ok(),
+            before
+        );
+        for name in [
+            "signed-release-cache",
+            "native-service.json",
+            "owner-enrollment.json",
+            "daemon",
+        ] {
+            assert!(!state.join(name).exists());
+        }
+        drop(parents);
+    }
+}
+
+#[test]
+fn desktop_remote_access_first_enable_cancel_and_file_parent_have_no_effects() {
+    let local = storage::private_test_directory();
+    let state = local
+        .path()
+        .join("fes/fesTerm/data/remote-access-desktop-v1");
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    let result = with_windows_local_data(local.path(), || {
+        Native.execute_with(
+            request(&state, Operation::Enable, Scope::Absent),
+            &cancel,
+            mpsc::sync_channel(1).0,
+            |_, _| -> Result<(), Failure> { panic!("cancel cannot acquire") },
+            |_, _| panic!("cancel cannot publish"),
+        )
+    });
+    assert!(matches!(result, Err(Failure::Cancelled)));
+    assert!(!local.path().join("fes").exists());
+    std::fs::write(local.path().join("fes"), b"retained-original").unwrap();
+    assert_eq!(
+        refused_first_windows_enable(local.path(), &state),
+        Failure::PrivateStorage
+    );
+    assert_eq!(
+        std::fs::read(local.path().join("fes")).unwrap(),
+        b"retained-original"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn desktop_remote_access_first_enable_refuses_unsafe_or_linked_parent_without_repair() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    for linked in [false, true] {
+        let local = storage::private_test_directory();
+        let outside = storage::private_test_directory();
+        let parent = local.path().join("fes");
+        if linked {
+            symlink(outside.path(), &parent).unwrap();
+        } else {
+            std::fs::create_dir(&parent).unwrap();
+            std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o777)).unwrap();
+        }
+        let state = local
+            .path()
+            .join("fes/fesTerm/data/remote-access-desktop-v1");
+        assert_eq!(
+            refused_first_windows_enable(local.path(), &state),
+            Failure::PrivateStorage
+        );
+        assert!(!outside.path().join("fesTerm").exists());
+        if linked {
+            assert!(std::fs::symlink_metadata(&parent)
+                .unwrap()
+                .file_type()
+                .is_symlink());
+        } else {
+            assert_eq!(
+                std::fs::metadata(&parent).unwrap().permissions().mode() & 0o777,
+                0o777
+            );
+            assert!(!parent.join("fesTerm").exists());
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn desktop_remote_access_first_enable_windows_layout_matches_known_folders() {
+    let base = directories::BaseDirs::new().unwrap();
+    assert_eq!(
+        Controller::state_root().unwrap(),
+        base.data_local_dir()
+            .join("fes/fesTerm/data/remote-access-desktop-v1")
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn desktop_remote_access_first_enable_windows_refuses_unsafe_native_parent_dacl() {
+    let local = storage::private_test_directory();
+    let parent = local.path().join("fes");
+    drop(storage::private_directory(&parent, true).unwrap());
+    // Modify only this fresh disposable fixture. No token/OS policy changes,
+    // administrator requirement, inheritance reset or production path is used.
+    let tool = festerm_windows_security::system_directory()
+        .unwrap()
+        .join("icacls.exe");
+    let acl = |grant: bool| {
+        use std::process::{Command, Stdio};
+        let mut command = Command::new(&tool);
+        command.arg(&parent);
+        if grant {
+            command.args(["/grant", "*S-1-1-0:(F)"]);
+        }
+        let mut child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            if child.try_wait().unwrap().is_some() {
+                break;
+            }
+            if std::time::Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("owned fixture ACL operation exceeded deadline");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let output = child.wait_with_output().unwrap();
+        assert!(output.stdout.len() + output.stderr.len() < 8192);
+        output
+    };
+    let changed = acl(true);
+    assert!(
+        changed.status.success(),
+        "fixture ACL must actually become unsafe"
+    );
+    let before = acl(false);
+    assert!(before.status.success());
+    let state = parent.join("fesTerm/data/remote-access-desktop-v1");
+    assert_eq!(
+        refused_first_windows_enable(local.path(), &state),
+        Failure::PrivateStorage
+    );
+    let after = acl(false);
+    assert!(after.status.success());
+    assert_eq!(
+        after.stdout, before.stdout,
+        "refusal must not repair the unsafe DACL"
+    );
+    assert!(!parent.join("fesTerm").exists());
+}
+
 fn request(root: &Path, operation: Operation, expected: Scope) -> Request {
     Request {
         operation,

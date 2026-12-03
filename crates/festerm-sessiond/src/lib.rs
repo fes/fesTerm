@@ -1863,6 +1863,24 @@ impl PersistentSession {
     /// the previous transport are discarded, and input is rejected while the
     /// connection is being established.
     pub fn try_reconnect(&self) -> Result<(), PersistentSessionError> {
+        self.try_reconnect_selected(None)
+    }
+
+    /// One explicitly confirmed take-back of this displaced local attachment.
+    /// The exact connected provenance is required; no discovery by name, shell
+    /// creation or persistent change to ordinary reconnect policy is permitted.
+    /// Read-only occupied-generation validation runs on the reconnect worker.
+    pub fn try_take_back(
+        &self,
+        expected: &LocalSessionTarget,
+    ) -> Result<(), PersistentSessionError> {
+        self.try_reconnect_selected(Some(expected.clone()))
+    }
+
+    fn try_reconnect_selected(
+        &self,
+        take_back: Option<LocalSessionTarget>,
+    ) -> Result<(), PersistentSessionError> {
         let mut worker = self
             .worker
             .lock()
@@ -1871,6 +1889,16 @@ impl PersistentSession {
             return Err(PersistentSessionError::new(
                 "persistent session is not available for reconnect",
             ));
+        }
+        if let Some(expected) = &take_back {
+            if self.local_session_target().as_ref() != Some(expected)
+                || !matches!(self.lifecycle(), SessionLifecycle::Disconnected(error)
+                    if error.message() == DISPLACED_REASON)
+            {
+                return Err(PersistentSessionError::new(
+                    "The displaced local session changed. No client was disconnected.",
+                ));
+            }
         }
         let reconnector = Arc::clone(self.reconnector.as_ref().expect("named session"));
         let drop_pending_events = *self
@@ -1933,7 +1961,11 @@ impl PersistentSession {
                     return;
                 }
                 shared.set_lifecycle(SessionLifecycle::Starting);
-                let connection = reconnector(&shared.cancelled);
+                let connection = if let Some(target) = take_back {
+                    connect_local_take_back(&target, &shared.cancelled, drop_pending_events)
+                } else {
+                    reconnector(&shared.cancelled)
+                };
                 if shared.cancelled.load(Ordering::Acquire) {
                     finish_cancelled_reconnect(&shared, &completion);
                     return;
@@ -2115,6 +2147,42 @@ fn finish_cancelled_reconnect(shared: &Shared, completion: &SyncSender<ShutdownR
 
 fn connect_existing(name: &str) -> Result<ConnectedSession, PersistentSessionError> {
     connect_existing_with_cancel(name, &AtomicBool::new(false), None)
+}
+
+// The normal connector performs a second exact registry/liveness check and
+// protocol-3 admission. This observation never authorizes another generation.
+fn connect_local_take_back(
+    target: &LocalSessionTarget,
+    cancelled: &AtomicBool,
+    snapshot_protocol: bool,
+) -> Result<ConnectedSession, PersistentSessionError> {
+    let registry = load_registry_in_with_cancel(&target.root, cancelled)?;
+    let original = &target.identity;
+    let record = registry
+        .sessions
+        .get(&original.name)
+        .filter(|record| NativeSessionIdentity::from_record(record) == *original && record.attached)
+        .ok_or_else(|| {
+            PersistentSessionError::new(
+        "The reviewed session changed or is no longer occupied. No client was disconnected.",
+    )
+        })?;
+    let selected = UnattachedSession {
+        name: original.name.clone(),
+        pid: original.pid,
+        endpoint: original.endpoint.clone(),
+        created_at_unix_ms: original.created_at_unix_ms,
+        shell: record.shell.clone(),
+        arguments: record.arguments.clone(),
+        working_directory: record.working_directory.clone(),
+    };
+    connect_discovered_with_cancel(
+        &selected,
+        &target.root,
+        false,
+        cancelled,
+        Some(snapshot_protocol),
+    )
 }
 
 fn connect_discovered_with_cancel(
@@ -7077,6 +7145,49 @@ mod registry_filtering_tests {
                 .to_string()
                 .contains("cannot verify the selected generation")
         );
+    }
+
+    #[test]
+    fn local_take_back_rejects_changed_or_unoccupied_generation_before_admission() {
+        let fixture = RegistryFixture::new();
+        let original = serde_json::json!({
+            "name":"reviewed", "pid":std::process::id(), "socket":"reviewed-endpoint",
+            "created_at_unix_ms":123, "attached":true, "protocol_version":3,
+            "snapshot_schema_version":RECOVERY_SNAPSHOT_SCHEMA_VERSION
+        });
+        let target = LocalSessionTarget {
+            root: fixture.0.clone(),
+            identity: NativeSessionIdentity {
+                name: "reviewed".into(),
+                pid: std::process::id(),
+                endpoint: "reviewed-endpoint".into(),
+                created_at_unix_ms: 123,
+            },
+        };
+        for (field, value) in [
+            ("name", serde_json::json!("other")),
+            ("pid", serde_json::json!(std::process::id() + 1)),
+            ("socket", serde_json::json!("different-endpoint")),
+            ("created_at_unix_ms", serde_json::json!(124)),
+            ("attached", serde_json::json!(false)),
+        ] {
+            let mut changed = original.clone();
+            changed[field] = value;
+            write_registry_document(
+                &fixture,
+                &serde_json::json!({"sessions":{"reviewed":changed}}),
+            );
+            let error = connect_local_take_back(&target, &AtomicBool::new(false), true)
+                .err()
+                .unwrap();
+            assert!(
+                error.to_string().contains("reviewed session changed"),
+                "{field}: {error}"
+            );
+        }
+        write_registry_document(&fixture, &serde_json::json!({"sessions":{}}));
+        assert!(connect_local_take_back(&target, &AtomicBool::new(false), true).is_err());
+        assert!(connect_local_take_back(&target, &AtomicBool::new(true), true).is_err());
     }
 
     #[cfg(unix)]

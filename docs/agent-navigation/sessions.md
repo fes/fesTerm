@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "5d66c0eaefa96d16042bffac06e0b8dbdd8edae8bb896db10540fe5c97a5287a"} -->
+<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e6fcdad3baa7c75c005a7553018dec0d8059e858a67fe9e2eafe193c860b3da5"} -->
 # Sessions, PTY, serial, and persistence daemon
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,11 +12,11 @@ Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
 Use for: Which lifecycle, queue, and reply rules apply to every backend?
 
-- [`SessionEvent`](../../crates/festerm-session/src/lib.rs) — Lifecycle, output, resize, recovery, and security prompts in order.
-- [`Session`](../../crates/festerm-session/src/lib.rs) — Runtime-neutral backend contract and reply ownership on every session.
+- [`crates/festerm-session/src/lib.rs`](../../crates/festerm-session/src/lib.rs) — Core backend contract for lifecycle, output, resize, recovery, and reply ownership.
+- [`crates/festerm-session/src/automation_input.rs`](../../crates/festerm-session/src/automation_input.rs) — Bounded automation input and queue admission for backend-driven session control.
 
 Evidence:
-- [`automation_epoch_transitions_serialize_with_admission`](../../crates/festerm-session/src/lib.rs) — Proves lifecycle and admission epochs stay ordered across transitions.
+- [`crates/festerm-session/src/lib.rs`](../../crates/festerm-session/src/lib.rs) — Lifecycle and admission epochs stay ordered across transitions.
 
 Caveats:
 - Events never mutate Terminal directly.
@@ -27,26 +27,27 @@ Caveats:
 
 Use for: How does the daemon persist, reconnect, and recover named sessions?
 
-- [`PersistentSession`](../../crates/festerm-sessiond/src/lib.rs) — Daemon-backed client for resume, reconnect, and recovery sync.
-- [`mirror_terminal_output`](../../crates/festerm-sessiond/src/main.rs) — Backend-owned mirror drains replies while ingesting terminal bytes.
+- [`crates/festerm-sessiond/src/lib.rs`](../../crates/festerm-sessiond/src/lib.rs) — Daemon-backed client for attach, reconnect, recovery sync, and generation-aware takeover.
+- [`crates/festerm-sessiond/src/main.rs`](../../crates/festerm-sessiond/src/main.rs) — Server-side PTY mirror drains backend replies while consuming terminal bytes.
 
 Evidence:
-- [`native_discovery_churn_reconnect_pins_generation_and_explicit_registry`](../../crates/festerm-sessiond/tests/native_daemon.rs) — Shows generation pinning and reconnect semantics under churn.
+- [`crates/festerm-sessiond/tests/native_daemon.rs`](../../crates/festerm-sessiond/tests/native_daemon.rs) — Shows generation pinning and reconnect semantics under churn.
+- [`crates/festerm-sessiond/tests/remote_ssh.rs`](../../crates/festerm-sessiond/tests/remote_ssh.rs) — Covers remote attach and recovery ordering for daemon-backed sessions.
 
 Caveats:
-- Daemon protocol and recovery schema versions must remain compatible.
-- Reconnects intentionally keep same-generation takeover semantics.
+- Protocol and recovery schema versions must stay compatible.
+- Reconnects keep same-generation takeover semantics.
 - RecoverySync is session-ordered and not shell-controlled output.
 
 ## Host binding
 
 Use for: How are authenticated native bindings stored, imported, and published?
 
-- [`Binding`](../../crates/festerm-sessiond/src/native_binding.rs) — Generation-scoped native binding identity and source authority.
-- [`register_bound_profile`](../../crates/festerm-sessiond/src/host_binding.rs) — Associates an authenticated source with a saved profile pre-publish.
+- [`crates/festerm-sessiond/src/native_binding.rs`](../../crates/festerm-sessiond/src/native_binding.rs) — Generation-scoped native binding identity and source authority for a protected session.
+- [`crates/festerm-sessiond/src/host_binding.rs`](../../crates/festerm-sessiond/src/host_binding.rs) — Associates an authenticated source with a saved profile before publish or switch.
 
 Evidence:
-- [`bound_profile_export_off_on_preserves_exact_source_and_writer`](../../crates/festerm-sessiond/src/host_binding.rs) — Prepared profile stays bound to the exact source and writer.
+- [`crates/festerm-sessiond/src/host_binding.rs`](../../crates/festerm-sessiond/src/host_binding.rs) — Prepared profiles stay bound to the exact source and writer.
 
 Caveats:
 - Record and source identity must match the current private-root authority.
@@ -57,11 +58,10 @@ Caveats:
 
 Use for: How does the app apply output, resize, and recovery events in wire order?
 
-- [`SessionController`](../../app/festerm/src/session_controller.rs) — App-owned terminal writer with pending input and generation tracking.
-- [`pump_session_events`](../../app/festerm/src/session_controller.rs) — Applies output, resize, recovery, and lifecycle events in order.
+- [`app/festerm/src/session_controller.rs`](../../app/festerm/src/session_controller.rs) — App-owned terminal writer with pending input, generation tracking, and event pumping.
 
 Evidence:
-- [`authoritative_resize_and_output_are_applied_in_wire_order_without_duplicate_replies`](../../app/festerm/src/session_controller.rs) — Shows output and resize ordering while suppressing duplicate backend replies.
+- [`app/festerm/src/session_controller.rs`](../../app/festerm/src/session_controller.rs) — Applies output and resize events in wire order while suppressing duplicate backend replies.
 
 Caveats:
 - terminal_replies_owned_by_backend blocks duplicate forwarding.

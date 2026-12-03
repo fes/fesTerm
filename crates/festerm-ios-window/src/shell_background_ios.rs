@@ -1,6 +1,8 @@
 //! UIKit resources stay on main; the independent deadline needs no UI frames.
 
-use super::{ownership::Owner, remaining_grace, StopCallback};
+use super::{
+    ownership::Owner, remaining_grace, ShellBackgroundFailure, ShellBackgroundStop, StopCallback,
+};
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, DispatchQueueGlobalPriority, DispatchTime, GlobalQueueIdentifier};
 use objc2::{rc::Retained, runtime::ProtocolObject};
@@ -39,21 +41,24 @@ pub(super) struct ShellBackgroundTask {
 }
 
 impl ShellBackgroundTask {
-    pub(super) fn start_until(deadline: Instant, stop: StopCallback) -> Result<Self, &'static str> {
-        let main = MainThreadMarker::new().ok_or("Start shell grace on the main thread")?;
+    pub(super) fn start_until(
+        deadline: Instant,
+        stop: StopCallback,
+    ) -> Result<Self, ShellBackgroundFailure> {
+        let main = MainThreadMarker::new().ok_or(ShellBackgroundFailure::MainThread)?;
         let application = UIApplication::sharedApplication(main);
         // SAFETY: All UIKit state is accessed on the main thread.
         unsafe {
             let state = application.applicationState();
             if state != UIApplicationState::Active && state != UIApplicationState::Inactive {
-                return Err("Start shell grace before the app enters background");
+                return Err(ShellBackgroundFailure::AppState);
             }
             if !application.isProtectedDataAvailable() {
-                return Err("Unlock the device before starting shell grace");
+                return Err(ShellBackgroundFailure::ProtectedData);
             }
             let id = NEXT_ID
                 .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-                .map_err(|_| "Shell grace identifiers are exhausted")?;
+                .map_err(|_| ShellBackgroundFailure::IdentifiersExhausted)?;
             let owner = Arc::new(Owner::new(stop));
             let remaining = remaining_grace(deadline, Instant::now())?;
             let dispatch_deadline =
@@ -64,22 +69,27 @@ impl ShellBackgroundTask {
             DispatchQueue::global_queue(GlobalQueueIdentifier::Priority(
                 DispatchQueueGlobalPriority::Default,
             ))
-            .after(dispatch_deadline, move || stop_owner(id, &weak))
-            .map_err(|_| "Could not schedule the shell grace deadline")?;
+            .after(dispatch_deadline, move || {
+                stop_owner(id, &weak, ShellBackgroundStop::LocalDeadline)
+            })
+            .map_err(|_| ShellBackgroundFailure::Schedule)?;
             let weak = Arc::downgrade(&owner);
-            let expiration = RcBlock::new(move || stop_owner(id, &weak));
+            let expiration =
+                RcBlock::new(move || stop_owner(id, &weak, ShellBackgroundStop::OsExpiration));
             let name = NSString::from_str("Shell background grace");
             let assertion = application
                 .beginBackgroundTaskWithName_expirationHandler(Some(&name), Some(&expiration));
             if assertion == UIBackgroundTaskInvalid {
-                return Err("iOS could not grant shell background grace");
+                return Err(ShellBackgroundFailure::OsRefused);
             }
             if !owner.is_live() {
                 application.endBackgroundTask(assertion);
-                return Err("Shell background grace expired during admission");
+                return Err(ShellBackgroundFailure::ExpiredDuringAdmission);
             }
             let weak = Arc::downgrade(&owner);
-            let locked = RcBlock::new(move |_: NonNull<NSNotification>| stop_owner(id, &weak));
+            let locked = RcBlock::new(move |_: NonNull<NSNotification>| {
+                stop_owner(id, &weak, ShellBackgroundStop::ProtectedDataLoss)
+            });
             let lock_observer = NSNotificationCenter::defaultCenter()
                 .addObserverForName_object_queue_usingBlock(
                     Some(UIApplicationProtectedDataWillBecomeUnavailable),
@@ -102,7 +112,7 @@ impl ShellBackgroundTask {
             // behind waiting for an already-consumed callback.
             if !task.owner.is_live() {
                 task.finish();
-                return Err("Shell background grace expired during admission");
+                return Err(ShellBackgroundFailure::ExpiredDuringAdmission);
             }
             Ok(task)
         }
@@ -120,11 +130,11 @@ impl Drop for ShellBackgroundTask {
     }
 }
 
-fn stop_owner(id: u64, owner: &Weak<Owner>) {
+fn stop_owner(id: u64, owner: &Weak<Owner>, reason: ShellBackgroundStop) {
     let Some(owner) = owner.upgrade() else { return };
     if let Some(stop) = owner.take() {
         release_native(id);
-        stop();
+        stop(reason);
     }
 }
 
