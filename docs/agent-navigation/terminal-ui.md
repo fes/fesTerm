@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "4f30fee4509fc3fa8d4909a7dcb04bdec49c9d55eaec53043be40117ff1f0224"} -->
+<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "a8bb6d7c58a8bd0bb5727eaa4cfbb10e238fd1c08a483fc23ba017f00f3a4759"} -->
 # Terminal presentation and rendering
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,10 +12,10 @@ Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-de
 
 Use for: When key, paste, focus, or mouse events must reach the terminal core without UI session I/O.
 
-- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware event routing into an app-owned EncodedInputSink without session I/O.
+- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware event routing into an app-owned sink without PTY I/O
 
 Evidence:
-- [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Hot-path routing emits bytes to the sink without core or view reallocations.
+- [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Hot-path routing emits bytes without core or view reallocations
 
 Caveats:
 - UI never performs PTY or session I/O.
@@ -26,10 +26,11 @@ Caveats:
 
 Use for: When terminal output changes or the viewport geometry shifts and visible rows must repaint without stale artifacts.
 
-- [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Caches visible row snapshots and invalidates stale rows on resize or redraw.
+- [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Caches visible row snapshots and invalidates stale rows on redraw
+- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Owns viewport state and requests full redraws for stale geometry
 
 Evidence:
-- [`full_redraw_rebuilds_unchanged_rows_and_preserves_terminal_and_view_state`](../../crates/festerm-ui-egui/src/view.rs) — Full redraw rebuilds stale rows without changing terminal or view state.
+- [`full_redraw_rebuilds_unchanged_rows_and_preserves_terminal_and_view_state`](../../crates/festerm-ui-egui/src/view.rs) — Full redraw rebuilds stale rows without mutating terminal or view state
 
 Caveats:
 - A full refresh is required on dimension changes and viewport reflow.
@@ -40,10 +41,10 @@ Caveats:
 
 Use for: When the app chooses the Windows Direct2D path instead of ordinary egui painting for terminal frames.
 
-- [`install_from_environment`](../../app/festerm/src/direct2d.rs) — Chooses native Direct2D only for eligible Windows Dx12 frames and formats.
+- [`install_from_environment`](../../app/festerm/src/direct2d.rs) — Gates native Direct2D only for eligible Windows Dx12 frame formats
 
 Evidence:
-- [`integrated_direct2d_matches_terminal_pixels_and_translucent_fallback`](../../app/festerm/src/direct2d.rs) — Native output matches ordinary renderer pixels and fallback behavior.
+- [`integrated_direct2d_matches_terminal_pixels_and_translucent_fallback`](../../app/festerm/src/direct2d.rs) — Native output matches ordinary renderer pixels and fallback behavior
 
 Caveats:
 - Unsupported frames and device failures must fall back to ordinary egui painting.
@@ -54,10 +55,10 @@ Caveats:
 
 Use for: When panel and viewport backgrounds need a software paint path without native composition.
 
-- [`RootPanelBackground`](../../app/festerm/src/software_background.rs) — Rewrites eligible root background fills into a cheaper software paint path at pass end.
+- [`RootPanelBackground`](../../app/festerm/src/software_background.rs) — Rewrites eligible root background fills into a cheaper software paint path
 
 Evidence:
-- [`root_panel_conversion_leaves_small_cells_ordinary_and_bounds_callbacks`](../../app/festerm/src/software_background.rs) — Only eligible large opaque fills are converted and callback bounds remain correct.
+- [`root_panel_conversion_leaves_small_cells_ordinary_and_bounds_callbacks`](../../app/festerm/src/software_background.rs) — Only eligible large opaque fills are converted and callback bounds remain correct
 
 Caveats:
 - A frame only uses the optimized path when callback and format checks pass.
@@ -68,10 +69,11 @@ Caveats:
 
 Use for: When window-edge cursor feedback and resize gestures must respect native decoration and click ownership.
 
-- [`handle_resize_border`](../../crates/festerm-ui-egui/src/chrome.rs) — Starts native or undecorated resize drags only on owned edge regions.
+- [`handle_resize_border`](../../crates/festerm-ui-egui/src/chrome.rs) — Starts native or undecorated resize drags on owned edge regions
+- [`set_resize_border_cursor`](../../crates/festerm-ui-egui/src/chrome.rs) — Applies hover feedback without stealing click ownership from controls
 
 Evidence:
-- [`window_resize_cursor_preserves_overlapping_real_close_control_ownership`](../../crates/festerm-ui-egui/src/chrome.rs) — A real control keeps its cursor and click ownership while resize feedback remains correct.
+- [`window_resize_cursor_preserves_overlapping_real_close_control_ownership`](../../crates/festerm-ui-egui/src/chrome.rs) — Real controls keep cursor and click ownership while resize feedback remains correct
 
 Caveats:
 - Headless output does not qualify actual OS cursor rectangles.

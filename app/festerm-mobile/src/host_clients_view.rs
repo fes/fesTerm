@@ -556,6 +556,20 @@ impl MobileApp {
             self.hosts.clear_approval();
             action = None;
         }
+        if let Some(review) = &mut self.hosts.takeover_review {
+            let response = egui::Modal::new(egui::Id::new(("take_over_host_session", review.reviewed.scope().request.to_string())))
+                .show(ctx, |ui| {
+                    ui.heading(format!("Take over {} on {}?", review.name, review.host_name));
+                    ui.label("Disconnect the other client and continue this exact running shell here. The shell and its programs keep running.");
+                    let cancel = button(ui, ButtonKind::Secondary, "Cancel", true);
+                    if !review.cancel_focused { cancel.request_focus(); review.cancel_focused = true; }
+                    if cancel.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) { action = Some(Action::CancelTakeover); }
+                    else if button(ui, ButtonKind::Primary, "Take over", true).clicked() { action = Some(Action::ConfirmTakeover); }
+                });
+            if response.should_close() {
+                action = Some(Action::CancelTakeover);
+            }
+        }
         if let Some(review) = &mut self.hosts.end_review {
             let response = egui::Modal::new(egui::Id::new((
                 "terminate_host_session",
@@ -725,7 +739,9 @@ impl MobileApp {
                                     ui.label(egui::RichText::new(&session.name).strong());
                                     footnote(
                                         ui,
-                                        if matches!(
+                                        if session.attached {
+                                            "Session · In use"
+                                        } else if matches!(
                                             session.lifetime,
                                             festerm_host_protocol::Lifetime::Persistent {}
                                         ) {
@@ -740,16 +756,32 @@ impl MobileApp {
                                 button_sized(
                                     ui,
                                     ButtonKind::Primary,
-                                    "Connect",
+                                    if session.attached {
+                                        "Take over…"
+                                    } else {
+                                        "Connect"
+                                    },
                                     permitted && !busy,
                                     egui::vec2(96.0, 44.0),
                                 ),
-                                &format!("Connect · {}", session.name),
+                                &format!(
+                                    "{} · {}",
+                                    if session.attached {
+                                        "Take over"
+                                    } else {
+                                        "Connect"
+                                    },
+                                    session.name
+                                ),
                                 permitted && !busy,
                             )
                             .clicked()
                             {
-                                *action = Some(Action::Attach(index));
+                                *action = Some(if session.attached {
+                                    Action::ReviewTakeover(index)
+                                } else {
+                                    Action::Attach(index)
+                                });
                             }
                         });
                         ui.add_space(12.0);

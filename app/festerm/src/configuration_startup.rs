@@ -411,11 +411,197 @@ pub(crate) struct ConfigurationReloader {
     #[cfg(test)]
     next_save_failure: std::rc::Rc<std::cell::Cell<Option<TestSaveFailure>>>,
     save_gate: Arc<Mutex<bool>>,
+    #[cfg(feature = "local-host-settings")]
+    publication_commit: Arc<Mutex<Option<PublicationCommit>>>,
     secret_cleanup_failure: Arc<std::sync::atomic::AtomicU16>,
     #[cfg(test)]
     injected_save_failure: Option<ConfigurationLoadFailure>,
     #[cfg(test)]
     panic_after_installation: bool,
+}
+
+#[cfg(feature = "local-host-settings")]
+struct PublicationCommit {
+    owner: Arc<std::sync::atomic::AtomicBool>,
+    saved: Configuration,
+}
+
+#[cfg(feature = "local-host-settings")]
+fn publication_commit_pending(
+    marker: &Mutex<Option<PublicationCommit>>,
+    unresolved: &mut bool,
+) -> Result<bool, ConfigurationLoadFailure> {
+    let marker = marker
+        .lock()
+        .map_err(|_| ConfigurationLoadFailure::ReconciliationRequired)?;
+    if marker
+        .as_ref()
+        .is_some_and(|commit| !commit.owner.load(Ordering::Acquire))
+    {
+        *unresolved = true;
+        return Err(ConfigurationLoadFailure::ReconciliationRequired);
+    }
+    Ok(marker.is_some())
+}
+
+/// Send-only publication writer; it shares the selected source and writer gate,
+/// never the UI's Rc preference/test state. All native proof remains on its worker.
+#[cfg(feature = "local-host-settings")]
+#[derive(Clone)]
+pub(crate) struct ProfilePublicationSaveHandle {
+    owner: Arc<std::sync::atomic::AtomicBool>,
+    selected_path: Result<SelectedConfigurationPath, ConfigurationLoadFailure>,
+    save_gate: Arc<Mutex<bool>>,
+    #[cfg(feature = "local-host-settings")]
+    publication_commit: Arc<Mutex<Option<PublicationCommit>>>,
+    recording_preference: Arc<AtomicU8>,
+    #[cfg(test)]
+    failure: Option<TestSaveFailure>,
+    #[cfg(test)]
+    injected_failure: Option<ConfigurationLoadFailure>,
+}
+
+#[cfg(feature = "local-host-settings")]
+#[derive(Debug)]
+pub(crate) enum PublicationSaveError {
+    Cancelled,
+    Configuration(ConfigurationLoadFailure),
+}
+
+#[cfg(feature = "local-host-settings")]
+impl ProfilePublicationSaveHandle {
+    pub(crate) fn save(
+        &self,
+        expected: &festerm_config::Profile,
+        replacement: &festerm_config::Profile,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<Configuration, PublicationSaveError> {
+        use PublicationSaveError::{Cancelled, Configuration as Failed};
+        let mut unresolved = self.save_gate.try_lock().map_err(|error| {
+            Failed(match error {
+                TryLockError::WouldBlock => ConfigurationLoadFailure::SaveBusy,
+                TryLockError::Poisoned(_) => ConfigurationLoadFailure::ReconciliationRequired,
+            })
+        })?;
+        if *unresolved {
+            return Err(Failed(ConfigurationLoadFailure::ReconciliationRequired));
+        }
+        if publication_commit_pending(&self.publication_commit, &mut unresolved).map_err(Failed)? {
+            return Err(Failed(ConfigurationLoadFailure::SaveBusy));
+        }
+        if cancel.load(Ordering::Acquire) {
+            return Err(Cancelled);
+        }
+        #[cfg(test)]
+        if let Some(failure) = self
+            .injected_failure
+            .filter(|failure| *failure != ConfigurationLoadFailure::OutcomeUnknown)
+        {
+            return Err(Failed(failure));
+        }
+        #[cfg(test)]
+        if matches!(self.failure, Some(TestSaveFailure::BeforeWrite)) {
+            return Err(Failed(ConfigurationLoadFailure::Unreadable));
+        }
+        let selected = self
+            .selected_path
+            .as_ref()
+            .map_err(|failure| Failed(*failure))?;
+        let disk = Configuration::load_from_path(&selected.path)
+            .ok()
+            .filter(|disk| disk.profile(expected.identifier()) == Some(expected));
+        let Some(disk) = disk else {
+            *unresolved = true;
+            return Err(Failed(ConfigurationLoadFailure::OutcomeUnknown));
+        };
+        // Retrying unchanged durable intent needs a conditional read, not a
+        // rewrite/commit marker before the native worker has completed.
+        if expected == replacement {
+            return Ok(disk);
+        }
+        let mut saved = disk
+            .with_edited_profile(Some(expected.identifier()), replacement.clone())
+            .map_err(|_| Failed(ConfigurationLoadFailure::Invalid))?;
+        // A profile worker never enables preferences over fresh disk or a live denial.
+        if self.recording_preference.load(Ordering::Acquire) == 1 {
+            saved = saved
+                .with_session_recording_enabled(false)
+                .map_err(|_| Failed(ConfigurationLoadFailure::Invalid))?;
+        }
+        if cancel.load(Ordering::Acquire) {
+            return Err(Cancelled);
+        }
+        if saved.save_to_path(&selected.path).is_err() {
+            *unresolved = true;
+            return Err(Failed(ConfigurationLoadFailure::OutcomeUnknown));
+        }
+        #[cfg(test)]
+        if matches!(self.failure, Some(TestSaveFailure::AfterWrite))
+            || self.injected_failure == Some(ConfigurationLoadFailure::OutcomeUnknown)
+        {
+            *unresolved = true;
+            return Err(Failed(ConfigurationLoadFailure::OutcomeUnknown));
+        }
+        *self
+            .publication_commit
+            .lock()
+            .map_err(|_| Failed(ConfigurationLoadFailure::ReconciliationRequired))? =
+            Some(PublicationCommit {
+                owner: self.owner.clone(),
+                saved: saved.clone(),
+            });
+        Ok(saved)
+    }
+    /// An owner disappeared before consuming a known write. Preserve the fact
+    /// and use the existing explicit reconciliation/restart path, never stale saves.
+    pub(crate) fn owner_liveness(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.owner.clone()
+    }
+
+    pub(crate) fn orphan_commit(&self, wait: bool) {
+        self.owner.store(false, Ordering::Release);
+        if wait {
+            if let Ok(mut unresolved) = self.save_gate.lock() {
+                let _ = publication_commit_pending(&self.publication_commit, &mut unresolved);
+            }
+        }
+    }
+
+    /// The native policy guard has already dropped. Block stale ordinary
+    /// writers until this exact known commit is adopted or reconciled.
+    pub(crate) fn adopt_commit(
+        &self,
+        saved: &Configuration,
+        identifier: &str,
+        adopt: impl FnOnce(Configuration) -> bool,
+    ) -> Result<bool, ConfigurationLoadFailure> {
+        let mut unresolved = self
+            .save_gate
+            .try_lock()
+            .map_err(|_| ConfigurationLoadFailure::SaveBusy)?;
+        if *unresolved {
+            return Err(ConfigurationLoadFailure::ReconciliationRequired);
+        }
+        publication_commit_pending(&self.publication_commit, &mut unresolved)?;
+        let mut marker = self
+            .publication_commit
+            .lock()
+            .map_err(|_| ConfigurationLoadFailure::ReconciliationRequired)?;
+        let Some(committed) = marker.as_ref() else {
+            return Ok(false);
+        };
+        if !Arc::ptr_eq(&committed.owner, &self.owner) || &committed.saved != saved {
+            return Err(ConfigurationLoadFailure::ReconciliationRequired);
+        }
+        let selected = self.selected_path.as_ref().map_err(|failure| *failure)?;
+        let disk = Configuration::load_from_path(&selected.path)
+            .map_err(|_| ConfigurationLoadFailure::ReconciliationRequired)?;
+        if disk.profile(identifier) != committed.saved.profile(identifier) || !adopt(disk) {
+            return Err(ConfigurationLoadFailure::ReconciliationRequired);
+        }
+        *marker = None;
+        Ok(true)
+    }
 }
 
 #[cfg(test)]
@@ -506,12 +692,50 @@ impl ConfigurationReloader {
             #[cfg(test)]
             next_save_failure: Default::default(),
             save_gate: Arc::new(Mutex::new(false)),
+            #[cfg(feature = "local-host-settings")]
+            publication_commit: Arc::new(Mutex::new(None)),
             secret_cleanup_failure: Arc::default(),
             #[cfg(test)]
             injected_save_failure: None,
             #[cfg(test)]
             panic_after_installation: false,
         }
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    pub(crate) fn profile_publication_save_handle(&self) -> ProfilePublicationSaveHandle {
+        self.profile_publication_handle(true)
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn profile_publication_handle(
+        &self,
+        _capture_test_failure: bool,
+    ) -> ProfilePublicationSaveHandle {
+        ProfilePublicationSaveHandle {
+            owner: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            selected_path: self.selected_path.clone(),
+            save_gate: self.save_gate.clone(),
+            publication_commit: self.publication_commit.clone(),
+            recording_preference: self.recording_preference.clone(),
+            #[cfg(test)]
+            failure: if _capture_test_failure {
+                self.next_save_failure.take()
+            } else {
+                None
+            },
+            #[cfg(test)]
+            injected_failure: self.injected_save_failure,
+        }
+    }
+
+    /// Denial-only worker fence against the actual selected local document.
+    #[cfg(feature = "local-host-settings")]
+    pub(crate) fn profile_publication_path(&self) -> Option<PathBuf> {
+        self.selected_path
+            .as_ref()
+            .ok()
+            .map(|selected| selected.path.clone())
     }
 
     pub(crate) fn unavailable() -> Self {
@@ -577,7 +801,17 @@ impl ConfigurationReloader {
     pub(crate) fn save_gate_state(&self) -> SaveGateState {
         match self.save_gate.try_lock() {
             Ok(unresolved) if *unresolved => SaveGateState::ReconciliationRequired,
-            Ok(_) => SaveGateState::Healthy,
+            Ok(mut unresolved) => {
+                #[cfg(feature = "local-host-settings")]
+                match publication_commit_pending(&self.publication_commit, &mut unresolved) {
+                    Ok(true) => return SaveGateState::InProgress,
+                    Err(_) => return SaveGateState::ReconciliationRequired,
+                    Ok(false) => {}
+                }
+                #[cfg(not(feature = "local-host-settings"))]
+                let _ = &mut unresolved;
+                SaveGateState::Healthy
+            }
             Err(TryLockError::Poisoned(_)) => SaveGateState::ReconciliationRequired,
             Err(TryLockError::WouldBlock) => SaveGateState::InProgress,
         }
@@ -745,6 +979,20 @@ impl ConfigurationReloader {
         }
     }
 
+    /// Publication-only compare+save under the existing shared writer gate.
+    /// This is not a cross-process filesystem CAS.
+    #[cfg(feature = "local-host-settings")]
+    pub(crate) fn save_profile_if_current(
+        &self,
+        expected: &festerm_config::Profile,
+        replacement: &Configuration,
+    ) -> (ConfigurationStartupStatus, Option<Configuration>) {
+        match self.save_configuration_expected(replacement, None, Some(expected)) {
+            Ok(saved) => (ConfigurationStartupStatus::ProfileSaved, Some(saved)),
+            Err(error) => (ConfigurationStartupStatus::ProfileSaveFailure(error), None),
+        }
+    }
+
     pub(crate) fn save_host_recipes(
         &self,
         configuration: &Configuration,
@@ -804,6 +1052,15 @@ impl ConfigurationReloader {
         configuration: &Configuration,
         recording_preference: Option<bool>,
     ) -> Result<Configuration, ConfigurationLoadFailure> {
+        self.save_configuration_expected(configuration, recording_preference, None)
+    }
+
+    fn save_configuration_expected(
+        &self,
+        configuration: &Configuration,
+        recording_preference: Option<bool>,
+        expected: Option<&festerm_config::Profile>,
+    ) -> Result<Configuration, ConfigurationLoadFailure> {
         let mut unresolved = match self.save_gate.try_lock() {
             Ok(guard) => guard,
             Err(TryLockError::WouldBlock) => return Err(ConfigurationLoadFailure::SaveBusy),
@@ -813,6 +1070,10 @@ impl ConfigurationReloader {
         };
         if *unresolved {
             return Err(ConfigurationLoadFailure::ReconciliationRequired);
+        }
+        #[cfg(feature = "local-host-settings")]
+        if publication_commit_pending(&self.publication_commit, &mut unresolved)? {
+            return Err(ConfigurationLoadFailure::SaveBusy);
         }
         #[cfg(test)]
         if self
@@ -827,6 +1088,30 @@ impl ConfigurationReloader {
         if matches!(failure, Some(TestSaveFailure::BeforeWrite)) {
             return Err(ConfigurationLoadFailure::Unreadable);
         }
+        let merged;
+        let configuration = if let Some(expected) = expected {
+            let disk = self
+                .selected_path
+                .as_ref()
+                .ok()
+                .and_then(|selected| Configuration::load_from_path(&selected.path).ok());
+            let Some(disk) =
+                disk.filter(|disk| disk.profile(expected.identifier()) == Some(expected))
+            else {
+                *unresolved = true;
+                return Err(ConfigurationLoadFailure::OutcomeUnknown);
+            };
+            merged = match configuration.profile(expected.identifier()) {
+                Some(replacement) => {
+                    disk.with_edited_profile(Some(expected.identifier()), replacement.clone())
+                }
+                None => disk.without_profile(expected.identifier()),
+            }
+            .map_err(|_| ConfigurationLoadFailure::Invalid)?;
+            &merged
+        } else {
+            configuration
+        };
         let configuration = self
             .automation_configuration(configuration)
             .map_err(|_| ConfigurationLoadFailure::Invalid)?;

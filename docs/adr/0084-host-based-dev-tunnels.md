@@ -3516,3 +3516,40 @@ completed save after an effect. The opt-in current-helper/PTY fixture preserves
 the original generation and binding through policy advance and contention.
 These source tests do not qualify corrected signed native profile re-enable
 or client attachment.
+
+
+### Typed outer WebSocket transport failure and bounded history detail
+
+A signed Windows 0.17.37 HOST reached Listening and later stopped with the
+recorded category `host.outer_transport` and Permanent disposition. The
+historical record did not retain the outer I/O kind or WebSocket reason, so it
+does not identify that event's cause. Mobile inventory timing out after this
+stop is separate from attachment occupancy and snapshot geometry.
+
+The WebSocket adapter retains a finite typed reason instead of converting
+non-I/O errors into arbitrary strings. Raw HTTP responses, TLS/URL payloads and
+messages are dropped; wrapper Display, Debug and source expose only the closed
+reason taxonomy. Existing native I/O errors keep their kind and errno. Only
+`Protocol::ResetWithoutClosingHandshake` supplies new positive transient
+classification. Typed ConnectionClosed without its close-frame policy code,
+AlreadyClosed, other protocol, authentication, TLS and opaque errors remain
+Permanent; the existing successful-read EOF path is unchanged. The
+existing 15-second retry delay, exact current-snapshot admission, cancellation,
+revocation and cleanup fences remain unchanged. This correction does not assign
+the historical Windows event to the newly recognized transport-loss case.
+
+The existing ten-field `host.runtime` record stays byte-compatible. A bounded
+`host.outer_detail` companion records finite I/O kind, WebSocket reason and an
+allowlisted numeric errno. Old readers ignore that separate line. New readers
+attach it only to the following transport cleanup record with the same protected
+run, epoch and PID; another runtime row consumes stale detail. The existing
+collapsed history disclosure renders it as historical evidence, never readiness,
+retry or repair authority. No raw source-chain text, terminal data or credentials
+enter the log or UI.
+
+Validation impact: GUI:HOST-04, GUI:DIAG-01 and ADR-0084. Focused tests cover the
+actual adapter's finite wrapper/source privacy, abrupt-close-only positive
+classification, normal/protocol/auth/unknown refusal, unchanged legacy rows,
+wrong-run/epoch/PID/attempt rejection and collapsed projection. Existing runtime
+recovery tests retain the original delay, full-snapshot and cancellation fences.
+Native longevity and the historical failure cause remain separate under #780.

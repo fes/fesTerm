@@ -52,6 +52,10 @@ use path_autocomplete::{local_executable_field, local_working_directory_field};
 pub(crate) use profiles::clear_profiles_screen_state;
 #[cfg(all(test, feature = "experimental-dev-tunnels"))]
 pub(crate) use profiles::install_host_recipe_request_for_test;
+#[cfg(all(test, feature = "local-host-settings"))]
+pub(crate) use profiles::install_local_profile_request_for_test;
+#[cfg(feature = "local-host-settings")]
+pub(crate) use profiles::local_profile_save_request_is_current;
 pub(crate) use profiles::report_dev_tunnel_save_outcome;
 pub(crate) use profiles::report_local_profile_save_outcome;
 pub(crate) use profiles::show_profiles;

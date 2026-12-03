@@ -68,6 +68,7 @@ festerm-unix-security = { path = "../festerm-unix-security", optional = true }
 festerm-windows-security = { path = "../festerm-windows-security", optional = true }
 
 [dev-dependencies]
+festerm-config = { path = "../festerm-config" }
 festerm-session = { path = "../festerm-session" }
 festerm-sessiond = { path = "../festerm-sessiond", features = ["test-support"] }
 blake2 = "0.10"

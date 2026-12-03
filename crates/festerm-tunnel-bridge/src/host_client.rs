@@ -163,13 +163,13 @@ impl Failure {
                 "Host access was revoked. Fresh explicit host-local authorization is required.",
             Self::Control(Error::Refused(festerm_host_protocol::Refusal::Denied)
                 | Error::Contract(ContractError::Denied)) =>
-                "The host denied this operation under its current remoting or creation policy. No key enrollment, takeover or replacement shell was attempted.",
+                "The host denied this operation under its current remoting or creation policy. No key enrollment or replacement shell was attempted.",
             Self::Control(Error::Refused(festerm_host_protocol::Refusal::Unknown
                 | festerm_host_protocol::Refusal::OutcomeUncertain)) =>
                 "The host could not establish the operation's current outcome. Retain the original request; do not infer absence or create a replacement shell.",
             Self::Control(Error::Refused(festerm_host_protocol::Refusal::Busy)
                 | Error::Contract(ContractError::Busy)) =>
-                "The host or attachment is busy. No takeover or replacement shell was requested.",
+                "The host or attachment is busy. No replacement shell was requested.",
             Self::Control(Error::Refused(festerm_host_protocol::Refusal::Unsupported)) =>
                 "This host does not advertise this operation. Update and qualify the host; no legacy fallback was attempted.",
             Self::Control(Error::Cancelled) => "Host operation cancelled. No terminal input will be replayed.",
@@ -340,12 +340,78 @@ pub enum Operation {
     Attach {
         target: Target,
     },
+    Takeover(Box<ConfirmedTakeover>),
     Create(Arc<CreationIntent>),
     End(Arc<EndIntent>),
     AttachReserved {
         target: Target,
         attachment: AttachmentId,
     },
+}
+
+/// One foreground review for an exact existing writer. Consuming this value
+/// cannot authorize reconnect, creation, or a different protected context.
+pub struct ReviewedTakeover {
+    owner: client_context::Issuer,
+    reference: SecretReference,
+    scope: Scope,
+    target: Target,
+    attachment: AttachmentId,
+}
+/// Only consuming a successful foreground confirmation creates this attempt.
+/// Its fields are private; it is neither cloneable nor serializable.
+pub struct ConfirmedTakeover(ReviewedTakeover);
+
+impl ReviewedTakeover {
+    pub fn new<'a>(
+        context: impl Into<ClientContextRef<'a>>,
+        scope: Scope,
+        target: Target,
+    ) -> Result<Self, Failure> {
+        let context = context.into();
+        if context.binding() != &scope.binding {
+            return Err(Failure::BindingMismatch);
+        }
+        Ok(Self {
+            owner: context.issuer(),
+            reference: context.reference(),
+            scope,
+            target,
+            attachment: AttachmentId::new(),
+        })
+    }
+    pub fn scope(&self) -> &Scope {
+        &self.scope
+    }
+    pub fn target(&self) -> &Target {
+        &self.target
+    }
+    pub fn confirm(
+        self,
+        context: impl Into<ClientContext>,
+        scope: Scope,
+        target: &Target,
+    ) -> Result<ApprovedAttachment, Failure> {
+        let context = context.into();
+        let current = ClientContextRef::from(&context);
+        if self.scope != scope
+            || &self.target != target
+            || self.owner != current.issuer()
+            || self.reference != current.reference()
+            || current.binding() != &self.scope.binding
+        {
+            return Err(Failure::BindingMismatch);
+        }
+        Ok(ApprovedAttachment {
+            context,
+            scope,
+            target: self.target.clone(),
+            attachment: Some(self.attachment.clone()),
+            disposition: None,
+            creation_intent: None,
+            takeover: Some(ConfirmedTakeover(self)),
+        })
+    }
 }
 
 /// An existing target selected after foreground approval. This command carries
@@ -357,6 +423,7 @@ pub struct ApprovedAttachment {
     attachment: Option<AttachmentId>,
     disposition: Option<festerm_host_protocol::EnsureDisposition>,
     creation_intent: Option<Arc<CreationIntent>>,
+    takeover: Option<ConfirmedTakeover>,
 }
 
 impl std::fmt::Debug for ApprovedAttachment {
@@ -384,6 +451,7 @@ impl ApprovedAttachment {
             attachment: None,
             disposition: None,
             creation_intent: None,
+            takeover: None,
         })
     }
 
@@ -404,6 +472,7 @@ impl ApprovedAttachment {
             attachment: Some(created.attachment),
             disposition,
             creation_intent: Some(created.intent),
+            takeover: None,
         })
     }
 
@@ -425,6 +494,7 @@ impl ApprovedAttachment {
             attachment: Some(attachment),
             disposition: Some(disposition),
             creation_intent: None,
+            takeover: None,
         })
     }
 
@@ -471,14 +541,18 @@ impl ApprovedAttachment {
         notifier: Arc<dyn festerm_session::SessionEventNotifier>,
         cancel: CancellationToken,
     ) -> Result<HostSession, Failure> {
-        let operation = match self.attachment {
-            None => Operation::Attach {
-                target: self.target,
-            },
-            Some(attachment) => Operation::AttachReserved {
-                target: self.target,
-                attachment,
-            },
+        let operation = if let Some(attempt) = self.takeover {
+            Operation::Takeover(Box::new(attempt))
+        } else {
+            match self.attachment {
+                None => Operation::Attach {
+                    target: self.target,
+                },
+                Some(attachment) => Operation::AttachReserved {
+                    target: self.target,
+                    attachment,
+                },
+            }
         };
         let mut session = HostSession::start_operation_with_cancellation(
             self.context,
@@ -588,6 +662,17 @@ impl Worker {
         }
         if let Operation::End(intent) = &operation {
             if !intent.matches_context(&context) {
+                return Err(Failure::BindingMismatch);
+            }
+        }
+        if let Operation::Takeover(proof) = &operation {
+            let attempt = &proof.0;
+            let current = ClientContextRef::from(&context);
+            if attempt.scope != scope
+                || attempt.owner != current.issuer()
+                || attempt.reference != current.reference()
+                || current.binding() != &attempt.scope.binding
+            {
                 return Err(Failure::BindingMismatch);
             }
         }
@@ -818,7 +903,9 @@ async fn execute(
         | Operation::EnsureProfile { .. }
         | Operation::Create(_)
         | Operation::End(_) => StreamRole::Control,
-        Operation::Attach { .. } | Operation::AttachReserved { .. } => StreamRole::Terminal,
+        Operation::Attach { .. } | Operation::AttachReserved { .. } | Operation::Takeover(_) => {
+            StreamRole::Terminal
+        }
     };
     let (stream, permit, binding) = context.connect(permit, role, cancel).await?;
     match operation {
@@ -858,6 +945,20 @@ async fn execute(
                 intent,
                 cancel,
                 end_attempt.as_deref().expect("End worker attempt"),
+            )
+            .await
+        }
+        Operation::Takeover(proof) => {
+            let ConfirmedTakeover(attempt) = *proof;
+            attach_selected_authenticated(
+                stream,
+                permit,
+                scope,
+                (attempt.target, attempt.attachment),
+                true,
+                cancel,
+                events,
+                wake,
             )
             .await
         }
@@ -912,6 +1013,26 @@ pub(crate) async fn attach_reserved_authenticated<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    attach_selected_authenticated(
+        stream, permit, scope, selection, false, cancel, events, wake,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn attach_selected_authenticated<S>(
+    stream: S,
+    permit: ConnectionPermit,
+    scope: &Scope,
+    selection: (Target, AttachmentId),
+    takeover: bool,
+    cancel: &CancellationToken,
+    events: &flume::Sender<Completion>,
+    wake: &Arc<dyn Fn() + Send + Sync>,
+) -> Result<Outcome, Failure>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     let mut pending = host_terminal::establish_diagnostic(
         stream,
         permit,
@@ -919,7 +1040,7 @@ where
         scope.request.clone(),
         selection.0,
         selection.1,
-        false,
+        takeover,
         cancel,
     )
     .await

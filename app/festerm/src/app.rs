@@ -2480,7 +2480,15 @@ impl FesTermApp {
     /// surface. `Configuration::without_profile` itself rejects deletion of
     /// a profile still referenced by a saved workspace tab, surfacing that
     /// as an ordinary save failure rather than silently orphaning the tab.
-    fn delete_profile(&mut self, identifier: &str) {
+    fn delete_profile(&mut self, identifier: &str, _context: &egui::Context) {
+        #[cfg(feature = "experimental-dev-tunnels")]
+        if self.handle_pending_profile_deletion(identifier, _context) {
+            return;
+        }
+        self.delete_profile_now(identifier);
+    }
+
+    fn delete_profile_now(&mut self, identifier: &str) {
         #[cfg(feature = "experimental-dev-tunnels")]
         let previous = self.state.configuration().profile(identifier).cloned();
         let deleted = self.apply_configuration_save(
@@ -8945,7 +8953,9 @@ impl FesTermApp {
                     profile,
                     credential,
                 } => self.save_profile_with_credential(profile, credential, &ui.ctx().clone()),
-                AppCommand::DeleteProfile { identifier } => self.delete_profile(&identifier),
+                AppCommand::DeleteProfile { identifier } => {
+                    self.delete_profile(&identifier, ui.ctx())
+                }
                 AppCommand::ReorderProfiles { moved, before } => {
                     self.reorder_profiles(&moved, before.as_deref());
                 }
@@ -20805,6 +20815,12 @@ mod tests {
                 "development — Local · festerm-inspector-test-command-that-does-not-exist",
             )
             .click();
+        harness.run();
+        assert!(matches!(
+            harness.state().state.active_tab().content,
+            TabContent::Launcher
+        ));
+        harness.key_press(egui::Key::Enter);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
             harness.run();
@@ -22298,6 +22314,12 @@ mod tests {
         harness
             .get_by_label("development — Local · festerm-profile-test-command-that-does-not-exist")
             .click();
+        harness.step();
+        assert!(matches!(
+            harness.state().state.active_tab().content,
+            TabContent::Launcher
+        ));
+        harness.key_press(egui::Key::Enter);
         harness.step();
 
         let TabContent::Session(session) = &harness.state().state.active_tab().content else {

@@ -160,11 +160,17 @@ async fn presentation_round_trip(intentional_detach: bool, background: Backgroun
             .unwrap();
         let request: Envelope<Request> = festerm_host_protocol::decode(request.payload()).unwrap();
         let Request::Attach {
-            target, attachment, ..
+            target,
+            attachment,
+            takeover,
         } = &request.body
         else {
             panic!("attach")
         };
+        assert!(
+            !takeover,
+            "ordinary session attachment never requests takeover"
+        );
         let mut terminal = Terminal::new(Dimensions::new(80, 24).unwrap()).unwrap();
         terminal.ingest(b"approved recovery");
         let bytes = crate::protocol::encode_snapshot_bounded(

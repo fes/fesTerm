@@ -4369,7 +4369,14 @@ impl MobileApp {
         if self.active_is_host() {
             let pending = self.host_reconnect_pending();
             return model::ReconnectBanner {
-                detail: self.host_reconnect_notice().map(str::to_owned),
+                detail: self.host_reconnect_notice().map(str::to_owned).or_else(|| {
+                    self.sink
+                        .live
+                        .connection
+                        .borrow()
+                        .as_ref()
+                        .and_then(|live| live.host_error().map(str::to_owned))
+                }),
                 status: "Input is paused.".into(),
                 reattach: None,
                 custom: Some(model::BannerText {

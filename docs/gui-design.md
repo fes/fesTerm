@@ -1978,6 +1978,15 @@ ordinary provider-authorized route. Selecting a host obtains its authorized
 inventory; saved hints never claim online status. Manual fingerprints and owner
 approval remain in Advanced, rather than the normal account connection path.
 
+Running session cards distinguish **In use** from an available running shell.
+An in-use session offers **Take over…** instead of ordinary Connect. Desktop
+and mobile both review the selected host and exact session, warn that its
+current client will be disconnected, and initially focus Cancel. Confirm
+consumes that review once; a changed account, host, request or generation
+requires a fresh selection. Ordinary Connect, newly created shells and automatic
+Reconnect never request takeover. A failed attachment stays in its terminal
+with a concise failure reason and the existing Reconnect/Close actions.
+
 Desktop host-choice rows keep their friendly labels. Hovering a row shows only
 **Dev Tunnel: <locator>**, allowing duplicate names to be distinguished without
 selecting a host or requesting inventory. The shared profile host picker uses

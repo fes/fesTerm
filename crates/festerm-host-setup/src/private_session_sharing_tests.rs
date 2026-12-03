@@ -585,8 +585,142 @@ fn private_native_publication_case(
         Err(Error::Cancelled)
     );
     assert!(sharing.lookup(&consent.operation).unwrap().is_none());
+    if profile_upgrade {
+        let logical: LogicalSessionId = consent.operation.as_str().to_owned().try_into().unwrap();
+        let source_digest = Sharing::profile_source_digest(&target).unwrap();
+        assert!(!sharing.root.join("host-sessions.json").exists());
+        let reopened_absent =
+            Sharing::open(&store, &state, fixture_owners(&store, vault.clone())).unwrap();
+        assert!(
+            reopened_absent
+                .profile_publication_no_effect(&logical, &target, &source_digest)
+                .unwrap(),
+            "empty namespace can recover without enabling HOST or creating its journal"
+        );
+        assert!(!sharing.root.join("host-sessions.json").exists());
+        assert!(!sharing.root.join("host-sessions.lock").exists());
+        // Prepare an existing empty namespace too, to qualify both recovery paths.
+        SessionControl::existing_only(&sharing.root).unwrap();
+        sharing.sessions.binding_namespace().unwrap();
+        let bytes = std::fs::read(sharing.root.join("host-sessions.json")).unwrap();
+        let reopened =
+            Sharing::open(&store, &state, fixture_owners(&store, vault.clone())).unwrap();
+        assert!(
+            reopened
+                .profile_publication_no_effect(&logical, &target, &source_digest)
+                .unwrap(),
+            "fresh exact private source can recover a pre-effect intent after reopen"
+        );
+        assert_eq!(
+            bytes,
+            std::fs::read(sharing.root.join("host-sessions.json")).unwrap()
+        );
+        assert_eq!(
+            reopened.profile_publication_no_effect(&logical, &target, &"0".repeat(64)),
+            Err(Error::Conflict)
+        );
+    }
+    if profile_upgrade {
+        let logical: LogicalSessionId = consent.operation.as_str().to_owned().try_into().unwrap();
+        let source_digest = Sharing::profile_source_digest(&target).unwrap();
+        let config_file = tempfile::tempdir().unwrap();
+        let selected_path = config_file.path().join("selected-config.toml");
+        let original_profile = festerm_config::Profile::local("Original", "/bin/sh", vec![], None)
+            .unwrap()
+            .with_persistence(
+                festerm_config::PersistenceProviderKind::FestermSessiond,
+                "ordinary-private-local",
+            )
+            .unwrap();
+        let candidate = festerm_config::LocalTunnelHosting::for_catalog(
+            logical.as_str(),
+            OperationId::new().as_str(),
+            true,
+        )
+        .unwrap();
+        let captured_profile = original_profile
+            .clone()
+            .with_pending_profile_publication(Some(
+                festerm_config::PendingProfilePublication::new(
+                    candidate,
+                    source_digest.clone(),
+                    "2".repeat(64),
+                )
+                .unwrap(),
+            ))
+            .unwrap();
+        festerm_config::Configuration::new(vec![captured_profile.clone()])
+            .unwrap()
+            .save_to_path(&selected_path)
+            .unwrap();
+        let (ready, wait_ready) = std::sync::mpsc::channel();
+        let (resume, wait_resume) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let sharing_ref = &sharing;
+            let consent_ref = &consent;
+            let target_ref = &target;
+            let logical_ref = &logical;
+            let selected_path_ref = &selected_path;
+            let captured_profile_ref = &captured_profile;
+            let worker = scope.spawn(move || {
+                let mut calls = 0;
+                sharing_ref.bind_profile(consent_ref, target_ref, logical_ref, || {
+                    calls += 1;
+                    // Exact boundary: bind_existing's initial current check,
+                    // before consent/admission acquisition. Return the captured
+                    // old result after retirement to exercise the second check.
+                    if calls == 5 {
+                        ready.send(()).unwrap();
+                        wait_resume.recv_timeout(Duration::from_secs(5)).unwrap();
+                        true
+                    } else {
+                        festerm_config::Configuration::load_from_path(selected_path_ref)
+                            .ok()
+                            .is_some_and(|configuration| {
+                                configuration.profile(captured_profile_ref.identifier())
+                                    == Some(captured_profile_ref)
+                            })
+                    }
+                })
+            });
+            wait_ready.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(
+                sharing
+                    .with_profile_publication_no_effect(&logical, &target, &source_digest, || {
+                        let configuration =
+                            festerm_config::Configuration::load_from_path(&selected_path).unwrap();
+                        assert_eq!(
+                            configuration.profile(captured_profile.identifier()),
+                            Some(&captured_profile)
+                        );
+                        configuration
+                            .with_edited_profile(
+                                Some(captured_profile.identifier()),
+                                original_profile.clone(),
+                            )
+                            .unwrap()
+                            .save_to_path(&selected_path)
+                            .unwrap();
+                        true
+                    })
+                    .unwrap(),
+                Some(true)
+            );
+            resume.send(()).unwrap();
+            assert_eq!(worker.join().unwrap(), Err(Error::Cancelled));
+        });
+        assert!(sharing.lookup(&consent.operation).unwrap().is_none());
+        assert!(native_binding::probe(
+            target.runtime_root(),
+            target.identity(),
+            &native_binding::profile_fingerprint(&target).unwrap()
+        )
+        .unwrap()
+        .is_none());
+        marker(&frontend, "after-retired-intent-race");
+    }
     let prepared = if profile_upgrade {
-        let logical = consent.operation.as_str().to_owned().try_into().unwrap();
+        let logical: LogicalSessionId = consent.operation.as_str().to_owned().try_into().unwrap();
         sharing
             .bind_profile(&consent, &target, &logical, || true)
             .unwrap()
@@ -594,6 +728,19 @@ fn private_native_publication_case(
         sharing.bind(&consent, &target, || true).unwrap()
     };
     assert_eq!(prepared.phase, BindingPhase::Prepared);
+    if profile_upgrade {
+        assert!(
+            !sharing
+                .profile_publication_no_effect(
+                    &prepared.binding.logical,
+                    &target,
+                    &Sharing::profile_source_digest(&target).unwrap()
+                )
+                .unwrap(),
+            "a prepared protected operation cannot be retried as NoEffect"
+        );
+    }
+
     assert!(!prepared.binding.source_authority.is_legacy());
     assert_eq!(sharing.bind(&consent, &target, || true).unwrap(), prepared);
     let mut calls = 0;
@@ -631,7 +778,7 @@ fn private_native_publication_case(
         assert!(sharing.owners.snapshot().unwrap().keys.is_empty());
     }
     drop(sharing);
-    let sharing = Sharing::open(&store, &state, fixture_owners(&store, vault)).unwrap();
+    let sharing = Sharing::open(&store, &state, fixture_owners(&store, vault.clone())).unwrap();
     let resumed = sharing.lookup(&consent.operation).unwrap().unwrap();
     assert_eq!(resumed.binding, prepared.binding);
     assert_eq!(
@@ -660,7 +807,82 @@ fn private_native_publication_case(
             )
         };
         saved_profile_consent = Some(profile_consent.clone());
+        publish(true, true).unwrap();
+        let source_digest = Sharing::profile_source_digest(&target).unwrap();
+        let journal_before = std::fs::read(sharing.root.join("host-sessions.json")).unwrap();
+        // A reopened caller settles an already published operation without exporting again.
+        let reopened =
+            Sharing::open(&store, &state, fixture_owners(&store, vault.clone())).unwrap();
+        assert!(reopened
+            .confirmed_profile_publication(
+                &logical,
+                profile_consent.as_str(),
+                "Original live profile",
+                &recipe,
+                &source_digest
+            )
+            .unwrap());
+        assert_eq!(
+            journal_before,
+            std::fs::read(sharing.root.join("host-sessions.json")).unwrap()
+        );
+        assert!(matches!(
+            reopened.confirmed_profile_publication(
+                &logical,
+                profile_consent.as_str(),
+                "Original live profile",
+                &recipe,
+                &"0".repeat(64)
+            ),
+            Err(Error::Denied)
+        ));
+        let mut changed_recipe = recipe.clone();
+        changed_recipe.args.push("different".into());
+        assert!(!reopened
+            .confirmed_profile_publication(
+                &logical,
+                profile_consent.as_str(),
+                "Original live profile",
+                &changed_recipe,
+                &source_digest
+            )
+            .unwrap());
+        assert!(!reopened
+            .confirmed_profile_publication(
+                &logical,
+                OperationId::new().as_str(),
+                "Original live profile",
+                &recipe,
+                &source_digest
+            )
+            .unwrap());
+        // A protected association settles without a connected-source argument.
+        assert_eq!(
+            reopened
+                .with_confirmed_profile_publication(
+                    &logical,
+                    profile_consent.as_str(),
+                    "Original live profile",
+                    &recipe,
+                    &source_digest,
+                    true,
+                    || true
+                )
+                .unwrap(),
+            Some(true)
+        );
+        publish(false, true).unwrap();
+        assert!(!reopened
+            .confirmed_profile_publication(
+                &logical,
+                profile_consent.as_str(),
+                "Original live profile",
+                &recipe,
+                &source_digest
+            )
+            .unwrap());
         let first = publish(true, true).unwrap();
+
         assert_eq!(
             sharing
                 .sessions
@@ -736,6 +958,12 @@ fn private_native_publication_case(
         let mut on = publish(true, true)
             .expect("explicit profile On must reauthorize the same live source under fresh policy");
         assert!(on.get() > off.get());
+        assert!(sharing.confirmed_profile_publication(&logical, profile_consent.as_str(), "Original live profile", &recipe, &source_digest).unwrap(), "read-only settlement accepts current same-owner policy after upgrade without changing the original binding");
+        assert_eq!(
+            sharing.lookup(&consent.operation).unwrap().unwrap().binding,
+            prepared.binding
+        );
+
         if profile_contention {
             use fs2::FileExt;
             for kind in ["policy", "catalog", "lease"] {

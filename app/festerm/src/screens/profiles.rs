@@ -214,6 +214,35 @@ fn local_remote_access_controls(
     command
 }
 
+#[cfg(feature = "local-host-settings")]
+pub(crate) fn local_profile_save_request_is_current(
+    context: &egui::Context,
+    tab_id: TabId,
+    request: egui::Id,
+) -> bool {
+    context.data(|data| data.get_temp::<ProfilesScreenState>(profiles_state_id(tab_id)).is_some_and(|state| matches!(state.mode, ProfilesScreenMode::EditLocal(ref draft) if draft.pending_save == Some(request))))
+}
+
+#[cfg(all(test, feature = "local-host-settings"))]
+pub(crate) fn install_local_profile_request_for_test(
+    context: &egui::Context,
+    tab: TabId,
+    request: egui::Id,
+    profile: &Profile,
+) {
+    let mut draft = LocalProfileDraft::from_profile(profile.as_local().expect("local profile"));
+    draft.pending_save = Some(request);
+    context.data_mut(|data| {
+        data.insert_temp(
+            profiles_state_id(tab),
+            ProfilesScreenState {
+                mode: ProfilesScreenMode::EditLocal(draft),
+                ..Default::default()
+            },
+        )
+    });
+}
+
 pub(crate) fn report_local_profile_save_outcome(
     context: &egui::Context,
     tab_id: TabId,
@@ -817,13 +846,29 @@ impl LocalProfileDraft {
             durable_session: DurableSessionDraft::from_persistence(local.persistence()),
             error: None,
             original_hosting: local.tunnel_hosting().cloned(),
-            hosting_initialized: false,
-            expose: false,
+            hosting_initialized: local.pending_profile_publication().is_some(),
+            expose: local
+                .pending_profile_publication()
+                .is_some_and(|intent| intent.candidate().enabled()),
             explicit_enable: false,
             account_selection: None,
             account_verified: false,
             pending_save: None,
         }
+    }
+
+    fn duplicate_from_profile(
+        local: &festerm_config::LocalProfileConfiguration,
+        name: String,
+    ) -> Self {
+        let mut draft = Self::from_profile(local);
+        draft.original_id = None;
+        draft.name = name;
+        draft.original_hosting = None;
+        draft.hosting_initialized = true;
+        draft.expose = false;
+        draft.explicit_enable = false;
+        draft
     }
 
     fn build(&self) -> Result<Profile, String> {
@@ -2167,12 +2212,7 @@ pub(crate) fn show_profiles(
                                                 ProfilesScreenMode::EditDevTunnel(draft)
                                             }
                                             Profile::Local(local) => {
-                                                let mut draft = LocalProfileDraft::from_profile(local);
-                                                draft.original_id = None;
-                                                draft.name = duplicate_name;
-                                                draft.original_hosting = None;
-                                                draft.hosting_initialized = true;
-                                                ProfilesScreenMode::EditLocal(draft)
+                                                ProfilesScreenMode::EditLocal(LocalProfileDraft::duplicate_from_profile(local, duplicate_name))
                                             }
                                             Profile::Ssh(ssh) => {
                                                 let mut draft = SshProfileDraft::from_profile(ssh);
@@ -3110,6 +3150,81 @@ mod tests {
         let local = rebuilt.as_local().unwrap();
         assert_eq!(local.arguments(), arguments);
         assert_eq!(local.persistence().unwrap().session_name(), "stable-shell");
+    }
+
+    #[test]
+    fn reloaded_pending_profile_editor_keeps_desired_on_without_publishing_route() {
+        let candidate = festerm_config::LocalTunnelHosting::for_catalog(
+            "550e8400-e29b-41d4-a716-446655440000",
+            "550e8400-e29b-41d4-a716-446655440001",
+            true,
+        )
+        .unwrap();
+        let pending = festerm_config::PendingProfilePublication::new(
+            candidate,
+            "1".repeat(64),
+            "2".repeat(64),
+        )
+        .unwrap();
+        let profile = Profile::local("original", "shell", vec![], None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "original-live")
+            .unwrap()
+            .with_pending_profile_publication(Some(pending))
+            .unwrap();
+        let config = festerm_config::Configuration::new(vec![profile]).unwrap();
+        let reloaded = festerm_config::Configuration::parse(&config.to_toml().unwrap()).unwrap();
+        let draft = LocalProfileDraft::from_profile(
+            reloaded.profile("original").unwrap().as_local().unwrap(),
+        );
+        assert!(draft.expose && draft.hosting_initialized);
+        assert!(!draft.explicit_enable);
+        assert!(draft.original_hosting.is_none());
+        assert!(draft
+            .build()
+            .unwrap()
+            .as_local()
+            .unwrap()
+            .tunnel_hosting()
+            .is_none());
+    }
+
+    #[test]
+    fn duplicate_local_profile_draft_drops_pending_publication_intent() {
+        let candidate = festerm_config::LocalTunnelHosting::for_catalog(
+            "550e8400-e29b-41d4-a716-446655440000",
+            "550e8400-e29b-41d4-a716-446655440001",
+            true,
+        )
+        .unwrap();
+        let pending = festerm_config::PendingProfilePublication::new(
+            candidate,
+            "1".repeat(64),
+            "2".repeat(64),
+        )
+        .unwrap();
+        let original = Profile::local("original", "shell", vec![], None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "original-live")
+            .unwrap()
+            .with_pending_profile_publication(Some(pending))
+            .unwrap();
+        // The actual Duplicate action takes this editor conversion and clears these fields.
+        let duplicate =
+            LocalProfileDraft::duplicate_from_profile(original.as_local().unwrap(), "copy".into());
+        assert!(!duplicate.expose && !duplicate.explicit_enable);
+        let copied = duplicate.build().unwrap();
+        assert!(copied
+            .as_local()
+            .unwrap()
+            .pending_profile_publication()
+            .is_none());
+        assert!(copied.as_local().unwrap().tunnel_hosting().is_none());
+        assert!(original
+            .as_local()
+            .unwrap()
+            .pending_profile_publication()
+            .is_some());
     }
 
     #[test]

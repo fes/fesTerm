@@ -4782,8 +4782,11 @@ async fn mobile_host_viewer_shows_real_finite_attach_failure_without_leaving_ter
     app.notice = Some("UNRELATED NOTICE MUST NOT ENTER VIEWER".into());
     let banner = app.reconnect_banner();
     assert!(
-        banner.detail.is_none(),
-        "technical details belong in the existing diagnostics menu"
+        banner
+            .detail
+            .as_ref()
+            .is_some_and(|d| d.contains("terminal capabilities") && d.contains("unexpected-eof")),
+        "the closed banner must preserve the finite original attachment cause"
     );
     assert_eq!(banner.status, "Input is paused.");
     let text = banner.custom.as_ref().unwrap();
@@ -5578,4 +5581,68 @@ fn mobile_files_entry_uses_authenticated_inventory_independently_of_shell_creati
     harness.state_mut().hosts.ordinary = None;
     harness.run();
     assert!(harness.query_by_label("Files").is_none());
+}
+
+#[test]
+fn mobile_occupied_session_requires_cancelable_exact_takeover_review() {
+    for change in [
+        "cancel",
+        "account",
+        "epoch",
+        "generation",
+        "target",
+        "confirm",
+    ] {
+        let (root, context) = ordinary_fixture_context(7);
+        let mut inventory = client_inventory(false);
+        inventory
+            .sessions
+            .push(festerm_host_protocol::SessionSummary {
+                target: host_client::Target {
+                    logical: LogicalSessionId::new(),
+                    generation: festerm_host_protocol::GenerationId::new(3).unwrap(),
+                },
+                name: "Occupied shell".into(),
+                lifetime: festerm_host_protocol::Lifetime::Persistent {},
+                attached: true,
+            });
+        let (mut app, _) = ordinary_mobile_ui_fixture(context, inventory, root.path());
+        let ctx = egui::Context::default();
+        app.host_action(&ctx, Action::SelectHost(0)).unwrap();
+        wait_for_discovery(&mut app, &ctx);
+        let tabs = app.tabs.len();
+        assert!(app.host_action(&ctx, Action::Attach(0)).is_err());
+        app.host_action(&ctx, Action::ReviewTakeover(0)).unwrap();
+        assert_eq!(app.tabs.len(), tabs);
+        assert!(!app.hosts.takeover_review.as_ref().unwrap().cancel_focused);
+        match change {
+            "cancel" => {
+                app.host_action(&ctx, Action::CancelTakeover).unwrap();
+            }
+            "account" => app.hosts.approval_account = None,
+            "host" => app.hosts.locator.push_str("-changed"),
+            "epoch" => app.hosts.epoch += 1,
+            "generation" => app.hosts.generation += 1,
+            "target" => {
+                app.hosts.inventory.as_mut().unwrap().sessions[0]
+                    .target
+                    .generation = festerm_host_protocol::GenerationId::new(4).unwrap()
+            }
+            _ => {}
+        }
+        let result = app.host_action(&ctx, Action::ConfirmTakeover);
+        if change == "confirm" {
+            assert!(result.is_ok(), "{:?}", app.hosts.error);
+            assert_eq!(app.tabs.len(), tabs + 1);
+        } else {
+            assert!(result.is_err(), "{change}");
+            assert_eq!(app.tabs.len(), tabs);
+        }
+        assert!(
+            app.hosts.takeover_review.is_none(),
+            "review is one-shot even on refusal"
+        );
+        assert!(app.host_action(&ctx, Action::ConfirmTakeover).is_err());
+        app.sink.live.host.invalidate();
+    }
 }

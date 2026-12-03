@@ -1997,6 +1997,28 @@ HOST-02/04 startup and saved-profile catalog observation never initialize host
 storage. Missing catalogs provide no catalog entry; incomplete/corrupt/contended
 catalogs remain errors, without legacy fallback or automatic repair.
 
+HOST-02/03 first live publication retains the original local route and stable
+pending candidate until exact protected confirmation. Busy, master Off,
+cancellation, save failure or source drift cannot route local Connect to a
+replacement shell. Explicit same-source recovery may settle a confirmed
+association without export, or retry only after protected catalog and exact
+native source prove NoEffect together. Unknown outcomes retain intent across
+restart; Off reduces only the exact receipt and Delete cannot discard it.
+Recovery runs off the GUI thread. Known saved profile facts are reconciled even
+when the editor closes after commit; Cancel suppresses subsequent actions.
+Stale autosaves cannot overwrite an unadopted fact. Owner loss requires explicit
+reconciliation, and unrelated disk/live profiles survive adoption and autosave.
+
+HOST-01/03 occupied-session selection is explicit on both Desktop and mobile:
+**In use → Take over… → Cancel/Confirm**. The default-Cancel review captures
+exact account/host/request and logical generation; confirmation consumes it once
+and the worker rechecks that scope before connecting. Ordinary, newly created,
+reserved and automatic reconnect attachments retain non-takeover admission.
+Stale/cancelled reviews cannot create a terminal or displace a writer. HOST-03 /
+DIAG-01 retain the finite original attachment failure in the terminal banner,
+without changing its generic Connection closed guidance or leaving the viewer.
+Portable review/wire/banner tests do not qualify installed native takeover.
+
 HOST-01/02 use the approved account → host → sessions presentation: Desktop
 host/session panes and mobile host-detail navigation, with account-scoped
 Refresh hosts and host-scoped Refresh sessions/New host shell. Duplicate mobile

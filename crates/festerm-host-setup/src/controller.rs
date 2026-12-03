@@ -1551,6 +1551,9 @@ impl RunningHost<'_> {
             before,
             async {
                 let closed = relay.close().await;
+                if let Some(detail) = relay.failure_detail() {
+                    log.outer_detail(detail);
+                }
                 (
                     closed,
                     relay.failure_category(),

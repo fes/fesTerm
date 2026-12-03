@@ -68,16 +68,138 @@ where
                 log::debug!("sent liveness ping");
                 None
             }
-            Poll::Ready(Err(e)) => Some(Poll::Ready(Err(tung_to_io_error(e)))),
+            Poll::Ready(Err(e)) => Some(Poll::Ready(Err(websocket_io_error(e)))),
             Poll::Pending => Some(Poll::Pending),
         }
     }
 }
 
-fn tung_to_io_error(e: tungstenite::Error) -> io::Error {
+/// Content-free classification of the original WebSocket error. This is
+/// diagnostic metadata only, never a retry recommendation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WebSocketErrorKind {
+    NormalClose,
+    AlreadyClosed,
+    AbruptClose,
+    Protocol,
+    Tls,
+    Capacity,
+    Utf8,
+    WriteBufferFull,
+    Attack,
+    Url,
+    HttpAuth,
+    Http,
+    Other,
+}
+impl WebSocketErrorKind {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::NormalClose => "normal_close",
+            Self::AlreadyClosed => "already_closed",
+            Self::AbruptClose => "abrupt_close",
+            Self::Protocol => "protocol",
+            Self::Tls => "tls",
+            Self::Capacity => "capacity",
+            Self::Utf8 => "utf8",
+            Self::WriteBufferFull => "write_buffer_full",
+            Self::Attack => "attack",
+            Self::Url => "url",
+            Self::HttpAuth => "http_auth",
+            Self::Http => "http",
+            Self::Other => "other",
+        }
+    }
+    pub fn from_code(code: &str) -> Option<Self> {
+        [
+            Self::NormalClose,
+            Self::AlreadyClosed,
+            Self::AbruptClose,
+            Self::Protocol,
+            Self::Tls,
+            Self::Capacity,
+            Self::Utf8,
+            Self::WriteBufferFull,
+            Self::Attack,
+            Self::Url,
+            Self::HttpAuth,
+            Self::Http,
+            Self::Other,
+        ]
+        .into_iter()
+        .find(|kind| kind.code() == code)
+    }
+}
+
+struct WebSocketIoError(WebSocketErrorKind);
+impl WebSocketIoError {
+    fn from_error(error: &tungstenite::Error) -> Self {
+        use tungstenite::Error;
+        Self(match error {
+            Error::ConnectionClosed => WebSocketErrorKind::NormalClose,
+            Error::AlreadyClosed => WebSocketErrorKind::AlreadyClosed,
+            Error::Protocol(tungstenite::error::ProtocolError::ResetWithoutClosingHandshake) => {
+                WebSocketErrorKind::AbruptClose
+            }
+            Error::Protocol(_) => WebSocketErrorKind::Protocol,
+            Error::Tls(_) => WebSocketErrorKind::Tls,
+            Error::Capacity(_) => WebSocketErrorKind::Capacity,
+            Error::Utf8(_) => WebSocketErrorKind::Utf8,
+            Error::WriteBufferFull(_) => WebSocketErrorKind::WriteBufferFull,
+            Error::AttackAttempt => WebSocketErrorKind::Attack,
+            Error::Url(_) => WebSocketErrorKind::Url,
+            Error::Http(response) if matches!(response.status().as_u16(), 401 | 403) => {
+                WebSocketErrorKind::HttpAuth
+            }
+            Error::Http(_) | Error::HttpFormat(_) => WebSocketErrorKind::Http,
+            _ => WebSocketErrorKind::Other,
+        })
+    }
+    fn kind(&self) -> WebSocketErrorKind {
+        self.0
+    }
+}
+impl std::fmt::Display for WebSocketErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.code())
+    }
+}
+impl std::error::Error for WebSocketErrorKind {}
+
+impl std::fmt::Debug for WebSocketIoError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("WebSocketIoError")
+            .field(&self.kind())
+            .finish()
+    }
+}
+impl std::fmt::Display for WebSocketIoError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("relay.websocket_transport")
+    }
+}
+impl std::error::Error for WebSocketIoError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
+pub fn websocket_error_kind(error: &io::Error) -> Option<WebSocketErrorKind> {
+    let source = error.get_ref()?;
+    source
+        .downcast_ref::<WebSocketIoError>()
+        .map(WebSocketIoError::kind)
+        .or_else(|| source.downcast_ref::<WebSocketErrorKind>().copied())
+}
+
+/// Preserve only a finite WebSocket reason; native I/O errors pass through.
+pub fn websocket_io_error(e: tungstenite::Error) -> io::Error {
     match e {
         tungstenite::Error::Io(e) => e,
-        _ => io::Error::other(e.to_string()),
+        // Retain only the finite typed cause. Raw HTTP/TLS/URL payloads are
+        // dropped here, so even future source-chain logging remains content-free.
+        // ErrorKind remains Other; classification belongs to the caller.
+        other => io::Error::other(WebSocketIoError::from_error(&other)),
     }
 }
 
@@ -96,10 +218,10 @@ where
             Poll::Ready(Ok(())) => {
                 sm.get_ws()
                     .start_send(tungstenite::Message::Binary(buf.to_vec().into()))
-                    .map_err(tung_to_io_error)?;
+                    .map_err(websocket_io_error)?;
                 Poll::Ready(Ok(buf.len()))
             }
-            Poll::Ready(Err(e)) => Poll::Ready(Err(tung_to_io_error(e))),
+            Poll::Ready(Err(e)) => Poll::Ready(Err(websocket_io_error(e))),
             Poll::Pending => Poll::Pending,
         }
     }
@@ -111,7 +233,7 @@ where
         self.get_mut()
             .get_ws()
             .poll_flush(cx)
-            .map_err(tung_to_io_error)
+            .map_err(websocket_io_error)
     }
 
     fn poll_shutdown(
@@ -121,7 +243,7 @@ where
         self.get_mut()
             .get_ws()
             .poll_close(cx)
-            .map_err(tung_to_io_error)
+            .map_err(websocket_io_error)
     }
 }
 
@@ -140,7 +262,7 @@ where
 
         match self.get_ws().poll_flush(cx) {
             Poll::Ready(Ok(())) => {}
-            Poll::Ready(Err(e)) => return Poll::Ready(Err(tung_to_io_error(e))),
+            Poll::Ready(Err(e)) => return Poll::Ready(Err(websocket_io_error(e))),
             Poll::Pending => return Poll::Pending,
         }
 
@@ -172,14 +294,14 @@ where
                             .get_ws()
                             .start_send(tungstenite::Message::Ping(vec![].into()))
                         {
-                            return Poll::Ready(Err(tung_to_io_error(e)));
+                            return Poll::Ready(Err(websocket_io_error(e)));
                         }
                         self.ping_state = PingState::SendingPing;
                         if let Some(ret) = self.poll_send_ping(cx) {
                             return ret;
                         }
                     }
-                    Poll::Ready(Err(e)) => return Poll::Ready(Err(tung_to_io_error(e))),
+                    Poll::Ready(Err(e)) => return Poll::Ready(Err(websocket_io_error(e))),
                     Poll::Pending => return Poll::Pending,
                 },
                 PingState::SendingPing => unreachable!(),
@@ -213,8 +335,15 @@ where
                     }
                 }
                 Poll::Ready(Some(Err(e))) => {
-                    log::info!("error reading websocket: {}", e);
-                    return Poll::Ready(Err(tung_to_io_error(e)));
+                    let error = websocket_io_error(e);
+                    log::info!(
+                        "websocket read failed kind={:?} reason={}",
+                        error.kind(),
+                        websocket_error_kind(&error)
+                            .map(WebSocketErrorKind::code)
+                            .unwrap_or("not_observed")
+                    );
+                    return Poll::Ready(Err(error));
                 }
                 Poll::Ready(None) => return Poll::Ready(Ok(())),
                 Poll::Pending => return Poll::Pending,

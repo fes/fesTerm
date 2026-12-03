@@ -478,6 +478,7 @@ impl Profile {
             working_directory,
             persistence: None,
             tunnel_hosting: None,
+            pending_profile_publication: None,
         });
         profile.validate()?;
         Ok(profile)
@@ -688,6 +689,19 @@ impl Profile {
         Ok(self)
     }
 
+    /// Local reconciliation metadata; never selects a connection route or grants authority.
+    pub fn with_pending_profile_publication(
+        mut self,
+        pending: Option<PendingProfilePublication>,
+    ) -> Result<Self, ConfigError> {
+        let Self::Local(profile) = &mut self else {
+            return Err(ConfigError::new(ConfigErrorKind::InvalidLocalTunnelHosting));
+        };
+        profile.pending_profile_publication = pending.map(Box::new);
+        self.validate()?;
+        Ok(self)
+    }
+
     /// Associates a native PowerShell profile with an opaque native-store
     /// password reference. No password material is stored in configuration.
     pub fn with_powershell_credential_reference(
@@ -887,6 +901,8 @@ pub struct LocalProfileConfiguration {
     persistence: Option<PersistenceConfiguration>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tunnel_hosting: Option<LocalTunnelHosting>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending_profile_publication: Option<Box<PendingProfilePublication>>,
 }
 
 /// Desired metadata only. A matching protected host-local grant is required
@@ -899,6 +915,57 @@ pub struct LocalTunnelHosting {
     enabled: bool,
     #[serde(default, skip_serializing_if = "catalog_routing_is_false")]
     catalog: bool,
+}
+
+/// Inert local intent. Digests compare an authenticated source; they cannot mint one.
+/// Public recipe conversion and profile duplication construct fresh profiles without it.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PendingProfilePublication {
+    candidate: LocalTunnelHosting,
+    source_digest: String,
+    recipe_digest: String,
+}
+
+impl PendingProfilePublication {
+    pub fn new(
+        candidate: LocalTunnelHosting,
+        source_digest: String,
+        recipe_digest: String,
+    ) -> Result<Self, ConfigError> {
+        let pending = Self {
+            candidate,
+            source_digest,
+            recipe_digest,
+        };
+        pending.validate()?;
+        Ok(pending)
+    }
+    pub fn candidate(&self) -> &LocalTunnelHosting {
+        &self.candidate
+    }
+    pub fn source_digest(&self) -> &str {
+        &self.source_digest
+    }
+    pub fn recipe_digest(&self) -> &str {
+        &self.recipe_digest
+    }
+    fn validate(&self) -> Result<(), ConfigError> {
+        self.candidate.validate()?;
+        if !self.candidate.is_catalog()
+            || [&self.source_digest, &self.recipe_digest]
+                .iter()
+                .any(|value| {
+                    value.len() != 64
+                        || !value
+                            .bytes()
+                            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+                })
+        {
+            return Err(ConfigError::new(ConfigErrorKind::InvalidLocalTunnelHosting));
+        }
+        Ok(())
+    }
 }
 
 fn catalog_routing_is_false(value: &bool) -> bool {
@@ -992,6 +1059,10 @@ impl LocalProfileConfiguration {
         self.persistence.as_ref()
     }
 
+    pub fn pending_profile_publication(&self) -> Option<&PendingProfilePublication> {
+        self.pending_profile_publication.as_deref()
+    }
+
     pub fn tunnel_hosting(&self) -> Option<&LocalTunnelHosting> {
         self.tunnel_hosting.as_ref()
     }
@@ -1042,6 +1113,16 @@ impl LocalProfileConfiguration {
         }
         if let Some(persistence) = &self.persistence {
             persistence.validate_session_name()?;
+        }
+        if let Some(pending) = &self.pending_profile_publication {
+            pending.validate()?;
+            if !self
+                .persistence
+                .as_ref()
+                .is_some_and(|p| p.provider() == PersistenceProviderKind::FestermSessiond)
+            {
+                return Err(ConfigError::new(ConfigErrorKind::InvalidLocalTunnelHosting));
+            }
         }
         if let Some(hosting) = &self.tunnel_hosting {
             hosting.validate()?;
@@ -2180,6 +2261,47 @@ mod tests {
         let restored: Profile = toml::from_str(&serialized).unwrap();
         restored.validate().unwrap();
         assert_eq!(hosted, restored);
+    }
+
+    #[test]
+    fn pending_profile_publication_round_trips_only_in_local_configuration() {
+        let hosting = LocalTunnelHosting::for_catalog(
+            "550e8400-e29b-41d4-a716-446655440000",
+            "550e8400-e29b-41d4-a716-446655440001",
+            true,
+        )
+        .unwrap();
+        let pending =
+            PendingProfilePublication::new(hosting.clone(), "1".repeat(64), "2".repeat(64))
+                .unwrap();
+        let original = Profile::local("local", "sh", Vec::new(), None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "original")
+            .unwrap();
+        let saved = original
+            .clone()
+            .with_pending_profile_publication(Some(pending.clone()))
+            .unwrap();
+        let text = toml::to_string(&saved).unwrap();
+        let reloaded: Profile = toml::from_str(&text).unwrap();
+        assert_eq!(reloaded, saved);
+        assert!(reloaded.as_local().unwrap().tunnel_hosting().is_none());
+        assert_eq!(
+            reloaded.as_local().unwrap().persistence(),
+            original.as_local().unwrap().persistence()
+        );
+        assert!(
+            PendingProfilePublication::new(hosting, "path-or-secret".into(), "2".repeat(64))
+                .is_err()
+        );
+        assert!(
+            toml::from_str::<Profile>(&text.replace(
+                "[pending_profile_publication]",
+                "[pending_profile_publication]\nunconfirmed = false"
+            ))
+            .is_err(),
+            "serialized retry authority is not accepted"
+        );
     }
 
     #[test]
