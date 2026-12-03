@@ -6214,7 +6214,13 @@ second mobile → Desktop reviewed take-back roundtrip. Ordinary reconnect to an
 occupied generation remains refused. Close/replace/move the original view or
 change its generation/profile while review is open: confirmation must refuse
 without affecting the current holder. No old input may replay or foreground
-activation steal the session. Native signed Windows/macOS/Linux and current
+activation steal the session. Include takeover while Desktop has queued input
+or Resize and the old daemon peer sends STOLEN then closes: the original view
+must expose the reviewed take-back route. An ordinary closed peer without a
+valid STOLEN must retain its transport failure and grant no takeover authority.
+The failure-only drain has conservative byte/time/event limits: notices beyond
+those limits retain the original failure rather than skipping queued output.
+Native signed Windows/macOS/Linux and current
 mobile roundtrip qualification remain pending; protocol/rendered fixtures do
 not supply native GUI acceptance. Provider-authorized remote HOST view
 reconnect is a separate route and is not implemented by this local-view fix.
