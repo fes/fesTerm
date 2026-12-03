@@ -476,6 +476,17 @@ impl ProfilePublicationSaveHandle {
         replacement: &festerm_config::Profile,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<Configuration, PublicationSaveError> {
+        self.save_transition(Some(expected), replacement, cancel)
+    }
+
+    /// Insert only when this exact identifier is absent, or edit only the exact
+    /// expected profile. The same selected-source gate and commit owner apply.
+    pub(crate) fn save_transition(
+        &self,
+        expected: Option<&festerm_config::Profile>,
+        replacement: &festerm_config::Profile,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<Configuration, PublicationSaveError> {
         use PublicationSaveError::{Cancelled, Configuration as Failed};
         let mut unresolved = self.save_gate.try_lock().map_err(|error| {
             Failed(match error {
@@ -507,20 +518,44 @@ impl ProfilePublicationSaveHandle {
             .selected_path
             .as_ref()
             .map_err(|failure| Failed(*failure))?;
-        let disk = Configuration::load_from_path(&selected.path)
-            .ok()
-            .filter(|disk| disk.profile(expected.identifier()) == Some(expected));
+        let disk =
+            Configuration::load_from_path(&selected.path)
+                .ok()
+                .filter(|disk| match expected {
+                    Some(expected) => disk.profile(expected.identifier()) == Some(expected),
+                    None => disk.profile(replacement.identifier()).is_none(),
+                });
         let Some(disk) = disk else {
             *unresolved = true;
             return Err(Failed(ConfigurationLoadFailure::OutcomeUnknown));
         };
+        if expected.is_some_and(|old| old.identifier() != replacement.identifier())
+            && disk.profile(replacement.identifier()).is_some()
+        {
+            return Err(Failed(ConfigurationLoadFailure::Invalid));
+        }
+        if let Some(hosting) = replacement
+            .as_local()
+            .and_then(|profile| profile.tunnel_hosting())
+            .filter(|hosting| hosting.is_catalog())
+        {
+            disk.validate_hosted_session_name(
+                expected.map(|profile| profile.identifier()),
+                replacement,
+                hosting.enabled(),
+            )
+            .map_err(|_| Failed(ConfigurationLoadFailure::Invalid))?;
+        }
         // Retrying unchanged durable intent needs a conditional read, not a
         // rewrite/commit marker before the native worker has completed.
-        if expected == replacement {
+        if expected == Some(replacement) {
             return Ok(disk);
         }
         let mut saved = disk
-            .with_edited_profile(Some(expected.identifier()), replacement.clone())
+            .with_edited_profile(
+                expected.map(|profile| profile.identifier()),
+                replacement.clone(),
+            )
             .map_err(|_| Failed(ConfigurationLoadFailure::Invalid))?;
         // A profile worker never enables preferences over fresh disk or a live denial.
         if self.recording_preference.load(Ordering::Acquire) == 1 {
@@ -564,6 +599,13 @@ impl ProfilePublicationSaveHandle {
             if let Ok(mut unresolved) = self.save_gate.lock() {
                 let _ = publication_commit_pending(&self.publication_commit, &mut unresolved);
             }
+        }
+    }
+
+    pub(crate) fn latch_unconfirmed_completion(&self) {
+        self.owner.store(false, Ordering::Release);
+        if let Ok(mut unresolved) = self.save_gate.try_lock() {
+            *unresolved = true;
         }
     }
 
@@ -1289,6 +1331,231 @@ mod tests {
     };
 
     use super::*;
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn publication_insert_preserves_fresh_disk_preferences_and_exact_commit_owner() {
+        let directory = TestDirectory::new();
+        let path = directory.file("config.toml");
+        let initial = Configuration::empty();
+        initial.save_to_path(&path).unwrap();
+        let reloader = ConfigurationReloader::from_path_for_test(path.clone());
+        let writer = reloader.profile_publication_save_handle();
+        let fresh = initial
+            .clone()
+            .with_interface_settings(
+                initial
+                    .interface_settings()
+                    .clone()
+                    .with_mcp_enabled(true)
+                    .with_javascript_enabled(true),
+            )
+            .unwrap()
+            .with_session_recording_enabled(false)
+            .unwrap();
+        fresh.save_to_path(&path).unwrap();
+        let candidate =
+            festerm_config::Profile::local("inserted", "controlled", vec![], None).unwrap();
+        let saved = writer
+            .save_transition(None, &candidate, &std::sync::atomic::AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(saved.profile(candidate.identifier()), Some(&candidate));
+        assert_eq!(saved.interface_settings(), fresh.interface_settings());
+        assert_eq!(
+            saved.session_recording_enabled(),
+            fresh.session_recording_enabled()
+        );
+        assert!(writer.publication_commit.lock().unwrap().is_some());
+        let other_owner = reloader.profile_publication_save_handle();
+        assert!(other_owner
+            .adopt_commit(&saved, candidate.identifier(), |_| panic!("wrong owner"))
+            .is_err());
+        assert!(writer
+            .adopt_commit(&saved, candidate.identifier(), |_| true)
+            .unwrap());
+        assert!(writer.publication_commit.lock().unwrap().is_none());
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn publication_insert_and_edit_refuse_existing_or_changed_identifier_without_overwrite() {
+        let directory = TestDirectory::new();
+        let path = directory.file("config.toml");
+        let original =
+            festerm_config::Profile::local("original", "controlled", vec![], None).unwrap();
+        let other = festerm_config::Profile::local("other", "controlled", vec![], None).unwrap();
+        Configuration::new(vec![original.clone(), other.clone()])
+            .unwrap()
+            .save_to_path(&path)
+            .unwrap();
+        let before = fs::read(&path).unwrap();
+        let reloader = ConfigurationReloader::from_path_for_test(path.clone());
+        let writer = reloader.profile_publication_save_handle();
+        assert!(matches!(
+            writer.save_transition(
+                Some(&original),
+                &other,
+                &std::sync::atomic::AtomicBool::new(false)
+            ),
+            Err(PublicationSaveError::Configuration(
+                ConfigurationLoadFailure::Invalid
+            ))
+        ));
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert!(matches!(
+            writer.save_transition(None, &original, &std::sync::atomic::AtomicBool::new(false)),
+            Err(PublicationSaveError::Configuration(
+                ConfigurationLoadFailure::OutcomeUnknown
+            ))
+        ));
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert!(*writer.save_gate.lock().unwrap());
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn publication_insert_rechecks_hosted_name_conflicts_on_fresh_disk() {
+        let directory = TestDirectory::new();
+        let path = directory.file("config.toml");
+        Configuration::empty().save_to_path(&path).unwrap();
+        let writer = ConfigurationReloader::from_path_for_test(path.clone())
+            .profile_publication_save_handle();
+        let other = festerm_config::Profile::local("other", "controlled", vec![], None)
+            .unwrap()
+            .with_persistence(
+                festerm_config::PersistenceProviderKind::FestermSessiond,
+                "shared-native-name",
+            )
+            .unwrap();
+        Configuration::new(vec![other])
+            .unwrap()
+            .save_to_path(&path)
+            .unwrap();
+        let before = fs::read(&path).unwrap();
+        let candidate = festerm_config::Profile::local("candidate", "controlled", vec![], None)
+            .unwrap()
+            .with_persistence(
+                festerm_config::PersistenceProviderKind::FestermSessiond,
+                "shared-native-name",
+            )
+            .unwrap()
+            .with_local_tunnel_hosting(Some(
+                festerm_config::LocalTunnelHosting::for_catalog(
+                    "10000000-0000-4000-8000-000000000001",
+                    "10000000-0000-4000-8000-000000000002",
+                    true,
+                )
+                .unwrap(),
+            ))
+            .unwrap();
+        assert!(matches!(
+            writer.save_transition(None, &candidate, &std::sync::atomic::AtomicBool::new(false)),
+            Err(PublicationSaveError::Configuration(
+                ConfigurationLoadFailure::Invalid
+            ))
+        ));
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn publication_conditional_edit_preserves_valid_rename() {
+        let directory = TestDirectory::new();
+        let path = directory.file("config.toml");
+        let original =
+            festerm_config::Profile::local("original", "controlled", vec![], None).unwrap();
+        let renamed =
+            festerm_config::Profile::local("renamed", "controlled", vec![], None).unwrap();
+        Configuration::new(vec![original.clone()])
+            .unwrap()
+            .save_to_path(&path)
+            .unwrap();
+        let reloader = ConfigurationReloader::from_path_for_test(path.clone());
+        let writer = reloader.profile_publication_save_handle();
+        let saved = writer
+            .save_transition(
+                Some(&original),
+                &renamed,
+                &std::sync::atomic::AtomicBool::new(false),
+            )
+            .unwrap();
+        assert!(saved.profile(original.identifier()).is_none());
+        assert_eq!(saved.profile(renamed.identifier()), Some(&renamed));
+        assert!(writer
+            .adopt_commit(&saved, renamed.identifier(), |_| true)
+            .unwrap());
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn publication_insert_cancel_and_unobserved_commit_keep_original_or_latch_exact_candidate() {
+        for after_write in [false, true] {
+            let directory = TestDirectory::new();
+            let path = directory.file("config.toml");
+            Configuration::empty().save_to_path(&path).unwrap();
+            let before = fs::read(&path).unwrap();
+            let reloader = ConfigurationReloader::from_path_for_test(path.clone());
+            if after_write {
+                reloader.fail_next_save_for_test(TestSaveFailure::AfterWrite);
+            }
+            let writer = reloader.profile_publication_save_handle();
+            let candidate =
+                festerm_config::Profile::local("stable", "controlled", vec![], None).unwrap();
+            let result = writer.save_transition(
+                None,
+                &candidate,
+                &std::sync::atomic::AtomicBool::new(!after_write),
+            );
+            if after_write {
+                assert!(matches!(
+                    result,
+                    Err(PublicationSaveError::Configuration(
+                        ConfigurationLoadFailure::OutcomeUnknown
+                    ))
+                ));
+                assert_eq!(
+                    Configuration::load_from_path(&path)
+                        .unwrap()
+                        .profile(candidate.identifier()),
+                    Some(&candidate)
+                );
+                assert!(*writer.save_gate.lock().unwrap());
+            } else {
+                assert!(matches!(result, Err(PublicationSaveError::Cancelled)));
+                assert_eq!(fs::read(&path).unwrap(), before);
+            }
+        }
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn publication_edit_disk_drift_refuses_without_losing_other_profile() {
+        let directory = TestDirectory::new();
+        let path = directory.file("config.toml");
+        let original =
+            festerm_config::Profile::local("original", "controlled", vec![], None).unwrap();
+        let changed =
+            festerm_config::Profile::local(original.identifier(), "changed-command", vec![], None)
+                .unwrap();
+        Configuration::new(vec![changed.clone()])
+            .unwrap()
+            .save_to_path(&path)
+            .unwrap();
+        let before = fs::read(&path).unwrap();
+        let writer = ConfigurationReloader::from_path_for_test(path.clone())
+            .profile_publication_save_handle();
+        assert!(matches!(
+            writer.save_transition(
+                Some(&original),
+                &original,
+                &std::sync::atomic::AtomicBool::new(false)
+            ),
+            Err(PublicationSaveError::Configuration(
+                ConfigurationLoadFailure::OutcomeUnknown
+            ))
+        ));
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
 
     #[test]
     fn new_window_save_gate_probe_is_nonblocking_and_truthful() {

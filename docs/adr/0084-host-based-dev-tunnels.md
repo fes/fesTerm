@@ -723,6 +723,27 @@ guards are never held over network I/O. A separate bounded cloud-operation
 serialization lease may span its network operation without blocking revocation
 or becoming current installation/policy authority.
 
+For an already adopted framed native connection, a fatal queued write can race
+the daemon's final STOLEN frame and close. Before reporting that write error,
+the client may drain the current stream using its existing frame parser, one
+20 ms poll deadline and read timeout, existing parser byte bound and event
+capacity. Only a complete valid STOLEN proves displacement; preceding events
+stay ordered. Missing, partial, malformed or over-budget evidence retains the
+original write failure. The cumulative drain byte cap is a conservative
+classification boundary: it need not find STOLEN behind heavier queued output.
+An initial ADOPTED write failure does not enter this path. This does not retry
+input or attachment, change healthy I/O scheduling, or authorize takeover from
+EOF or a broken pipe alone.
+
+Windows GUI helper staging creates and validates the private runtime root before
+recursive helper/sidecar staging can materialize it with inherited permissions.
+It reuses native runtime initialization: absent components receive protected
+current-user-only permissions; existing unsafe or reparse roots refuse without
+ACL repair. Subsequent starter locks, generation leases, registry publication
+and capability creation retain their existing strict private-storage paths.
+Ordinary legacy fallback policy is unchanged; this does not repair previously
+created unsafe roots or establish native durability under a restrictive Job.
+
 Initial HOST recovery snapshots are a separate transaction from live queued
 bytes. A native probe recovered a valid styled 119×16 screen with no retained
 history or queued input/replies whose existing JSON codec produced 568,056 bytes;

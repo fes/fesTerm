@@ -1044,11 +1044,9 @@ Cog3JMeTrb3LiPHgN6gU2P30MRp6L1j1J/MtlOAr5rux
         {
             let readiness = wait_for_agent(&mut child, &path);
             tokio::pin!(readiness);
-            assert!(
-                tokio::time::timeout(std::time::Duration::from_millis(50), &mut readiness)
-                    .await
-                    .is_err()
-            );
+            // Check readiness itself instead of racing two wall-clock timers:
+            // a loaded executor may resume after both deadlines have elapsed.
+            assert!(futures::poll!(&mut readiness).is_pending());
             std::fs::remove_file(&path).unwrap();
             let listener = tokio::net::UnixListener::bind(&path).unwrap();
             tokio::time::timeout(std::time::Duration::from_secs(2), &mut readiness)

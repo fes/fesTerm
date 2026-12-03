@@ -8307,6 +8307,7 @@ impl FesTermApp {
                                 screens::show_ssh_live_password_prompt(ui, active_tab_id, prompt);
                         } else {
                             let options = festerm_ui_egui::TerminalViewOptions {
+                                #[cfg(feature = "experimental-dev-tunnels")]
                                 maximum_dimensions: matches!(
                                     session.inspector_transport,
                                     InspectorTransport::DevTunnel { .. }
@@ -8322,6 +8323,8 @@ impl FesTermApp {
                                     )
                                     .expect("HOST terminal bounds are valid dimensions")
                                 }),
+                                #[cfg(not(feature = "experimental-dev-tunnels"))]
+                                maximum_dimensions: None,
                                 paste_available: session.accepts_input(),
                                 terminal_input_enabled: terminal_input_target
                                     == Some(active_tab_id)

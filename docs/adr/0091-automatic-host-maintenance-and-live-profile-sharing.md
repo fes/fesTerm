@@ -101,6 +101,31 @@ The selected-source compare/save is serialized in process; it is not a
 cross-process filesystem CAS. Ordinary Off/Delete continues only after the
 recovery guard drops and the original request remains current.
 
+Non-running profile catalog Save uses the same operation slot and conditional
+writer. A current Desktop lifecycle lease spans catalog preflight, configuration
+save and catalog commit. Missing or foreign lifecycle state refuses before
+creating catalog directories or saving a new binding. Disabled installations
+retain existing metadata edits and reductions; new or renewed sharing requires
+Provisioned state and explicit opt-in. The catalog comparison binds its namespace,
+issuance and the selected profile/session/generation/binding/grant facts, while
+merging unrelated rows and operations from current state.
+The live catalog-owned path carries fresh consent from the current Save caller;
+ordinary synchronization cannot renew a concurrently reduced permission. A new
+Save while a catalog operation finishes receives a finite refusal before any
+configuration write, rather than entering the legacy live-export queue.
+
+Configuration and catalog are separate durable objects, not one atomic commit.
+An unknown configuration outcome never increases catalog permission. A known
+configuration commit is adopted even after Cancel or catalog failure, retaining
+the same logical identity, consent and exact failed attempt. Acknowledgement is
+fenced to the original Profiles tab, request and editor generation: it updates
+saved identity metadata while preserving later typed edits. A sharing Save on an
+unresolved attempt first performs a read-only exact row/native-grant check. A
+confirmed not-applied result requires fresh checkbox consent before a new
+Save using the same binding; changed or uncertain facts never replay the old
+write. Ordinary local connection is unchanged, and this does not initialize,
+adopt, archive or reset an already-incomplete host root.
+
 ## Alternatives considered
 
 - Hiding manual controls alone leaves the duplicate-shell and lifecycle defects.
