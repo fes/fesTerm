@@ -223,6 +223,96 @@ pub(crate) fn local_profile_save_request_is_current(
     context.data(|data| data.get_temp::<ProfilesScreenState>(profiles_state_id(tab_id)).is_some_and(|state| matches!(state.mode, ProfilesScreenMode::EditLocal(ref draft) if draft.pending_save == Some(request))))
 }
 
+/// Exact editor episode. Cloned UI state retains its generation; opening a
+/// different editor creates a new one even in the same tab/frame.
+#[cfg(feature = "local-host-settings")]
+#[derive(Clone)]
+pub(crate) struct LocalProfileSaveOwner {
+    tab: TabId,
+    request: egui::Id,
+    generation: u64,
+    original_id: Option<String>,
+    inputs: LocalProfileDraft,
+}
+
+#[cfg(feature = "local-host-settings")]
+pub(crate) fn local_profile_save_owner(
+    context: &egui::Context,
+    tab: TabId,
+    request: egui::Id,
+) -> Option<LocalProfileSaveOwner> {
+    context.data(|data| {
+        let state = data.get_temp::<ProfilesScreenState>(profiles_state_id(tab))?;
+        let ProfilesScreenMode::EditLocal(draft) = state.mode else {
+            return None;
+        };
+        (draft.pending_save == Some(request)).then_some(LocalProfileSaveOwner {
+            tab,
+            request,
+            generation: draft.generation,
+            original_id: draft.original_id.clone(),
+            inputs: draft,
+        })
+    })
+}
+
+#[cfg(feature = "local-host-settings")]
+pub(crate) fn local_profile_save_owner_is_current(
+    context: &egui::Context,
+    owner: &LocalProfileSaveOwner,
+) -> bool {
+    local_profile_save_owner(context, owner.tab, owner.request).is_some_and(|current| {
+        current.generation == owner.generation && current.original_id == owner.original_id
+    })
+}
+
+/// Acknowledge only a known saved fact. Preserve every typed command/name/path
+/// edit; return whether those inputs still match the saved request. A stale or
+/// replaced editor is never changed. Reconciliation can require fresh opt-in.
+#[cfg(feature = "local-host-settings")]
+pub(crate) fn acknowledge_local_profile_catalog_fact(
+    context: &egui::Context,
+    owner: &LocalProfileSaveOwner,
+    saved: &Profile,
+    require_fresh_opt_in: bool,
+) -> Option<bool> {
+    context.data_mut(|data| {
+        let id = profiles_state_id(owner.tab);
+        let mut state = data.get_temp::<ProfilesScreenState>(id)?;
+        let ProfilesScreenMode::EditLocal(draft) = &mut state.mode else {
+            return None;
+        };
+        if draft.generation != owner.generation
+            || draft.pending_save != Some(owner.request)
+            || draft.original_id != owner.original_id
+        {
+            return None;
+        }
+        let local = saved.as_local()?;
+        let plain = saved.clone().with_local_tunnel_hosting(None).ok()?;
+        let unchanged = draft.build().ok().as_ref() == Some(&plain)
+            && draft.name == owner.inputs.name
+            && draft.executable == owner.inputs.executable
+            && draft.arguments == owner.inputs.arguments
+            && draft.working_directory == owner.inputs.working_directory
+            && draft.durable_session == owner.inputs.durable_session
+            && draft.expose == owner.inputs.expose
+            && draft.explicit_enable == owner.inputs.explicit_enable
+            && draft.expose
+                == local
+                    .tunnel_hosting()
+                    .is_some_and(|hosting| hosting.enabled());
+        draft.original_id = Some(saved.identifier().into());
+        draft.original_hosting = local.tunnel_hosting().cloned();
+        if require_fresh_opt_in {
+            draft.expose = false;
+            draft.explicit_enable = false;
+        }
+        data.insert_temp(id, state);
+        Some(unchanged && !require_fresh_opt_in)
+    })
+}
+
 #[cfg(all(test, feature = "local-host-settings"))]
 pub(crate) fn install_local_profile_request_for_test(
     context: &egui::Context,
@@ -241,6 +331,71 @@ pub(crate) fn install_local_profile_request_for_test(
             },
         )
     });
+}
+
+#[cfg(all(test, feature = "local-host-settings"))]
+pub(crate) fn install_local_profile_catalog_request_for_test(
+    context: &egui::Context,
+    tab: TabId,
+    request: egui::Id,
+    original_id: Option<&str>,
+    submitted: &Profile,
+    latest_name: Option<&str>,
+) {
+    let mut draft = LocalProfileDraft::from_profile(submitted.as_local().unwrap());
+    draft.original_id = original_id.map(str::to_owned);
+    if original_id.is_none() {
+        draft.original_hosting = None;
+    }
+    draft.hosting_initialized = true;
+    draft.expose = submitted
+        .as_local()
+        .unwrap()
+        .tunnel_hosting()
+        .is_some_and(|hosting| hosting.enabled());
+    draft.explicit_enable = draft.expose;
+    if let Some(name) = latest_name {
+        draft.name = name.into();
+    }
+    draft.pending_save = Some(request);
+    context.data_mut(|data| {
+        data.insert_temp(
+            profiles_state_id(tab),
+            ProfilesScreenState {
+                mode: ProfilesScreenMode::EditLocal(draft),
+                ..Default::default()
+            },
+        )
+    });
+}
+
+#[cfg(all(test, feature = "local-host-settings"))]
+pub(crate) fn request_local_profile_catalog_save_for_test(
+    context: &egui::Context,
+    tab: TabId,
+    request: egui::Id,
+    changed_opt_in: Option<bool>,
+) -> (Option<String>, Profile, bool, bool) {
+    context.data_mut(|data| {
+        let id = profiles_state_id(tab);
+        let mut state = data.get_temp::<ProfilesScreenState>(id).unwrap();
+        let ProfilesScreenMode::EditLocal(draft) = &mut state.mode else {
+            panic!("local editor");
+        };
+        if let Some(enabled) = changed_opt_in {
+            draft.expose = enabled;
+            draft.explicit_enable = enabled;
+        }
+        draft.pending_save = Some(request);
+        let edit = (
+            draft.original_id.clone(),
+            draft.build().unwrap(),
+            draft.expose,
+            draft.explicit_enable,
+        );
+        data.insert_temp(id, state);
+        edit
+    })
 }
 
 pub(crate) fn report_local_profile_save_outcome(
@@ -770,6 +925,7 @@ fn profile_table_item(profile: &Profile, configuration: &Configuration) -> Profi
 
 #[derive(Clone)]
 struct LocalProfileDraft {
+    generation: u64,
     /// `None` while creating a new profile; `Some` while editing an
     /// existing one, so Save always upserts by this original identifier
     /// rather than the (possibly just-edited) name field.
@@ -788,6 +944,11 @@ struct LocalProfileDraft {
     account_verified: bool,
     pending_save: Option<egui::Id>,
     error: Option<String>,
+}
+
+fn next_local_profile_draft_generation() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 impl Default for LocalProfileDraft {
@@ -809,6 +970,7 @@ impl LocalProfileDraft {
     /// detected once at composition-root time.
     fn new(local_default_provider: PersistenceProviderKind) -> Self {
         Self {
+            generation: next_local_profile_draft_generation(),
             original_id: None,
             name: String::new(),
             executable: festerm_pty::default_local_profile()
@@ -834,6 +996,7 @@ impl LocalProfileDraft {
 
     fn from_profile(local: &festerm_config::LocalProfileConfiguration) -> Self {
         Self {
+            generation: next_local_profile_draft_generation(),
             original_id: Some(local.identifier().to_owned()),
             name: local.identifier().to_owned(),
             executable: local.executable().to_owned(),
@@ -2410,7 +2573,7 @@ pub(crate) fn show_profiles(
                                 match draft.build() {
                                     Ok(profile) => {
                                         if draft.expose || draft.original_hosting.is_some() {
-                                            let request = egui::Id::new(("save_local_hosting", tab_id))
+                                            let request = egui::Id::new(("save_local_hosting", tab_id, draft.generation))
                                                 .with(ui.ctx().cumulative_frame_nr());
                                             draft.pending_save = Some(request);
                                             command = Some(AppCommand::SaveLocalProfile {
@@ -3225,6 +3388,180 @@ mod tests {
             .unwrap()
             .pending_profile_publication()
             .is_some());
+    }
+
+    #[test]
+    #[cfg(feature = "local-host-settings")]
+    fn catalog_fact_acknowledgement_preserves_edits_and_requires_fresh_consent() {
+        let saved = Profile::local(
+            "saved-name",
+            "submitted-shell",
+            vec!["two words".into()],
+            None,
+        )
+        .unwrap()
+        .with_persistence(
+            PersistenceProviderKind::FestermSessiond,
+            "controlled-native",
+        )
+        .unwrap()
+        .with_local_tunnel_hosting(Some(
+            festerm_config::LocalTunnelHosting::for_catalog(
+                "10000000-0000-4000-8000-000000000001",
+                "10000000-0000-4000-8000-000000000002",
+                true,
+            )
+            .unwrap(),
+        ))
+        .unwrap();
+        for original in [None, Some("old-name")] {
+            let context = egui::Context::default();
+            let tab = TabId::next_for_test();
+            let request = egui::Id::new("catalog-ack");
+            install_local_profile_catalog_request_for_test(
+                &context,
+                tab,
+                request,
+                original,
+                &saved,
+                Some("typed-later-name"),
+            );
+            let owner = local_profile_save_owner(&context, tab, request).unwrap();
+            let before = context.data(|data| {
+                let state = data
+                    .get_temp::<ProfilesScreenState>(profiles_state_id(tab))
+                    .unwrap();
+                let ProfilesScreenMode::EditLocal(draft) = state.mode else {
+                    panic!("local draft");
+                };
+                (
+                    draft.build().unwrap(),
+                    draft.arguments,
+                    draft.original_arguments,
+                )
+            });
+            assert_eq!(
+                acknowledge_local_profile_catalog_fact(&context, &owner, &saved, false),
+                Some(false)
+            );
+            context.data(|data| {
+                let state = data
+                    .get_temp::<ProfilesScreenState>(profiles_state_id(tab))
+                    .unwrap();
+                let ProfilesScreenMode::EditLocal(draft) = state.mode else {
+                    panic!("local draft");
+                };
+                assert_eq!(draft.original_id.as_deref(), Some("saved-name"));
+                assert_eq!(
+                    draft.original_hosting.as_ref(),
+                    saved.as_local().unwrap().tunnel_hosting()
+                );
+                assert_eq!(
+                    (
+                        draft.build().unwrap(),
+                        draft.arguments,
+                        draft.original_arguments
+                    ),
+                    before
+                );
+                assert!(draft.expose && draft.explicit_enable);
+            });
+            report_local_profile_save_outcome(
+                &context,
+                tab,
+                request,
+                Err("catalog pending".into()),
+            );
+            let next = egui::Id::new("catalog-read-only");
+            let edit = request_local_profile_catalog_save_for_test(&context, tab, next, None);
+            assert_eq!(edit.0.as_deref(), Some("saved-name"));
+            let owner = local_profile_save_owner(&context, tab, next).unwrap();
+            assert_eq!(
+                acknowledge_local_profile_catalog_fact(&context, &owner, &saved, true),
+                Some(false)
+            );
+            let edit = request_local_profile_catalog_save_for_test(
+                &context,
+                tab,
+                egui::Id::new("new-review"),
+                None,
+            );
+            assert!(!edit.2 && !edit.3);
+            assert_eq!(edit.1, before.0);
+        }
+    }
+
+    #[test]
+    #[cfg(feature = "local-host-settings")]
+    fn catalog_fact_acknowledgement_keeps_normalized_but_newly_typed_whitespace() {
+        let saved = Profile::local("saved", "controlled", vec![], None).unwrap();
+        let context = egui::Context::default();
+        let tab = TabId::next_for_test();
+        let request = egui::Id::new("whitespace-edit");
+        install_local_profile_catalog_request_for_test(
+            &context,
+            tab,
+            request,
+            Some(saved.identifier()),
+            &saved,
+            None,
+        );
+        let owner = local_profile_save_owner(&context, tab, request).unwrap();
+        context.data_mut(|data| {
+            let id = profiles_state_id(tab);
+            let mut state = data.get_temp::<ProfilesScreenState>(id).unwrap();
+            let ProfilesScreenMode::EditLocal(draft) = &mut state.mode else {
+                panic!("local editor");
+            };
+            draft.name.push(' ');
+            data.insert_temp(id, state);
+        });
+        assert_eq!(
+            acknowledge_local_profile_catalog_fact(&context, &owner, &saved, false),
+            Some(false)
+        );
+        context.data(|data| {
+            let state = data
+                .get_temp::<ProfilesScreenState>(profiles_state_id(tab))
+                .unwrap();
+            let ProfilesScreenMode::EditLocal(draft) = state.mode else {
+                panic!("local editor");
+            };
+            assert_eq!(draft.name, "saved ");
+        });
+    }
+
+    #[test]
+    #[cfg(feature = "local-host-settings")]
+    fn catalog_fact_acknowledgement_refuses_late_closed_or_replaced_editor_generation() {
+        let saved = Profile::local("saved", "controlled", vec![], None).unwrap();
+        let context = egui::Context::default();
+        let tab = TabId::next_for_test();
+        let request = egui::Id::new("same-id");
+        install_local_profile_catalog_request_for_test(&context, tab, request, None, &saved, None);
+        let owner = local_profile_save_owner(&context, tab, request).unwrap();
+        // Even an accidentally reused request ID cannot target a new editor.
+        install_local_profile_catalog_request_for_test(
+            &context,
+            tab,
+            request,
+            None,
+            &saved,
+            Some("different-editor"),
+        );
+        assert!(!local_profile_save_owner_is_current(&context, &owner));
+        assert_eq!(
+            acknowledge_local_profile_catalog_fact(&context, &owner, &saved, true),
+            None
+        );
+        let edit = request_local_profile_catalog_save_for_test(&context, tab, request, None);
+        assert_eq!(edit.1.identifier(), "different-editor");
+        assert!(edit.0.is_none());
+        context.data_mut(|data| data.remove::<ProfilesScreenState>(profiles_state_id(tab)));
+        assert_eq!(
+            acknowledge_local_profile_catalog_fact(&context, &owner, &saved, false),
+            None
+        );
     }
 
     #[test]

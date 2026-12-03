@@ -39,6 +39,12 @@ const COMMITTED_LEASE_CONTENTION: Duration = Duration::from_secs(1);
 #[path = "host_binding.rs"]
 mod binding;
 pub use binding::ImportedBinding;
+#[path = "orphan_catalog.rs"]
+mod orphan_catalog;
+pub use orphan_catalog::CatalogMetadataObservation;
+#[path = "catalog_cas.rs"]
+mod catalog_cas;
+pub use catalog_cas::{CatalogProfileSnapshot, CatalogReconciliation};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ControlError {
@@ -1053,7 +1059,7 @@ pub struct SessionControl {
 mod end_confirmation_tests {
     use super::*;
 
-    fn observed_fixture() -> (
+    pub(super) fn observed_fixture() -> (
         storage::PrivateTestDirectory,
         SessionControl,
         PrincipalId,
@@ -2250,6 +2256,15 @@ impl SessionControl {
         initialize: bool,
         acquire: impl FnOnce(&std::fs::File) -> Result<(), ControlError>,
     ) -> Result<Option<Transaction>, ControlError> {
+        self.transaction_acquiring_checked(initialize, acquire, |_, _| Ok(()))
+    }
+
+    fn transaction_acquiring_checked(
+        &self,
+        initialize: bool,
+        acquire: impl FnOnce(&std::fs::File) -> Result<(), ControlError>,
+        check: impl FnOnce(&State, bool) -> Result<(), ControlError>,
+    ) -> Result<Option<Transaction>, ControlError> {
         let directory = match storage::private_directory(&self.root, false) {
             Ok(directory) => directory,
             Err(error) if !initialize && error.kind() == io::ErrorKind::NotFound => {
@@ -2417,6 +2432,7 @@ impl SessionControl {
         }) {
             return Err(ControlError::Storage);
         }
+        check(&state, initialized)?;
         let tx = Transaction {
             directory,
             _lock: lock,
@@ -2958,8 +2974,36 @@ impl SessionControl {
         recipe: Recipe,
         enabled: bool,
         deadline: Option<Instant>,
+        is_current: impl FnMut() -> bool,
+        save: impl FnOnce(&Transaction) -> Result<(), ControlError>,
+    ) -> Result<Epoch, ControlError> {
+        self.set_profile_checked(
+            logical,
+            consent,
+            name,
+            recipe,
+            enabled,
+            deadline,
+            is_current,
+            save,
+            true,
+            |_, _| Ok(()),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn set_profile_checked(
+        &self,
+        logical: LogicalSessionId,
+        consent: &str,
+        name: &str,
+        recipe: Recipe,
+        enabled: bool,
+        deadline: Option<Instant>,
         mut is_current: impl FnMut() -> bool,
         save: impl FnOnce(&Transaction) -> Result<(), ControlError>,
+        initialize: bool,
+        check: impl FnOnce(&State, bool) -> Result<(), ControlError>,
     ) -> Result<Epoch, ControlError> {
         if !valid_profile_consent(consent)
             || name.is_empty()
@@ -2970,8 +3014,17 @@ impl SessionControl {
             return Err(ControlError::Invalid);
         }
         let mut tx = self
-            .profile_transaction(true, deadline, &mut is_current)?
-            .ok_or(ControlError::Storage)?;
+            .transaction_acquiring_checked(
+                initialize,
+                |lock| {
+                    Self::profile_acquisition(deadline, &mut is_current, || {
+                        FileExt::try_lock_exclusive(lock).map_err(storage_error)
+                    })
+                },
+                check,
+            )?
+            .ok_or(ControlError::Stale)?;
+        Self::profile_fence(deadline, &mut is_current)?;
         if let Some(record) = tx.state.profiles.get(&logical) {
             if record.consent != consent {
                 return Err(ControlError::Denied);

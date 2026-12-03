@@ -6994,6 +6994,9 @@
         "privacy_startup_missing_native_evidence_remains_unknown",
         "starter_diagnostics_are_numeric_bounded_and_never_daemon_identity",
         "startup_failure_diagnostics_keep_stage_code_and_original_result",
+        "starter_registration_refuses_cleanup_tombstone_without_live_generation_lease",
+        "starter_registration_requires_exact_identity_and_held_generation_lease",
+        "starter_registration_refuses_legacy_endpoint_without_changing_legacy_liveness",
         "registration_failure_is_optional_forward_compatible_and_stop_safe",
         "registration_failure_keeps_operation_primary_errno_and_privacy_through_cleanup",
         "registration_success_and_opaque_failure_do_not_invent_error_evidence",
@@ -7197,7 +7200,8 @@
         "docs/adr/0084-host-based-dev-tunnels.md#macos-post-stop-unqualified-observations",
         "docs/manual-validation.md#macos-post-stop-unqualified-state-observation",
         "docs/adr/0084-host-based-dev-tunnels.md#final-disable-journal-confirmation-contention",
-        "docs/adr/0091-automatic-host-maintenance-and-live-profile-sharing.md#decision"
+        "docs/adr/0091-automatic-host-maintenance-and-live-profile-sharing.md#decision",
+        "docs/manual-validation.md#catalog-save-lifecycle-and-known-partial-completion"
       ],
       "decisions": [
         "ADR-0084",
@@ -7673,7 +7677,34 @@
         "registry_snapshot_replacement_exhaustion_is_bounded_to_four_opens",
         "automatic_enable_start_completion_skips_redundant_start_without_inventing_history",
         "automatic_enable_start_completion_requires_same_invocation_scope_and_normal_gates",
-        "desktop_remote_access_enable_start_scope_requires_successful_exact_native_completion"
+        "desktop_remote_access_enable_start_scope_requires_successful_exact_native_completion",
+        "catalog_cas_reconciliation_checks_actual_selected_native_grant_without_repair",
+        "catalog_cas_merges_unrelated_session_operation_and_generation_counter",
+        "catalog_cas_reconciliation_distinguishes_applied_not_applied_and_changed_without_writes",
+        "catalog_cas_selected_generation_and_revocation_change_refuse_before_native_effects",
+        "catalog_cas_absence_is_read_only_and_never_substitutes_a_new_namespace",
+        "catalog_cas_preserves_unrelated_rows_and_refuses_exact_target_changes",
+        "catalog_cas_known_snapshot_commits_once_and_old_snapshot_never_replays",
+        "catalog_registration_absent_headless_stale_and_cancel_never_save_or_initialize",
+        "catalog_registration_disabled_preserves_metadata_and_reduces_without_new_grants",
+        "catalog_registration_unknown_configuration_never_initializes_catalog",
+        "catalog_registration_known_save_survives_cancel_and_catalog_cas_failure",
+        "catalog_save_partial_insert_acknowledges_edits_and_reconciles_before_same_binding_save",
+        "catalog_save_adopts_known_insert_after_cancel_without_replaying_or_new_identity",
+        "catalog_save_adopts_known_fact_and_retains_exact_failed_cas_after_cancel",
+        "absent_lifecycle_catalog_save_preserves_profile_and_host_root",
+        "publication_insert_preserves_fresh_disk_preferences_and_exact_commit_owner",
+        "publication_insert_and_edit_refuse_existing_or_changed_identifier_without_overwrite",
+        "publication_insert_rechecks_hosted_name_conflicts_on_fresh_disk",
+        "publication_conditional_edit_preserves_valid_rename",
+        "publication_insert_cancel_and_unobserved_commit_keep_original_or_latch_exact_candidate",
+        "publication_edit_disk_drift_refuses_without_losing_other_profile",
+        "catalog_fact_acknowledgement_preserves_edits_and_requires_fresh_consent",
+        "catalog_fact_acknowledgement_refuses_late_closed_or_replaced_editor_generation",
+        "catalog_fact_acknowledgement_keeps_normalized_but_newly_typed_whitespace",
+        "live_catalog_metadata_save_cannot_renew_a_raced_off_permission",
+        "live_catalog_explicit_renewal_metadata_and_reduction_keep_scope_rules",
+        "catalog_pending_reopened_editor_reduction_does_not_write_or_queue"
       ],
       "manual_scenarios": [
         "HOSTSETUP-01"
@@ -7684,7 +7715,7 @@
         "Official schema-2 host-bundle acquisition remains a GUI-free library seam: current trusted build/native target, fixed official assets, bounded HTTPS redirects/body/deadline and updater-root VerifiedArtifact owned bytes only. Desktop primary Setup now explicitly composes it with existing native publisher/staging/controller admission; Advanced manual files are not a failure fallback. Six-target positives use synthetic signatures rejected by the production root; missing/404 blocks without latest/older/schema-1 retry. Genuine publication, first-verifier delivery, native publisher/installed/vault/cloud and GUI usability acceptance remain open; the seam itself has no host effects and stopped-update/no-receipt/journal/old-helper authority stays unchanged",
         "Never-published native registration receipts permit only installation-owned absence in current StopRequested/CleanupPending under the exclusive Services lease and exact full-snapshot/epoch/state-directory fences; no manager calls, fabricated receipt or foreign definition probe/removal. Missing receipt remains no-observation for status; corrupt/foreign/non-file evidence or uncertain ownership refuses. Real controller/Services removal logic covers provisioning, cancellation and acknowledged-uncertainty adoption with explicitly fake cloud/account/native context and a panic-on-manager runner; active runtime lease and missing-lock/history guards remain mandatory. All replacement journals take precedence over missing active receipts, including Committed/Aborted: stop reconciles pending targets; cleanup cannot infer never-published absence from None. Interrupted updates, settled-update receipt loss and corrupt/foreign crash journals are covered. Production ordinary-account authorization and private-storage policy are unchanged; fixture evidence is not native Windows qualification. Native/cloud/vault acceptance and generation-conditional deletion remain open",
         "Windows stopped-update design-before-code: v3 compact installation/operation UUID task names preserve protected origin/account/epoch; fresh canonical XML/ACL and submission/observed identity live in the replacement journal before Create. Existing embedded updater and compiled native publisher policy remain mandatory for update/run/commit, not exact-owned local cleanup. CleanupPending epochs, XML/ACL/submission ownership, quiescence and independent absence gate removal even with unavailable/untrusted payloads; submitted-unobserved absence and foreign/uncertain tasks refuse, lost Remove retries exact operation/resources. One revoked-runtime-release/both-task deadline replaces no destructive stop. Implementation/model and real native old/new-bundle/ordinary-user/daemon acceptance are separate gates",
-        "Issue #681 stages 3\u20135/7: default headless build implements explicit authenticated zero-shell setup, foreground account consent, separate owner approval, run, revoke-first disable, authenticated stopped-version update and exact native cleanup; configuration stays disabled and permissions default denied. Explicit update verifies current complete new bundle and selected signed old version, reserves/journals exact old/new native receipts, preserves identity/account/resource/grants and daemon state, and never automatically enables, downgrades or repairs changed cache. Existing cloud resources retain unsuccessful CleanupPending without unqualified DELETE. Controller/core tests use real private lifecycle/enrollment with typed fake network/credentials/native registration, not native/cloud/vault acceptance",
+        "Issue #681 stages 3–5/7: default headless build implements explicit authenticated zero-shell setup, foreground account consent, separate owner approval, run, revoke-first disable, authenticated stopped-version update and exact native cleanup; configuration stays disabled and permissions default denied. Explicit update verifies current complete new bundle and selected signed old version, reserves/journals exact old/new native receipts, preserves identity/account/resource/grants and daemon state, and never automatically enables, downgrades or repairs changed cache. Existing cloud resources retain unsuccessful CleanupPending without unqualified DELETE. Controller/core tests use real private lifecycle/enrollment with typed fake network/credentials/native registration, not native/cloud/vault acceptance",
         "HOSTSETUP-01: stopped replacement failure injections cover reload-unknown, epoch revocation, same-target retry, candidate/provenance tamper, post-active-receipt interruption, missing mutex/corrupt journal and both-resource cleanup. Coupled owned-daemon regression launches the authenticated OLD stage/sessiond entry in installation state/daemon, adopts a real frontend, runs actual replacement, and checks identical PID/generation/endpoint, running frontend ID/control authority and record bytes, bounded PTY input/echo before/after, exact old cached helper path/bytes and read-only helper execution. The same oracle rejects deleted/replaced cached helper and ended daemon; restored helper passes again. Earlier disconnected-helper runs did not establish old-cache preservation. Current-source binary in synthetic 0.15.0 metadata, test signatures/qualifier and fake Linux manager are not genuine older-release, publisher or native switching proof; cross-version/native acceptance remains unqualified",
         "Settled update history proves prior registration: a lost active receipt cannot authorize never-published absence. Actual committed-update stop/cleanup regression reproduced false absence, then proves refusal without manager effects, receipt fabrication or changed lifecycle/journal/definition. Pending old/new reconciliation still precedes every missing-receipt path",
         "Production run supervision retries transient Store lease contention without inferring consent absence, revocation or success; changed current snapshots and nonbusy errors fail closed. Regression holds the real installation lease across multiple serving ticks then revokes. Temporary permission requires independent default-No foreground approval and never grants creation; creation requires configured and owner consent",
@@ -7707,10 +7738,11 @@
         "Ordinary capability minting, shared-target dispatch and automatic Desktop/mobile host expansion are integrated with focused regressions and controlled native-helper tests, including fresh native-anchor rollback refusal, zero-admin Start, catalog-only local routing and backward-readable unsharing. Fresh three-platform CI, real provider/native-vault/service/GUI qualification, all 24 normal matrix cases and matched-grid Copilot initial-screen evidence remain required. Primitive signature verification and owned fixtures do not establish those native gates.",
         "Fresh source-current signed HOST and Desktop/iOS/Android clients must complete the normal account flow and all 24 creation OFF/ON cases; historical manual pairing and unequal-grid Copilot images are not acceptance.",
         "OwnerOnly legacy installations require explicit reviewed policy migration while disabled; preserve existing catalog, durable processes and advanced owner authority.",
-        "HOST-04/HOST-06 Desktop Update is explicit Disable\u2192reviewed exact old/current-build signed replacement\u2192Disabled\u2192separate Enable. Recorded bounded provenance version is display metadata only; old/new signatures, native publisher, origin/current-version launch and original pending intent remain enforced. Core/model/render tests are not actual signed Desktop old\u2192new native update or daemon survival acceptance.",
+        "HOST-04/HOST-06 Desktop Update is explicit Disable→reviewed exact old/current-build signed replacement→Disabled→separate Enable. Recorded bounded provenance version is display metadata only; old/new signatures, native publisher, origin/current-version launch and original pending intent remain enforced. Core/model/render tests are not actual signed Desktop old→new native update or daemon survival acceptance.",
         "HOST-04/DIAG-01 signed Mac25 reached Listening31 while the first GUI Enable reported service_start Busy at mac_parent_current after successful child observation. The parent can retry only the same protected full-scope read within the original child transport deadline. The competing lock holder remains unknown. Corrected signed26 Mac RO33/WRITE37 first-result components are accepted in validation/dev-tunnels/files-provider-native-components.json, without identifying the historical holder or claiming forced-contention native coverage.",
-        "Mac HOST20 later first Disable15\u219216 and explicit manual authenticated Enable17 plus postcycle existing I/O are component evidence. The initial online acquisition refusal remains failed; no combined-release claim. Historical Mac\u2192Windows OFF prerequisite was blocked on Windows HOST20 verification after Disable39. A separately attributed genuine signed HOST15-to21 stopped update and Enable40 reached Listening, preserving all27; the first final-scope observation warning remains recorded. The full OFF case subsequently passed on that cohort; no clean first-Enable result or combined-release qualification is inferred.",
-        "ADR 0091 simplified automatic maintenance/live export: deterministic regression coverage is separate from pending isolated signed native update, exact-shell Off/On, Desktop/mobile visual and real-service acceptance; prior native results are historical component evidence only."
+        "Mac HOST20 later first Disable15→16 and explicit manual authenticated Enable17 plus postcycle existing I/O are component evidence. The initial online acquisition refusal remains failed; no combined-release claim. Historical Mac→Windows OFF prerequisite was blocked on Windows HOST20 verification after Disable39. A separately attributed genuine signed HOST15-to21 stopped update and Enable40 reached Listening, preserving all27; the first final-scope observation warning remains recorded. The full OFF case subsequently passed on that cohort; no clean first-Enable result or combined-release qualification is inferred.",
+        "ADR 0091 simplified automatic maintenance/live export: deterministic regression coverage is separate from pending isolated signed native update, exact-shell Off/On, Desktop/mobile visual and real-service acceptance; prior native results are historical component evidence only.",
+        "Catalog Save lifecycle admission covers current Desktop lease across preflight/conditional configuration save/selected catalog CAS, Disabled metadata edits and reductions, stable known-saved partial outcomes and generation-fenced editor acknowledgement. Read-only reconciliation never replays a write; definitely-not-applied intents require fresh explicit opt-in with the same binding. This is implementation coverage, not native GUI/ACL/live-session acceptance or permission to initialize an existing recordless root; ordinary unbound local connections and all existing recovery gates are unchanged."
       ]
     },
     {

@@ -1528,6 +1528,15 @@ daemon spawn route that bypassed local-PTY cwd spelling; it does not qualify a
 new signed helper or alter existing running shells. Native qualification must
 use a fresh explicitly created session from the updated authenticated helper.
 
+Starter readiness also requires the exact requested name, PID, generation,
+current protocol/schema and canonical generation endpoint with its held
+lifetime lease. A retained registry row after failed cleanup is not readiness,
+even while its PID remains alive. Deterministic tests cover that tombstone,
+identity drift, lease release and refusal of a legacy named endpoint for a new
+start; existing legacy discovery remains unchanged. Native signed-helper
+startup and failure-cleanup qualification remain required. This predicate does
+not repair an existing failed profile or establish its failure cause.
+
 The [0.17.13 native cwd qualification](../validation/dev-tunnels/windows-cwd-0.17.13.json)
 records the genuine stopped HOST update and one fresh signed-daemon `cmd.exe`
 session on Windows ARM64, with an unchanged selected cwd, no manual `cd` or UNC
@@ -7607,6 +7616,46 @@ GitHub sign-in and reviewed Enable, then opt in the Remote profile and enable
 shell creation. Preserve existing durable actors and account metadata. Keep
 already-incomplete roots for manual review; this fix does not adopt or reset
 them. A portable lifecycle regression is not native GUI/provider acceptance.
+
+### Catalog Save lifecycle and known partial completion
+
+Source regressions cover this admission boundary; signed native GUI/ACL and
+live-session qualification remain pending. Passive startup observation above
+does not establish explicit Save admission or cross-store completion.
+
+- With an absent, headless, corrupt or changed Desktop lifecycle, attempt a new
+  sharing Save from a retained editor. Require unchanged configuration and no
+  newly initialized daemon/catalog, helper, vault or native service effect.
+- With valid Disabled state and Remote access off, edit an existing catalog
+  profile's name/recipe and reduce sharing. Preserve its logical identity,
+  consent and running actors; require no listener start or renewed grant.
+  Ordinary local profiles without catalog routing keep their existing path.
+- Reduce a protected catalog permission after an enabled metadata edit was
+  prepared but before its live worker begins. The metadata Save must not renew
+  sharing. Renewal requires the current caller's fresh checkbox consent and
+  Provisioned authority; cancellation or a stale saved intent must refuse it.
+- While a catalog Save or outcome check is still finishing, reopen its editor
+  and Save sharing off. Require a finite refusal before any new configuration
+  write or queued legacy export; the new request must stop showing pending.
+  Review the original completion, then make a fresh Save for the reduction.
+- In an owned fixture, interrupt after known configuration commit but before
+  catalog completion. Include Cancel and a profile rename while later edits
+  remain typed. Adopt the actual saved fact and acknowledge only its identity
+  metadata; preserve later typed inputs. Save again must first check the exact
+  retained catalog outcome without changing configuration/catalog bytes or
+  starting a shell. A definitely-not-applied result clears old uncertainty and
+  resets sharing consent; a fresh checkbox and Save under current Provisioned
+  authority must reuse the saved logical ID/consent. Changed or unknown catalog
+  or native-grant facts retain uncertainty, with no blind write retry.
+- Close or replace the editor/tab before completion, including a reused request
+  ID in a different editor generation. A late acknowledgement must not mutate
+  that editor. Preserve original recordless/foreign state for separate reviewed
+  recovery; do not reset permissions, move its daemon directory or create a
+  replacement shell to make this scenario pass.
+
+These fixtures do not diagnose the creation history of an existing daemon-only
+root or qualify a recordless recovery initializer. Existing recovery, native
+host and durable-session acceptance requirements remain unchanged.
 
 ### macOS Disable after post-stop contention
 

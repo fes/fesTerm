@@ -117,6 +117,7 @@ struct ProfileExport {
     configuration_path: Option<PathBuf>,
     receiver: mpsc::Receiver<ProfileCompletion>,
     recovery: Option<RecoveryAction>,
+    catalog: Option<CatalogOnly>,
     recovery_owner: Option<RecoveryOwner>,
     #[cfg(test)]
     recovery_thread: Option<std::thread::JoinHandle<()>>,
@@ -135,6 +136,38 @@ struct RecoveryOwner {
 enum ProfileCompletion {
     Export(Result<(), ExportError>),
     Recovery(Box<RecoveryResult>),
+    Catalog(
+        Box<
+            festerm_host_setup::local_profiles::CatalogSaveOutcome<
+                Configuration,
+                crate::configuration_startup::PublicationSaveError,
+            >,
+        >,
+    ),
+    CatalogReconcile(
+        Result<
+            festerm_sessiond::host_control::CatalogReconciliation,
+            festerm_host_setup::local_profiles::Error,
+        >,
+    ),
+}
+
+#[cfg(feature = "local-host-settings")]
+struct CatalogOnly {
+    previous: Option<Profile>,
+    expected: festerm_host_setup::lifecycle::Snapshot,
+    explicit_enable: bool,
+    reconcile: bool,
+    editor: Option<screens::LocalProfileSaveOwner>,
+}
+
+#[cfg(feature = "local-host-settings")]
+#[derive(Clone)]
+struct FailedCatalogAttempt {
+    profile: Profile,
+    expected: festerm_host_setup::lifecycle::Snapshot,
+    prior: festerm_sessiond::host_control::CatalogProfileSnapshot,
+    error: festerm_sessiond::host_control::ControlError,
 }
 
 #[cfg(feature = "local-host-settings")]
@@ -238,7 +271,9 @@ fn recover_publication(
             Ok(profile) => profile,
             Err(_) => return RecoveryResult::refused("Invalid publication candidate."),
         };
-        if let Err(error) = sync_live_profile(&candidate, target, cancel, || {
+        let explicit_enable =
+            matches!(action, RecoveryAction::Save(edit) if edit.expose && edit.explicit_enable);
+        if let Err(error) = sync_live_profile(&candidate, target, cancel, explicit_enable, || {
             publication_intent_is_current(path, profile)
         }) {
             return RecoveryResult {
@@ -465,6 +500,115 @@ fn publication_intent_is_current(path: Option<&Path>, expected: &Profile) -> boo
 
 #[cfg(feature = "local-host-settings")]
 impl ProfileExport {
+    fn catalog_reconcile(
+        tab: TabId,
+        request: egui::Id,
+        failed: FailedCatalogAttempt,
+        root: PathBuf,
+        context: &egui::Context,
+    ) -> Self {
+        let editor = screens::local_profile_save_owner(context, tab, request);
+        let (sender, receiver) = mpsc::channel();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let worker_cancel = cancel.clone();
+        let attempt = failed.clone();
+        let wake = context.clone();
+        let _thread = std::thread::spawn(move || {
+            let result = run_catalog_reconcile(&root, &attempt, &worker_cancel);
+            let _ = sender.send(ProfileCompletion::CatalogReconcile(result));
+            wake.request_repaint();
+        });
+        Self {
+            tab: Some(tab),
+            request,
+            target: None,
+            profile: failed.profile.clone(),
+            configuration_path: None,
+            receiver,
+            recovery: None,
+            catalog: Some(CatalogOnly {
+                previous: Some(failed.profile),
+                expected: failed.expected,
+                explicit_enable: false,
+                reconcile: true,
+                editor,
+            }),
+            recovery_owner: None,
+            #[cfg(test)]
+            recovery_thread: Some(_thread),
+            cancel,
+            next: None,
+            reconcile_stale: false,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn catalog_save(
+        tab: TabId,
+        request: egui::Id,
+        profile: Profile,
+        previous: Option<Profile>,
+        expected: festerm_host_setup::lifecycle::Snapshot,
+        root: PathBuf,
+        explicit_enable: bool,
+        writer: crate::configuration_startup::ProfilePublicationSaveHandle,
+        configuration_path: Option<PathBuf>,
+        context: &egui::Context,
+    ) -> Self {
+        let editor = screens::local_profile_save_owner(context, tab, request);
+        let (sender, receiver) = mpsc::channel();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let alive = writer.owner_liveness();
+        let worker_alive = alive.clone();
+        let worker_writer = writer.clone();
+        let worker_cancel = cancel.clone();
+        let candidate = profile.clone();
+        let old = previous.clone();
+        let scope = expected.clone();
+        let wake = context.clone();
+        let _thread = std::thread::spawn(move || {
+            let result = run_catalog_save(
+                &root,
+                &scope,
+                &candidate,
+                old.as_ref(),
+                explicit_enable,
+                &worker_writer,
+                &worker_cancel,
+            );
+            if sender
+                .send(ProfileCompletion::Catalog(Box::new(result)))
+                .is_err()
+                || !worker_alive.load(std::sync::atomic::Ordering::Acquire)
+            {
+                worker_writer.orphan_commit(true);
+            }
+            wake.request_repaint();
+        });
+        Self {
+            tab: Some(tab),
+            request,
+            target: None,
+            profile,
+            configuration_path,
+            receiver,
+            recovery: None,
+            catalog: Some(CatalogOnly {
+                previous,
+                expected,
+                explicit_enable,
+                reconcile: false,
+                editor,
+            }),
+            recovery_owner: Some(RecoveryOwner { alive, writer }),
+            #[cfg(test)]
+            recovery_thread: Some(_thread),
+            cancel,
+            next: None,
+            reconcile_stale: false,
+        }
+    }
+
     fn start(
         tab: TabId,
         request: egui::Id,
@@ -472,6 +616,7 @@ impl ProfileExport {
         target: super::desktop_remote_access::ShareTarget,
         configuration_path: Option<PathBuf>,
         context: &egui::Context,
+        explicit_enable: bool,
     ) -> Self {
         let (sender, receiver) = mpsc::channel();
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -489,11 +634,16 @@ impl ProfileExport {
         let worker_cancel = cancel.clone();
         let wake = context.clone();
         std::thread::spawn(move || {
-            let outcome =
-                sync_live_profile(&worker_profile, &worker_target, &worker_cancel, || {
+            let outcome = sync_live_profile(
+                &worker_profile,
+                &worker_target,
+                &worker_cancel,
+                explicit_enable,
+                || {
                     // Ordinary configuration can only deny, never grant native authority.
                     publication_intent_is_current(worker_path.as_deref(), &captured_profile)
-                });
+                },
+            );
             let _ = sender.send(ProfileCompletion::Export(outcome));
             wake.request_repaint();
         });
@@ -505,6 +655,7 @@ impl ProfileExport {
             configuration_path,
             receiver,
             recovery: None,
+            catalog: None,
             recovery_owner: None,
             #[cfg(test)]
             recovery_thread: None,
@@ -551,6 +702,7 @@ impl ProfileExport {
             configuration_path: path,
             receiver,
             recovery: Some(action),
+            catalog: None,
             recovery_owner: Some(RecoveryOwner { alive, writer }),
             #[cfg(test)]
             recovery_thread: Some(_thread),
@@ -559,6 +711,97 @@ impl ProfileExport {
             reconcile_stale: false,
         }
     }
+}
+
+#[cfg(feature = "local-host-settings")]
+fn run_catalog_save(
+    root: &Path,
+    expected: &festerm_host_setup::lifecycle::Snapshot,
+    profile: &Profile,
+    previous: Option<&Profile>,
+    explicit_enable: bool,
+    writer: &crate::configuration_startup::ProfilePublicationSaveHandle,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> festerm_host_setup::local_profiles::CatalogSaveOutcome<
+    Configuration,
+    crate::configuration_startup::PublicationSaveError,
+> {
+    use crate::configuration_startup::{ConfigurationLoadFailure, PublicationSaveError};
+    use festerm_host_setup::local_profiles::{
+        register_catalog_with_save, CatalogRegistration, CatalogSaveOutcome, CatalogSaveRefusal,
+        ConfigurationCommit, Error,
+    };
+    let metadata = match binding(profile) {
+        Some(binding) => binding,
+        None => return CatalogSaveOutcome::NoEffect(CatalogSaveRefusal::Policy(Error::Stale)),
+    };
+    let logical = match metadata.installation().to_owned().try_into() {
+        Ok(logical) => logical,
+        Err(_) => return CatalogSaveOutcome::NoEffect(CatalogSaveRefusal::Policy(Error::Stale)),
+    };
+    let recipe = match catalog_recipe(profile) {
+        Ok(recipe) => recipe,
+        Err(_) => return CatalogSaveOutcome::NoEffect(CatalogSaveRefusal::Policy(Error::Stale)),
+    };
+    register_catalog_with_save(
+        root,
+        CatalogRegistration {
+            expected,
+            logical: &logical,
+            consent: metadata.consent(),
+            name: profile.identifier(),
+            recipe: &recipe,
+            enabled: metadata.enabled(),
+            explicit_enable,
+        },
+        cancel,
+        || match writer.save_transition(previous, profile, cancel) {
+            Ok(saved) => ConfigurationCommit::KnownSaved(saved),
+            Err(
+                error @ PublicationSaveError::Configuration(
+                    ConfigurationLoadFailure::OutcomeUnknown
+                    | ConfigurationLoadFailure::ReconciliationRequired,
+                ),
+            ) => ConfigurationCommit::Unknown(error),
+            Err(error) => ConfigurationCommit::NoEffect(error),
+        },
+    )
+}
+
+#[cfg(feature = "local-host-settings")]
+fn run_catalog_reconcile(
+    root: &Path,
+    failed: &FailedCatalogAttempt,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<
+    festerm_sessiond::host_control::CatalogReconciliation,
+    festerm_host_setup::local_profiles::Error,
+> {
+    use festerm_host_setup::local_profiles::{
+        reconcile_catalog_registration, CatalogRegistration, Error,
+    };
+    let metadata = binding(&failed.profile).ok_or(Error::Stale)?;
+    let logical = metadata
+        .installation()
+        .to_owned()
+        .try_into()
+        .map_err(|_| Error::Stale)?;
+    let recipe = catalog_recipe(&failed.profile).map_err(|_| Error::Stale)?;
+    reconcile_catalog_registration(
+        root,
+        CatalogRegistration {
+            expected: &failed.expected,
+            logical: &logical,
+            consent: metadata.consent(),
+            name: failed.profile.identifier(),
+            recipe: &recipe,
+            enabled: metadata.enabled(),
+            explicit_enable: false,
+        },
+        &failed.prior,
+        failed.error == festerm_sessiond::host_control::ControlError::Stale,
+        cancel,
+    )
 }
 
 #[cfg(feature = "local-host-settings")]
@@ -593,6 +836,12 @@ pub(super) struct Controller {
     profile_export: Option<ProfileExport>,
     #[cfg(feature = "local-host-settings")]
     retryable_publication: Option<PendingProfilePublication>,
+    #[cfg(feature = "local-host-settings")]
+    catalog_failures: BTreeMap<String, FailedCatalogAttempt>,
+    #[cfg(feature = "local-host-settings")]
+    catalog_retries: BTreeMap<String, Profile>,
+    #[cfg(all(test, feature = "local-host-settings"))]
+    catalog_root_for_test: Option<PathBuf>,
     enabled: bool,
     master_access: Option<bool>,
     queue: VecDeque<Work>,
@@ -636,20 +885,6 @@ fn store(binding: &LocalTunnelHosting) -> io::Result<Store> {
 }
 
 #[cfg(feature = "local-host-settings")]
-fn catalog_control() -> Result<festerm_sessiond::host_control::SessionControl, &'static str> {
-    let root = super::desktop_remote_access::Controller::state_root()
-        .ok_or("Remote-access storage is unavailable on this system.")?
-        .join("daemon");
-    festerm_sessiond::host_control::SessionControl::existing_only(&root)
-        .map_err(|_| "The protected remote profile catalog is unavailable.")
-}
-
-#[cfg(not(feature = "local-host-settings"))]
-fn catalog_control() -> Result<festerm_sessiond::host_control::SessionControl, &'static str> {
-    Err("Computer-level local hosting is unavailable in this build.")
-}
-
-#[cfg(feature = "local-host-settings")]
 fn catalog_observer() -> Result<festerm_sessiond::host_control::SessionControl, &'static str> {
     let root = super::desktop_remote_access::Controller::state_root()
         .ok_or("Remote-access storage is unavailable on this system.")?
@@ -670,6 +905,7 @@ fn catalog_observer() -> Result<festerm_sessiond::host_control::SessionControl, 
     Err("Computer-level local hosting is unavailable in this build.")
 }
 
+#[cfg(any(test, feature = "local-host-settings"))]
 fn catalog_recipe(profile: &Profile) -> Result<festerm_host_protocol::Recipe, &'static str> {
     let local = profile.as_local().ok_or("Select a local profile.")?;
     let cwd = local
@@ -690,6 +926,21 @@ fn catalog_recipe(profile: &Profile) -> Result<festerm_host_protocol::Recipe, &'
 fn catalog_status(
     profile: &Profile,
 ) -> Result<Option<(festerm_host_protocol::Epoch, bool)>, &'static str> {
+    catalog_status_using(profile, catalog_observer)
+}
+
+#[cfg(feature = "local-host-settings")]
+fn catalog_status_at(
+    profile: &Profile,
+    root: &Path,
+) -> Result<Option<(festerm_host_protocol::Epoch, bool)>, &'static str> {
+    catalog_status_using(profile, || catalog_observer_at(&root.join("daemon")))
+}
+
+fn catalog_status_using(
+    profile: &Profile,
+    observer: impl FnOnce() -> Result<festerm_sessiond::host_control::SessionControl, &'static str>,
+) -> Result<Option<(festerm_host_protocol::Epoch, bool)>, &'static str> {
     let Some(binding) = binding(profile) else {
         return Ok(None);
     };
@@ -698,7 +949,7 @@ fn catalog_status(
         .to_owned()
         .try_into()
         .map_err(|_| "The local profile identity is invalid.")?;
-    catalog_observer()?
+    observer()?
         .profile_status(&logical, binding.consent())
         .map_err(|_| "The protected remote profile catalog could not be verified.")
 }
@@ -714,7 +965,95 @@ fn sync_saved_catalog(
     }
 }
 
+#[cfg(feature = "local-host-settings")]
 fn sync_profile_catalog(profile: &Profile, enabled: bool) -> Result<(), &'static str> {
+    let root = super::desktop_remote_access::Controller::state_root()
+        .ok_or("Remote-access storage is unavailable.")?;
+    sync_profile_catalog_at(profile, enabled, &root)
+}
+
+#[cfg(not(feature = "local-host-settings"))]
+fn sync_profile_catalog(_profile: &Profile, _enabled: bool) -> Result<(), &'static str> {
+    Err("Computer-level local hosting is unavailable in this build.")
+}
+
+#[cfg(feature = "local-host-settings")]
+fn sync_profile_catalog_at(
+    profile: &Profile,
+    enabled: bool,
+    root: &Path,
+) -> Result<(), &'static str> {
+    sync_profile_catalog_with_consent_at(
+        profile,
+        enabled,
+        root,
+        false,
+        &std::sync::atomic::AtomicBool::new(false),
+        || true,
+    )
+}
+
+#[cfg(feature = "local-host-settings")]
+fn sync_profile_catalog_with_consent_at(
+    profile: &Profile,
+    enabled: bool,
+    root: &Path,
+    explicit_enable: bool,
+    cancel: &std::sync::atomic::AtomicBool,
+    mut intent_is_current: impl FnMut() -> bool,
+) -> Result<(), &'static str> {
+    use festerm_host_setup::{
+        lifecycle::{Origin, Store as HostStore},
+        local_profiles::{
+            register_catalog_with_save, CatalogRegistration, CatalogSaveOutcome,
+            ConfigurationCommit,
+        },
+    };
+    let store = HostStore::open(root, Origin::Desktop)
+        .map_err(|_| "The protected local host identity could not be verified.")?;
+    let expected = store
+        .snapshot()
+        .map_err(|_| "The protected local host identity could not be verified.")?;
+    let metadata = binding(profile).ok_or("The profile has no remote-access identity.")?;
+    let logical = metadata
+        .installation()
+        .to_owned()
+        .try_into()
+        .map_err(|_| "Invalid profile identity.")?;
+    let recipe = catalog_recipe(profile)?;
+    match register_catalog_with_save(
+        root,
+        CatalogRegistration {
+            expected: &expected,
+            logical: &logical,
+            consent: metadata.consent(),
+            name: profile.identifier(),
+            recipe: &recipe,
+            enabled,
+            explicit_enable,
+        },
+        cancel,
+        || {
+            if enabled
+                && (cancel.load(std::sync::atomic::Ordering::Acquire) || !intent_is_current())
+            {
+                ConfigurationCommit::NoEffect(())
+            } else {
+                ConfigurationCommit::<(), ()>::KnownSaved(())
+            }
+        },
+    ) {
+        CatalogSaveOutcome::KnownConfigCommit { catalog: Ok(_), .. } => Ok(()),
+        _ => Err("The protected remote profile catalog could not be updated."),
+    }
+}
+
+#[cfg(all(test, feature = "local-host-settings"))]
+fn sync_profile_catalog_using(
+    profile: &Profile,
+    enabled: bool,
+    catalog: impl FnOnce() -> Result<festerm_sessiond::host_control::SessionControl, &'static str>,
+) -> Result<(), &'static str> {
     let binding = binding(profile).ok_or("The profile has no remote-access identity.")?;
     let logical = binding
         .installation()
@@ -722,7 +1061,7 @@ fn sync_profile_catalog(profile: &Profile, enabled: bool) -> Result<(), &'static
         .try_into()
         .map_err(|_| "The local profile identity is invalid.")?;
     let recipe = catalog_recipe(profile)?;
-    catalog_control()?
+    catalog()?
         .set_profile(
             logical,
             binding.consent(),
@@ -752,6 +1091,7 @@ fn sync_live_profile(
     profile: &Profile,
     target: &super::desktop_remote_access::ShareTarget,
     cancel: &std::sync::atomic::AtomicBool,
+    explicit_enable: bool,
     mut intent_is_current: impl FnMut() -> bool,
 ) -> Result<(), ExportError> {
     let binding = binding(profile).ok_or("The profile has no remote-access identity.")?;
@@ -766,12 +1106,15 @@ fn sync_live_profile(
         .source
         .as_ref()
         .ok_or("This running shell does not support sharing. No replacement shell was started.")?;
-    // A catalog-owned generation already belongs to this protected namespace.
-    if source.runtime_root() == root.join("daemon") {
-        if catalog_status(profile).map_err(str::to_owned)?.is_none() {
-            return Err("The running shell has no matching protected profile entry. No replacement shell was registered.".into());
-        }
-        return sync_profile_catalog(profile, binding.enabled()).map_err(ExportError::from);
+    if let Some(result) = sync_catalog_owned_profile_at(
+        profile,
+        &root,
+        source.runtime_root(),
+        explicit_enable,
+        cancel,
+        &mut intent_is_current,
+    ) {
+        return result;
     }
     let store = festerm_host_setup::lifecycle::Store::open(
         &root,
@@ -793,6 +1136,39 @@ fn sync_live_profile(
                 "The exact running shell could not be exported. Its original local route was retained.".to_owned()
             } }
         })
+}
+
+#[cfg(feature = "local-host-settings")]
+fn sync_catalog_owned_profile_at(
+    profile: &Profile,
+    root: &Path,
+    source_root: &Path,
+    explicit_enable: bool,
+    cancel: &std::sync::atomic::AtomicBool,
+    intent_is_current: impl FnMut() -> bool,
+) -> Option<Result<(), ExportError>> {
+    if source_root != root.join("daemon") {
+        return None;
+    }
+    Some((|| {
+        if catalog_status_at(profile, root)
+            .map_err(str::to_owned)?
+            .is_none()
+        {
+            return Err("The running shell has no matching protected profile entry. No replacement shell was registered.".into());
+        }
+        sync_profile_catalog_with_consent_at(
+            profile,
+            binding(profile)
+                .ok_or("The profile has no remote-access identity.")?
+                .enabled(),
+            root,
+            explicit_enable,
+            cancel,
+            intent_is_current,
+        )
+        .map_err(ExportError::from)
+    })())
 }
 
 #[cfg(feature = "local-host-settings")]
@@ -1494,9 +1870,29 @@ impl Controller {
         }
     }
 
+    #[cfg(feature = "local-host-settings")]
     pub(super) fn set_master_access(&mut self, configuration: &Configuration, enabled: bool) {
         self.master_access = Some(enabled);
         self.reconcile_master_access(configuration, enabled);
+    }
+
+    fn catalog_status_for_changes(
+        &self,
+        profile: &Profile,
+    ) -> Result<Option<(festerm_host_protocol::Epoch, bool)>, &'static str> {
+        #[cfg(all(test, feature = "local-host-settings"))]
+        if let Some(root) = &self.catalog_root_for_test {
+            return catalog_status_at(profile, root);
+        }
+        catalog_status(profile)
+    }
+
+    fn reduce_catalog_for_changes(&self, profile: &Profile) -> Result<(), &'static str> {
+        #[cfg(all(test, feature = "local-host-settings"))]
+        if let Some(root) = &self.catalog_root_for_test {
+            return sync_profile_catalog_at(profile, false, root);
+        }
+        sync_profile_catalog(profile, false)
     }
 
     /// Called before configuration mutation, including writes that later fail.
@@ -1516,9 +1912,9 @@ impl Controller {
             {
                 continue;
             }
-            let catalog = catalog_status(previous)?;
+            let catalog = self.catalog_status_for_changes(previous)?;
             if old.enabled() && catalog.is_some() {
-                sync_profile_catalog(previous, false)?;
+                self.reduce_catalog_for_changes(previous)?;
             }
             if old.is_catalog() || catalog.is_some() {
                 continue;
@@ -1533,24 +1929,6 @@ impl Controller {
             }
         }
         Ok(())
-    }
-
-    fn prepare(
-        &mut self,
-        profile: Profile,
-        previous: Option<&Profile>,
-        expose: bool,
-        explicit_enable: bool,
-        _selected_account: Option<&str>,
-    ) -> Result<(Profile, bool), &'static str> {
-        self.prepare_with_catalog(
-            profile,
-            previous,
-            expose,
-            explicit_enable,
-            _selected_account,
-            catalog_status,
-        )
     }
 
     fn prepare_with_catalog(
@@ -2649,6 +3027,93 @@ impl FesTermApp {
     }
 
     #[cfg(feature = "local-host-settings")]
+    fn adopt_worker_saved_profile(
+        &mut self,
+        handle: &crate::configuration_startup::ProfilePublicationSaveHandle,
+        saved: &Configuration,
+        identifier: &str,
+        expected: Option<&Profile>,
+    ) -> Result<bool, crate::configuration_startup::ConfigurationLoadFailure> {
+        handle.adopt_commit(saved, identifier, |disk| {
+            let Some(fact) = disk.profile(identifier) else {
+                return false;
+            };
+            let old_identifier = expected.map_or(identifier, Profile::identifier);
+            let current = self.state.configuration().profile(old_identifier);
+            let at_destination = self.state.configuration().profile(identifier);
+            if current != expected && at_destination != Some(fact) {
+                return false;
+            }
+            if old_identifier != identifier && at_destination.is_some_and(|other| other != fact) {
+                return false;
+            }
+            // Adopt the selected-profile fact even after Cancel, retaining
+            // unrelated live state and applying current UI privacy denials.
+            let Ok(mut merged) = self.state.configuration().with_edited_profile(
+                if current == expected {
+                    current.map(Profile::identifier)
+                } else {
+                    at_destination.map(Profile::identifier)
+                },
+                fact.clone(),
+            ) else {
+                return false;
+            };
+            for other in disk
+                .profiles()
+                .iter()
+                .filter(|other| other.identifier() != identifier)
+            {
+                match merged.profile(other.identifier()) {
+                    Some(live) if live != other => return false,
+                    Some(_) => {}
+                    None => {
+                        let Ok(union) = merged.with_edited_profile(None, other.clone()) else {
+                            return false;
+                        };
+                        merged = union;
+                    }
+                }
+            }
+            let effective = self
+                .configuration_reloader
+                .automation_preferences()
+                .map(|preferences| preferences.effective());
+            let settings = merged
+                .interface_settings()
+                .clone()
+                .with_mcp_enabled(
+                    merged.interface_settings().mcp_enabled()
+                        && disk.interface_settings().mcp_enabled()
+                        && effective.is_none_or(|values| values.mcp),
+                )
+                .with_javascript_enabled(
+                    merged.interface_settings().javascript_enabled()
+                        && disk.interface_settings().javascript_enabled()
+                        && effective.is_none_or(|values| values.javascript),
+                );
+            let Ok(denied) = merged.with_interface_settings(settings) else {
+                return false;
+            };
+            merged = denied;
+            let recording = self
+                .configuration_reloader
+                .recording_configuration(&merged)
+                .ok()
+                .is_some_and(|current| current.session_recording_enabled());
+            let Ok(denied) = merged.with_session_recording_enabled(
+                merged.session_recording_enabled() && disk.session_recording_enabled() && recording,
+            ) else {
+                return false;
+            };
+            merged = denied;
+            self.pending_configuration_broadcast = Some(merged.clone());
+            self.state.replace_configuration(merged);
+            true
+        })
+    }
+
+    #[cfg(feature = "local-host-settings")]
     fn finish_profile_recovery(
         &mut self,
         mut pending: ProfileExport,
@@ -2682,80 +3147,12 @@ impl FesTermApp {
                 self.secure_storage_feedback = Some("The saved profile recovery has no matching owner; reconcile configuration before retrying.");
                 return;
             };
-            let adopted = handle.adopt_commit(saved, pending.profile.identifier(), |disk| {
-                let Some(fact) = disk.profile(pending.profile.identifier()) else {
-                    return false;
-                };
-                let current = self
-                    .state
-                    .configuration()
-                    .profile(pending.profile.identifier());
-                if current != Some(&pending.profile) && current != Some(fact) {
-                    return false;
-                }
-                // Adopt the selected-profile fact even after Cancel, retaining
-                // unrelated live state and applying current UI privacy denials.
-                let Ok(mut merged) = self
-                    .state
-                    .configuration()
-                    .with_edited_profile(Some(pending.profile.identifier()), fact.clone())
-                else {
-                    return false;
-                };
-                for other in disk
-                    .profiles()
-                    .iter()
-                    .filter(|other| other.identifier() != pending.profile.identifier())
-                {
-                    match merged.profile(other.identifier()) {
-                        Some(live) if live != other => return false,
-                        Some(_) => {}
-                        None => {
-                            let Ok(union) = merged.with_edited_profile(None, other.clone()) else {
-                                return false;
-                            };
-                            merged = union;
-                        }
-                    }
-                }
-                let effective = self
-                    .configuration_reloader
-                    .automation_preferences()
-                    .map(|preferences| preferences.effective());
-                let settings = merged
-                    .interface_settings()
-                    .clone()
-                    .with_mcp_enabled(
-                        merged.interface_settings().mcp_enabled()
-                            && disk.interface_settings().mcp_enabled()
-                            && effective.is_none_or(|values| values.mcp),
-                    )
-                    .with_javascript_enabled(
-                        merged.interface_settings().javascript_enabled()
-                            && disk.interface_settings().javascript_enabled()
-                            && effective.is_none_or(|values| values.javascript),
-                    );
-                let Ok(denied) = merged.with_interface_settings(settings) else {
-                    return false;
-                };
-                merged = denied;
-                let recording = self
-                    .configuration_reloader
-                    .recording_configuration(&merged)
-                    .ok()
-                    .is_some_and(|current| current.session_recording_enabled());
-                let Ok(denied) = merged.with_session_recording_enabled(
-                    merged.session_recording_enabled()
-                        && disk.session_recording_enabled()
-                        && recording,
-                ) else {
-                    return false;
-                };
-                merged = denied;
-                self.pending_configuration_broadcast = Some(merged.clone());
-                self.state.replace_configuration(merged);
-                true
-            });
+            let adopted = self.adopt_worker_saved_profile(
+                &handle,
+                saved,
+                pending.profile.identifier(),
+                Some(&pending.profile),
+            );
             match adopted {
                 Ok(adopted) => committed = adopted,
                 Err(_) => {
@@ -2790,6 +3187,7 @@ impl FesTermApp {
                             target,
                             pending.configuration_path.clone(),
                             context,
+                            false,
                         );
                         reduction.reconcile_stale = true;
                         self.local_hosting.profile_export = Some(reduction);
@@ -2813,15 +3211,166 @@ impl FesTermApp {
     }
 
     #[cfg(feature = "local-host-settings")]
+    fn owns_catalog_editor_tab(&self, tab: Option<TabId>) -> bool {
+        tab.is_some_and(|id| {
+            self.state
+                .tabs()
+                .iter()
+                .any(|tab| tab.id == id && matches!(tab.content, crate::tabs::TabContent::Profiles))
+        })
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn finish_catalog_save(
+        &mut self,
+        mut pending: ProfileExport,
+        outcome: festerm_host_setup::local_profiles::CatalogSaveOutcome<
+            Configuration,
+            crate::configuration_startup::PublicationSaveError,
+        >,
+        context: &egui::Context,
+    ) {
+        use crate::configuration_startup::PublicationSaveError;
+        use festerm_host_setup::local_profiles::{CatalogSaveOutcome, CatalogSaveRefusal};
+        let catalog_only = pending.catalog.take().expect("catalog operation");
+        let mut feedback_current = self.owns_catalog_editor_tab(pending.tab)
+            && catalog_only
+                .editor
+                .as_ref()
+                .is_some_and(|owner| screens::local_profile_save_owner_is_current(context, owner));
+        let result = match outcome {
+            CatalogSaveOutcome::NoEffect(CatalogSaveRefusal::Policy(_)) => Err("The protected host or catalog changed; the original profile was retained. Review Settings before saving again.".to_owned()),
+            CatalogSaveOutcome::NoEffect(CatalogSaveRefusal::Configuration(error)) => {
+                if let PublicationSaveError::Configuration(error) = error {
+                    self.configuration_status = super::ConfigurationStartupStatus::ProfileSaveFailure(error);
+                }
+                Err("The profile was not saved; no catalog permission was changed.".to_owned())
+            }
+            CatalogSaveOutcome::ConfigOutcomeUnknown(_) => {
+                self.configuration_status = super::ConfigurationStartupStatus::ProfileSaveFailure(crate::configuration_startup::ConfigurationLoadFailure::OutcomeUnknown);
+                self.report_unknown_configuration_save(false);
+                Err("The configuration outcome is unknown. No catalog permission was increased; reconcile configuration before retrying.".to_owned())
+            }
+            CatalogSaveOutcome::KnownConfigCommit { saved, prior, catalog } => {
+                let handle = pending.recovery_owner.as_ref().expect("catalog writer").writer.clone();
+                let adopted = self.adopt_worker_saved_profile(&handle, &saved, pending.profile.identifier(), catalog_only.previous.as_ref());
+                let already_current = self.state.configuration().profile(pending.profile.identifier()) == saved.profile(pending.profile.identifier());
+                if !matches!(adopted, Ok(true)) && !(matches!(adopted, Ok(false)) && already_current) {
+                    self.secure_storage_feedback = Some("A known saved profile conflicts with current state. Configuration writes remain blocked; reconcile the selected configuration before retrying.");
+                    return;
+                }
+                self.configuration_status = super::ConfigurationStartupStatus::ProfileSaved;
+                let acknowledged = catalog_only.editor.as_ref().filter(|_| feedback_current).and_then(|owner| {
+                    screens::acknowledge_local_profile_catalog_fact(context, owner, &pending.profile, false)
+                });
+                feedback_current = acknowledged.is_some();
+                match catalog {
+                    Ok(_) => {
+                        if let Some(metadata) = binding(&pending.profile) {
+                            self.local_hosting.catalog_failures.remove(metadata.installation());
+                            self.local_hosting.catalog_retries.remove(metadata.installation());
+                        }
+                        if acknowledged == Some(true) && !pending.cancel.load(std::sync::atomic::Ordering::Acquire) {
+                            Ok(())
+                        } else {
+                            Err("The submitted profile was saved. Your current draft was retained; review it before saving again.".into())
+                        }
+                    },
+                    Err(error) => {
+                        self.local_hosting.catalog_failures.insert(binding(&pending.profile).expect("catalog binding").installation().into(), FailedCatalogAttempt {
+                            profile: pending.profile.clone(), expected: catalog_only.expected, prior: *prior, error,
+                        });
+                        Err("The profile was saved, but its catalog commit is unconfirmed. Save again to check the exact catalog outcome without writing. No retry or replacement identity was created.".to_owned())
+                    }
+                }
+            }
+        };
+        // Known configuration facts above are adopted even if the request was
+        // cancelled or its screen closed. Only its current view gets feedback.
+        if feedback_current {
+            screens::report_local_profile_save_outcome(
+                context,
+                pending.tab.expect("catalog tab"),
+                pending.request,
+                result,
+            );
+        }
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn finish_catalog_reconcile(
+        &mut self,
+        pending: ProfileExport,
+        result: Result<
+            festerm_sessiond::host_control::CatalogReconciliation,
+            festerm_host_setup::local_profiles::Error,
+        >,
+        context: &egui::Context,
+    ) {
+        use festerm_sessiond::host_control::CatalogReconciliation;
+        let metadata = binding(&pending.profile).expect("catalog binding");
+        let editor = pending
+            .catalog
+            .as_ref()
+            .and_then(|catalog| catalog.editor.as_ref());
+        let mut feedback_current = self.owns_catalog_editor_tab(pending.tab)
+            && editor
+                .is_some_and(|owner| screens::local_profile_save_owner_is_current(context, owner));
+        let current = feedback_current
+            && !pending.cancel.load(std::sync::atomic::Ordering::Acquire)
+            && self
+                .state
+                .configuration()
+                .profile(pending.profile.identifier())
+                == Some(&pending.profile)
+            && self
+                .local_hosting
+                .catalog_failures
+                .get(metadata.installation())
+                .is_some_and(|failed| failed.profile == pending.profile);
+        let message = match (current, result) {
+            (true, Ok(CatalogReconciliation::ConfirmedApplied)) => {
+                self.local_hosting.catalog_failures.remove(metadata.installation());
+                self.local_hosting.catalog_retries.remove(metadata.installation());
+                "The previous catalog change is confirmed. This check did not save your latest edits; review them and Save again."
+            }
+            (true, Ok(CatalogReconciliation::ConfirmedNotApplied)) if self.local_hosting.catalog_retries.len() < festerm_host_protocol::MAX_SESSIONS
+                || self.local_hosting.catalog_retries.contains_key(metadata.installation()) => {
+                feedback_current = editor.and_then(|owner| screens::acknowledge_local_profile_catalog_fact(context, owner, &pending.profile, true)).is_some();
+                self.local_hosting.catalog_failures.remove(metadata.installation());
+                self.local_hosting.catalog_retries.insert(metadata.installation().into(), pending.profile.clone());
+                "The previous catalog change was not applied. This check made no changes. Review sharing in Settings, then explicitly choose sharing and Save again; the same saved identity will be used."
+            }
+            _ => "The saved profile is retained, but the catalog changed or remains unconfirmed. No write was retried. You may turn sharing off and Save to review a fresh reduction, or reconcile the retained state in Recovery.",
+        };
+        if feedback_current {
+            screens::report_local_profile_save_outcome(
+                context,
+                pending.tab.expect("catalog tab"),
+                pending.request,
+                Err(message.into()),
+            );
+        }
+    }
+
+    #[cfg(feature = "local-host-settings")]
     fn poll_profile_operation(&mut self, context: &egui::Context) -> bool {
         let Some(pending) = &self.local_hosting.profile_export else {
             return false;
         };
-        let changed = self
-            .state
-            .configuration()
-            .profile(pending.profile.identifier())
-            != Some(&pending.profile)
+        let expected_profile = pending
+            .catalog
+            .as_ref()
+            .map_or(Some(&pending.profile), |catalog| catalog.previous.as_ref());
+        let expected_identifier =
+            expected_profile.map_or(pending.profile.identifier(), Profile::identifier);
+        let changed = self.state.configuration().profile(expected_identifier) != expected_profile
+            || pending.catalog.is_some() && !self.owns_catalog_editor_tab(pending.tab)
+            || pending
+                .catalog
+                .as_ref()
+                .and_then(|catalog| catalog.editor.as_ref())
+                .is_some_and(|owner| !screens::local_profile_save_owner_is_current(context, owner))
             || pending.target.as_ref().is_some_and(|source| {
                 !self
                     .state
@@ -2829,11 +3378,15 @@ impl FesTermApp {
                     .iter()
                     .any(|current| same_export_source(source, current))
             })
-            || (pending.recovery.is_some()
+            || ((pending.recovery.is_some() || pending.catalog.is_some())
                 && (pending.tab.is_some_and(|tab| {
                     !screens::local_profile_save_request_is_current(context, tab, pending.request)
                 })));
-        let master_off = matches!(pending.recovery.as_ref(), Some(RecoveryAction::Save(edit)) if edit.expose)
+        let master_off = (matches!(pending.recovery.as_ref(), Some(RecoveryAction::Save(edit)) if edit.expose)
+            || pending.catalog.as_ref().is_some_and(|catalog| {
+                catalog.explicit_enable
+                    && binding(&pending.profile).is_some_and(LocalTunnelHosting::enabled)
+            }))
             && self.master_host_access() == Some(false);
         if changed || master_off {
             pending
@@ -2843,6 +3396,15 @@ impl FesTermApp {
         let outcome = match pending.receiver.try_recv() {
             Ok(outcome) => outcome,
             Err(mpsc::TryRecvError::Empty) => return false,
+            Err(mpsc::TryRecvError::Disconnected) if pending.catalog.as_ref().is_some_and(|catalog| catalog.reconcile) => {
+                ProfileCompletion::CatalogReconcile(Err(festerm_host_setup::local_profiles::Error::Unavailable))
+            }
+            Err(mpsc::TryRecvError::Disconnected) if pending.catalog.is_some() => {
+                if let Some(owner) = &pending.recovery_owner { owner.writer.latch_unconfirmed_completion(); }
+                ProfileCompletion::Catalog(Box::new(festerm_host_setup::local_profiles::CatalogSaveOutcome::ConfigOutcomeUnknown(
+                    crate::configuration_startup::PublicationSaveError::Configuration(crate::configuration_startup::ConfigurationLoadFailure::ReconciliationRequired)
+                )))
+            }
             Err(mpsc::TryRecvError::Disconnected) if pending.recovery.is_some() => ProfileCompletion::Recovery(Box::new(RecoveryResult::refused("Profile recovery could not be confirmed; its exact operation was not replayed."))),
             Err(mpsc::TryRecvError::Disconnected) => ProfileCompletion::Export(Err(ExportError { message: "Profile export could not be confirmed. Its original local route was retained.".into(), may_have_effect: true })),
         };
@@ -2852,6 +3414,14 @@ impl FesTermApp {
             .take()
             .expect("profile operation");
         match outcome {
+            ProfileCompletion::CatalogReconcile(result) => {
+                self.finish_catalog_reconcile(pending, result, context);
+                false
+            }
+            ProfileCompletion::Catalog(result) => {
+                self.finish_catalog_save(pending, *result, context);
+                false
+            }
             ProfileCompletion::Recovery(result) => {
                 self.finish_profile_recovery(pending, *result, context);
                 false
@@ -2912,16 +3482,94 @@ impl FesTermApp {
         edit: LocalProfileEdit,
         context: &egui::Context,
     ) {
+        self.save_local_hosted_profile_using(
+            tab_id,
+            request,
+            edit,
+            context,
+            sync_profile_catalog,
+            legacy_session,
+            #[cfg(feature = "local-host-settings")]
+            super::desktop_remote_access::Controller::state_root(),
+            #[cfg(feature = "local-host-settings")]
+            match self.local_remote_access.view().scope {
+                super::desktop_remote_access::Scope::Present(snapshot) => Some((*snapshot).clone()),
+                _ => None,
+            },
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn save_local_hosted_profile_using(
+        &mut self,
+        tab_id: TabId,
+        request: egui::Id,
+        edit: LocalProfileEdit,
+        context: &egui::Context,
+        sync_catalog: impl FnOnce(&Profile, bool) -> Result<(), &'static str>,
+        _inspect_legacy: impl FnMut(&str) -> Result<Option<Target>, String>,
+        #[cfg(feature = "local-host-settings")] catalog_root: Option<PathBuf>,
+        #[cfg(feature = "local-host-settings")] catalog_expected: Option<
+            festerm_host_setup::lifecycle::Snapshot,
+        >,
+    ) {
+        #[cfg(feature = "local-host-settings")]
+        let mut inspect_legacy = _inspect_legacy;
         let LocalProfileEdit {
             original_id,
             profile,
             expose,
             explicit_enable,
         } = edit;
+        #[cfg(feature = "local-host-settings")]
+        if self.configuration_status.save_reconciliation_required() {
+            screens::report_local_profile_save_outcome(context, tab_id, request, Err("Configuration reconciliation is required before another profile save. The exact candidate was not replayed.".into()));
+            return;
+        }
         let previous = original_id
             .as_deref()
             .and_then(|id| self.state.configuration().profile(id))
             .cloned();
+        if original_id.is_some() && previous.is_none() {
+            screens::report_local_profile_save_outcome(context, tab_id, request, Err("The saved profile changed or was removed. Reopen the current profile before saving; no replacement identity was created.".into()));
+            return;
+        }
+        #[cfg(feature = "local-host-settings")]
+        {
+            let configuration = self.state.configuration();
+            self.local_hosting.catalog_retries.retain(|_, retained| {
+                configuration.profile(retained.identifier()) == Some(retained)
+            });
+        }
+        #[cfg(feature = "local-host-settings")]
+        if expose && self.local_hosting.profile_export.is_none() {
+            if let Some(failed) = self
+                .local_hosting
+                .catalog_failures
+                .values()
+                .find(|failed| {
+                    Some(failed.profile.identifier()) == original_id.as_deref()
+                        || failed.profile.identifier() == profile.identifier()
+                })
+                .cloned()
+            {
+                if !self.owns_catalog_editor_tab(Some(tab_id))
+                    || screens::local_profile_save_owner(context, tab_id, request).is_none()
+                {
+                    self.secure_storage_feedback =
+                        Some("The profile editor changed. No catalog check or save was started.");
+                    return;
+                }
+                if let Some(root) = catalog_root.clone() {
+                    self.local_hosting.profile_export = Some(ProfileExport::catalog_reconcile(
+                        tab_id, request, failed, root, context,
+                    ));
+                } else {
+                    screens::report_local_profile_save_outcome(context, tab_id, request, Err("Remote-access storage is unavailable; the exact saved attempt was retained.".into()));
+                }
+                return;
+            }
+        }
         #[cfg(feature = "local-host-settings")]
         if let Some(original) = previous
             .as_ref()
@@ -2945,6 +3593,13 @@ impl FesTermApp {
         }
         #[cfg(feature = "local-host-settings")]
         if let Some(pending) = &self.local_hosting.profile_export {
+            if pending.catalog.is_some() {
+                pending
+                    .cancel
+                    .store(true, std::sync::atomic::Ordering::Release);
+                screens::report_local_profile_save_outcome(context, tab_id, request, Err("A previous profile operation is still finishing. No new changes were saved. Review the result, then Save again.".into()));
+                return;
+            }
             if !expose && original_id.as_deref() == Some(pending.profile.identifier()) {
                 pending
                     .cancel
@@ -3018,7 +3673,7 @@ impl FesTermApp {
                         persistence.provider() == PersistenceProviderKind::FestermSessiond
                     })
                 {
-                    match legacy_session(persistence.session_name()) {
+                    match inspect_legacy(persistence.session_name()) {
                         Ok(None) => {}
                         Ok(Some(_)) => {
                             screens::report_local_profile_save_outcome(context, tab_id, request, Err("Connect to the existing persistent shell before exporting this profile. No replacement shell was registered.".into()));
@@ -3073,6 +3728,13 @@ impl FesTermApp {
             );
             return;
         }
+        let observe_catalog = |prior: &Profile| {
+            #[cfg(feature = "local-host-settings")]
+            if let Some(root) = catalog_root.as_ref() {
+                return catalog_status_at(prior, root);
+            }
+            catalog_status(prior)
+        };
         let plan = validate_hosted_names(
             self.state.configuration(),
             original_id.as_deref(),
@@ -3095,7 +3757,7 @@ impl FesTermApp {
                     explicit_enable,
                     None,
                     |previous| {
-                        let status = catalog_status(previous)?;
+                        let status = observe_catalog(previous)?;
                         // Retain intent for retrying an interrupted exact-source
                         // publication. This never grants catalog or launch authority.
                         Ok(status.or_else(|| {
@@ -3112,8 +3774,35 @@ impl FesTermApp {
                     },
                 );
             }
-            self.local_hosting
-                .prepare(profile, previous.as_ref(), expose, explicit_enable, None)
+            #[cfg(feature = "local-host-settings")]
+            if self
+                .local_hosting
+                .catalog_retries
+                .values()
+                .any(|retry| previous.as_ref() == Some(retry))
+            {
+                return self.local_hosting.prepare_with_catalog(
+                    profile,
+                    previous.as_ref(),
+                    expose,
+                    explicit_enable,
+                    None,
+                    |prior| {
+                        Ok(observe_catalog(prior)?.or(Some((
+                            festerm_host_protocol::Epoch::new(1).expect("nonzero revision"),
+                            false,
+                        ))))
+                    },
+                );
+            }
+            self.local_hosting.prepare_with_catalog(
+                profile,
+                previous.as_ref(),
+                expose,
+                explicit_enable,
+                None,
+                observe_catalog,
+            )
         });
         let outcome = match plan {
             Err(message) => Err(message.to_owned()),
@@ -3153,6 +3842,52 @@ impl FesTermApp {
                 } else {
                     profile
                 };
+                #[cfg(feature = "local-host-settings")]
+                if live_target.is_none()
+                    && binding(&profile).is_some_and(LocalTunnelHosting::is_catalog)
+                {
+                    if !self.owns_catalog_editor_tab(Some(tab_id))
+                        || screens::local_profile_save_owner(context, tab_id, request).is_none()
+                    {
+                        self.secure_storage_feedback =
+                            Some("The profile editor changed. The original profile was retained.");
+                        return;
+                    }
+                    if self.local_hosting.catalog_failures.len()
+                        >= festerm_host_protocol::MAX_SESSIONS
+                        && !self.local_hosting.catalog_failures.contains_key(
+                            binding(&profile).expect("catalog binding").installation(),
+                        )
+                    {
+                        screens::report_local_profile_save_outcome(context, tab_id, request, Err("Reconcile the retained catalog attempts before saving another sharing entry.".into()));
+                        return;
+                    }
+                    let expected = match catalog_expected {
+                        Some(snapshot) => snapshot,
+                        _ => {
+                            screens::report_local_profile_save_outcome(context, tab_id, request, Err("Protected host identity is unavailable. Review Remote access in Settings before saving this sharing change; the original profile was retained.".into()));
+                            return;
+                        }
+                    };
+                    let Some(root) = catalog_root.clone() else {
+                        screens::report_local_profile_save_outcome(context, tab_id, request, Err("Remote-access storage is unavailable; the original profile was retained.".into()));
+                        return;
+                    };
+                    self.local_hosting.profile_export = Some(ProfileExport::catalog_save(
+                        tab_id,
+                        request,
+                        profile,
+                        previous,
+                        expected,
+                        root,
+                        explicit_enable,
+                        self.configuration_reloader
+                            .profile_publication_save_handle(),
+                        self.configuration_reloader.profile_publication_path(),
+                        context,
+                    ));
+                    return;
+                }
                 let replacement = self
                     .state
                     .configuration()
@@ -3184,10 +3919,11 @@ impl FesTermApp {
                             target,
                             self.configuration_reloader.profile_publication_path(),
                             context,
+                            explicit_enable,
                         ));
                         return;
                     }
-                    sync_saved_catalog(&profile, sync_profile_catalog).map_err(str::to_owned)
+                    sync_saved_catalog(&profile, sync_catalog).map_err(str::to_owned)
                 } else {
                     Err(self.configuration_status.settings_message().to_owned())
                 }
@@ -3235,6 +3971,7 @@ impl FesTermApp {
                 target,
                 pending.configuration_path.clone(),
                 context,
+                false,
             ));
             return true;
         }
@@ -3262,6 +3999,7 @@ impl FesTermApp {
                     pending.target.clone().expect("export source"),
                     pending.configuration_path.clone(),
                     context,
+                    false,
                 );
                 reduction.reconcile_stale = true;
                 self.local_hosting.profile_export = Some(reduction);
@@ -3418,6 +4156,7 @@ impl FesTermApp {
         }
     }
 
+    #[cfg(feature = "local-host-settings")]
     pub(super) fn suspend_profile_hosting(&mut self) {
         self.local_hosting
             .set_master_access(self.state.configuration(), false);
@@ -3766,6 +4505,983 @@ mod tests {
     }
 
     #[cfg(feature = "local-host-settings")]
+    fn catalog_edit_from_screen(
+        context: &egui::Context,
+        tab: TabId,
+        request: egui::Id,
+        fresh_opt_in: bool,
+    ) -> LocalProfileEdit {
+        let (original_id, profile, expose, explicit_enable) =
+            screens::request_local_profile_catalog_save_for_test(
+                context,
+                tab,
+                request,
+                fresh_opt_in.then_some(true),
+            );
+        LocalProfileEdit {
+            original_id,
+            profile,
+            expose,
+            explicit_enable,
+        }
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn live_catalog_explicit_renewal_metadata_and_reduction_keep_scope_rules() {
+        use festerm_host_setup::lifecycle::{
+            Binding as HostBinding, OrdinaryAccess, Origin, Settings, Startup, Store as HostStore,
+        };
+        for provisioned in [false, true] {
+            let fixture = festerm_sessiond::private_storage::private_test_directory();
+            let root = fixture.path().join("host");
+            let settings = Settings {
+                friendly_name: "controlled".into(),
+                allow_creation: false,
+                allow_session_termination: false,
+                startup: Startup::Manual,
+                ordinary_access: OrdinaryAccess::OwnerOnly,
+                filesystem: None,
+            };
+            let store = HostStore::create(&root, Origin::Desktop, settings.clone()).unwrap();
+            if provisioned {
+                let ticket = store.request_enable(&settings).unwrap();
+                store
+                    .record_provisioned(
+                        &ticket,
+                        HostBinding {
+                            host_id: uuid::Uuid::new_v4().to_string(),
+                            account: "controlled".into(),
+                            qualified_tunnel: "controlled".into(),
+                            cloud_incarnation: "controlled".into(),
+                            host_key_fingerprint: "controlled".into(),
+                        },
+                    )
+                    .unwrap();
+            }
+            let logical = festerm_host_protocol::LogicalSessionId::new();
+            let consent = festerm_host_protocol::OperationId::new().to_string();
+            let profile = Profile::local("controlled", "controlled", vec![], None)
+                .unwrap()
+                .with_persistence(
+                    PersistenceProviderKind::FestermSessiond,
+                    "controlled-native",
+                )
+                .unwrap()
+                .with_local_tunnel_hosting(Some(
+                    LocalTunnelHosting::for_catalog(logical.to_string(), &consent, true).unwrap(),
+                ))
+                .unwrap();
+            let sessions =
+                festerm_sessiond::host_control::SessionControl::existing_only(&root.join("daemon"))
+                    .unwrap();
+            sessions
+                .set_profile(
+                    logical.clone(),
+                    &consent,
+                    profile.identifier(),
+                    catalog_recipe(&profile).unwrap(),
+                    true,
+                )
+                .unwrap();
+            let renamed = Profile::local("renamed", "controlled", vec![], None)
+                .unwrap()
+                .with_persistence(
+                    PersistenceProviderKind::FestermSessiond,
+                    "controlled-native",
+                )
+                .unwrap()
+                .with_local_tunnel_hosting(binding(&profile).cloned())
+                .unwrap();
+            assert!(
+                sync_catalog_owned_profile_at(
+                    &renamed,
+                    &root,
+                    &root.join("daemon"),
+                    false,
+                    &std::sync::atomic::AtomicBool::new(false),
+                    || true
+                )
+                .unwrap()
+                .is_ok(),
+                "enabled metadata edit stays permitted even when globally Off"
+            );
+            let disabled = renamed
+                .clone()
+                .with_local_tunnel_hosting(
+                    binding(&renamed).map(|metadata| metadata.with_enabled(false)),
+                )
+                .unwrap();
+            assert!(sync_catalog_owned_profile_at(
+                &disabled,
+                &root,
+                &root.join("daemon"),
+                false,
+                &std::sync::atomic::AtomicBool::new(false),
+                || true
+            )
+            .unwrap()
+            .is_ok());
+            let before = std::fs::read(root.join("daemon/host-sessions.json")).unwrap();
+            assert!(
+                sync_profile_catalog_at(&renamed, true, &root).is_err(),
+                "generic sync never supplies fresh opt-in"
+            );
+            assert_eq!(
+                std::fs::read(root.join("daemon/host-sessions.json")).unwrap(),
+                before
+            );
+            for cancelled in [false, true] {
+                assert!(
+                    sync_catalog_owned_profile_at(
+                        &renamed,
+                        &root,
+                        &root.join("daemon"),
+                        true,
+                        &std::sync::atomic::AtomicBool::new(cancelled),
+                        || cancelled,
+                    )
+                    .unwrap()
+                    .is_err(),
+                    "cancelled or stale caller cannot renew"
+                );
+                assert_eq!(
+                    std::fs::read(root.join("daemon/host-sessions.json")).unwrap(),
+                    before
+                );
+            }
+            let explicit = sync_catalog_owned_profile_at(
+                &renamed,
+                &root,
+                &root.join("daemon"),
+                true,
+                &std::sync::atomic::AtomicBool::new(false),
+                || true,
+            )
+            .unwrap();
+            assert_eq!(
+                explicit.is_ok(),
+                provisioned,
+                "only a fresh explicit caller under Provisioned can renew"
+            );
+            assert_eq!(
+                sessions
+                    .profile_status(&logical, &consent)
+                    .unwrap()
+                    .unwrap()
+                    .1,
+                provisioned
+            );
+        }
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn catalog_pending_reopened_editor_reduction_does_not_write_or_queue() {
+        use crate::configuration_startup::ConfigurationReloader;
+        use festerm_host_setup::lifecycle::{
+            OrdinaryAccess, Origin, Settings, Startup, Store as HostStore,
+        };
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let root = fixture.path().join("host");
+        let path = fixture.path().join("config.toml");
+        let store = HostStore::create(
+            &root,
+            Origin::Desktop,
+            Settings {
+                friendly_name: "controlled".into(),
+                allow_creation: false,
+                allow_session_termination: false,
+                startup: Startup::Manual,
+                ordinary_access: OrdinaryAccess::OwnerOnly,
+                filesystem: None,
+            },
+        )
+        .unwrap();
+        let expected = store.snapshot().unwrap();
+        let logical = festerm_host_protocol::LogicalSessionId::new();
+        let consent = festerm_host_protocol::OperationId::new().to_string();
+        let profile = Profile::local("controlled", "controlled", vec![], None)
+            .unwrap()
+            .with_persistence(
+                PersistenceProviderKind::FestermSessiond,
+                "controlled-native",
+            )
+            .unwrap()
+            .with_local_tunnel_hosting(Some(
+                LocalTunnelHosting::for_catalog(logical.to_string(), &consent, true).unwrap(),
+            ))
+            .unwrap();
+        let sessions =
+            festerm_sessiond::host_control::SessionControl::existing_only(&root.join("daemon"))
+                .unwrap();
+        sessions
+            .set_profile(
+                logical.clone(),
+                &consent,
+                profile.identifier(),
+                catalog_recipe(&profile).unwrap(),
+                true,
+            )
+            .unwrap();
+        let failed = FailedCatalogAttempt {
+            profile: profile.clone(),
+            expected: expected.clone(),
+            prior: sessions
+                .catalog_profile_snapshot(&logical, &consent)
+                .unwrap(),
+            error: festerm_sessiond::host_control::ControlError::Storage,
+        };
+        let configuration = Configuration::new(vec![profile.clone()]).unwrap();
+        configuration.save_to_path(&path).unwrap();
+        let mut app = FesTermApp::for_test_with_configuration(configuration);
+        app.configuration_reloader = ConfigurationReloader::from_path_for_test(path.clone());
+        app.local_hosting.enabled = true;
+        app.local_hosting.catalog_root_for_test = Some(root.clone());
+        app.local_hosting
+            .catalog_failures
+            .insert(logical.to_string(), failed.clone());
+        let context = egui::Context::default();
+        app.state
+            .dispatch(crate::tabs::AppCommand::OpenProfiles, &context);
+        let tab = app.state.active();
+        let old_request = egui::Id::new("blocked-catalog-reader");
+        screens::install_local_profile_catalog_request_for_test(
+            &context,
+            tab,
+            old_request,
+            Some(profile.identifier()),
+            &profile,
+            None,
+        );
+        let editor = screens::local_profile_save_owner(&context, tab, old_request);
+        let (release, blocked) = mpsc::channel();
+        let (sender, receiver) = mpsc::channel();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let worker_cancel = cancel.clone();
+        let worker_root = root.clone();
+        let thread = std::thread::spawn(move || {
+            blocked.recv_timeout(Duration::from_secs(10)).unwrap();
+            let _ = sender.send(ProfileCompletion::CatalogReconcile(run_catalog_reconcile(
+                &worker_root,
+                &failed,
+                &worker_cancel,
+            )));
+        });
+        app.local_hosting.profile_export = Some(ProfileExport {
+            tab: Some(tab),
+            request: old_request,
+            target: None,
+            profile: profile.clone(),
+            configuration_path: Some(path.clone()),
+            receiver,
+            recovery: None,
+            catalog: Some(CatalogOnly {
+                previous: Some(profile.clone()),
+                expected: expected.clone(),
+                explicit_enable: false,
+                reconcile: true,
+                editor,
+            }),
+            recovery_owner: None,
+            recovery_thread: Some(thread),
+            cancel,
+            next: None,
+            reconcile_stale: false,
+        });
+        // Reopen the editor (new generation) and make a separate explicit Off
+        // request while the previous read-only worker is held before its read.
+        let new_request = egui::Id::new("reopened-editor-off");
+        screens::install_local_profile_catalog_request_for_test(
+            &context,
+            tab,
+            new_request,
+            Some(profile.identifier()),
+            &profile,
+            None,
+        );
+        let (original_id, candidate, expose, explicit_enable) =
+            screens::request_local_profile_catalog_save_for_test(
+                &context,
+                tab,
+                new_request,
+                Some(false),
+            );
+        let before_config = std::fs::read(&path).unwrap();
+        let before_catalog = std::fs::read(root.join("daemon/host-sessions.json")).unwrap();
+        app.save_local_hosted_profile_using(
+            tab,
+            new_request,
+            LocalProfileEdit {
+                original_id,
+                profile: candidate,
+                expose,
+                explicit_enable,
+            },
+            &context,
+            |_, _| panic!("pending catalog operation cannot write"),
+            |_| Ok(None),
+            Some(root.clone()),
+            Some(expected),
+        );
+        let mut old = app.local_hosting.profile_export.take().unwrap();
+        let queued_next = old.next.is_some();
+        release.send(()).unwrap();
+        old.recovery_thread.take().unwrap().join().unwrap();
+        let ProfileCompletion::CatalogReconcile(result) = old.receiver.try_recv().unwrap() else {
+            panic!("catalog reader result");
+        };
+        app.finish_catalog_reconcile(old, result, &context);
+        let config_changed = std::fs::read(&path).unwrap() != before_config;
+        let request_pending =
+            screens::local_profile_save_owner(&context, tab, new_request).is_some();
+        assert!(!config_changed && !queued_next && !request_pending,
+            "pending catalog must refuse fresh edit before writes/queue; configuration_changed={config_changed}, queued_next={queued_next}, new_request_pending={request_pending}");
+        assert_eq!(
+            std::fs::read(root.join("daemon/host-sessions.json")).unwrap(),
+            before_catalog
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn live_catalog_metadata_save_cannot_renew_a_raced_off_permission() {
+        use festerm_host_setup::lifecycle::{
+            Binding as HostBinding, OrdinaryAccess, Origin, Settings, Startup, Store as HostStore,
+        };
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let root = fixture.path().join("host");
+        let settings = Settings {
+            friendly_name: "controlled".into(),
+            allow_creation: false,
+            allow_session_termination: false,
+            startup: Startup::Manual,
+            ordinary_access: OrdinaryAccess::OwnerOnly,
+            filesystem: None,
+        };
+        let store = HostStore::create(&root, Origin::Desktop, settings.clone()).unwrap();
+        let ticket = store.request_enable(&settings).unwrap();
+        store
+            .record_provisioned(
+                &ticket,
+                HostBinding {
+                    host_id: uuid::Uuid::new_v4().to_string(),
+                    account: "controlled".into(),
+                    qualified_tunnel: "controlled".into(),
+                    cloud_incarnation: "controlled".into(),
+                    host_key_fingerprint: "controlled".into(),
+                },
+            )
+            .unwrap();
+        let logical = festerm_host_protocol::LogicalSessionId::new();
+        let consent = festerm_host_protocol::OperationId::new().to_string();
+        let profile = Profile::local("controlled", "controlled", vec![], None)
+            .unwrap()
+            .with_persistence(
+                PersistenceProviderKind::FestermSessiond,
+                "controlled-native",
+            )
+            .unwrap()
+            .with_local_tunnel_hosting(Some(
+                LocalTunnelHosting::for_catalog(logical.to_string(), &consent, true).unwrap(),
+            ))
+            .unwrap();
+        let sessions =
+            festerm_sessiond::host_control::SessionControl::existing_only(&root.join("daemon"))
+                .unwrap();
+        sessions
+            .set_profile(
+                logical.clone(),
+                &consent,
+                profile.identifier(),
+                catalog_recipe(&profile).unwrap(),
+                true,
+            )
+            .unwrap();
+        let mut controller = Controller {
+            enabled: true,
+            ..Default::default()
+        };
+        let (candidate, _) = controller
+            .prepare_with_catalog(
+                profile.clone(),
+                Some(&profile),
+                true,
+                false,
+                None,
+                |prior| catalog_status_at(prior, &root),
+            )
+            .unwrap();
+        // The ordinary metadata edit observed On. A separate protected reduction
+        // wins before the catalog-owned live worker begins its own preflight.
+        sessions
+            .set_profile(
+                logical.clone(),
+                &consent,
+                profile.identifier(),
+                catalog_recipe(&profile).unwrap(),
+                false,
+            )
+            .unwrap();
+        let before = std::fs::read(root.join("daemon/host-sessions.json")).unwrap();
+        let result = sync_catalog_owned_profile_at(
+            &candidate,
+            &root,
+            &root.join("daemon"),
+            false,
+            &std::sync::atomic::AtomicBool::new(false),
+            || true,
+        )
+        .expect("catalog-owned production branch");
+        let enabled = sessions
+            .profile_status(&logical, &consent)
+            .unwrap()
+            .unwrap()
+            .1;
+        assert!(
+            result.is_err(),
+            "ordinary metadata must not renew sharing after reduction; protected_enabled={enabled}"
+        );
+        assert!(!enabled);
+        assert_eq!(
+            std::fs::read(root.join("daemon/host-sessions.json")).unwrap(),
+            before
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn catalog_save_partial_insert_acknowledges_edits_and_reconciles_before_same_binding_save() {
+        use crate::configuration_startup::ConfigurationReloader;
+        use festerm_host_setup::{
+            lifecycle::{
+                Binding as HostBinding, OrdinaryAccess, Origin, Settings, Startup,
+                Store as HostStore,
+            },
+            local_profiles::{
+                register_catalog_with_save, CatalogRegistration, ConfigurationCommit,
+            },
+        };
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let root = fixture.path().join("host");
+        let path = fixture.path().join("config.toml");
+        let settings = Settings {
+            friendly_name: "controlled".into(),
+            allow_creation: false,
+            allow_session_termination: false,
+            startup: Startup::Manual,
+            ordinary_access: OrdinaryAccess::OwnerOnly,
+            filesystem: None,
+        };
+        let store = HostStore::create(&root, Origin::Desktop, settings.clone()).unwrap();
+        let ticket = store.request_enable(&settings).unwrap();
+        store
+            .record_provisioned(
+                &ticket,
+                HostBinding {
+                    host_id: uuid::Uuid::new_v4().to_string(),
+                    account: "controlled".into(),
+                    qualified_tunnel: "controlled".into(),
+                    cloud_incarnation: "controlled".into(),
+                    host_key_fingerprint: "controlled".into(),
+                },
+            )
+            .unwrap();
+        let expected = store.snapshot().unwrap();
+        let logical = festerm_host_protocol::LogicalSessionId::new();
+        let consent = festerm_host_protocol::OperationId::new().to_string();
+        let candidate = Profile::local("saved-profile", "controlled", vec![], None)
+            .unwrap()
+            .with_persistence(
+                PersistenceProviderKind::FestermSessiond,
+                "controlled-native",
+            )
+            .unwrap()
+            .with_local_tunnel_hosting(Some(
+                LocalTunnelHosting::for_catalog(logical.to_string(), &consent, true).unwrap(),
+            ))
+            .unwrap();
+        let configuration = Configuration::empty();
+        configuration.save_to_path(&path).unwrap();
+        let mut app = FesTermApp::for_test_with_configuration(configuration);
+        app.configuration_reloader = ConfigurationReloader::from_path_for_test(path.clone());
+        app.local_hosting.enabled = true;
+        let context = egui::Context::default();
+        app.state
+            .dispatch(crate::tabs::AppCommand::OpenProfiles, &context);
+        let tab = app.state.active();
+        let request = egui::Id::new("partial-insert");
+        screens::install_local_profile_catalog_request_for_test(
+            &context,
+            tab,
+            request,
+            None,
+            &candidate,
+            Some("typed-later-name"),
+        );
+        let editor = screens::local_profile_save_owner(&context, tab, request).unwrap();
+        let writer = app.configuration_reloader.profile_publication_save_handle();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let recipe = catalog_recipe(&candidate).unwrap();
+        let result = register_catalog_with_save(
+            &root,
+            CatalogRegistration {
+                expected: &expected,
+                logical: &logical,
+                consent: &consent,
+                name: candidate.identifier(),
+                recipe: &recipe,
+                enabled: true,
+                explicit_enable: true,
+            },
+            &cancel,
+            || {
+                let saved = writer.save_transition(None, &candidate, &cancel).unwrap();
+                // Another selected namespace was created after our absent-namespace
+                // proof. The first attempt must not substitute or overwrite it.
+                festerm_sessiond::host_control::SessionControl::existing_only(&root.join("daemon"))
+                    .unwrap()
+                    .set_profile(
+                        festerm_host_protocol::LogicalSessionId::new(),
+                        &festerm_host_protocol::OperationId::new().to_string(),
+                        "unrelated",
+                        festerm_host_protocol::Recipe::default(),
+                        false,
+                    )
+                    .unwrap();
+                cancel.store(true, std::sync::atomic::Ordering::Release);
+                ConfigurationCommit::<_, crate::configuration_startup::PublicationSaveError>::KnownSaved(saved)
+            },
+        );
+        let (_sender, receiver) = mpsc::channel();
+        let pending = ProfileExport {
+            tab: Some(tab),
+            request,
+            target: None,
+            profile: candidate.clone(),
+            configuration_path: Some(path.clone()),
+            receiver,
+            recovery: None,
+            catalog: Some(CatalogOnly {
+                previous: None,
+                expected: expected.clone(),
+                explicit_enable: true,
+                reconcile: false,
+                editor: Some(editor),
+            }),
+            recovery_owner: Some(RecoveryOwner {
+                alive: writer.owner_liveness(),
+                writer,
+            }),
+            recovery_thread: None,
+            cancel,
+            next: None,
+            reconcile_stale: false,
+        };
+        app.finish_catalog_save(pending, result, &context);
+        assert_eq!(
+            app.state.configuration().profile("saved-profile"),
+            Some(&candidate)
+        );
+        assert!(app
+            .local_hosting
+            .catalog_failures
+            .contains_key(&logical.to_string()));
+        let read_request = egui::Id::new("read-retained-attempt");
+        let edit = catalog_edit_from_screen(&context, tab, read_request, false);
+        assert_eq!(edit.original_id.as_deref(), Some("saved-profile"));
+        assert_eq!(edit.profile.identifier(), "typed-later-name");
+        let before_config = std::fs::read(&path).unwrap();
+        let before_catalog = std::fs::read(root.join("daemon/host-sessions.json")).unwrap();
+        app.save_local_hosted_profile_using(
+            tab,
+            read_request,
+            edit,
+            &context,
+            |_, _| panic!("read check cannot write"),
+            |_| Ok(None),
+            Some(root.clone()),
+            Some(expected.clone()),
+        );
+        let mut read = app.local_hosting.profile_export.take().unwrap();
+        assert!(read.catalog.as_ref().unwrap().reconcile);
+        read.recovery_thread.take().unwrap().join().unwrap();
+        let ProfileCompletion::CatalogReconcile(result) = read.receiver.try_recv().unwrap() else {
+            panic!("read result");
+        };
+        assert_eq!(
+            result.as_ref().unwrap(),
+            &festerm_sessiond::host_control::CatalogReconciliation::ConfirmedNotApplied
+        );
+        app.finish_catalog_reconcile(read, result, &context);
+        assert_eq!(std::fs::read(&path).unwrap(), before_config);
+        assert_eq!(
+            std::fs::read(root.join("daemon/host-sessions.json")).unwrap(),
+            before_catalog
+        );
+        let next_request = egui::Id::new("fresh-user-save");
+        let not_opted_in = catalog_edit_from_screen(&context, tab, next_request, false);
+        assert!(!not_opted_in.expose && !not_opted_in.explicit_enable);
+        assert_eq!(not_opted_in.profile.identifier(), "typed-later-name");
+        let next = catalog_edit_from_screen(&context, tab, next_request, true);
+        app.save_local_hosted_profile_using(
+            tab,
+            next_request,
+            next,
+            &context,
+            |_, _| panic!("guarded worker owns commit"),
+            |_| Ok(None),
+            Some(root.clone()),
+            Some(store.snapshot().unwrap()),
+        );
+        let mut save = app
+            .local_hosting
+            .profile_export
+            .take()
+            .expect("fresh explicit save");
+        assert!(!save.catalog.as_ref().unwrap().reconcile);
+        save.recovery_thread.take().unwrap().join().unwrap();
+        let ProfileCompletion::Catalog(result) = save.receiver.try_recv().unwrap() else {
+            panic!("save result");
+        };
+        app.finish_catalog_save(save, *result, &context);
+        let saved = Configuration::load_from_path(&path).unwrap();
+        let profile = saved.profile("typed-later-name").unwrap();
+        assert_eq!(
+            binding(profile).unwrap().installation(),
+            logical.to_string()
+        );
+        assert_eq!(binding(profile).unwrap().consent(), consent);
+        assert!(saved.profile("saved-profile").is_none());
+        assert_eq!(
+            app.state.configuration().profile("typed-later-name"),
+            Some(profile)
+        );
+        assert!(
+            app.local_hosting.catalog_failures.is_empty()
+                && app.local_hosting.catalog_retries.is_empty()
+        );
+        let journal: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join("daemon/host-sessions.json")).unwrap())
+                .unwrap();
+        assert!(
+            journal["sessions"].as_object().unwrap().is_empty(),
+            "catalog saves never start shells"
+        );
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn catalog_save_adopts_known_insert_after_cancel_without_replaying_or_new_identity() {
+        catalog_save_adoption_fixture(false);
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn catalog_save_adopts_known_fact_and_retains_exact_failed_cas_after_cancel() {
+        catalog_save_adoption_fixture(true);
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    fn catalog_save_adoption_fixture(churn: bool) {
+        use crate::configuration_startup::ConfigurationReloader;
+        use festerm_host_setup::{
+            lifecycle::{
+                OrdinaryAccess, Origin as HostOrigin, Settings, Startup, Store as HostStore,
+            },
+            local_profiles::{
+                register_catalog_with_save, CatalogRegistration, ConfigurationCommit,
+            },
+        };
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let root = fixture.path().join("host");
+        let store = HostStore::create(
+            &root,
+            HostOrigin::Desktop,
+            Settings {
+                friendly_name: "controlled".into(),
+                allow_creation: false,
+                allow_session_termination: false,
+                startup: Startup::Manual,
+                ordinary_access: OrdinaryAccess::OwnerOnly,
+                filesystem: None,
+            },
+        )
+        .unwrap();
+        let expected = store.snapshot().unwrap();
+        let logical = festerm_host_protocol::LogicalSessionId::new();
+        let consent = festerm_host_protocol::OperationId::new().to_string();
+        let profile = Profile::local("controlled", "controlled-shell", vec![], None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "controlled-shell")
+            .unwrap()
+            .with_local_tunnel_hosting(Some(
+                LocalTunnelHosting::for_catalog(logical.to_string(), &consent, churn).unwrap(),
+            ))
+            .unwrap();
+        let candidate = Profile::local("saved-name", "changed-controlled-shell", vec![], None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "controlled-shell")
+            .unwrap()
+            .with_local_tunnel_hosting(binding(&profile).cloned())
+            .unwrap();
+        let old = churn.then_some(profile);
+        let configuration = Configuration::new(old.iter().cloned().collect()).unwrap();
+        let mut app = FesTermApp::for_test_with_configuration(configuration.clone());
+        let path = fixture.path().join("config.toml");
+        configuration.save_to_path(&path).unwrap();
+        app.configuration_reloader = ConfigurationReloader::from_path_for_test(path.clone());
+        let writer = app.configuration_reloader.profile_publication_save_handle();
+        let sessions =
+            festerm_sessiond::host_control::SessionControl::existing_only(&root.join("daemon"))
+                .unwrap();
+        let registered = old.as_ref().unwrap_or(&candidate);
+        sessions
+            .set_profile(
+                logical.clone(),
+                &consent,
+                registered.identifier(),
+                catalog_recipe(registered).unwrap(),
+                churn,
+            )
+            .unwrap();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let recipe = catalog_recipe(&candidate).unwrap();
+        let result = register_catalog_with_save(
+            &root,
+            CatalogRegistration {
+                expected: &expected,
+                logical: &logical,
+                consent: &consent,
+                name: candidate.identifier(),
+                recipe: &recipe,
+                enabled: churn,
+                explicit_enable: false,
+            },
+            &cancel,
+            || {
+                let saved = writer
+                    .save_transition(old.as_ref(), &candidate, &cancel)
+                    .unwrap();
+                if churn {
+                    sessions
+                        .set_profile(
+                            logical.clone(),
+                            &consent,
+                            "changed-target",
+                            festerm_host_protocol::Recipe::default(),
+                            false,
+                        )
+                        .unwrap();
+                }
+                cancel.store(true, std::sync::atomic::Ordering::Release);
+                ConfigurationCommit::<_, crate::configuration_startup::PublicationSaveError>::KnownSaved(saved)
+            },
+        );
+        let (_sender, receiver) = mpsc::channel();
+        let context = egui::Context::default();
+        app.state
+            .dispatch(crate::tabs::AppCommand::OpenProfiles, &context);
+        let tab = app.state.active();
+        let request = egui::Id::new("catalog-save-adoption");
+        screens::install_local_profile_catalog_request_for_test(
+            &context,
+            tab,
+            request,
+            old.as_ref().map(Profile::identifier),
+            &candidate,
+            Some("typed-after-submit"),
+        );
+        let editor = screens::local_profile_save_owner(&context, tab, request);
+        let pending = ProfileExport {
+            tab: Some(tab),
+            request,
+            target: None,
+            profile: candidate.clone(),
+            configuration_path: Some(path.clone()),
+            receiver,
+            recovery: None,
+            catalog: Some(CatalogOnly {
+                previous: old,
+                expected: expected.clone(),
+                explicit_enable: false,
+                reconcile: false,
+                editor,
+            }),
+            recovery_owner: Some(RecoveryOwner {
+                alive: writer.owner_liveness(),
+                writer: writer.clone(),
+            }),
+            recovery_thread: None,
+            cancel,
+            next: None,
+            reconcile_stale: false,
+        };
+        app.finish_catalog_save(pending, result, &context);
+        let retained_edit =
+            catalog_edit_from_screen(&context, tab, egui::Id::new("next-draft"), false);
+        assert_eq!(
+            retained_edit.original_id.as_deref(),
+            Some(candidate.identifier())
+        );
+        assert_eq!(retained_edit.profile.identifier(), "typed-after-submit");
+        assert_eq!(
+            app.state.configuration().profile(candidate.identifier()),
+            Some(&candidate)
+        );
+        assert_eq!(
+            Configuration::load_from_path(&path)
+                .unwrap()
+                .profile(candidate.identifier()),
+            Some(&candidate)
+        );
+        assert!(writer
+            .adopt_commit(
+                &Configuration::load_from_path(&path).unwrap(),
+                candidate.identifier(),
+                |_| panic!("already adopted")
+            )
+            .is_ok_and(|adopted| !adopted));
+        if churn {
+            let failed = app
+                .local_hosting
+                .catalog_failures
+                .get(&logical.to_string())
+                .unwrap();
+            assert_eq!(failed.profile, candidate);
+            assert_eq!(failed.expected, expected);
+            assert_eq!(failed.prior.enabled(), Some(true));
+            assert_eq!(
+                failed.error,
+                festerm_sessiond::host_control::ControlError::Stale
+            );
+            assert_eq!(binding(&failed.profile).unwrap().consent(), consent);
+            assert_eq!(
+                binding(&failed.profile).unwrap().installation(),
+                logical.to_string()
+            );
+            assert!(
+                app.state.configuration().profile("controlled").is_none(),
+                "known rename must remove the old display identifier"
+            );
+            let before_config = std::fs::read(&path).unwrap();
+            let before_catalog = std::fs::read(root.join("daemon/host-sessions.json")).unwrap();
+            let context = egui::Context::default();
+            let read_tab = app.state.active();
+            let read_request = egui::Id::new("readonly-catalog-check");
+            screens::install_local_profile_catalog_request_for_test(
+                &context,
+                read_tab,
+                read_request,
+                Some(candidate.identifier()),
+                &candidate,
+                None,
+            );
+            app.save_local_hosted_profile_using(
+                read_tab,
+                read_request,
+                LocalProfileEdit {
+                    original_id: Some(candidate.identifier().into()),
+                    profile: candidate.clone(),
+                    expose: true,
+                    explicit_enable: false,
+                },
+                &context,
+                |_, _| panic!("retained attempt must not replay catalog write"),
+                |_| Ok(None),
+                Some(root.clone()),
+                None,
+            );
+            let mut check = app
+                .local_hosting
+                .profile_export
+                .take()
+                .expect("Save reaches read-only reconciliation");
+            assert!(check.catalog.as_ref().unwrap().reconcile);
+            check.recovery_thread.take().unwrap().join().unwrap();
+            let ProfileCompletion::CatalogReconcile(result) = check.receiver.try_recv().unwrap()
+            else {
+                panic!("read-only result");
+            };
+            assert_eq!(
+                result.unwrap(),
+                festerm_sessiond::host_control::CatalogReconciliation::Changed
+            );
+            app.finish_catalog_reconcile(
+                check,
+                Ok(festerm_sessiond::host_control::CatalogReconciliation::Changed),
+                &context,
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), before_config);
+            assert_eq!(
+                std::fs::read(root.join("daemon/host-sessions.json")).unwrap(),
+                before_catalog
+            );
+            assert!(app
+                .local_hosting
+                .catalog_failures
+                .contains_key(&logical.to_string()));
+        } else {
+            assert!(app.local_hosting.catalog_failures.is_empty());
+        }
+    }
+
+    #[cfg(feature = "local-host-settings")]
+    #[test]
+    fn absent_lifecycle_catalog_save_preserves_profile_and_host_root() {
+        use crate::configuration_startup::ConfigurationReloader;
+        let fixture = festerm_sessiond::private_storage::private_test_directory();
+        let host = fixture.path().join("desktop-host");
+        let path = fixture.path().join("config.toml");
+        let configuration = Configuration::empty();
+        configuration.save_to_path(&path).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let mut app = FesTermApp::for_test_with_configuration(configuration);
+        app.configuration_reloader = ConfigurationReloader::from_path_for_test(path.clone());
+        app.local_hosting.enabled = true;
+        let candidate = Profile::local("controlled", "controlled-shell", Vec::new(), None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "controlled-shell")
+            .unwrap();
+        let id = candidate.identifier().to_owned();
+        let context = egui::Context::default();
+        app.state
+            .dispatch(crate::tabs::AppCommand::OpenProfiles, &context);
+        let tab = app.state.active();
+        let request = egui::Id::new("absent-lifecycle-save");
+        screens::install_local_profile_catalog_request_for_test(
+            &context, tab, request, None, &candidate, None,
+        );
+        let edit = catalog_edit_from_screen(&context, tab, request, true);
+        app.save_local_hosted_profile_using(
+            tab,
+            request,
+            edit,
+            &context,
+            |profile, enabled| {
+                sync_profile_catalog_using(profile, enabled, || {
+                    festerm_sessiond::host_control::SessionControl::existing_only(
+                        &host.join("daemon"),
+                    )
+                    .map_err(|_| "The protected remote profile catalog is unavailable.")
+                })
+            },
+            |_| Ok(None),
+            Some(host.clone()),
+            None,
+        );
+        let saved = Configuration::load_from_path(&path).unwrap();
+        let saved_binding = saved.profile(&id).and_then(binding).is_some();
+        assert!(
+            !host.exists(),
+            "Save must refuse absent lifecycle before catalog initialization; saved_binding={saved_binding}, catalog_written={}",
+            host.join("daemon/host-sessions.json").exists()
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert!(app.state.configuration().profile(&id).is_none());
+    }
+
+    #[cfg(feature = "local-host-settings")]
     #[test]
     fn startup_catalog_observation_leaves_fresh_desktop_host_initializable() {
         use festerm_host_setup::lifecycle::{
@@ -3955,6 +5671,7 @@ mod tests {
             configuration_path: Some(path.clone()),
             receiver,
             recovery: None,
+            catalog: None,
             recovery_owner: None,
             #[cfg(test)]
             recovery_thread: None,

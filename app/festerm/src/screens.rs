@@ -59,11 +59,20 @@ pub(crate) use profiles::local_profile_save_request_is_current;
 pub(crate) use profiles::report_dev_tunnel_save_outcome;
 pub(crate) use profiles::report_local_profile_save_outcome;
 pub(crate) use profiles::show_profiles;
+#[cfg(feature = "local-host-settings")]
+pub(crate) use profiles::{
+    acknowledge_local_profile_catalog_fact, local_profile_save_owner,
+    local_profile_save_owner_is_current, LocalProfileSaveOwner,
+};
 #[cfg(test)]
 pub(crate) use profiles::{has_profile_screen_state_for_test, install_profile_secret_for_test};
 #[cfg(feature = "experimental-dev-tunnels")]
 pub(crate) use profiles::{
     host_recipe_request_is_current, report_host_connection_started, report_host_recipe_outcome,
+};
+#[cfg(all(test, feature = "local-host-settings"))]
+pub(crate) use profiles::{
+    install_local_profile_catalog_request_for_test, request_local_profile_catalog_save_for_test,
 };
 #[cfg(feature = "experimental-dev-tunnels")]
 pub(crate) use profiles::{
@@ -453,7 +462,7 @@ enum SshAuthenticationMethod {
     Certificate,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Eq, PartialEq)]
 struct DurableSessionDraft {
     enabled: bool,
     provider: PersistenceProviderKind,

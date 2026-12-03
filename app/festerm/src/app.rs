@@ -8307,6 +8307,7 @@ impl FesTermApp {
                                 screens::show_ssh_live_password_prompt(ui, active_tab_id, prompt);
                         } else {
                             let options = festerm_ui_egui::TerminalViewOptions {
+                                #[cfg(feature = "experimental-dev-tunnels")]
                                 maximum_dimensions: matches!(
                                     session.inspector_transport,
                                     InspectorTransport::DevTunnel { .. }
@@ -8322,6 +8323,8 @@ impl FesTermApp {
                                     )
                                     .expect("HOST terminal bounds are valid dimensions")
                                 }),
+                                #[cfg(not(feature = "experimental-dev-tunnels"))]
+                                maximum_dimensions: None,
                                 paste_available: session.accepts_input(),
                                 terminal_input_enabled: terminal_input_target
                                     == Some(active_tab_id)
@@ -14891,18 +14894,26 @@ mod tests {
         let (displace, commands) = mpsc::channel();
         let (adopted, adoption) = mpsc::channel();
         let server = std::thread::spawn(move || {
-            for takeover in [false, true, true] {
+            for (index, takeover) in [false, true, true].into_iter().enumerate() {
                 let deadline = Instant::now() + Duration::from_secs(10);
                 let mut stream = loop {
                     match listener.accept() {
                         Ok((stream, _)) => break stream,
                         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                            assert!(Instant::now() < deadline, "takeback admission stalled");
+                            assert!(
+                                Instant::now() < deadline,
+                                "takeback admission {} stalled (takeover={takeover})",
+                                index + 1
+                            );
                             std::thread::sleep(Duration::from_millis(1));
                         }
                         Err(error) => panic!("{error}"),
                     }
                 };
+                eprintln!(
+                    "takeback admission {} accepted (takeover={takeover})",
+                    index + 1
+                );
                 // The listener polls nonblocking; the accepted protocol stream
                 // must be blocking before bounded read_exact on every platform.
                 stream.set_nonblocking(false).unwrap();
@@ -14935,6 +14946,7 @@ mod tests {
                         break;
                     }
                 }
+                eprintln!("takeback admission {} recovery adopted", index + 1);
                 adopted.send(()).unwrap();
                 commands.recv_timeout(Duration::from_secs(10)).unwrap();
                 stream
@@ -14963,32 +14975,79 @@ mod tests {
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(1000.0, 700.0))
             .build_ui_state(|ui, app: &mut FesTermApp| app.ui_content(ui), app);
-        let pump = |h: &mut egui_kittest::Harness<'_, FesTermApp>, adopted: bool| {
+        let pump = |h: &mut egui_kittest::Harness<'_, FesTermApp>, adopted: bool, phase: &str| {
             let deadline = Instant::now() + Duration::from_secs(10);
+            let mut adoption_observed = false;
             loop {
                 // Real eframe updates pump/adopt independently of UI redraws.
                 // The fixture uses a no-op notifier, so run that owner boundary
                 // explicitly even when kittest has no new repaint request.
                 h.state_mut().pump_all_sessions(&context);
                 h.step();
+                let controller = &h.state().state.session_tab(tab).unwrap().controller;
+                let Some(ApplicationSession::Persistent(native)) = controller.session() else {
+                    panic!("{phase}: original persistent session disappeared");
+                };
+                let backend = native.lifecycle();
                 let ready = if adopted {
-                    adoption.try_recv().is_ok()
+                    adoption_observed |= adoption.try_recv().is_ok();
+                    adoption_observed
+                        && matches!(backend, SessionLifecycle::Running)
+                        && matches!(controller.lifecycle(), Some(SessionLifecycle::Running))
                 } else {
-                    matches!(h.state().state.session_tab(tab).unwrap().controller.lifecycle(),
-                        Some(SessionLifecycle::Disconnected(error))
+                    // A previous transport's cached Displaced event alone must
+                    // not let the next review race the actual backend transition.
+                    matches!(&backend, SessionLifecycle::Disconnected(error)
                         if error.message() == festerm_sessiond::DISPLACED_REASON)
+                        && native.reconnect_available()
+                        && matches!(controller.lifecycle(),
+                            Some(SessionLifecycle::Disconnected(error))
+                            if error.message() == festerm_sessiond::DISPLACED_REASON)
                 };
                 if ready {
                     break;
                 }
-                assert!(Instant::now() < deadline, "takeback transition stalled");
+                assert!(
+                    Instant::now() < deadline,
+                    "{phase}: takeback transition stalled; admissions={}, adoption={adoption_observed}, backend={backend:?}, controller={:?}, reconnect_available={}",
+                    admissions.load(Ordering::SeqCst),
+                    controller.lifecycle(),
+                    native.reconnect_available()
+                );
                 std::thread::sleep(Duration::from_millis(1));
             }
         };
-        pump(&mut harness, true);
+        let confirm_take_back = |h: &mut egui_kittest::Harness<'_, FesTermApp>, phase: &str| {
+            let before = h
+                .state()
+                .state
+                .session_tab(tab)
+                .unwrap()
+                .controller
+                .lifecycle_generation();
+            h.get_by_label("Take back").click();
+            // Process the rendered confirmation before waiting for the backend.
+            h.step();
+            assert!(
+                h.state().overlays.pending_native_takeover.is_none(),
+                "{phase}: confirmation click was not consumed"
+            );
+            assert_eq!(
+                h.state()
+                    .state
+                    .session_tab(tab)
+                    .unwrap()
+                    .controller
+                    .lifecycle_generation(),
+                before + 1,
+                "{phase}: confirmation did not queue one takeback; feedback={:?}",
+                h.state().secure_storage_feedback
+            );
+        };
+        pump(&mut harness, true, "initial admission/adoption");
         write_registry(true);
         displace.send(()).unwrap();
-        pump(&mut harness, false);
+        pump(&mut harness, false, "first displacement before Cancel");
         let count = harness.state().state.tabs().len();
         harness
             .state_mut()
@@ -15027,8 +15086,8 @@ mod tests {
             1,
             "dropped view cannot attach"
         );
-        harness.get_by_label("Take back").click();
-        pump(&mut harness, true);
+        confirm_take_back(&mut harness, "first reviewed takeback");
+        pump(&mut harness, true, "first takeback admission/adoption");
         assert_eq!(harness.state().state.active(), tab);
         assert_eq!(harness.state().state.tabs().len(), count);
         assert_eq!(
@@ -15044,7 +15103,11 @@ mod tests {
             native_id
         );
         displace.send(()).unwrap();
-        pump(&mut harness, false);
+        pump(
+            &mut harness,
+            false,
+            "second displacement before stale review",
+        );
         harness
             .state_mut()
             .state
@@ -15069,11 +15132,15 @@ mod tests {
             .state
             .dispatch(AppCommand::ReconnectSession(tab), &context);
         harness.run();
-        harness.get_by_label("Take back").click();
-        pump(&mut harness, true);
+        confirm_take_back(&mut harness, "second reviewed takeback");
+        pump(&mut harness, true, "second takeback admission/adoption");
         assert_eq!(admissions.load(Ordering::SeqCst), 3);
         displace.send(()).unwrap();
-        pump(&mut harness, false);
+        pump(
+            &mut harness,
+            false,
+            "final displacement before ordinary reconnect",
+        );
         // Explicit takebacks never change the stored ordinary reconnect policy.
         let session = harness
             .state()
@@ -15088,7 +15155,11 @@ mod tests {
         while !matches!(session.lifecycle(), SessionLifecycle::Disconnected(error)
             if error.message().contains("attached elsewhere"))
         {
-            assert!(Instant::now() < deadline);
+            assert!(
+                Instant::now() < deadline,
+                "ordinary reconnect did not refuse occupied generation: {:?}",
+                session.lifecycle()
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(admissions.load(Ordering::SeqCst), 3);
