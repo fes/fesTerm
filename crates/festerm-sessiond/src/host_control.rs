@@ -42,6 +42,13 @@ pub use binding::ImportedBinding;
 #[path = "orphan_catalog.rs"]
 mod orphan_catalog;
 pub use orphan_catalog::CatalogMetadataObservation;
+#[path = "catalog_metadata_recovery.rs"]
+mod catalog_metadata_recovery;
+#[cfg(any(test, feature = "test-support"))]
+pub use catalog_metadata_recovery::MetadataRecoveryBoundary;
+pub use catalog_metadata_recovery::{
+    CatalogMetadataRecovery, CatalogMetadataRecoveryPlan, RecoveryFileIdentity,
+};
 #[path = "catalog_cas.rs"]
 mod catalog_cas;
 pub use catalog_cas::{CatalogProfileSnapshot, CatalogReconciliation};

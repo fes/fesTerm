@@ -3423,3 +3423,444 @@ fn desktop_remote_access_unqualified_enable_preserves_private_storage_scope_fenc
         assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 }
+
+// Actual metadata backend composition: only private files, no helper/native/cloud.
+fn metadata_controller(
+    calls: Arc<Mutex<Vec<Operation>>>,
+) -> (
+    festerm_sessiond::private_storage::PrivateTestDirectory,
+    Controller,
+) {
+    let fixture = festerm_sessiond::private_storage::private_test_directory();
+    let root = fixture.path().join("metadata-host");
+    festerm_sessiond::private_storage::private_directory(&root, true).unwrap();
+    let catalog =
+        festerm_sessiond::host_control::SessionControl::existing_only(&root.join("daemon"))
+            .unwrap();
+    catalog
+        .set_profile(
+            uuid::Uuid::new_v4().to_string().try_into().unwrap(),
+            &uuid::Uuid::new_v4().to_string(),
+            "kept local profile",
+            Default::default(),
+            true,
+        )
+        .unwrap();
+    let backend = Arc::new(Fake(move |request: Request, cancel: &CancellationToken| {
+        assert!(
+            request.operation.metadata_only(),
+            "metadata must not call normal setup/native operations"
+        );
+        calls.lock().unwrap().push(request.operation);
+        native::Native.execute(request, cancel, mpsc::sync_channel(1).0)
+    }));
+    let mut controller = Controller::new(Some(root), backend, Arc::new(AtomicU8::new(0)));
+    controller.view.failure = Some(Failure::PrivateStorage);
+    controller.view.draft.friendly_name = "Metadata fixture".into();
+    (fixture, controller)
+}
+
+#[test]
+fn desktop_metadata_recovery_actual_backend_review_cancel_and_confirm_stays_off() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let (fixture, mut controller) = metadata_controller(calls.clone());
+    let root = controller.root.clone().unwrap();
+    let prefs = fixture.path().join("unrelated-config.toml");
+    std::fs::write(&prefs, b"unrelated preferences and workspace").unwrap();
+    let before = std::fs::read(root.join("daemon/host-sessions.json")).unwrap();
+    let context = egui::Context::default();
+    controller.action(Action::InspectProfileMetadata, &context);
+    drain(&mut controller, &context);
+    assert_eq!(
+        controller.view.metadata_recovery,
+        MetadataRecoveryState::Eligible(1)
+    );
+    assert_eq!(
+        controller.view.review,
+        Some(Operation::RecoverProfileMetadata)
+    );
+    assert!(!root.join("profile-metadata-recovery.json").exists());
+    controller.action(Action::Dismiss, &context);
+    assert_eq!(
+        std::fs::read(root.join("daemon/host-sessions.json")).unwrap(),
+        before
+    );
+    controller.action(Action::Confirm, &context);
+    assert_eq!(
+        calls.lock().unwrap().len(),
+        1,
+        "dismissed review cannot confirm"
+    );
+    controller.action(Action::InspectProfileMetadata, &context);
+    drain(&mut controller, &context);
+    let token = controller.metadata_review.clone().unwrap();
+    controller.action(Action::Confirm, &context);
+    controller.action(Action::Confirm, &context);
+    drain(&mut controller, &context);
+    assert_eq!(
+        controller.view.metadata_recovery,
+        MetadataRecoveryState::Recovered
+    );
+    assert_eq!(controller.view.access_status(), Some(false));
+    assert!(
+        matches!(&controller.view.scope, Scope::Present(s) if s.phase == Phase::Disabled && s.binding.is_none())
+    );
+    assert!(token.token.lock().unwrap().is_none());
+    assert!(controller.pending.is_none() && controller.fence.is_none());
+    assert!(controller.automatic_requested.is_none() && controller.automatic_resume.is_none());
+    assert_eq!(controller.slots.load(Ordering::Acquire), 0);
+    assert_eq!(
+        *calls.lock().unwrap(),
+        vec![
+            Operation::InspectProfileMetadata,
+            Operation::InspectProfileMetadata,
+            Operation::RecoverProfileMetadata
+        ]
+    );
+    let state: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("daemon/host-sessions.json")).unwrap())
+            .unwrap();
+    assert!(state["profiles"]
+        .as_object()
+        .unwrap()
+        .values()
+        .all(|row| row["enabled"] == false));
+    assert_eq!(
+        std::fs::read(&prefs).unwrap(),
+        b"unrelated preferences and workspace"
+    );
+    assert_eq!(
+        std::fs::read_dir(&root).unwrap().count(),
+        4,
+        "only catalog, plan, lock and lifecycle"
+    );
+}
+
+#[test]
+fn desktop_metadata_recovery_stale_draft_root_and_failure_context_never_confirm() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let (_fixture, mut controller) = metadata_controller(calls.clone());
+    let root = controller.root.clone().unwrap();
+    let context = egui::Context::default();
+    controller.action(Action::InspectProfileMetadata, &context);
+    drain(&mut controller, &context);
+    let mut changed = controller.view.draft.clone();
+    changed.friendly_name = "edited after review".into();
+    controller.action(Action::Edit(changed), &context);
+    controller.action(Action::Confirm, &context);
+    assert!(controller.pending.is_none());
+    assert!(!root.join("profile-metadata-recovery.json").exists());
+    controller.action(Action::InspectProfileMetadata, &context);
+    drain(&mut controller, &context);
+    controller.root = Some(root.with_file_name("different-root"));
+    controller.action(Action::Confirm, &context);
+    assert!(controller.pending.is_none());
+    assert!(!root.join("host-lifecycle.json").exists());
+    for failure in [
+        Failure::NativeVault,
+        Failure::SignIn,
+        Failure::NativeTimeout,
+    ] {
+        controller.view.metadata_recovery = MetadataRecoveryState::Hidden;
+        controller.view.failure = Some(failure);
+        controller.action(Action::InspectProfileMetadata, &context);
+        assert!(
+            controller.pending.is_none(),
+            "unrelated errors are not recovery eligibility"
+        );
+    }
+    assert_eq!(calls.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn desktop_metadata_recovery_cancel_retains_slot_and_known_disabled_fact_without_native_fence() {
+    for committed in [false, true] {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let (_fixture, mut controller) = metadata_controller(calls.clone());
+        let root = controller.root.clone().unwrap();
+        let context = egui::Context::default();
+        controller.action(Action::InspectProfileMetadata, &context);
+        drain(&mut controller, &context);
+        let (ready, entered) = mpsc::sync_channel(1);
+        let (release, wait) = mpsc::sync_channel(1);
+        let wait = Mutex::new(wait);
+        controller.backend = Arc::new(Fake(move |request: Request, cancel: &CancellationToken| {
+            assert_eq!(request.operation, Operation::RecoverProfileMetadata);
+            if committed {
+                let report = native::Native.execute(request, cancel, mpsc::sync_channel(1).0);
+                ready.send(()).unwrap();
+                wait.lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+                report
+            } else {
+                ready.send(()).unwrap();
+                wait.lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+                native::Native.execute(request, cancel, mpsc::sync_channel(1).0)
+            }
+        }));
+        controller.action(Action::Confirm, &context);
+        entered.recv_timeout(Duration::from_secs(5)).unwrap();
+        if committed {
+            controller.action(Action::RequestAccess(false), &context);
+        } else {
+            controller.action(Action::Cancel, &context);
+        }
+        assert!(controller.view.busy);
+        assert_ne!(controller.slots.load(Ordering::Acquire), 0);
+        assert!(controller.fence.is_none() && controller.off_after_drain.is_none());
+        release.send(()).unwrap();
+        drain(&mut controller, &context);
+        assert_eq!(controller.slots.load(Ordering::Acquire), 0);
+        assert!(controller.pending.is_none() && controller.fence.is_none());
+        if committed {
+            assert_eq!(
+                controller.view.metadata_recovery,
+                MetadataRecoveryState::Recovered
+            );
+            assert_eq!(controller.view.access_status(), Some(false));
+            assert!(root.join("host-lifecycle.json").exists());
+        } else {
+            assert_eq!(
+                controller.view.metadata_recovery,
+                MetadataRecoveryState::NoEffect
+            );
+            assert!(!root.join("profile-metadata-recovery.json").exists());
+        }
+        assert_eq!(
+            *calls.lock().unwrap(),
+            vec![Operation::InspectProfileMetadata]
+        );
+    }
+}
+
+#[test]
+fn desktop_metadata_recovery_pending_resume_busy_and_unknown_use_actual_backend() {
+    use festerm_host_setup::profile_metadata_recovery as recovery;
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let (_fixture, mut controller) = metadata_controller(calls.clone());
+    let root = controller.root.clone().unwrap();
+    let review = match recovery::inspect(&root, "Metadata fixture").unwrap() {
+        recovery::RecoveryInspection::Eligible(r) => r,
+        _ => panic!("eligible"),
+    };
+    let snapshot = match recovery::confirm_or_resume(review, &AtomicBool::new(false)).unwrap() {
+        recovery::RecoveryOutcome::Completed(s) => s,
+        _ => panic!("completed"),
+    };
+    // Owned fixture models interruption before initial record publication; no
+    // product code deletes a record, and no native actor exists in this test.
+    std::fs::remove_file(root.join("host-lifecycle.json")).unwrap();
+    let context = egui::Context::default();
+    let directory = festerm_sessiond::private_storage::private_directory(&root, false).unwrap();
+    let lock = festerm_sessiond::private_storage::open_private_file(
+        &directory,
+        std::path::Path::new("host-lifecycle.lock"),
+        false,
+    )
+    .unwrap();
+    fs2::FileExt::try_lock_exclusive(&lock).unwrap();
+    controller.action(Action::InspectProfileMetadata, &context);
+    drain(&mut controller, &context);
+    assert_eq!(
+        controller.view.metadata_recovery,
+        MetadataRecoveryState::Busy
+    );
+    assert!(controller.metadata_review.is_none());
+    drop(lock);
+    controller.action(Action::InspectProfileMetadata, &context);
+    drain(&mut controller, &context);
+    assert_eq!(
+        controller.view.metadata_recovery,
+        MetadataRecoveryState::Pending(1)
+    );
+    controller.action(Action::Confirm, &context);
+    drain(&mut controller, &context);
+    assert!(
+        matches!(&controller.view.scope, Scope::Present(s) if s.installation == snapshot.installation)
+    );
+    let unknown = root.join("unrecognized-private-file");
+    // A valid completed marker is evidence even after legitimate/unknown new
+    // files: this read can never replay initialization or remove that file.
+    std::fs::write(&unknown, b"retained").unwrap();
+    controller.action(Action::InspectProfileMetadata, &context);
+    drain(&mut controller, &context);
+    assert_eq!(
+        controller.view.metadata_recovery,
+        MetadataRecoveryState::AlreadyCompleted
+    );
+    assert_eq!(std::fs::read(&unknown).unwrap(), b"retained");
+}
+
+#[test]
+fn desktop_metadata_recovery_rendered_cancel_default_then_actual_confirm() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let (_fixture, controller) = metadata_controller(calls.clone());
+    let root = controller.root.clone().unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1000.0, 2200.0))
+        .build_ui_state(
+            |ui, controller: &mut Controller| {
+                controller.poll(ui.ctx());
+                if let Some(action) = show(ui, &controller.view(), &[]) {
+                    controller.action(action, ui.ctx());
+                }
+            },
+            controller,
+        );
+    let pump = |h: &mut Harness<'_, Controller>| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while h.state().view.busy {
+            h.step();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        h.run();
+    };
+    harness.run();
+    harness.get_by_label("Details").click();
+    harness.run();
+    harness
+        .get_by_label("Advanced · saved profile recovery")
+        .click();
+    harness.run();
+    harness.get_by_label("Review saved profiles…").click();
+    harness.step();
+    pump(&mut harness);
+    assert!(harness.get_by_label("Cancel").is_focused());
+    assert!(harness.query_by_label("Recover saved profiles?").is_some());
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert!(!root.join("profile-metadata-recovery.json").exists());
+    harness.get_by_label("Check saved profiles again").click();
+    harness.step();
+    pump(&mut harness);
+    assert!(harness.get_by_label("Cancel").is_focused());
+    harness.get_by_label("Cancel").click();
+    harness.run();
+    assert!(!root.join("profile-metadata-recovery.json").exists());
+    harness.get_by_label("Check saved profiles again").click();
+    harness.step();
+    pump(&mut harness);
+    harness.get_by_label("Recover profiles").click();
+    harness.step();
+    pump(&mut harness);
+    assert_eq!(
+        harness.state().view.metadata_recovery,
+        MetadataRecoveryState::Recovered
+    );
+    assert_eq!(harness.state().view.access_status(), Some(false));
+    assert_eq!(
+        *calls.lock().unwrap(),
+        vec![
+            Operation::InspectProfileMetadata,
+            Operation::InspectProfileMetadata,
+            Operation::InspectProfileMetadata,
+            Operation::RecoverProfileMetadata
+        ]
+    );
+}
+
+#[test]
+fn desktop_metadata_recovery_unknown_files_refuse_and_drop_cancels_owned_worker() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let (_fixture, mut controller) = metadata_controller(calls);
+    let root = controller.root.clone().unwrap();
+    std::fs::write(root.join("unknown-existing-file"), b"keep").unwrap();
+    let context = egui::Context::default();
+    controller.action(Action::InspectProfileMetadata, &context);
+    drain(&mut controller, &context);
+    assert_eq!(
+        controller.view.metadata_recovery,
+        MetadataRecoveryState::Refused
+    );
+    assert!(controller.metadata_review.is_none());
+    assert!(!root.join("host-lifecycle.json").exists());
+    assert_eq!(
+        std::fs::read(root.join("unknown-existing-file")).unwrap(),
+        b"keep"
+    );
+
+    let (_second, mut controller) = metadata_controller(Arc::new(Mutex::new(Vec::new())));
+    let root = controller.root.clone().unwrap();
+    controller.action(Action::InspectProfileMetadata, &context);
+    drain(&mut controller, &context);
+    let (started, entered) = mpsc::sync_channel(1);
+    let (release, wait) = mpsc::sync_channel(1);
+    let wait = Mutex::new(wait);
+    let (finished, done) = mpsc::sync_channel(1);
+    controller.backend = Arc::new(Fake(move |request: Request, cancel: &CancellationToken| {
+        started.send(()).unwrap();
+        wait.lock()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        assert!(request
+            .metadata_cancel
+            .as_ref()
+            .unwrap()
+            .load(Ordering::Acquire));
+        let report = native::Native.execute(request, cancel, mpsc::sync_channel(1).0);
+        finished.send(()).unwrap();
+        report
+    }));
+    controller.action(Action::Confirm, &context);
+    entered.recv_timeout(Duration::from_secs(5)).unwrap();
+    let slots = controller.slots.clone();
+    drop(controller);
+    assert_ne!(
+        slots.load(Ordering::Acquire),
+        0,
+        "drop cannot release the worker slot"
+    );
+    release.send(()).unwrap();
+    done.recv_timeout(Duration::from_secs(5)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while slots.load(Ordering::Acquire) != 0 {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(!root.join("profile-metadata-recovery.json").exists());
+}
+
+#[test]
+fn desktop_metadata_recovery_cancelled_late_read_only_review_never_becomes_pending_work() {
+    let (_fixture, mut controller) = metadata_controller(Arc::new(Mutex::new(Vec::new())));
+    let root = controller.root.clone().unwrap();
+    let before = std::fs::read(root.join("daemon/host-sessions.json")).unwrap();
+    let (ready, entered) = mpsc::sync_channel(1);
+    let (release, wait) = mpsc::sync_channel(1);
+    let wait = Mutex::new(wait);
+    controller.backend = Arc::new(Fake(move |request: Request, cancel: &CancellationToken| {
+        assert_eq!(request.operation, Operation::InspectProfileMetadata);
+        let report = native::Native.execute(request, cancel, mpsc::sync_channel(1).0);
+        ready.send(()).unwrap();
+        wait.lock()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        report
+    }));
+    let context = egui::Context::default();
+    controller.action(Action::InspectProfileMetadata, &context);
+    entered.recv_timeout(Duration::from_secs(5)).unwrap();
+    controller.action(Action::Cancel, &context);
+    assert!(controller.view.busy && controller.fence.is_none());
+    release.send(()).unwrap();
+    drain(&mut controller, &context);
+    assert_eq!(
+        controller.view.metadata_recovery,
+        MetadataRecoveryState::NoEffect
+    );
+    assert!(controller.metadata_review.is_none() && controller.view.review.is_none());
+    assert!(!root.join("profile-metadata-recovery.json").exists());
+    assert_eq!(
+        std::fs::read(root.join("daemon/host-sessions.json")).unwrap(),
+        before
+    );
+}

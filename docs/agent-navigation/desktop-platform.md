@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c965c79440aff61579c382d8ebbfaa937c950726d98e2cf029e7bc8f7126f1fd"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "f22c4659a7d3c94126b60104198703e9a90e9285c954ba08a397f5f8d3e4ac01"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native OS hooks, packaged update gates, and live smoke checks that bridge the app to host events and install policy.
+Desktop platform integration owns native OS hooks, install gates, and live smoke checks that bridge the app to host events and packaged desktop policy.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,24 +12,24 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build is allowed to self-update, and what install gate is enforced?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that decides if a binary can install updates.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Runs checks, downloads, and install transitions for packaged builds.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that gates whether update installs are allowed.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Checks, downloads, and installs updates for packaged builds.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Self-updating builds refuse install without a verification key.
-- [`package_managers_can_check_but_cannot_install`](../../app/festerm/src/updates.rs) — Package-managed installs stay check-only and never install.
+- [`package_managers_can_check_but_cannot_install`](../../app/festerm/src/updates.rs) — Managed installs stay check-only and never install.
 
 Caveats:
 - Developer builds disable checks by design.
-- Package-managed installs may check but cannot install.
 - Installability is keyed by build marker, not runtime state.
+- Package-managed installs may check but cannot install.
 
 ## Native smoke
 
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Real-window PTY smoke driver used in CI and explicit smoke runs.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Parses smoke env and enforces one-mode result-path requirements.
+- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Parses smoke env and enforces one-mode result-path rules.
 
 Evidence:
 - [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — OS-input smoke requires real PTY input and focus, not startup text alone.

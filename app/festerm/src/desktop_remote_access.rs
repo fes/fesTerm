@@ -26,7 +26,7 @@ use festerm_host_setup::{
 use std::{
     path::PathBuf,
     sync::{
-        atomic::{AtomicU64, AtomicU8, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
         mpsc::{self, Receiver, SyncSender, TryRecvError},
         Arc, Mutex, OnceLock,
     },
@@ -419,6 +419,8 @@ impl ShareTask {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Operation {
+    InspectProfileMetadata,
+    RecoverProfileMetadata,
     ApplyAccess(bool),
     AbandonMaintenance,
     Refresh,
@@ -436,6 +438,12 @@ pub enum Operation {
 }
 
 impl Operation {
+    fn metadata_only(self) -> bool {
+        matches!(
+            self,
+            Self::InspectProfileMetadata | Self::RecoverProfileMetadata
+        )
+    }
     fn needs_cancel_fence(self) -> bool {
         matches!(
             self,
@@ -451,6 +459,8 @@ impl Operation {
 
 #[derive(Clone, Debug)]
 pub enum Action {
+    InspectProfileMetadata,
+    ReviewProfileMetadata,
     Edit(Draft),
     ApplySettings,
     RetryAutomatic,
@@ -624,9 +634,39 @@ impl Failure {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum MetadataRecoveryState {
+    #[default]
+    Hidden,
+    Checking,
+    Eligible(usize),
+    Pending(usize),
+    Incomplete,
+    Busy,
+    Refused,
+    NoEffect,
+    Recovered,
+    AlreadyCompleted,
+}
+
+#[derive(Clone)]
+struct MetadataReview {
+    token: Arc<Mutex<Option<festerm_host_setup::profile_metadata_recovery::RecoveryReview>>>,
+    generation: u64,
+    root: PathBuf,
+    friendly_name: String,
+}
+struct MetadataReport {
+    state: MetadataRecoveryState,
+    review: Option<festerm_host_setup::profile_metadata_recovery::RecoveryReview>,
+    completed: Option<Box<Snapshot>>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct View {
     /// Public identity only; these accounts never supply host credentials.
+    pub metadata_recovery: MetadataRecoveryState,
+    pub metadata_review_generation: u64,
     pub accounts: Vec<HostAccount>,
     pub access_requested: Option<bool>,
     pub draft: Draft,
@@ -701,6 +741,20 @@ impl BundleStatus {
 }
 
 impl View {
+    fn metadata_recovery_available(&self) -> bool {
+        self.metadata_recovery != MetadataRecoveryState::Hidden
+            || matches!(self.scope, Scope::Unobserved)
+                && matches!(
+                    self.failure,
+                    Some(
+                        Failure::PrivateStorage
+                            | Failure::Observation {
+                                boundary: ObservationBoundary::Scope,
+                                ..
+                            }
+                    )
+                )
+    }
     pub fn access_enabled(&self) -> bool {
         matches!(&self.scope, Scope::Present(snapshot) if matches!(
             snapshot.phase, Phase::EnableRequested | Phase::Provisioned | Phase::Reconciling
@@ -786,6 +840,8 @@ impl View {
 
 #[derive(Clone)]
 struct Request {
+    metadata_review: Option<MetadataReview>,
+    metadata_cancel: Option<Arc<AtomicBool>>,
     operation: Operation,
     expected: Scope,
     draft: Draft,
@@ -800,6 +856,7 @@ struct Request {
 
 #[derive(Default)]
 struct Report {
+    metadata: Option<MetadataReport>,
     /// A validated, exact-scope interrupted maintenance intent, never a grant.
     automatic_desired: Option<bool>,
     /// Authenticated setup returned; independent of subsequent status reads.
@@ -874,6 +931,8 @@ impl Drop for Permit {
 }
 
 struct Pending {
+    metadata_context: Option<(PathBuf, String)>,
+    metadata_cancel: Option<Arc<AtomicBool>>,
     generation: u64,
     operation: Operation,
     cancel: CancellationToken,
@@ -883,6 +942,7 @@ struct Pending {
 }
 
 pub(crate) struct Controller {
+    metadata_review: Option<MetadataReview>,
     view: View,
     root: Option<PathBuf>,
     backend: Arc<dyn Backend>,
@@ -920,6 +980,7 @@ impl Controller {
 
     fn new(root: Option<PathBuf>, backend: Arc<dyn Backend>, slots: Arc<AtomicU8>) -> Self {
         Self {
+            metadata_review: None,
             view: View::default(),
             root,
             backend,
@@ -1048,6 +1109,15 @@ impl Controller {
         if matches!(action, Action::RequestAccess(false))
             && (self.pending.is_some() || self.fence.is_some())
         {
+            if self
+                .pending
+                .as_ref()
+                .is_some_and(|pending| pending.operation.metadata_only())
+            {
+                self.view.access_requested = Some(false);
+                self.cancel(context);
+                return;
+            }
             // Reductions dominate a pending grant. Keep every worker's permit
             // until it drains, then reobserve only this captured installation.
             self.view.access_requested = Some(false);
@@ -1089,8 +1159,47 @@ impl Controller {
             self.view.failure = Some(Failure::Busy);
             return;
         }
+        let metadata_available = self.view.metadata_recovery_available();
+        if !matches!(
+            action,
+            Action::InspectProfileMetadata
+                | Action::ReviewProfileMetadata
+                | Action::Confirm
+                | Action::Dismiss
+        ) {
+            self.metadata_review = None;
+            self.view.metadata_recovery = if matches!(action, Action::Edit(_)) && metadata_available
+            {
+                MetadataRecoveryState::NoEffect
+            } else {
+                MetadataRecoveryState::Hidden
+            };
+            if self.view.review == Some(Operation::RecoverProfileMetadata) {
+                self.view.review = None;
+            }
+        }
         self.view.failure = None;
         match action {
+            Action::InspectProfileMetadata => {
+                if !metadata_available {
+                    self.view.failure = Some(Failure::ScopeChanged);
+                    return;
+                }
+                self.metadata_review = None;
+                self.view.metadata_recovery = MetadataRecoveryState::Checking;
+                self.automatic_requested = None;
+                self.automatic_resume = None;
+                self.startup_maintenance_pending = false;
+                self.awaiting_account = false;
+                self.start(Operation::InspectProfileMetadata, false, context);
+            }
+            Action::ReviewProfileMetadata => {
+                if self.metadata_review_current() {
+                    self.view.review = Some(Operation::RecoverProfileMetadata);
+                } else {
+                    self.view.failure = Some(Failure::ScopeChanged);
+                }
+            }
             Action::SignInAccount => self.view.failure = Some(Failure::SignIn),
             Action::CopySignInCode | Action::OpenSignInBrowser => {
                 unreachable!("handled before worker admission")
@@ -1159,6 +1268,10 @@ impl Controller {
                 }
             }
             Action::Dismiss => {
+                if self.view.review == Some(Operation::RecoverProfileMetadata) {
+                    self.metadata_review = None;
+                    self.view.metadata_recovery = MetadataRecoveryState::NoEffect;
+                }
                 if matches!(
                     self.view.review,
                     Some(Operation::Enable | Operation::Disable | Operation::Update)
@@ -1170,7 +1283,9 @@ impl Controller {
             }
             Action::Refresh => self.start(Operation::Refresh, false, context),
             Action::Review(operation) => {
-                if operation == Operation::Enable && !self.view.draft.valid_files() {
+                if operation.metadata_only() {
+                    self.view.failure = Some(Failure::ScopeChanged);
+                } else if operation == Operation::Enable && !self.view.draft.valid_files() {
                     self.view.review = None;
                     self.view.failure = Some(Failure::FileAccessReview);
                 } else if operation == Operation::DiscardBoundEnable
@@ -1194,6 +1309,18 @@ impl Controller {
             }
             Action::Confirm => {
                 if let Some(operation) = self.view.review.take() {
+                    if operation == Operation::RecoverProfileMetadata {
+                        if !self.metadata_review_current() {
+                            self.view.failure = Some(Failure::ScopeChanged);
+                            return;
+                        }
+                        self.view.access_requested = Some(false);
+                        self.automatic_requested = None;
+                        self.automatic_resume = None;
+                        self.startup_maintenance_pending = false;
+                        self.awaiting_account = false;
+                        self.readiness_observation = None;
+                    }
                     match operation {
                         Operation::Enable => self.view.access_requested = Some(true),
                         Operation::Disable => {
@@ -1347,6 +1474,90 @@ impl Controller {
         self.start(Operation::Share(step), false, context);
     }
 
+    fn metadata_review_current(&self) -> bool {
+        self.metadata_review.as_ref().is_some_and(|review| {
+            review.generation == self.generation
+                && self.root.as_ref() == Some(&review.root)
+                && self.view.draft.friendly_name == review.friendly_name
+                && matches!(
+                    self.view.metadata_recovery,
+                    MetadataRecoveryState::Eligible(_) | MetadataRecoveryState::Pending(_)
+                )
+                && review.token.lock().is_ok_and(|token| token.is_some())
+        })
+    }
+
+    fn poll_metadata(&mut self, context: &egui::Context) {
+        let Some(pending) = self.pending.as_ref() else {
+            return;
+        };
+        let result = match pending.result.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => {
+                context.request_repaint_after(std::time::Duration::from_millis(100));
+                return;
+            }
+            Err(TryRecvError::Disconnected) => Err(Failure::Reconciliation),
+        };
+        let pending = self.pending.take().expect("metadata operation");
+        let same_context = pending
+            .metadata_context
+            .as_ref()
+            .is_some_and(|(root, name)| {
+                self.root.as_ref() == Some(root) && self.view.draft.friendly_name == *name
+            });
+        let current = same_context && pending.generation == self.generation;
+        self.metadata_review = None;
+        let metadata = result.ok().and_then(|report| report.metadata);
+        if let Some(metadata) = metadata {
+            let safe_completion = metadata.completed.as_ref().is_some_and(|s| {
+                s.phase == Phase::Disabled && s.binding.is_none() && s.pending_ticket().is_none()
+            });
+            if current
+                || same_context
+                    && (safe_completion || metadata.state == MetadataRecoveryState::NoEffect)
+            {
+                self.view.metadata_recovery = metadata.state;
+                self.view.failure = None;
+                if let Some(snapshot) = metadata.completed {
+                    self.view.access_requested = Some(matches!(
+                        snapshot.phase,
+                        Phase::EnableRequested | Phase::Provisioned | Phase::Reconciling
+                    ));
+                    self.view.scope = Scope::Present(Arc::new(*snapshot));
+                    self.view.failure = None;
+                }
+                if current {
+                    if let Some(review) = metadata.review {
+                        self.view.metadata_review_generation = self.generation;
+                        self.metadata_review = Some(MetadataReview {
+                            token: Arc::new(Mutex::new(Some(review))),
+                            generation: self.generation,
+                            root: self.root.clone().expect("reviewed root"),
+                            friendly_name: self.view.draft.friendly_name.clone(),
+                        });
+                    }
+                }
+            } else if same_context && pending.operation == Operation::InspectProfileMetadata {
+                self.view.metadata_recovery = MetadataRecoveryState::NoEffect;
+                self.view.failure = None;
+            } else {
+                self.view.metadata_recovery = MetadataRecoveryState::Incomplete;
+            }
+        } else {
+            self.view.metadata_recovery = MetadataRecoveryState::Incomplete;
+        }
+        self.view.busy = false;
+        self.view.cancelling = false;
+        self.view.review = if current && self.metadata_review.is_some() {
+            Some(Operation::RecoverProfileMetadata)
+        } else {
+            None
+        };
+        // Metadata operations never queue automatic Enable/Disable or native work.
+        context.request_repaint();
+    }
+
     fn start(&mut self, operation: Operation, fence: bool, context: &egui::Context) {
         self.view.diagnostic = None;
         self.view.runtime_history.clear();
@@ -1366,7 +1577,15 @@ impl Controller {
                 return;
             }
         };
+        let metadata_cancel = (operation == Operation::RecoverProfileMetadata)
+            .then(|| Arc::new(AtomicBool::new(false)));
         let request = Request {
+            metadata_review: if operation == Operation::RecoverProfileMetadata {
+                self.metadata_review.take()
+            } else {
+                None
+            },
+            metadata_cancel: metadata_cancel.clone(),
             operation,
             expected: self.view.scope.clone(),
             draft: self.view.draft.clone(),
@@ -1395,6 +1614,10 @@ impl Controller {
         let repaint = context.clone();
         self.generation = self.generation.wrapping_add(1);
         let pending = Pending {
+            metadata_context: operation
+                .metadata_only()
+                .then(|| (request.root.clone(), request.draft.friendly_name.clone())),
+            metadata_cancel,
             generation: self.generation,
             operation,
             cancel,
@@ -1440,6 +1663,9 @@ impl Controller {
             self.view.review = None;
             return;
         };
+        if let Some(flag) = &pending.metadata_cancel {
+            flag.store(true, Ordering::Release);
+        }
         pending.cancel.cancel();
         let needs_fence = pending.operation.needs_cancel_fence();
         let share_grant = matches!(pending.operation, Operation::Share(step) if step.grants());
@@ -1472,6 +1698,14 @@ impl Controller {
     }
 
     pub fn poll(&mut self, context: &egui::Context) {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.operation.metadata_only())
+        {
+            self.poll_metadata(context);
+            return;
+        }
         if !self.view.cancelling
             && self.pending.as_ref().is_some_and(|pending| {
                 matches!(pending.operation, Operation::Share(step) if step.grants())
