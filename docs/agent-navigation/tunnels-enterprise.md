@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c26036977f7276ec9d948f9aea8035ebd4f90fd0e286ec71afaea3d597281616"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "a7cc52dec15d5ac515127e41101f718bb3be5702a6ff0f1831a9d5c3d9ef28ba"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-The domain owns host-local consent, exact session discovery, authenticated HOST identity, and rooted execution/file trust boundaries for hosted dev tunnels and enterprise profiles.
+This domain owns host-local consent, exact session discovery, authenticated HOST identity, and rooted runtime trust for enterprise dev tunnels and PowerShell access.
 
 Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experiment.md), [docs/dev-tunnel-files-protocol.md](../../docs/dev-tunnel-files-protocol.md), [docs/remote-observation-protocol.md](../../docs/remote-observation-protocol.md), [docs/powershell-enterprise.md](../../docs/powershell-enterprise.md), [docs/host-release-artifacts.md](../../docs/host-release-artifacts.md), [docs/adr/0084-host-based-dev-tunnels.md](../../docs/adr/0084-host-based-dev-tunnels.md)
 
@@ -48,8 +48,8 @@ Use for: When a client authenticates a HOST and opens a terminal or file channel
 - [`Description`](../../crates/festerm-tunnel-bridge/src/protocol.rs) — Advertises attached-by and reclaim semantics for a target.
 
 Evidence:
-- [`docs/adr/0084-host-based-dev-tunnels.md`](../../docs/adr/0084-host-based-dev-tunnels.md) — ADR separates host identity, session identity, and generation from transport trust.
-- [`docs/host-protocol.md`](../../docs/host-protocol.md) — Canonical HOST contract defines guarded admission and reclaim semantics.
+- [`docs/adr/0084-host-based-dev-tunnels.md`](../../docs/adr/0084-host-based-dev-tunnels.md) — Separates host identity, session identity, and generation from transport trust.
+- [`docs/host-protocol.md`](../../docs/host-protocol.md) — Defines guarded admission and reclaim semantics for HOST attachments.
 
 Caveats:
 - A control proof never authorizes a sibling terminal or file channel.
@@ -58,32 +58,18 @@ Caveats:
 
 ## Host runtime
 
-Use for: When creating, attaching, and holding an authenticated host session.
+Use for: When a terminal session must be created, adopted, and kept inside the approved host and trust boundary.
 
 - [`ApprovedContext`](../../crates/festerm-tunnel-bridge/src/host_client.rs) — Validates protected approval and binding before any network access.
-- [`HostSession`](../../crates/festerm-tunnel-bridge/src/host_client/session.rs) — Tracks activation, lifecycle, and bounded session events.
+- [`HostSession`](../../crates/festerm-tunnel-bridge/src/host_client/session.rs) — Tracks activation, lifecycle, and bounded attachment events.
 
 Evidence:
-- [`selected_host_session_presents_only_after_frontend_adoption_and_confirmed_activation`](../../crates/festerm-tunnel-bridge/src/host_client/session_tests.rs) — Session appears only after adoption and confirmed activation.
+- [`selected_host_session_presents_only_after_frontend_adoption_and_confirmed_activation`](../../crates/festerm-tunnel-bridge/src/host_client/session_tests.rs) — The session appears only after adoption and confirmed activation.
 - [`selected_host_session_active_app_lock_closes_transport_without_detach_or_replay`](../../crates/festerm-tunnel-bridge/src/host_client/session_tests.rs) — App lock closes transport without fabricated detach or input replay.
+- [`rooted_files_refuse_symlink_escape`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Rejects traversal and symlink escape in the rooted namespace.
+- [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — Round-trips PSRP over an explicit SSH subsystem instead of a PTY.
 
 Caveats:
 - Binding mismatch rejects changed host, account, endpoint, or key.
 - Uncertain outcomes are not treated as absence or replaced by a new shell.
-- No replay occurs after a transport close or cancellation.
-
-## Trust boundaries
-
-Use for: When file and PowerShell access must remain inside the chosen root and SSH trust boundary.
-
-- [`Filesystem`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Opens only rooted directories and blocks symlink and escape writes.
-- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — Runs PSRP over an explicit SSH subsystem stream, not a PTY or shell.
-
-Evidence:
-- [`rooted_files_refuse_symlink_escape`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Rejects path traversal and symlink escape attempts in the rooted namespace.
-- [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — Round-trips PSRP over an explicit SSH subsystem.
-
-Caveats:
-- Mutations must stay inside the validated root and allowed locations.
-- SSH uses host-key trust and no PTY or shell fallback.
-- Rejections must be bounded without invalidating the session.
+- Mutations must stay inside the validated root and SSH trust boundary.

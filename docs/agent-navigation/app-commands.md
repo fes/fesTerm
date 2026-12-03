@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e189ab218523870f46f887b62d04c3301b135732db1362730f35cf04c49a60f7"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "71a0b82b72f4d860904be6c0bb4748c963d889c062c80f4edf00586e277861c4"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the canonical application command pipeline, tab lifecycle rules, keyboard/input gating, and editor-command parsing that route actions through app state instead of widgets.
+This domain owns the canonical app-action pipeline, tab lifecycle rules, keyboard/input gates, and editor-command parsing that route actions through AppState instead of widget-local policy.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -12,8 +12,9 @@ Canonical docs: [docs/application-command-model.md](../../docs/application-comma
 
 Use for: Which app intent is the canonical mutation path for widgets and shortcuts?
 
-- [`AppCommand`](../../app/festerm/src/tabs.rs) — Canonical app action emitted by launcher, chips, and shortcuts.
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — Canonical UI action enum for launcher, chips, and shortcuts.
 - [`dispatch`](../../app/festerm/src/tabs.rs) — Single mutation handoff from commands into tab and session state.
+- [`AppState`](../../app/festerm/src/tabs.rs) — Window-owned tab stack and activation state for app commands.
 
 Evidence:
 - [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close path prefers opener history over neighbor fallback.
@@ -28,15 +29,15 @@ Caveats:
 
 Use for: When a tab closes, which tab should become active without violating opener history or singleton rules?
 
-- [`AppState`](../../app/festerm/src/tabs.rs) — Window-owned tab stack, active tab, and activation history.
-- [`close`](../../app/festerm/src/tabs.rs) — Removes the tab, resolves next target, and reopens launcher if empty.
+- [`AppState`](../../app/festerm/src/tabs.rs) — Tracks active tab, tab list, and activation history.
+- [`close`](../../app/festerm/src/tabs.rs) — Removes tab, resolves next target, reopens launcher if empty.
 
 Evidence:
 - [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — Singleton surfaces are excluded from close fallback.
-- [`closing_the_leftmost_tab_without_a_history_falls_back_to_the_rightmost`](../../app/festerm/src/tabs.rs) — Wrap-around fallback keeps a non-empty window valid.
+- [`closing_the_leftmost_tab_without_a_history_falls_back_to_the_rightmost`](../../app/festerm/src/tabs.rs) — Wrap-around fallback keeps the window non-empty.
 
 Caveats:
-- Only remembered content tabs enter activation_history.
+- Only content tabs enter activation_history.
 - The closed tab is removed before fallback selection.
 - Root state reopens the launcher instead of leaving the window empty.
 
@@ -60,7 +61,7 @@ Caveats:
 
 Use for: How should a typed Vim-style editor command resolve to a safe action?
 
-- [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command mapped to safe save, close, refresh, and substitution actions.
+- [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command mapped to safe save, close, refresh, and replacement actions.
 - [`parse`](../../app/festerm/src/vi_command.rs) — Parses one command line into a supported action or refusal.
 
 Evidence:
