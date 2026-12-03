@@ -466,10 +466,13 @@ without borrowing credentials or entering a repeated device-login loop.
 Windows private-storage ancestor validation additionally recognizes the exact
 `NT SERVICE\TrustedInstaller` SID, which owns normal OS-volume/system directories.
 This servicing identity joins the current user, SYSTEM and Administrators only
-for ancestors; final directories/files still require protected current-user-only
-ownership/DACLs. Other service accounts, ordinary users and foreign direct
-administrator-account grants remain refused. The existing document-save staging
-policy is unchanged. Absolute-path ancestors additionally reject foreign
+for ancestors. For the sessiond runtime namespace, an existing final directory
+or state file may also use an inherited DACL when every access grant is limited
+to the current user, SYSTEM, or local Administrators; other final private
+objects still require protected current-user-only ownership/DACLs. Other service
+accounts, ordinary users and foreign direct administrator-account grants remain
+refused. New sessiond directories and files retain the stricter creation
+policy. The existing document-save staging policy is unchanged. Absolute-path ancestors additionally reject foreign
 directory `DELETE` access, not only child-deletion/ACL/owner mutation, so another
 user cannot rename an ancestor itself. Windows positive fixtures first try user
 temporary storage, then system temporary storage only when accessible and

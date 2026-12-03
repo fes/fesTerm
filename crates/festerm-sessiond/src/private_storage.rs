@@ -16,7 +16,7 @@ fn private(file: &File, directory: bool) -> io::Result<()> {
     #[cfg(windows)]
     let safe = file.metadata()?.is_dir() == directory
         && (directory || file.metadata()?.is_file())
-        && festerm_windows_security::is_current_user_only(file)?;
+        && festerm_windows_security::is_current_user_system_and_administrators_only(file)?;
     if safe {
         Ok(())
     } else {
