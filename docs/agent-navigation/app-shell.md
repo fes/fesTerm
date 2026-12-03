@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ba099a9a39283a46a853cd556fd35d1439274e1ff3a6291f07feed2ab5e24db1"} -->
+<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "07904f08298e66b2321230de25eb01da2e0e5f15ef93881a7358505a64616b0c"} -->
 # Desktop application shell and screens
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns the desktop shell, singleton launcher/settings/profiles tabs, and the command model that turns UI actions into tab and session state.
+The desktop shell owns the window composition root, singleton surfaces, and typed command routing between tabs and live sessions.
 
 Canonical docs: [docs/gui-design.md](../../docs/gui-design.md), [docs/ui-state-narrative.md](../../docs/ui-state-narrative.md)
 

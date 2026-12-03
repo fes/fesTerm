@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9a37e79475122b731247ce23f750a8ca8f1fd6478a0924db19e0118123d6f1d8"} -->
+<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "50c43d8ece681aa094be420f37940fe95558968f3e515c0dd6515ac2ca84410f"} -->
 # Sessions, PTY, serial, and persistence daemon
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns the runtime-agnostic terminal session contract, PTY/serial backends, daemon-backed persistence, and host-controlled attachment/recovery.
+This domain owns the runtime-agnostic terminal session contract, PTY/serial backends, daemon-backed persistence, and host-controlled attachment and recovery.
 
 Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
@@ -12,7 +12,7 @@ Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
 Use for: Which lifecycle, queue, and reply rules apply to every backend?
 
-- [`SessionLifecycle`](../../crates/festerm-session/src/lib.rs) — terminal-only boundary where Disconnected remains non-terminal
+- [`SessionLifecycle`](../../crates/festerm-session/src/lib.rs) — terminal-only lifecycle boundary where Disconnected is non-terminal
 - [`SessionEvent`](../../crates/festerm-session/src/lib.rs) — ordered output, recovery, resize, and lifecycle notifications
 - [`Session`](../../crates/festerm-session/src/lib.rs) — backend contract for I/O, resize, lifecycle, and reply ownership
 
@@ -45,7 +45,7 @@ Caveats:
 
 Use for: How does the daemon persist, reconnect, and recover named sessions?
 
-- [`PersistentSession`](../../crates/festerm-sessiond/src/lib.rs) — attach, reconnect, generation-pinned recovery, and takeover logic
+- [`PersistentSession`](../../crates/festerm-sessiond/src/lib.rs) — attach, reconnect, generation pinning, and takeover logic
 - [`mirror_terminal_output`](../../crates/festerm-sessiond/src/main.rs) — backend-owned recovery terminal drains mirrored bytes into Terminal
 
 Evidence:
@@ -61,7 +61,7 @@ Caveats:
 
 Use for: How does the app apply output, resize, and recovery events in wire order?
 
-- [`SessionController`](../../app/festerm/src/session_controller.rs) — app-owned terminal writer with pending input and generation tracking
+- [`app/festerm/src/session_controller.rs`](../../app/festerm/src/session_controller.rs) — app-owned terminal writer with pending input and generation tracking
 - [`pump_session_events`](../../app/festerm/src/session_controller.rs) — drains SessionEvent streams and applies output and resize in order
 
 Evidence:
@@ -78,7 +78,7 @@ Caveats:
 Use for: How are daemon-side attachment, policy, and catalog guarantees enforced?
 
 - [`SessionControl`](../../crates/festerm-sessiond/src/host_control.rs) — daemon-side registration, exact-generation attachment, and lease publication
-- [`CatalogProfileSnapshot`](../../crates/festerm-sessiond/src/catalog_cas.rs) — preflight profile snapshot used before reconciliation and publication
+- [`crates/festerm-sessiond/src/catalog_cas.rs`](../../crates/festerm-sessiond/src/catalog_cas.rs) — preflight profile snapshot used before reconciliation and publication
 
 Evidence:
 - [`shared_profile_catalog_is_advertised_while_stopped_and_fences_old_revisions`](../../crates/festerm-sessiond/tests/host_control.rs) — catalog publication and revision fencing hold during stop and attach transitions
