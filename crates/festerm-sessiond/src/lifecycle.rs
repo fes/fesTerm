@@ -139,12 +139,12 @@ pub fn now_ms() -> u128 {
 fn storage(root: &Path, name: &str) -> io::Result<(File, PathBuf, private_storage::UnlockOnDrop)> {
     festerm_ssh::PersistentSessionName::new(name)
         .map_err(|_| io::Error::other("invalid lifecycle identity"))?;
-    let directory = private_storage::private_directory(&root.join("lifecycle"), true)?;
+    let directory = private_storage::runtime_directory(&root.join("lifecycle"), true)?;
     let lock_name = PathBuf::from(format!("{name}.lock"));
-    let lock = match private_storage::open_private_file(&directory, &lock_name, true) {
+    let lock = match private_storage::open_runtime_file(&directory, &lock_name, true) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            private_storage::open_private_file(&directory, &lock_name, false)?
+            private_storage::open_runtime_file(&directory, &lock_name, false)?
         }
         Err(error) => return Err(error),
     };
@@ -166,7 +166,7 @@ fn storage(root: &Path, name: &str) -> io::Result<(File, PathBuf, private_storag
 }
 
 fn read(directory: &File, name: &Path) -> io::Result<Vec<Entry>> {
-    match private_storage::read_private(directory, name, BYTE_LIMIT) {
+    match private_storage::read_runtime(directory, name, BYTE_LIMIT) {
         Ok(bytes) => {
             let entries: Vec<Entry> = serde_json::from_slice(&bytes)
                 .map_err(|_| io::Error::other("invalid lifecycle journal"))?;
@@ -214,7 +214,7 @@ pub fn record_actor(
     if bytes.len() > BYTE_LIMIT {
         return Err(io::Error::other("oversized lifecycle journal"));
     }
-    private_storage::replace_private(&directory, &name, &bytes)
+    private_storage::replace_runtime(&directory, &name, &bytes)
 }
 
 pub fn history(root: &Path, identity: &NativeSessionIdentity) -> io::Result<Vec<Entry>> {
@@ -247,8 +247,8 @@ pub(crate) fn starter_history(
     }
     // A single noncreating observation: diagnostics cannot initialize storage,
     // wait for a writer, or turn an unavailable journal into startup authority.
-    let directory = private_storage::private_directory(&root.join("lifecycle"), false)?;
-    let lock = private_storage::UnlockOnDrop(private_storage::open_private_file(
+    let directory = private_storage::runtime_directory(&root.join("lifecycle"), false)?;
+    let lock = private_storage::UnlockOnDrop(private_storage::open_runtime_file(
         &directory,
         Path::new(&format!("{name}.lock")),
         false,

@@ -182,7 +182,7 @@ fn fresh_generic_login_sources_controlled_private_home_once() {
     }
     let private = storage::private_test_directory();
     let home = private.path().join("home");
-    let _directory = storage::private_directory(&home, true).unwrap();
+    let _directory = storage::runtime_directory(&home, true).unwrap();
     let bin = home.join("private-bin");
     std::fs::create_dir(&bin).unwrap();
     let shell = home.join("controlled-login-shell");
