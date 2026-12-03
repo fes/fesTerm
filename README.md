@@ -296,10 +296,12 @@ the first Windows ON Busy failure and Mac export re-enable refusal.
 The [signed 0.17.36 component record](validation/dev-tunnels/host-upgrade-0.17.36-components.json)
 qualifies the Windows automatic On upgrade and Off/On fix, Mac Off-preserving
 upgrade, and a fresh Mac client attachment to the original Windows shell.
-The signed 0.17.37 Mac On upgrade passed, but the first original-profile
-re-enable refused with Busy. Acquisition-only contention handling and the
-remaining profile/client checks are still in progress; broader pathological
-upgrade acceptance remains separate.
+The first signed 0.17.37 original-profile re-enable Busy refusal is retained.
+The [signed 0.17.38 Mac component](validation/dev-tunnels/host-upgrade-0.17.38-components.json)
+qualifies zero-repair On upgrade, first original-profile On/Off/On, reviewed
+same-Mac takeover Cancel/Confirm and ordinary reconnect to that original shell.
+Owned UI processes closed normally; original daemons remain intentionally live.
+Broader pathological upgrade and cross-platform acceptance remain separate.
 The default `local-host-settings` feature alone composes this local authority;
 `--no-default-features --features experimental-dev-tunnels` retains the
 client-safe metadata/fingerprint boundary. Signed-bundle usability and real
