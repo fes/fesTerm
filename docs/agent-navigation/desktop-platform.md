@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "d2c55935b0a380f1060a772a3e9c3db8d4a71c58ac07fb794bb60fbc753aeaed"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c22c363315f71d59f540ff64db9c924c05ee17f06694dfe4151241ad9548b960"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native OS hooks, packaging gates, and live smoke checks that connect the app to host events, updates, and packaged desktop policy.
+Desktop platform integration owns native OS hooks, packaged update gates, and live smoke checks that connect the app to host events, updates, and installed desktop policy.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,7 +12,7 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build is allowed to self-update, and what install gate is enforced?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that blocks install-only updates unless packaged for self-update.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Build marker that allows only packaged self-updating installs.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Checks for updates and enforces install policy for packaged builds.
 
 Evidence:

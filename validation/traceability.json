@@ -6830,6 +6830,7 @@
         "host_compact_production_existing_worker_cancel_drop_and_owner_retire_hold_slot_until_unwind",
         "snapshot_recovery_profile_is_immutable_per_shared_domain_and_default_stays_legacy",
         "runtime_recovery_constructor_preserves_default_and_one_domain_through_files_preparation",
+        "native_wide_runtime_permission_template_preserves_policy_and_projects_only_current_issuer",
         "desktop_host_constructor_account_changes_keep_one_compact_budget_domain",
         "recovery_preflight_host_compact_storage_cap_is_cumulative_and_not_history_quota",
         "recovery_preflight_storage_limit_rejects_an_otherwise_valid_shape_before_model",

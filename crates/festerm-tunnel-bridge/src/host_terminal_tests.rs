@@ -369,9 +369,9 @@ mod native_routes {
         );
     }
 
-    async fn create(
+    async fn create<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
         fixture: &NativeFixture,
-        control: &mut ControlClient<tokio::io::DuplexStream>,
+        control: &mut ControlClient<S>,
         creation: Creation,
     ) -> HostTarget {
         let operation = control.issue_operation().unwrap();
@@ -1192,12 +1192,20 @@ mod native_routes {
         drop(native_shape);
         let mut fixture = NativeFixture::new(true);
         fixture.policy.capabilities.detach = true;
-        let budgets = Budgets::with_recovery_profile(SnapshotRecoveryProfile::Compact32);
         let client_budgets = Budgets::with_recovery_profile(SnapshotRecoveryProfile::Compact32);
-        let scheduler = OutputScheduler::default();
-        let (backend, source) = fixture.backend();
-        let (mut control, control_server) =
-            fixture.connect(backend, source.clone(), &budgets).await;
+        let runtime = crate::host_runtime::tests::NativeWideRuntime::new(&mut fixture);
+        let (stream, permit, control_server, control_ssh) = runtime
+            .connect(crate::host_runtime::StreamRole::Control, &client_budgets)
+            .await;
+        let binding = Binding::new(
+            fixture.policy.host.host.clone(),
+            "github:runtime-test".into(),
+            "owned-endpoint".into(),
+        )
+        .unwrap();
+        let mut control = ControlClient::on_authenticated_stream(stream, binding.clone(), permit);
+        let caps = control.handshake(&CancellationToken::new()).await.unwrap();
+        assert!(caps.inventory && caps.create && caps.ensure && caps.attach && caps.detach);
         let mut creation = fixture.creation();
         creation.recipe.args = vec!["emit:ready".into(), "read-line".into()];
         for chunk in native_wide_output().chunks(400) {
@@ -1210,6 +1218,13 @@ mod native_routes {
             .extend(["read-line".into(), "echo:wide-after".into(), "spin".into()]);
         creation.recipe.validate().unwrap();
         let target = create(&fixture, &mut control, creation).await;
+        // Roles use the same runtime/domain sequentially. The fixture's
+        // try-lock policy is unchanged; cross-connection contention is not
+        // qualified by keeping an idle control connection alive here.
+        drop(control);
+        assert!(control_server.await.unwrap().is_err());
+        control_ssh.abort();
+        let _ = control_ssh.await;
         let running = festerm_sessiond::list_running_sessions_in(&fixture.root).unwrap();
         assert_eq!(running.len(), 1);
         let selected = running[0].session.clone();
@@ -1312,19 +1327,18 @@ mod native_routes {
                 takeover: true,
             },
         );
-        // Static codec qualification uses a separately validated exact policy
-        // copy per connection. Keep production Busy and shared-journal checks;
-        // cross-connection policy-mutex contention/revocation is not this case.
-        let (_, _, codec_policy) = verified(&fixture.policy);
-        let terminal_backend =
-            Arc::new(native::NativeTerminal::new(fixture.control(), codec_policy));
-        let (pending, server) = pending_once_with_backend_and_client_budgets(
-            &fixture,
-            &request,
-            &budgets,
-            &client_budgets,
-            &scheduler,
-            terminal_backend,
+        let (stream, permit, server, terminal_ssh) = runtime
+            .connect(crate::host_runtime::StreamRole::Terminal, &client_budgets)
+            .await;
+        let pending = establish(
+            stream,
+            permit,
+            binding,
+            request.operation.clone(),
+            target.clone(),
+            requested_attachment.clone(),
+            true,
+            &CancellationToken::new(),
         )
         .await;
         let mut pending = pending.unwrap();
@@ -1469,8 +1483,9 @@ mod native_routes {
         .unwrap();
         detached(&mut terminal).await;
         assert!(server.await.unwrap().is_ok());
-        drop((local, terminal, control));
-        assert!(control_server.await.unwrap().is_err());
+        terminal_ssh.abort();
+        let _ = terminal_ssh.await;
+        drop((local, terminal, runtime));
         let owned_root = fixture.root.clone();
         drop(fixture); // Existing bounded RAII end + registry/lifecycle absence.
         assert!(!owned_root.exists(), "owned fixture root must retire");

@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "0eb948cd8d37362cfff5cd800f4ad08651bb0123aeda58b1a3c6ea04d29ee883"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "449e969df76607a5aa747d0084999110c23beec4003a5872218fff5e4c54e00b"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns host-local consent, exact session discovery, authenticated HOST protocol identity, rooted file transfer, and explicit SSH-backed PowerShell trust boundaries for hosted dev tunnels and enterprise profiles.
+This domain owns host-local consent, exact session discovery, authenticated HOST identity, rooted file transfer, and SSH-backed PowerShell trust boundaries for hosted dev tunnels and enterprise profiles.
 
 Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experiment.md), [docs/dev-tunnel-files-protocol.md](../../docs/dev-tunnel-files-protocol.md), [docs/remote-observation-protocol.md](../../docs/remote-observation-protocol.md), [docs/powershell-enterprise.md](../../docs/powershell-enterprise.md), [docs/host-release-artifacts.md](../../docs/host-release-artifacts.md), [docs/adr/0084-host-based-dev-tunnels.md](../../docs/adr/0084-host-based-dev-tunnels.md)
 
@@ -50,12 +50,12 @@ Use for: How is an authenticated HOST connection and terminal session admitted w
 - [`Description`](../../crates/festerm-tunnel-bridge/src/protocol.rs) — Advertises attached-by and reclaim semantics for a target
 
 Evidence:
-- [`docs/adr/0084-host-based-dev-tunnels.md`](../../docs/adr/0084-host-based-dev-tunnels.md) — ADR explains host-based tunnel identity and the resident approval model
+- [`docs/adr/0084-host-based-dev-tunnels.md`](../../docs/adr/0084-host-based-dev-tunnels.md) — ADR splits host identity, session identity, and live generation from raw transport trust.
+- [`docs/host-protocol.md`](../../docs/host-protocol.md) — Canonical HOST contract defines authenticated runtime composition and guarded admission.
 
 Caveats:
 - A control proof never authorizes a sibling terminal or file channel.
 - Binding must match the approved host, account, endpoint, and key fingerprint.
-- Takeover and reclaim are negotiated separately from raw transport admission.
 
 ## Rooted files
 
@@ -71,7 +71,6 @@ Evidence:
 
 Caveats:
 - Mutations must stay inside the validated root and allowed-location set.
-- Root validation and write checks are separate trust boundaries and must agree.
 
 ## PowerShell SSH
 

@@ -9010,9 +9010,10 @@ The later #1014 mobile UI/main `b5db4f3a` is not the executed release source.
 
 ### HOST compact wide recovery
 
-Status: production composition candidate; local constructor, shared-quota and
-frontend adapter tests pass. Fresh applicable CI and native production-owner
-qualification remain gates. The [pinned native component](../validation/dev-tunnels/host-compact-recovery-native-component.json)
+Status: production composition candidate; local constructor, shared-quota,
+frontend adapter and actual HostRuntime/native-PTY component checks pass. Fresh
+applicable CI, provider service and native GUI/resource qualification remain
+gates. The [pinned native component](../validation/dev-tunnels/host-compact-recovery-native-component.json)
 passed old-decoder cancellation and actual 384×90 native model handoff before
 ADOPT/Resize. This is not desktop GUI, physical mobile, RSS or release
 qualification (#1013).
@@ -9036,6 +9037,21 @@ old-decoder FF fixture's 512 KiB history envelope is separate. Static codec
 fixtures use exact independently verified immutable policy copies per connection;
 they do not qualify cross-connection policy-mutex contention or mutable-policy
 revocation, and production Busy is unchanged.
+
+A later pinned native case uses one actual HostRuntime Compact32 constructor:
+control and terminal both pass through serve_stream, the existing pinned inner
+SSH loopback owner proof and the real native PTY. Control retires after initial
+fixture creation before terminal attachment; the runtime and budget domain stay
+the same. The 384×90 full-screen/history, same-generation/grant/ticket, writer
+transition, displacement/no-replay, later allowed Resize and cleanup assertions
+passed again. This qualifies runtime role dispatch with the loopback fixture
+owner, not a provider-hosted service, the full desktop GUI, concurrent policy
+contention, larger history, CPU/RSS or physical mobile. The first adapter run's
+Malformed refusal before Create is retained: it incorrectly passed a cached
+runtime issuer into the protected permission-template constructor. The test-only
+template correction leaves issuer projection and production validation intact.
+An initial zero-selected portable run is also retained without qualification;
+the corrected explicit HOST feature graph selected the required tests.
 
 Explicit production constructors select Compact32 before quota aliases or Files
 preparation; generic defaults stay Legacy8. Validate the same one-snapshot and

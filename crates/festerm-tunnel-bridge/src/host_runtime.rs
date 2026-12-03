@@ -428,7 +428,7 @@ async fn ordinary_policy_phase<A: ProtectedPolicySource, R: Send + 'static>(
 }
 
 #[cfg(all(test, feature = "relay"))]
-mod tests;
+pub(crate) mod tests;
 
 /// One shared aggregate budget and FIFO output scheduler per host runtime.
 /// Production policy sources must reload protected enrollment under its owned

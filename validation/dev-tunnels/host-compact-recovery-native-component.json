@@ -3,7 +3,7 @@
   "status": "scoped-native-component-passed",
   "date": "2026-12-03",
   "aggregate_evidence_sha256": "03e0d76a230b7be4be5c900323455ea3dfbdd174b0876f0f1515d710054adc69",
-  "scope": "Owned local native HOST protocol/component model, before production composition changes. Not GUI rendering, physical mobile, RSS or release qualification.",
+  "scope": "First three cases are owned local native HOST protocol/component model proofs before production composition changes; the fourth exercises the actual HostRuntime Compact32 constructor and authenticated loopback role dispatch. Not provider service, GUI rendering, physical mobile, RSS or release qualification.",
   "cases": [
     {
       "case": "old-decoder FF refusal",
@@ -25,6 +25,16 @@
       "test_source_sha256": "31b65d89e62aca7b64acfa12291a9b7ae3c40b18f4bf986b0d6e4af474438617",
       "raw_sha256": "24fc504be08ee7884fcdf64eb90295c61d6065f45a4c346e02707cfc1de2f746",
       "result": "1 passed; actual child PTY output, both styled screens and full ordered retained history installed in owned component frontend before ADOPT/Resize; same native PID/generation/grant, exact ticket, one writer transition, old local displacement/no replay, fresh I/O and later allowed 120x40 Resize."
+    },
+    {
+      "case": "actual HostRuntime authenticated-loopback 384x90 native handoff",
+      "binary_sha256": "9fb0fbd3b4e716a92e6ecf46c58e445e2630738f0acb2b3f1f84e89f5508e2d7",
+      "test_source_sha256": "afc2b27f459bc9cb1399ebe78c179c82e807fac41ac17adaa9efd40302b5804a",
+      "adapter_source_sha256": "13001ab4d16bea147b384bb15ad42cf6a20cca60e2b578d661e4fac187676f00",
+      "runtime_source_sha256": "701f189b35835ad6033c05f4e1ae3a2a4061fa7e20b6dcd064eac2f3236b7acf",
+      "raw_sha256": "d6459f2e8a3f2b7351d745d80d30c9f282ced91653475eecf769e2d5393681db",
+      "result_receipt_sha256": "1e2b3b3a037b766bb69bbc23cae1caa1c4fc85b43e80be01711226f60fe85611",
+      "result": "1 passed; same actual HostRuntime::new_with_recovery_profile Compact32 serves authenticated control then terminal through serve_stream. Existing pinned inner-SSH loopback fixture owner proof and actual native child PTY; full 384x90 screens/styles/ordered4KiB-policy history before ADOPT/Resize, exact ticket/one writer transition/same PID-generation-grant, old local displacement/no replay/new I/O/later120x40 Resize and owned cleanup. Control retires before terminal; no provider service or concurrent policy-contention qualification."
     }
   ],
   "actual_native_history": {
@@ -56,13 +66,22 @@
     {
       "raw_sha256": "d3b15db15caec5957df7a99c789ab45a551ebdfb0d97d46ab7c187adf10cc557",
       "scope": "Pre-HOST retained history zero; long wrapped line replaced with short hard-broken fixture output at unchanged4KiB policy."
+    },
+    {
+      "raw_sha256": "0bbd4b53d7f81c4ec7cfcf9fc6d13d3d4a9db336e824c4cb3ad058f52e499620",
+      "scope": "First actual-runtime adapter run refused before Create: projected cached issuance epoch was passed to the permission-template constructor. Test-only clone removes only that cached advertisement; real runtime projects its current backend issuer. Production validator/auth checks unchanged; exact portable regression passes."
+    },
+    {
+      "raw_sha256": "1368a2dad669c16726eb87a11786bd46b9ac921b6d9821575cba3b9e349a5de9",
+      "scope": "Initial portable selector ran under a default feature graph and selected zero tests; stopped and not qualified. Explicit host-routing/files-transfer graph compiled the ignored fixture and selected actual1 portable tests."
     }
   ],
   "remaining": [
-    "Production composition review and fresh CI",
+    "Fresh applicable CI and full host-setup controller/provider service qualification",
     "Actual desktop GUI and mobile rendering/layout",
     "Release-like CPU/RSS/old-new-model/GPU overlap and larger native history envelopes",
     "Physical mobile unavailable; no acceptance waiver",
     "Full #1013 and combined-release acceptance"
-  ]
+  ],
+  "aggregate_evidence_scope": "Original three-case aggregate only; the later actual-runtime case has its own pinned result receipt."
 }

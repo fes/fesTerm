@@ -12,6 +12,141 @@ use festerm_tunnel_client::host_control::{Binding, ControlClient};
 use russh::keys::{Algorithm, HashAlg, PrivateKey};
 use std::path::PathBuf;
 
+/// Test-only authenticated transport adapter for the owned native wide case.
+/// Both roles enter the same runtime and its internally constructed domain;
+/// no direct native backend dispatch or protected-policy bypass is exposed.
+#[cfg(unix)]
+pub(crate) struct NativeWideRuntime {
+    runtime: Arc<HostRuntime<Policy>>,
+    approved: OwnerBinding,
+    vault: Arc<MemorySecretStore>,
+    key: Arc<ClientOwnerKey>,
+    ssh_key: PrivateKey,
+}
+
+#[cfg(unix)]
+fn native_wide_permission_template(mut policy: OwnerPolicy) -> OwnerPolicy {
+    // NativeFixture retains the observed runtime issuer for direct fixtures.
+    // The real runtime instead projects that issuer under its backend lease;
+    // its protected permission template must not already advertise one.
+    policy.capabilities.issuance_epoch = None;
+    policy
+}
+
+#[cfg(unix)]
+#[test]
+fn native_wide_runtime_permission_template_preserves_policy_and_projects_only_current_issuer() {
+    let fixture = Fixture::new();
+    let epoch = Epoch::new(7).unwrap();
+    let mut advertised = fixture.policy.clone();
+    advertised.capabilities.ensure = true;
+    advertised.capabilities.create = true;
+    advertised.capabilities.creation_allowed = true;
+    advertised.capabilities.issuance_epoch = Some(epoch);
+    assert!(matches!(
+        OwnerVerifier::from_protected_permissions(advertised.clone(), &[fixture.key.public_key()]),
+        Err(ContractError::Malformed)
+    ));
+    let template = native_wide_permission_template(advertised.clone());
+    let mut expected = advertised.clone();
+    expected.capabilities.issuance_epoch = None;
+    assert_eq!(
+        template, expected,
+        "only the cached advertised issuer is removed"
+    );
+    let verifier =
+        OwnerVerifier::from_protected_permissions(template, &[fixture.key.public_key()]).unwrap();
+    let unissued = verifier.capabilities();
+    assert!(!unissued.ensure && !unissued.create && !unissued.creation_allowed);
+    assert_eq!(unissued.issuance_epoch, None);
+    let projected = verifier.with_issuance_epoch(epoch).unwrap();
+    assert_eq!(
+        projected.policy(),
+        &advertised,
+        "exact policy after protected projection"
+    );
+    assert_eq!(projected.capabilities(), advertised.capabilities);
+    assert_eq!(
+        fixture.policy.capabilities.issuance_epoch, None,
+        "input policy is unchanged"
+    );
+}
+
+#[cfg(unix)]
+impl NativeWideRuntime {
+    pub(crate) fn new(
+        fixture: &mut crate::host_control::tests::native_routes::NativeFixture,
+    ) -> Self {
+        let ssh_key =
+            PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+        fixture.policy.host.host_key_fingerprint = ssh_key
+            .public_key()
+            .fingerprint(HashAlg::Sha256)
+            .to_string();
+        let approved = OwnerBinding {
+            installation: festerm_host_protocol::HostId::new().to_string(),
+            host: fixture.policy.host.clone(),
+            account: "github:runtime-test".into(),
+            principal: fixture.policy.principal.clone(),
+        };
+        let vault = Arc::new(MemorySecretStore::new());
+        let key = Arc::new(fixture_key(vault.as_ref(), &approved));
+        let source = Arc::new(Policy(Arc::new(tokio::sync::Mutex::new(
+            OwnerVerifier::from_protected_permissions(
+                native_wide_permission_template(fixture.policy.clone()),
+                &[key.public_key()],
+            )
+            .unwrap(),
+        ))));
+        let runtime = Arc::new(HostRuntime::new_with_recovery_profile(
+            fixture.control(),
+            source,
+            SnapshotRecoveryProfile::Compact32,
+        ));
+        Self {
+            runtime,
+            approved,
+            vault,
+            key,
+            ssh_key,
+        }
+    }
+
+    pub(crate) async fn connect(
+        &self,
+        role: StreamRole,
+        client_budgets: &Budgets,
+    ) -> (
+        ClientConnection,
+        ConnectionPermit,
+        tokio::task::JoinHandle<Result<(), Error>>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let (client, stream, ssh) =
+            owner_network_pair(self.ssh_key.clone(), self.approved.host.clone()).await;
+        let runtime = self.runtime.clone();
+        let server =
+            tokio::spawn(
+                async move { runtime.serve_stream(stream, CancellationToken::new()).await },
+            );
+        let vault = self.vault.clone();
+        let key = self.key.clone();
+        let approved = self.approved.clone();
+        let (client, permit) = authenticate_client_using(
+            client,
+            ConnectionPermit::reserve(client_budgets).unwrap(),
+            role,
+            CancellationToken::new(),
+            move |stream, challenge| {
+                stream.prove_owner_fixture(vault.as_ref(), &key, &approved, challenge)
+            },
+        )
+        .await
+        .unwrap();
+        (client, permit, server, ssh)
+    }
+}
+
 #[test]
 fn runtime_recovery_constructor_preserves_default_and_one_domain_through_files_preparation() {
     let fixture = Fixture::new();
