@@ -108,7 +108,7 @@ class HeadlessVulkanWorkflowTests(unittest.TestCase):
             '    env:\n      WGPU_DEBUG: "0"\n      WGPU_VALIDATION: "1"',
             validate,
         )
-        self.assertIn("      - run: cargo test --workspace", validate)
+        self.assertIn("cargo nextest run --workspace --profile ci", validate)
         select_driver = (
             'run: python3 scripts/select_headless_vulkan.py --github-env "$GITHUB_ENV"'
         )
@@ -179,6 +179,26 @@ class PortableHostReceiptWorkflowTests(unittest.TestCase):
 
 
 class QualityWorkflowSplitTests(unittest.TestCase):
+    def test_release_retains_complete_workspace_and_doctest_coverage_with_ci_admission(self):
+        release = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+        validate = workflow_job(release, "validate")
+        self.assertIn(
+            "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39",
+            validate,
+        )
+        self.assertIn("tool: nextest", validate)
+        self.assertIn('test_runtime_root="$(mktemp -d "$RUNNER_TEMP/fes.XXXXXX")"', validate)
+        self.assertIn(
+            'FESTERM_SESSIOND_TEST_RUNTIME_ROOT="$test_runtime_root" cargo nextest run --workspace --profile ci',
+            validate,
+        )
+        self.assertIn(
+            'FESTERM_SESSIOND_TEST_RUNTIME_ROOT="$test_runtime_root" cargo test --workspace --doc',
+            validate,
+        )
+        self.assertNotIn("--skip", validate)
+        self.assertNotIn("--test-threads", validate)
+
     def test_required_check_names_are_preserved_by_the_per_os_gate(self):
         workflow = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
         gate = workflow_job(workflow, "quality-gate")

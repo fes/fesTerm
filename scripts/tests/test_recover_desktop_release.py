@@ -151,6 +151,22 @@ class DesktopReleaseRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-tooling changes"):
             self.validate(head=head, main_head=head)
 
+    def test_workflow_test_repair_preserves_tag_and_still_refuses_runtime_changes(self):
+        path = self.root / "scripts/tests/test_scheduled_workflows.py"
+        path.parent.mkdir(parents=True)
+        path.write_text("release runner coverage\n")
+        self.commit("repair release workflow validation")
+        head = self.git("rev-parse", "HEAD")
+        runs = [{"headSha": head, "status": "completed", "conclusion": "success"}, *self.runs]
+        self.assertEqual(self.validate(head=head, main_head=head, runs=runs), self.source)
+        self.assertEqual(self.git("rev-parse", "v1.2.3"), self.source)
+        (self.root / "application.rs").write_text("changed runtime\n")
+        self.commit("runtime change is not release recovery")
+        head = self.git("rev-parse", "HEAD")
+        runs = [{"headSha": head, "status": "completed", "conclusion": "success"}, *runs]
+        with self.assertRaisesRegex(ValueError, "non-tooling changes"):
+            self.validate(head=head, main_head=head, runs=runs)
+
     def test_rejects_whitespace_prefixed_paths_and_dirty_checkout(self):
         path = self.root / " scripts/build_tunnel_bundle.py"
         path.parent.mkdir()
