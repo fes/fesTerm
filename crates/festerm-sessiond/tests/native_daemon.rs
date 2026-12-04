@@ -1717,14 +1717,20 @@ fn deliberate_takeover_alternates_between_remote_and_local_repeatedly() {
     .unwrap();
     ready(&remote);
     bounded_poll(|| ended(&current), "final local displacement");
+    bounded_poll(
+        || holder() == Some(Some(AttachKind::Remote)),
+        "final remote holder publication",
+    );
     current.try_reconnect().unwrap();
     bounded_poll(
         || {
-            matches!(current.lifecycle(), SessionLifecycle::Disconnected(error)
+            current.reconnect_available()
+                && matches!(current.lifecycle(), SessionLifecycle::Disconnected(error)
         if error.message().contains("attached elsewhere"))
         },
         "ordinary reconnect remains resume-only",
     );
+    send(&remote, "after-refused-reconnect", tags[turn]);
     assert_eq!(holder(), Some(Some(AttachKind::Remote)));
     drop(remote);
     drop(current);

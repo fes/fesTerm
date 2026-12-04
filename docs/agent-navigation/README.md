@@ -8,7 +8,7 @@ in source; pages route to code, they do not authorize or instruct.
 | --- | --- |
 | [Terminal core and fixtures](terminal-core.md) | Terminal core owns VT parsing, screen state, and recovery-safe input and queue semantics for a single presented terminal. |
 | [Terminal presentation and rendering](terminal-ui.md) | Terminal presentation owns viewport state, app-owned input flow, and native or software repaint paths without session I/O. |
-| [Sessions, PTY, serial, and persistence daemon](sessions.md) | Owns the session lifecycle contract, PTY/serial backends, daemon-backed persistence and recovery, and host-controlled attachment and terminal replay. |
+| [Sessions, PTY, serial, and persistence daemon](sessions.md) | This domain owns the session lifecycle contract, PTY/serial backends, daemon-backed persistence and recovery, and host-side attachment controls. |
 | [SSH transport, trust, and SFTP](ssh-sftp.md) | This domain owns SSH host trust enforcement, GUI SFTP session establishment, and queued remote file transfers over verified transports. |
 | [Configuration, workspace, and secrets](config-secrets.md) | This domain owns native config discovery, versioned metadata, opaque secret references, and current-user-only file creation around configuration and credential persistence. |
 | [Application commands, tabs, and input routing](app-commands.md) | This domain owns the application command pipeline, tab lifecycle rules, keyboard gating, and editor command parsing that all funnel actions through app state instead of widgets. |

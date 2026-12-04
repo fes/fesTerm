@@ -1,16 +1,16 @@
-<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "9af3156de9664fa475601836ad8e8ec7639f680480f7e9aa83b588ed9e52a9c9"} -->
+<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c2091c754581bdcfdaecb2365d1f9498138891d513858900c3be60607b9883e0"} -->
 # Sessions, PTY, serial, and persistence daemon
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Owns the session lifecycle contract, PTY/serial backends, daemon-backed persistence and recovery, and host-controlled attachment and terminal replay.
+This domain owns the session lifecycle contract, PTY/serial backends, daemon-backed persistence and recovery, and host-side attachment controls.
 
 Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
 ## Session contract
 
-Use for: Which lifecycle and reply rules apply to every backend?
+Use for: When checking lifecycle and reply rules for every session backend
 
 - [`SessionLifecycle`](../../crates/festerm-session/src/lib.rs) — Lifecycle boundary for terminal vs reconnectable states.
 - [`Session`](../../crates/festerm-session/src/lib.rs) — Backend contract for I/O, resize, lifecycle, and reply ownership.
@@ -26,7 +26,7 @@ Caveats:
 
 ## PTY and serial
 
-Use for: Which concrete backend owns PTY or serial I/O and queue pressure?
+Use for: When choosing which concrete backend owns PTY or serial I/O and queue pressure
 
 - [`LocalPtySession`](../../crates/festerm-pty/src/lib.rs) — Local PTY worker with bounded event and command queues.
 - [`SerialSession`](../../crates/festerm-serial/src/lib.rs) — Serial adapter with stop ordering and local-only resize semantics.
@@ -38,11 +38,11 @@ Evidence:
 Caveats:
 - Output can coalesce behind backpressure until queue room is available.
 - Resize acknowledgements are generation-tagged when supported.
-- A lost stop event must never leave automation admitted.
+- Lost stop events must never leave automation admitted.
 
 ## Persistent daemon
 
-Use for: How does the daemon persist, reconnect, and recover named sessions?
+Use for: When tracing how the daemon persists, reconnects, and recovers named sessions
 
 - [`PersistentSession`](../../crates/festerm-sessiond/src/lib.rs) — Attach, reconnect, generation pinning, and takeover logic.
 - [`mirror_terminal_output`](../../crates/festerm-sessiond/src/main.rs) — Daemon-owned recovery terminal replays mirrored bytes and drains replies.
@@ -58,7 +58,7 @@ Caveats:
 
 ## Terminal flow
 
-Use for: How are output, resize, and recovery events applied in wire order?
+Use for: When following output, resize, and recovery events through wire order
 
 - [`pump_session_events`](../../app/festerm/src/session_controller.rs) — Drains SessionEvent streams and applies mutations in order.
 - [`forward_terminal_replies`](../../app/festerm/src/session_controller.rs) — Drains backend-owned replies without duplicate forwarding.
@@ -74,7 +74,7 @@ Caveats:
 
 ## Host controls
 
-Use for: How are daemon-side attachment, policy, and catalog guarantees enforced?
+Use for: When checking daemon-side attachment, policy, and catalog guarantees
 
 - [`SessionControl`](../../crates/festerm-sessiond/src/host_control.rs) — Daemon-side registration, exact-generation attachment, and lease publication.
 
