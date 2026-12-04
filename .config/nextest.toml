@@ -10,5 +10,11 @@ filter = 'package(festerm-automation-js)'
 test-group = 'javascript-program-process'
 threads-required = 'num-cpus'
 
+# Keep the rich codec proof's 15-second guard while reserving the CI test pool
+# for its repeated bounded serialization passes.
+[[profile.ci.overrides]]
+filter = 'package(=festerm-tunnel-bridge) & test(=host_terminal::snapshot::tests::host_compact_production_narrow_legacy_bytes_and_wide_profile_roundtrip)'
+threads-required = 'num-cpus'
+
 [profile.ci.junit]
 path = "junit.xml"

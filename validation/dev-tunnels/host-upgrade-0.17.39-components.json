@@ -1,0 +1,130 @@
+{
+  "record_version": 1,
+  "observed_date": "2026-12-03",
+  "status": "Scoped Linux automatic upgrade and ordinary existing-shell connection components; Windows recovery observed with profile and cloud-stability gates unqualified",
+  "trace_ids": [
+    "DT-05",
+    "DT-08",
+    "HOST-01",
+    "HOST-03"
+  ],
+  "release": {
+    "version": "0.17.39",
+    "source": "8572fe4123dadac0faa3cf76fafa5ef9b9389b09",
+    "run": 47159118083,
+    "release_id": 468160055,
+    "attribution": "Executed public signed release. Later #1024/#1025 Windows changes and #1022 compact recovery are not included and are not qualified by this record."
+  },
+  "linux_components": {
+    "automatic_On_upgrade": {
+      "result": "PASS local native component: normal first public039 GUI launch upgraded035 On127 to039 On129, registration128; worker192079/birth115117598. No manual host mutation or repair click.",
+      "preservation": "All15 original daemon/shell pairs, retained035 FUSE154359, catalog20 and profile9 intent summaries preserved. Normal workspace/usage bytes are not claimed immutable.",
+      "closure": "Frontend exit0; owned frontend/supervisor absent, unit inactive/MainPID0/empty cgroup; newHOST retained healthy."
+    },
+    "ordinary_existing_shell_connection": {
+      "result": "PASS separately source-backed component after upgrade: genuine account-scoped provider directory and selected host inventory, visible exact logical/generation Details, one Connect restored original public sentinel.",
+      "logical": "97e0a8b5-1094-4ac2-bde8-9bade7104811",
+      "generation": "1796313792591",
+      "daemon_pid": 156653,
+      "daemon_birth_ticks": 114007901,
+      "shell_pid": 156654,
+      "shell_birth_ticks": 114007902,
+      "client_grid": [
+        112,
+        36
+      ],
+      "input_sent": false,
+      "created_or_replaced_shell": false,
+      "lease_observations": "Before revision2/writer1; ADOPT revision4/writer2 with imported connected=false and remote-attached native registry. After normal client Quit: revision5/writer3, no pending, connected=false, same last_attachment, all other lease fields unchanged; registry unattached.",
+      "source_explanation": "Public039 NativeTerminal cleanup calls cancel_attachment then maintain_lease(TransportLost). The persistent disconnect branch advances writer_epoch and revision to fence the departed client even when the imported035 watch does not write disconnect bookkeeping.",
+      "retained_first_failure": "Original closed observer expected the adopted lease to remain unchanged and failed. Its failed receipt and absent closed-proof remain; canonical cleanup reported normal_continuity_claim=false. Separate offline validation of captured final data passed nine checks against exact public039 source. This is not a passing original strict observer.",
+      "preservation_and_closure": "All15 pairs and retained actors, all14 endpoint identities, other13 protected lease projections, FUSE image/mount, HOST129/native unit/executable, catalog and defaults preserved. Frontend243462 exited0, supervisor243448 absent, client unit inactive/MainPID0/empty cgroup. No source input, Ensure/Create/Takeover/End or attach retry."
+    },
+    "profile_export_cycle": {
+      "observed_date_utc": "2026-12-04",
+      "result": "PASS separately scoped normal public039 editor-only Off/On after the accepted upgrade; same supported035 source, no terminal open or session action.",
+      "source_identity": "Same logical97e0a8b5-1094-4ac2-bde8-9bade7104811/generation1796313792591/daemon156653/shell156654/endpoint/immutable binding/consent as the existing-shell connection component.",
+      "actions": "One Off Save and one initial explicit On Save. No Connect, Ensure, new shell, Takeover, End or terminal input.",
+      "protected_changes": {
+        "profile_revision": [
+          1,
+          2,
+          3
+        ],
+        "session_and_grant_epoch": [
+          2,
+          3,
+          4
+        ],
+        "lease_revision": [
+          5,
+          6,
+          7
+        ],
+        "writer_epoch": [
+          3,
+          3,
+          3
+        ],
+        "enabled": [
+          true,
+          false,
+          true
+        ]
+      },
+      "withdrawal": "Protected Off paused publication without stopping or permanently revoking the imported035 source. Genuine provider inventory views08/09 covered the other13 running rows and excluded the selected source; creation remained disabled.",
+      "restoration": "Protected On cleared remote revocation/publication pause. Fresh provider inventory view16 restored the unique supported Running row; parsed protected state retained exact original PID/generation/binding/last attachment ticket.",
+      "preservation_and_closure": "All15 original pairs, other13 protected source projections, all14 endpoints, FUSE154359, HOST039 On129 and its four records/native unit, and real default config preserved. GUI259711 normal exit0, supervisor259699 absent; one cleanup0, knownOn/normal_continuity_claim=true, client unit inactive/MainPID0/empty cgroup.",
+      "retained_first_failures": [
+        "R1 stopped before any Off/On: workspace_enabled=false did not disable the separate default restore_workspace preference, so normal editor opening saved a Launcher/Profiles workspace. R1 closed normally with originals intact. R2 explicitly disabled only the private fixture restore preference and normalized the four documented Settings defaults; real settings unchanged.",
+        "R2 post-close artifact collector refused the canonical driver PNGs mode0664 under their owned0700 parent. Product/source/closure guards had already passed. No chmod, suppressed live guard or native retry; separate read-only final facts reran the same complete On guards and recorded exact artifact metadata. This does not claim the failed strict artifact collector passed."
+      ],
+      "resources": {
+        "png_count": 16,
+        "png_bytes": 783269,
+        "owned_allocation_bytes": 1212416,
+        "final_available_bytes": 2269220864,
+        "floor_bytes": 2147483648,
+        "phase_reserve_bytes": 67108864,
+        "note": "Modest additional read-only views were admitted against exact retained bytes plus capped remaining capture/transient/metadata within the original reserve; no extra Save or session action."
+      },
+      "limits": "No fresh terminal sentinel or I/O in this cycle, captured typed HostInfo DTO, current040/laterWindows qualification, physical mobile or complete pathological matrix acceptance."
+    }
+  },
+  "windows_component": {
+    "result": "Narrow observed normal recovery of naturally stopped036 On106 to039 Provisioned/Listening108, registration107, worker12612/birth1796338218697. No manual HOST Task restart.",
+    "profile_status": "UNQUALIFIED: Windows Security firewall consent appeared before profile actions. No Allow/Deny/Cancel response, profile save, session creation or connection was performed.",
+    "cloud_stability_status": "UNQUALIFIED: strict collector first failed a COM index assumption. One in-memory Item1-only correction then refused host-cloud.json whole-byte hash drift. Source shows normal Enable ticket replacement, but no prior raw cloud object was retained to prove exact actual semantic stability. Neither failed strict gate was relaxed.",
+    "preservation_and_closure": "Original12 daemons/36 actors, catalog/default config and other stable key hashes preserved. Owned GUI exited0; Job empty before finally, all owned input/supervisor/capture/cleanup processes and Tasks retired. New039 HOST remained listening.",
+    "historical_failure": "Old036 worker naturally exited after policy_watch:error, runtime_serve:cancelled and relay_cleanup:ok. No historical cause is inferred."
+  },
+  "qualification_limits": [
+    "Not the full #1000 upgrade/pathological-recovery matrix or blanket platform acceptance.",
+    "No Windows profile regression, owner-PC first setup or installed qualification of later #1024/#1025 changes.",
+    "No captured typed HostInfo DTO or fine-grained pending-window observation; Linux connection proves the executed ordinary flow, actual native ADOPT and restored public sentinel.",
+    "No physical mobile/background-grace, wide terminal, resource peak or current040 release qualification.",
+    "First control and observer failures remain retained separately from later source-backed component conclusions."
+  ],
+  "private_audit": {
+    "availability": "Private local audit locators and content hashes, not public repository evidence links. Root independently checked these bytes and reviewed exact-source behavior.",
+    "root": "/Users/fes/Documents/Codex/2026-11-14/i-ha/work",
+    "receipts": [
+      {
+        "path": "remaining-three-20261203/linux-L2-039-preparation/L2-ACTUAL-RESULT.json",
+        "sha256": "dc34962d87464eb5040905d0c5ddd42c75cd909ca3356d921f2f8c7dc89e3944"
+      },
+      {
+        "path": "remaining-three-20261203/linux-039-one-connect-preparation/OFFLINE-POSTCLOSE-VALIDATION.json",
+        "sha256": "f242f54702ce1897a583e9d64a535e7b62d8ce49585574082100329292b3dccc"
+      },
+      {
+        "path": "release-039/windows039-gui-profile-controls/next-closed-stage/gui-activation-closed/actual-first-gui-launch/GUI039-CASE-FINAL.json",
+        "sha256": "1176abc39278e01b52ee3e7aa6c24ac60c2f00b1405b09f39b810568bdb3683f"
+      },
+      {
+        "path": "remaining-three-20261203/linux-039-profile-export-cycle-preparation/r2/FINAL-QUALIFICATION.json",
+        "sha256": "0d5d096650c827d3da543eb48d28079bd8890f8b09331e6dad51c05eac22eea5"
+      }
+    ]
+  }
+}

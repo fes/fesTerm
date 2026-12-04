@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "07904f08298e66b2321230de25eb01da2e0e5f15ef93881a7358505a64616b0c"} -->
+<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "5b078ca5770c5b72e9708eefd51f8dea7b63ff301c05d31f5fd58ffde337c26e"} -->
 # Desktop application shell and screens
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-The desktop shell owns the window composition root, singleton surfaces, and typed command routing between tabs and live sessions.
+It owns the desktop window composition root, singleton application surfaces, and typed command routing between tabs and live sessions.
 
 Canonical docs: [docs/gui-design.md](../../docs/gui-design.md), [docs/ui-state-narrative.md](../../docs/ui-state-narrative.md)
 
@@ -17,7 +17,7 @@ Use for: The app is opening, restoring a saved workspace, or switching tabs whil
 
 Evidence:
 - [`startup_workspace_replaces_the_default_local_session`](../../app/festerm/src/app.rs) — Saved workspaces replace the launcher default
-- [`default_configuration_starts_at_the_launcher`](../../app/festerm/src/app.rs) — New windows begin on the singleton Launcher
+- [`default_configuration_starts_at_the_launcher`](../../app/festerm/src/app.rs) — New windows start on the singleton Launcher
 
 Caveats:
 - Workspace restore is opt-in and drops stale saved workspaces when disabled

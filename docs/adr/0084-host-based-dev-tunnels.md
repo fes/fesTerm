@@ -778,10 +778,79 @@ native wire buffer is retired before capacity restoration, the blocking reader
 retains the slot until its buffers are gone, and encoded buffers drop before the
 last permit. No terminal history is truncated to satisfy a live queue budget.
 
+
+### HOST Compact32 recovery profile
+
+The optional, immutable `SnapshotRecoveryProfile::Compact32` is local admission
+policy on a shared `Budgets` domain and its snapshot permits. `Budgets::default`,
+`HostRuntime::new` and `HostUi::default` remain `Legacy8`. Explicit production
+HOST runtime, desktop and shared mobile constructors choose `Compact32` before
+any budget alias, worker or Files preparation. No live builder replaces a quota
+domain; foreground, account and background workers retain its shared counters.
+Independent domains remain independent, not a process-wide memory quota. The existing one-snapshot slot, native 8 MiB recovery input,
+256×128 live Resize limit, live queues, SYNC and deadlines do not increase.
+
+A Compact32 sender preserves the legacy byte representation when the raw
+snapshot fits 8 MiB. Its separate 512×128 recovered-model profile applies to both
+representations; a sparse wide snapshot does not need compression. Only raw size overflow selects the HOST-only envelope:
+`FF 01`, a little-endian u32 raw length, and exactly one zlib stream. The 8 MiB
+wire cap includes this six-byte header; the 32 MiB raw cap includes the semantics
+byte. Counted serialization and compression share cancellation and the original
+recovery deadline. Allocation, semantic, cancellation and I/O errors never cause
+another format, Attach, Ensure or native operation. No partial snapshot is sent.
+
+The compact snapshot profile admits at most 512×128 recovered cells, 8 MiB
+logical history, a separate 32 MiB observed history-storage envelope, and 64 MiB
+estimated total storage. The current 64 MiB declared history policy remains a
+declaration rather than an allocation. OSC 8 targets are at most 6,144 UTF-8
+bytes, titles retain the current 256-scalar bound, and parser/action and queue
+validation remain mandatory. These are refusal bounds, not truncation rules or
+an RSS quota. Preflight must pass before model allocation; its deserializer
+scratch drops before normal model decoding and recorded-capacity restoration.
+
+The decoder validates length before raw allocation, inflates in bounded chunks,
+and requires exact stream end, checksum, input consumption and output length.
+A fixed one-byte overflow probe consumes a pending trailer without growing the
+raw buffer. Trailing/concatenated streams, no progress and malformed input refuse
+before adoption. Reader checkpoints consult worker/account cancellation and the
+original deadline during preflight/model parsing; phase and completion fences
+cover validation/restoration. The existing actor retains its permit through
+actual unwind, including late work after owner drop. Wire/raw buffers retire
+before pending frontend adoption; no new thread manager is introduced.
+
+No control-version negotiation is added. An older client still handles fitting
+legacy snapshots; an unsupported compact snapshot fails with its existing
+bounded `InvalidData` before ADOPTED. With FF this is before model construction;
+with legacy bytes containing a sparse wide grid, its existing geometry validator
+refuses after bounded model construction. The pending native reservation is
+cancelled and the original writer survives. This generic old
+client failure is an accepted compatibility tradeoff, not typed Unsupported UX.
+New clients do not repair an old host's wide refusal by resizing before adoption.
+Initial failures have no immediate Attach/Ensure loop. A previously adopted
+mobile viewer retains its existing, separately fenced one-foreground-reattach
+opportunity on a later lifecycle event; this is not a global explicit-Retry-only
+policy.
+
+The [scoped native component](../../validation/dev-tunnels/host-compact-recovery-native-component.json)
+qualifies old-decoder cancellation and an actual same-generation 384×90 styled
+native handoff, with four retained logical lines under the unchanged 4 KiB native
+history policy, installed in an owned component frontend before ADOPT/Resize.
+The synthetic FF fixture's 512 KiB history envelope is separate. These components
+do not qualify production composition, GUI rendering, larger native history,
+rich frontend/GPU overlap, physical mobile memory/CPU or a release. Source codec
+and constructor tests cannot close #1013 alone.
+
 Version mismatch and unsupported capabilities produce clear refusal. Changed
 generation retires pending input, file reads, observation, selection and recovery
 bindings. Existing file/observation grants must not expand through host migration.
 Security-sensitive downgrade/fallback and automatic weaker ACLs are forbidden.
+
+Validation impact: GUI:HOST-03 and GUI:MOB-06. Constructor fixtures keep generic
+Legacy8 defaults and prove shared quotas survive Files preparation, account
+retirement and background aliases. Desktop/mobile frontend fixtures compare wide
+primary/alternate screens and ordered retained history at adoption before layout
+or outgoing Resize. Their bound streams remain UI components, distinct from the
+separately pinned native result and pending physical/rendered acceptance.
 
 ### 11. Migration and rollout
 

@@ -5513,6 +5513,14 @@ behavior, and does not close CP-19.
 
 ## JavaScript terminal program vertical slice (JSP-01)
 
+Deterministic supervisor tests cover final completion arriving across a worker
+exit, with malformed/truncated/missing frames, unsuccessful exits, foreign
+generation and deadline/disclosure controls. Existing confined-process fixtures
+also exercise stale input followed by live input and normal close. These are
+component checks; packaged confinement, GUI/native lifecycle and resource
+qualification below remain required. The observed CI close `Protocol` failure
+does not identify which rejection branch ran.
+
 | ID | Scenario | Evidence class | Current evidence / remaining acceptance |
 | --- | --- | --- | --- |
 | JSP-01 | Build with `javascript-program-dev`, open the palette, then choose **Start JavaScript Save Fixture (developer)**; commit once, close, and choose **Resume JavaScript Save Fixture (developer)**. For a digest-registered program, verify Settings defaults to save data denied, Allow save data is independent per digest, 4/8/12 KiB limits are exact, and Reveal plus Delete target only that namespace and refuse a live writer. Repeat Start while a save exists, Resume after moving the fixture's data aside, attempt a second concurrent writer, then exercise corrupt/future envelopes and a schema-1 save. Move/adopt a live tab across windows, close the source window, start five programs, close the last window and quit with several workers. Exercise ordinary checkpoint close, privacy cut with a full output queue, hostile input, portable unexpected-exit cleanup and a deliberately stalled local save. Confirm precise quota/existing/missing/busy/corrupt/future/migration/uncertain/unavailable/cleanup failures; stalled I/O keeps quit cancelled and the writer retained, never reporting successful cleanup. No paths/handles reach JS; migration is explicit and recoverable. | Automated desktop + native lifecycle + usability | Portable tests cover digest-bound Settings policy, exact quota refusal/deletion, strict framing, typed storage results, exact operation IDs, explicit mode params, load/commit runtime calls, atomic revisions, conflict/uncertain recovery, exclusive locks, schema policy, recoverable migration, shared four-program/512 MiB accounting, pre-spawn refusal, cross-window adoption, source-window survival, aggregate quit/reap, failure-after-cleanup ordering, an idle-runtime exit wake, storage reopen after release, stale-command/output suppression and privacy termination without checkpoint close. Real process crash/power loss, OS lock/suspend event timing, packaged confinement, real-filesystem stalls/durability, actual aggregate RSS/CPU measurements, keyboard/IME/paste, GUI/native visual/usability and platform lifecycle qualification remain required. |
@@ -8970,6 +8978,25 @@ history is absent, with no second Start or required repair click. Native
 qualification of that correction passed in the signed 0.17.36
 [component record](../validation/dev-tunnels/host-upgrade-0.17.36-components.json).
 
+The [public 0.17.39 component record](../validation/dev-tunnels/host-upgrade-0.17.39-components.json)
+adds a Linux automatic 035 On127 → 039 On129 upgrade and a separate ordinary
+provider connection to the same existing shell. The restored sentinel and shell
+PID 156654 matched; normal client Quit left all 15 pairs and HOST healthy.
+The original closed observer failed an incorrect unchanged-lease expectation;
+separate captured-data validation matches the released disconnect fence
+(revision 5/writer 3). The original failure remains retained. Windows normal
+stopped-036 recovery to 039 Listening108 was observed, but firewall consent
+prevented profile checks and whole-cloud-byte stability remained unqualified.
+These components do not qualify later #1024/#1025 Windows fixes, physical mobile,
+wide recovery or the complete #1000 matrix.
+
+A separate editor-only Off/On cycle then withdrew and restored that exact
+source in genuine provider inventory, preserving writer epoch 3 and all original
+actors. Both first Saves passed; normal Quit and owned cleanup passed. The record
+retains an earlier private-workspace fixture failure before any Save and a later
+PNG collector refusal separately from the native component proof. No fresh
+terminal I/O was sent in this cycle.
+
 ### Existing-profile publication after an On upgrade
 
 The signed Mac 0.17.37 automatic On upgrade preserved the original running
@@ -9006,6 +9033,116 @@ retained; this is not global cleanup. The first 037 Busy result remains a failur
 with no newly inferred inner cause. No new Windows client, complete 24-case
 matrix, #1013 wide-product or physical mobile UI qualification is supplied.
 The later #1014 mobile UI/main `b5db4f3a` is not the executed release source.
+
+
+### HOST compact wide recovery
+
+Status: production composition candidate; local constructor, shared-quota,
+frontend adapter and actual HostRuntime/native-PTY component checks pass. Fresh
+applicable CI, provider service and native GUI/resource qualification remain
+gates. The [pinned native component](../validation/dev-tunnels/host-compact-recovery-native-component.json)
+passed old-decoder cancellation and actual 384×90 native model handoff before
+ADOPT/Resize. This is not desktop GUI, physical mobile, RSS or release
+qualification (#1013).
+
+In a separately admitted disposable fixture, retain an existing 384×90 styled
+screen with modest history and public sentinels. Capture daemon/shell birth,
+logical/generation and writer identity before attachment. Require the recovered
+screen/history and exact same generation to reach the frontend before ADOPTED,
+then require confirmed native activation and public I/O. No early Resize,
+Create/Ensure, replacement shell, queue replay or history truncation can make a
+refusal pass. Keep existing live Resize/SYNC limits and measure the actual
+post-adoption size separately.
+
+The native component uses the existing local API and actual gated child PTY
+output for both styled screens and four retained short hard-broken lines under
+HOST Create's unchanged 4 KiB history policy. Actual native bincode stayed below
+8 MiB while HOST JSON exceeded it; the production compact encoding fit the wire
+cap. Same generation/grant, exact ticket, one writer transition, original local
+displacement/no replay, new I/O and normal owned cleanup passed. The synthetic
+old-decoder FF fixture's 512 KiB history envelope is separate. Static codec
+fixtures use exact independently verified immutable policy copies per connection;
+they do not qualify cross-connection policy-mutex contention or mutable-policy
+revocation, and production Busy is unchanged.
+
+A later pinned native case uses one actual HostRuntime Compact32 constructor:
+control and terminal both pass through serve_stream, the existing pinned inner
+SSH loopback owner proof and the real native PTY. Control retires after initial
+fixture creation before terminal attachment; the runtime and budget domain stay
+the same. The 384×90 full-screen/history, same-generation/grant/ticket, writer
+transition, displacement/no-replay, later allowed Resize and cleanup assertions
+passed again. This qualifies runtime role dispatch with the loopback fixture
+owner, not a provider-hosted service, the full desktop GUI, concurrent policy
+contention, larger history, CPU/RSS or physical mobile. The first adapter run's
+Malformed refusal before Create is retained: it incorrectly passed a cached
+runtime issuer into the protected permission-template constructor. The test-only
+template correction leaves issuer projection and production validation intact.
+An initial zero-selected portable run is also retained without qualification;
+the corrected explicit HOST feature graph selected the required tests.
+
+Fresh native runs then requalified the 4 KiB remote baseline and exercised
+512 KiB and 8 MiB public OS-local profile requests under the fixture's exact
+current owner policy, consent/revision and protected issuer. Existing child
+emit-frames output substantially filled the local histories: 524,000 charged
+bytes across 524 ordered lines, and 8,387,960 bytes across 7,834 lines. Full
+384×90 primary/alternate styles and retained history reached the component
+frontend before ADOPT/Resize, with the same identity/writer and cleanup checks.
+The 8 MiB history shape encoded to about 6.1 MB of native bincode under the
+unchanged 8 MiB native cap. These controlled short-line shapes do not qualify
+other history/content extremes, production desktop lifecycle/enrollment UI,
+provider service, GPU rendering, CPU/RSS or physical mobile. Exact sources,
+binaries and actual model encoding facts are separately pinned in the component
+record; earlier native results are not attributed to later fixture changes.
+First fixture compiler and assertion-style lint failures remain retained.
+
+The first fresh CI on source07387878 failed four unoptimized 8 MiB deadline
+checks: portable encoding on Linux/macOS, the Mac native case's prelaunch
+capacity check, and Linux's actual attachment. Those failures remain retained;
+4 KiB and 512 KiB native cases passed on both platforms. One isolated Mac
+release-profile 8 MiB case then passed with optimized test/helper/child and
+unchanged production 15-second deadlines. The capacity-only helper now has a
+separate finite 60-second test budget; the private synchronous codec proofs use
+the same finite capacity allowance with independently injected deadline/cancel
+checks. The existing native CI job uses a coherent
+optimized graph. Fresh CI for that adjustment is still required. About one-second
+samples observed a maximum combined RSS of 154,704 KiB across the exact owned
+test/helper/child identities; these are sampled observations, not true peaks,
+full process-tree CPU, an RSS quota or complete resource qualification.
+
+Explicit production constructors select Compact32 before quota aliases or Files
+preparation; generic defaults stay Legacy8. Validate the same one-snapshot and
+client counters across foreground, account and background workers, including
+late codec unwind after cancellation. Desktop/mobile adapter checks must install
+384-column primary/alternate contents and full ordered retained history before
+next layout or outgoing Resize. The earlier desktop fixture uses the production
+AppState budget with SessionController/HostSession, without SessionTab adoption
+or a rendered frame. A later desktop regression uses that production budget and
+an actual SessionTab: full 384-column primary/alternate contents, styles and
+ordered retained history are installed before peer-observed ADOPT. A headless
+TerminalView egui layout explicitly supplies the existing 256-column maximum;
+the model stays at 384 columns until Attached and the backend resize
+acknowledgement. This verifies owner adoption and layout ordering, not the full
+DesktopApp's option selection, native GPU/window rendering, FF fallback, larger
+native history or CPU/RSS. The mobile fixture polls an installed connection
+without showing terminal layout. Native GUI/layout, other history shapes and
+resource bounds, and physical mobile checks remain open; the unavailable physical device is not a
+waiver.
+
+Compare fitting sparse-wide legacy bytes and a styled compact fallback with the
+current client. The frozen older decoder must refuse both before ADOPTED: FF
+refuses before model construction, while fitting legacy bytes hit its existing
+geometry check after bounded model construction. Require pending-ticket
+retirement and continued original-writer I/O. Preserve the first refusal. Initial desktop/mobile snapshot failure must
+not immediately reattach. For an earlier adopted mobile viewer, separately test
+its existing one-foreground same-target retry on a later lifecycle event; do not
+label all reconnects explicit-only.
+
+Record actual wire/raw/capacity, old/new model, parser scratch and renderer/GPU
+peak overlap plus CPU/deadline/cancellation on release-like desktop and physical
+mobile. One permit is per shared budget domain; 64 MiB projected storage is not
+an RSS ceiling. Test slow peers, incompressible/malformed input, account/worker
+drop during decode and slot retention until actual unwind. No composition
+activation or platform acceptance follows from the host debug measurements.
 
 ### macOS development launch context (developer tooling)
 

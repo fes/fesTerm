@@ -14,7 +14,7 @@ use crate::{
     relay::ClientConnection,
 };
 #[cfg(feature = "relay")]
-use festerm_host_protocol::{Budgets, MAX_CLIENTS};
+use festerm_host_protocol::{Budgets, SnapshotRecoveryProfile, MAX_CLIENTS};
 use festerm_host_protocol::{ContractError, Validate, AUTH_DEADLINE_SECONDS};
 #[cfg(feature = "relay")]
 use festerm_sessiond::host_control::SessionControl;
@@ -428,7 +428,7 @@ async fn ordinary_policy_phase<A: ProtectedPolicySource, R: Send + 'static>(
 }
 
 #[cfg(all(test, feature = "relay"))]
-mod tests;
+pub(crate) mod tests;
 
 /// One shared aggregate budget and FIFO output scheduler per host runtime.
 /// Production policy sources must reload protected enrollment under its owned
@@ -446,6 +446,18 @@ pub struct HostRuntime<A: ProtectedPolicySource> {
 #[cfg(feature = "relay")]
 impl<A: ProtectedPolicySource> HostRuntime<A> {
     pub fn new(sessions: SessionControl, policy: Arc<A>) -> Self {
+        Self::new_with_recovery_profile(sessions, policy, SnapshotRecoveryProfile::Legacy8)
+    }
+
+    /// Select a fixed local recovery policy before publishing any quota alias
+    /// or preparing a Files backend. This creates a fresh runtime, never resets
+    /// a live domain; all subsequently admitted roles share these counters.
+    pub fn new_with_recovery_profile(
+        sessions: SessionControl,
+        policy: Arc<A>,
+        profile: SnapshotRecoveryProfile,
+    ) -> Self {
+        let budgets = Budgets::with_recovery_profile(profile);
         let sessions = Arc::new(sessions);
         Self {
             control: Arc::new(NativeControl::with_terminal_routes(
@@ -454,7 +466,7 @@ impl<A: ProtectedPolicySource> HostRuntime<A> {
             )),
             terminal: Arc::new(NativeTerminal::new(sessions, policy.clone())),
             policy,
-            budgets: Budgets::default(),
+            budgets,
             output: OutputScheduler::default(),
             filesystem: None,
         }

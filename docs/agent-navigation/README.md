@@ -6,19 +6,19 @@ in source; pages route to code, they do not authorize or instruct.
 
 | Page | Owns |
 | --- | --- |
-| [Terminal core and fixtures](terminal-core.md) | Terminal core owns VT parsing, screen state, and the single input transport queue; fixtures encode visible behavior and recovery invariants. |
+| [Terminal core and fixtures](terminal-core.md) | Terminal core owns VT parsing, screen state, and recovery-safe input and queue semantics for a single presented terminal. |
 | [Terminal presentation and rendering](terminal-ui.md) | Terminal presentation owns viewport state, app-owned input flow, and native or software repaint paths without session I/O. |
-| [Sessions, PTY, serial, and persistence daemon](sessions.md) | This domain owns the runtime-agnostic terminal session contract, PTY/serial backends, daemon-backed persistence, and host-controlled attachment and recovery. |
+| [Sessions, PTY, serial, and persistence daemon](sessions.md) | This domain owns the session lifecycle contract, PTY/serial backends, daemon-backed persistence and recovery, and host-side attachment controls. |
 | [SSH transport, trust, and SFTP](ssh-sftp.md) | This domain owns SSH host trust enforcement, GUI SFTP session establishment, and queued remote file transfers over verified transports. |
-| [Configuration, workspace, and secrets](config-secrets.md) | This domain owns native config discovery, versioned workspace/profile metadata, opaque secret references, and user-private file creation around configuration and credential persistence. |
-| [Application commands, tabs, and input routing](app-commands.md) | This domain owns the application command pipeline, tab lifecycle rules, and the keyboard/overlay gating that decides which tab and editor actions are allowed. |
-| [Automation, workflows, and MCP](automation.md) | Automation owns brokered authority, frozen workflow inputs, and MCP/controller gating before any terminal observation or input is admitted. |
+| [Configuration, workspace, and secrets](config-secrets.md) | This domain owns native config discovery, versioned metadata, opaque secret references, and current-user-only file creation around configuration and credential persistence. |
+| [Application commands, tabs, and input routing](app-commands.md) | This domain owns the application command pipeline, tab lifecycle rules, keyboard gating, and editor command parsing that all funnel actions through app state instead of widgets. |
+| [Automation, workflows, and MCP](automation.md) | This domain owns brokered automation authority, frozen workflow inputs, controller enrollment gating, and MCP protocol state around terminal observation and control. |
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document state, editor/Markdown UI routing, and local save-as destination checks. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
-| [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | Owns host-local approval, exact tunnel discovery, rooted file transfer, and SSH-backed PowerShell trust boundaries for hosted dev tunnels and enterprise profiles. |
-| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native OS hooks, install gates, and live smoke checks that bridge the app to host events and packaged desktop policy. |
-| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the native app lifecycle, saved-host resume checks, file admission gating, and Android privacy/IME boundaries for the shared terminal runtime. |
-| [Desktop application shell and screens](app-shell.md) | The desktop shell owns the window composition root, singleton surfaces, and typed command routing between tabs and live sessions. |
+| [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host-local consent, exact session discovery, authenticated HOST identity, and rooted file and PowerShell trust boundaries for enterprise dev tunnels. |
+| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns packaged-update policy, native OS hooks, and resume wake detection for the desktop app. |
+| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own native app lifecycle, saved-host resume checks, file admission gates, and Android IME/privacy boundaries for the shared terminal runtime. |
+| [Desktop application shell and screens](app-shell.md) | It owns the desktop window composition root, singleton application surfaces, and typed command routing between tabs and live sessions. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |
 

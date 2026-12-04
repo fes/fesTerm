@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 mod client;
 #[cfg(feature = "relay")]
 pub(crate) mod native;
+mod snapshot;
 pub use client::TerminalHandle;
 #[cfg(test)]
 #[path = "host_terminal_tests.rs"]
@@ -287,6 +288,23 @@ pub async fn establish<S: AsyncRead + AsyncWrite + Unpin>(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn establish_diagnostic<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: S,
+    permit: ConnectionPermit,
+    binding: Binding,
+    operation: OperationId,
+    target: HostTarget,
+    attachment: AttachmentId,
+    takeover: bool,
+    cancel: &CancellationToken,
+) -> Result<PendingTerminal<S>, (crate::host_client::AttachStage, Error)> {
+    establish_guarded(
+        stream, permit, binding, operation, target, attachment, takeover, cancel, None,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn establish_guarded<S: AsyncRead + AsyncWrite + Unpin>(
     mut stream: S,
     permit: ConnectionPermit,
     binding: Binding,
@@ -295,6 +313,7 @@ pub(crate) async fn establish_diagnostic<S: AsyncRead + AsyncWrite + Unpin>(
     attachment: AttachmentId,
     takeover: bool,
     cancel: &CancellationToken,
+    owner_cancel: Option<&CancellationToken>,
 ) -> Result<PendingTerminal<S>, (crate::host_client::AttachStage, Error)> {
     let request = Envelope::new(
         binding.host().clone(),
@@ -306,6 +325,13 @@ pub(crate) async fn establish_diagnostic<S: AsyncRead + AsyncWrite + Unpin>(
         },
     );
     let mut stage = crate::host_client::AttachStage::Capabilities;
+    let deadline = std::time::Instant::now() + DEADLINE;
+    let cancelled = || {
+        if owner_cancel.is_some_and(CancellationToken::is_cancelled) {
+            cancel.cancel();
+        }
+        cancel.is_cancelled()
+    };
     let work = async {
         let hello = Envelope::new(
             binding.host().clone(),
@@ -327,7 +353,7 @@ pub(crate) async fn establish_diagnostic<S: AsyncRead + AsyncWrite + Unpin>(
         drop(frame);
         stage = crate::host_client::AttachStage::Snapshot;
         write_contract(&mut stream, &permit, HOST_REQUEST, &request).await?;
-        let mut frame = read_frame(&mut stream, &permit, false).await?;
+        let frame = read_frame(&mut stream, &permit, false).await?;
         if frame.kind == HOST_REPLY {
             let reply: Envelope<Response> = festerm_host_protocol::decode(&frame.bytes)?;
             reply.validate_for(&request)?;
@@ -339,27 +365,23 @@ pub(crate) async fn establish_diagnostic<S: AsyncRead + AsyncWrite + Unpin>(
         if frame.kind != SNAPSHOT {
             return Err(festerm_host_protocol::ContractError::Malformed.into());
         }
-        let snapshot = crate::protocol::decode_snapshot_with_history_limit(
-            &frame.bytes,
-            HOST_DECLARED_HISTORY_LIMIT,
-        )?;
+        let guard = snapshot::Guard::new(deadline, &cancelled);
+        let (snapshot, snapshot_permit) =
+            snapshot::decode_owned(frame, &guard).map_err(snapshot::Failure::client_error)?;
         Ok(PendingTerminal {
             stream,
             permit,
             binding,
             request,
             snapshot: Some(snapshot),
-            snapshot_permit: frame
-                .snapshot
-                .take()
-                .ok_or(festerm_host_protocol::ContractError::Denied)?,
+            snapshot_permit,
             capabilities,
         })
     };
     let result = tokio::select! {
         biased;
         _ = cancel.cancelled() => Err(Error::Cancelled),
-        result = tokio::time::timeout(DEADLINE, work) => result.unwrap_or(Err(Error::Deadline)),
+        result = tokio::time::timeout_at(deadline.into(), work) => result.unwrap_or(Err(Error::Deadline)),
     };
     result.map_err(|error| (stage, error))
 }

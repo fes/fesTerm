@@ -32,7 +32,12 @@ pub struct NativeTerminal<A: ProtectedPolicySource> {
     policy: Arc<A>,
     #[cfg(all(test, unix))]
     committed_read_observer: Option<Arc<dyn Fn(CommittedReadStage) + Send + std::marker::Sync>>,
+    #[cfg(all(test, unix))]
+    snapshot_encoder: Option<Arc<TestSnapshotEncoder>>,
 }
+
+#[cfg(all(test, unix))]
+type TestSnapshotEncoder = dyn Fn(&Terminal) -> std::io::Result<Vec<u8>> + Send + std::marker::Sync;
 
 #[cfg(all(test, unix))]
 #[derive(Clone, Copy)]
@@ -48,7 +53,18 @@ impl<A: ProtectedPolicySource> NativeTerminal<A> {
             policy,
             #[cfg(all(test, unix))]
             committed_read_observer: None,
+            #[cfg(all(test, unix))]
+            snapshot_encoder: None,
         }
+    }
+
+    #[cfg(all(test, unix))]
+    pub(super) fn with_snapshot_encoder(
+        mut self,
+        encoder: impl Fn(&Terminal) -> std::io::Result<Vec<u8>> + Send + std::marker::Sync + 'static,
+    ) -> Self {
+        self.snapshot_encoder = Some(Arc::new(encoder));
+        self
     }
 
     #[cfg(all(test, unix))]
@@ -78,7 +94,37 @@ struct PreparedSnapshot {
     _permit: Arc<festerm_host_protocol::SnapshotPermit>,
 }
 impl RecoveredSnapshot {
+    #[cfg(test)]
     fn prepare(self) -> Result<PreparedSnapshot, Error> {
+        self.prepare_guarded(Instant::now() + DEADLINE, &|| false)
+    }
+
+    fn prepare_guarded(
+        self,
+        deadline: Instant,
+        cancelled: &(dyn Fn() -> bool + std::marker::Sync),
+    ) -> Result<PreparedSnapshot, Error> {
+        let profile = self.permit.recovery_profile();
+        let guard = snapshot::Guard::new(deadline, cancelled);
+        self.prepare_with(|terminal| {
+            snapshot::encode(terminal, profile, &guard).map_err(snapshot::Failure::sender_error)
+        })
+    }
+
+    #[cfg(all(test, unix))]
+    fn prepare_using(
+        self,
+        encode: impl FnOnce(&Terminal) -> std::io::Result<Vec<u8>>,
+    ) -> Result<PreparedSnapshot, Error> {
+        self.prepare_with(|terminal| {
+            encode(terminal).map_err(|_| Error::Refused(Refusal::Incompatible))
+        })
+    }
+
+    fn prepare_with(
+        self,
+        encode: impl FnOnce(&Terminal) -> Result<Vec<u8>, Error>,
+    ) -> Result<PreparedSnapshot, Error> {
         let size = TerminalSize::with_pixels(
             self.terminal.dimensions().columns() as u16,
             self.terminal.dimensions().rows() as u16,
@@ -89,8 +135,10 @@ impl RecoveredSnapshot {
         if self.terminal.scrollback_stats().limit_bytes() > HOST_DECLARED_HISTORY_LIMIT {
             return Err(Error::Refused(Refusal::Incompatible));
         }
-        let bytes = encode_snapshot_bounded(&self.terminal, HOST_SNAPSHOT_LIMIT)
-            .map_err(|_| Error::Refused(Refusal::Incompatible))?;
+        let bytes = encode(&self.terminal)?;
+        if bytes.len() > HOST_SNAPSHOT_LIMIT {
+            return Err(Error::Refused(Refusal::Incompatible));
+        }
         drop(self.terminal);
         Ok(PreparedSnapshot {
             bytes,
@@ -274,10 +322,18 @@ impl<A: ProtectedPolicySource> Worker<A> {
         &self,
         action: impl FnOnce() -> Result<T, ControlError>,
     ) -> Result<T, ControlError> {
+        self.action_until(Instant::now() + DEADLINE, action)
+    }
+
+    fn action_until<T>(
+        &self,
+        deadline: Instant,
+        action: impl FnOnce() -> Result<T, ControlError>,
+    ) -> Result<T, ControlError> {
         let sessions = &self.backend.sessions;
         let mut action = Some(action);
         retry_before_effect(
-            Instant::now() + DEADLINE,
+            deadline,
             || self.admission.cancelled(),
             |attempted| {
                 let apply = || {
@@ -301,8 +357,11 @@ impl<A: ProtectedPolicySource> Worker<A> {
         )
     }
 
-    fn recovery(&mut self) -> Result<Option<Result<PreparedSnapshot, Error>>, ControlError> {
-        let (terminal, lifecycle) = self.action(|| {
+    fn recovery(
+        &mut self,
+        deadline: Instant,
+    ) -> Result<Option<Result<PreparedSnapshot, Error>>, ControlError> {
+        let (terminal, lifecycle) = self.action_until(deadline, || {
             Ok((
                 self.pending.session.take_recovered_terminal_deferred(),
                 self.pending.session.lifecycle(),
@@ -314,8 +373,15 @@ impl<A: ProtectedPolicySource> Worker<A> {
         let permit = self.snapshot_permit.take().ok_or(ControlError::Storage)?;
         // CPU work stays on this already-admitted blocking actor, with no
         // installation/policy/journal lease held over serialization.
-        let prepared = RecoveredSnapshot { terminal, permit }.prepare();
-        self.action(|| Ok(()))?;
+        let recovered = RecoveredSnapshot { terminal, permit };
+        #[cfg(all(test, unix))]
+        let prepared = match self.backend.snapshot_encoder.as_ref() {
+            Some(encode) => recovered.prepare_using(|terminal| encode(terminal)),
+            None => recovered.prepare_guarded(deadline, &|| self.admission.cancelled()),
+        };
+        #[cfg(not(all(test, unix)))]
+        let prepared = recovered.prepare_guarded(deadline, &|| self.admission.cancelled());
+        self.action_until(deadline, || Ok(()))?;
         Ok(Some(prepared))
     }
 
@@ -911,7 +977,12 @@ async fn serve_inner<S: AsyncRead + AsyncWrite + Unpin, A: ProtectedPolicySource
         let recovery = async {
             loop {
                 let notified = wake.notified();
-                if let Some(prepared) = call(&jobs, Worker::recovery).await? { break prepared; }
+                let result = tokio::select! {
+                    biased;
+                    _ = stream.read_u8() => return Err(Error::Closed),
+                    result = tokio::time::timeout_at(deadline, call(&jobs, move |worker| worker.recovery(deadline.into_std()))) => result.map_err(|_| Error::Deadline)?,
+                };
+                if let Some(prepared) = result? { break prepared; }
                 tokio::select! {
                     biased;
                     _ = stream.read_u8() => return Err(Error::Closed),
@@ -929,12 +1000,16 @@ async fn serve_inner<S: AsyncRead + AsyncWrite + Unpin, A: ProtectedPolicySource
                 };
                 // No SNAPSHOT byte yet. Transport errors after write begins
                 // below close only; never append a reply to a partial frame.
-                refused(&mut stream, &request, reason).await?;
+                tokio::time::timeout_at(deadline, refused(&mut stream, &request, reason))
+                    .await
+                    .map_err(|_| Error::Deadline)??;
                 return Err(error);
             }
         };
         let size = prepared.size;
-        write(&mut stream, SNAPSHOT, &prepared.bytes).await?;
+        tokio::time::timeout_at(deadline, write(&mut stream, SNAPSHOT, &prepared.bytes))
+            .await
+            .map_err(|_| Error::Deadline)??;
         drop(prepared); // bytes first, then the transaction permit
         let frame = tokio::time::timeout_at(deadline, read_frame(&mut stream, &permit, true))
             .await

@@ -1319,7 +1319,8 @@ impl Terminal {
                 dimensions.columns()
             )));
         }
-        if self.title.len() > 256 || self.title.chars().any(char::is_control) {
+        // OSC title admission is bounded in Unicode scalars, not UTF-8 bytes.
+        if self.title.chars().take(257).count() > 256 || self.title.chars().any(char::is_control) {
             return Err(TerminalError::invalid_snapshot(
                 "terminal stores an invalid OSC title",
             ));

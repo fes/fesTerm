@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "status": "scoped-native-component-passed",
+  "date": "2026-12-03",
+  "aggregate_evidence_sha256": "03e0d76a230b7be4be5c900323455ea3dfbdd174b0876f0f1515d710054adc69",
+  "scope": "First three cases precede production composition; later cases exercise actual Compact32 HostRuntime authenticated loopback dispatch and native PTY recovery. Public OS-local profile cases cover substantially filled512KiB and8MiB histories in controlled short-line shapes. Not provider service, desktop GUI/GPU, physical mobile, RSS or release qualification.",
+  "cases": [
+    {
+      "case": "old-decoder FF refusal",
+      "binary_sha256": "e61affdde03e0611a4c9f0c9d3cd2c62f84039cfa735b0b8cb9e1c12055fc6bf",
+      "test_source_sha256": "68f740f9f78c37e89c2de635c918e83536c5bc88ece7a6e33404989937706695",
+      "raw_sha256": "51631bc38ca6f1f3dcef003705c7eed393c00fbbf0025baf825a9c332548ca9e",
+      "result": "1 passed; synthetic styled 384-column/512KiB-history model, production encoder, real pending reservation cancelled; original writer continues."
+    },
+    {
+      "case": "old-decoder sparse-wide refusal",
+      "binary_sha256": "e61affdde03e0611a4c9f0c9d3cd2c62f84039cfa735b0b8cb9e1c12055fc6bf",
+      "test_source_sha256": "68f740f9f78c37e89c2de635c918e83536c5bc88ece7a6e33404989937706695",
+      "raw_sha256": "880fd7ec3f3a62b3aefce07b05d6eb4f98a895562cf55b983558192baa696aba",
+      "result": "1 passed; synthetic sparse 384x2 unchanged legacy bytes, real reservation cancelled on old geometry refusal; original writer continues."
+    },
+    {
+      "case": "actual 384x90 native handoff",
+      "binary_sha256": "aef60f595caa0dc12d51568352a789e01837b2ffc2dab7f304089a8022b4265b",
+      "test_source_sha256": "31b65d89e62aca7b64acfa12291a9b7ae3c40b18f4bf986b0d6e4af474438617",
+      "raw_sha256": "24fc504be08ee7884fcdf64eb90295c61d6065f45a4c346e02707cfc1de2f746",
+      "result": "1 passed; actual child PTY output, both styled screens and full ordered retained history installed in owned component frontend before ADOPT/Resize; same native PID/generation/grant, exact ticket, one writer transition, old local displacement/no replay, fresh I/O and later allowed 120x40 Resize."
+    },
+    {
+      "case": "actual HostRuntime authenticated-loopback 384x90 native handoff",
+      "binary_sha256": "9fb0fbd3b4e716a92e6ecf46c58e445e2630738f0acb2b3f1f84e89f5508e2d7",
+      "test_source_sha256": "afc2b27f459bc9cb1399ebe78c179c82e807fac41ac17adaa9efd40302b5804a",
+      "adapter_source_sha256": "13001ab4d16bea147b384bb15ad42cf6a20cca60e2b578d661e4fac187676f00",
+      "runtime_source_sha256": "701f189b35835ad6033c05f4e1ae3a2a4061fa7e20b6dcd064eac2f3236b7acf",
+      "raw_sha256": "d6459f2e8a3f2b7351d745d80d30c9f282ced91653475eecf769e2d5393681db",
+      "result_receipt_sha256": "1e2b3b3a037b766bb69bbc23cae1caa1c4fc85b43e80be01711226f60fe85611",
+      "result": "1 passed; same actual HostRuntime::new_with_recovery_profile Compact32 serves authenticated control then terminal through serve_stream. Existing pinned inner-SSH loopback fixture owner proof and actual native child PTY; full 384x90 screens/styles/ordered4KiB-policy history before ADOPT/Resize, exact ticket/one writer transition/same PID-generation-grant, old local displacement/no replay/new I/O/later120x40 Resize and owned cleanup. Control retires before terminal; no provider service or concurrent policy-contention qualification."
+    },
+    {
+      "case": "fresh remote4KiB baseline",
+      "binary_sha256": "b64c95abf7f2b67dc585e632dfd5587ca1ef45ed6f257fde64428e79aebc9348",
+      "test_source_sha256": "e09c4f68d935c68e30154059adb1aed87109426516096203175dd1bb5d55b9e9",
+      "adapter_source_sha256": "0286048f9e1644f410092cd3db27f7436bd368f822b1c8c8e9baf15987c9e835",
+      "raw_sha256": "5c5d18d100abf9c85025d4d1e1b44cdaa8e25c7dd028a0fc5a1b9e0e3624b6d9",
+      "result_receipt_sha256": "cd3f154d212abf5dc22f6f3354a58d9f5701a65d489a743ef8b7f667010f14e8",
+      "history": {
+        "configured_bytes": 4096,
+        "retained_charged_bytes": 3648,
+        "logical_lines": 4,
+        "physical_rows": 4
+      },
+      "actual_presented_model": {
+        "native_bincode_with_prelude_bytes": 2700193,
+        "HOST_JSON_with_semantics_bytes": 14391232,
+        "compact_wire_bytes": 153949,
+        "estimated_storage_bytes": 12189120
+      },
+      "result": "1 passed; actual child output, full384x90 primary/alternate styles and ordered retained history before ADOPT/Resize; same PID/generation/grant, exact pending ticket, writer+1, old local displacement/no replay, fresh I/O, later120x40 Resize, normal owned root/helper closure and original actors preserved."
+    },
+    {
+      "case": "public OS-local512KiB profile history",
+      "binary_sha256": "b64c95abf7f2b67dc585e632dfd5587ca1ef45ed6f257fde64428e79aebc9348",
+      "test_source_sha256": "e09c4f68d935c68e30154059adb1aed87109426516096203175dd1bb5d55b9e9",
+      "adapter_source_sha256": "0286048f9e1644f410092cd3db27f7436bd368f822b1c8c8e9baf15987c9e835",
+      "raw_sha256": "421bc4ad1fc97b3f1f33cb75e8d18f79e3a0ac3eb6d66746f566c89c1b97cdc0",
+      "result_receipt_sha256": "e525cf7f689d8db4279ada4c106570be0f706bfe3ab8b4c97d3f3090a5a3ff1a",
+      "history": {
+        "configured_bytes": 524288,
+        "retained_charged_bytes": 524000,
+        "logical_lines": 524,
+        "physical_rows": 524
+      },
+      "actual_presented_model": {
+        "native_bincode_with_prelude_bytes": 2913001,
+        "HOST_JSON_with_semantics_bytes": 15224868,
+        "compact_wire_bytes": 170731,
+        "estimated_storage_bytes": 13500416
+      },
+      "result": "1 passed; actual child output, full384x90 primary/alternate styles and ordered retained history before ADOPT/Resize; same PID/generation/grant, exact pending ticket, writer+1, old local displacement/no replay, fresh I/O, later120x40 Resize, normal owned root/helper closure and original actors preserved."
+    },
+    {
+      "case": "public OS-local8MiB profile history",
+      "binary_sha256": "873e0bf7b2e9884e1390184f01f47dd5d432b1ce2047614d426449bb3a3be438",
+      "test_source_sha256": "2dc13cd7d8061e83dd1b2013f1bae215df4d771ebfd6104ae1ef5e4e6606d016",
+      "adapter_source_sha256": "5220d3c1e3acac3fd6bfea1efe06b3c24ea0389a920d1bf40b45265e48a718e4",
+      "raw_sha256": "94a27471dba0b89eb0f241cfb2e780314eb2513ac142e9fdb8f78324905df191",
+      "result_receipt_sha256": "615258634cbfc006625833e5ec21800a166e22d670c7a2107ae17b64bc85675a",
+      "history": {
+        "configured_bytes": 8388608,
+        "retained_charged_bytes": 8387960,
+        "logical_lines": 7834,
+        "physical_rows": 7834
+      },
+      "actual_presented_model": {
+        "native_bincode_with_prelude_bytes": 6104231,
+        "HOST_JSON_with_semantics_bytes": 27841978,
+        "compact_wire_bytes": 409298,
+        "estimated_storage_bytes": 33331696
+      },
+      "result": "1 passed; actual child output, full384x90 primary/alternate styles and ordered retained history before ADOPT/Resize; same PID/generation/grant, exact pending ticket, writer+1, old local displacement/no replay, fresh I/O, later120x40 Resize, normal owned root/helper closure and original actors preserved."
+    },
+    {
+      "case": "optimized actual HostRuntime public OS-local8MiB profile history",
+      "source_head": "07387878f8cc886867e647def85b5cd12bbd8a72",
+      "build_profile": "release; test/helper/child all optimized",
+      "binary_sha256": "7e831b393ff99b253b842fa75dca8e6689f64829ed44647dd912217673ac2a08",
+      "test_source_sha256": "2dc13cd7d8061e83dd1b2013f1bae215df4d771ebfd6104ae1ef5e4e6606d016",
+      "adapter_source_sha256": "5220d3c1e3acac3fd6bfea1efe06b3c24ea0389a920d1bf40b45265e48a718e4",
+      "helper_sha256": "908401ad16648fd4cf75d5d44cb28a5bee7208c1d0e18b2fedde6c4207009436",
+      "child_sha256": "3540ccb500261c431c570d2219fd49eb0692e9ba0e6e3c6028ae6142cd70bc90",
+      "raw_sha256": "d60bbcc561683845f775db3938e8977c2c2f532bad6cfd5c99642bc18129c29e",
+      "result_receipt_sha256": "0d08b1b1c9362e8e0f16750b68c410b0ce50a4e27009ce8692a0fe5c82a82e39",
+      "result": "1 passed;16.25s whole test/16.735s outer. Same full384x90 screens/styles/7834orderedlines/8387960chargedhistory beforeADOPT, identity/grant/ticket/writer+1/noReplay/I/O/120Resize and owned closure; production15s deadlines unchanged. One Mac component result, not a cross-platform latency guarantee.",
+      "sampled_resources": {
+        "samples": 17,
+        "interval_seconds_approximate": 1,
+        "test_max_rss_kib": 113456,
+        "native_helper_max_rss_kib": 39280,
+        "pty_child_max_rss_kib": 1968,
+        "maximum_same_sample_sum_rss_kib": 154704,
+        "last_sampled_cpu_seconds": {
+          "test": 11.41,
+          "native_helper": 0.23,
+          "pty_child": 0.05
+        },
+        "scope": "Exact owned PID/parent/birth/path observations; sampled maxima/last CPU, not OS high-water, fulltreeCPU, RSSquota or GUI/GPU/physical qualification."
+      }
+    }
+  ],
+  "actual_native_history": {
+    "configured_bytes": 4096,
+    "retained_charged_bytes": 3648,
+    "retained_logical_lines": 4,
+    "retained_physical_rows": 4,
+    "qualification": "Short hard-broken child lines under unchanged native HOST Create policy; not native512KiB/8MiB history coverage."
+  },
+  "actual_presented_model_resources": {
+    "native_bincode_with_prelude_bytes": 2700193,
+    "HOST_JSON_with_semantics_bytes": 14391232,
+    "production_encoded_compact_bytes": 153949,
+    "estimated_storage_bytes": 12189120,
+    "qualification": "Encoding facts from actual presented model; not raw network capture or RSS quota."
+  },
+  "helper_sha256": "5e6c66a1d3cd81c9d9271507580983e1cbf093eadcd762f4199431e9b055c351",
+  "child_sha256": "116e9422d8ff66e3991e0cdc7ececbc47e33129fb1ced600aecca14546157d47",
+  "cleanup": "Each owned root/PID absent, all pre-existing actors preserved by PID/birth/path, no new actors/roots, qualified lease removed.",
+  "retained_initial_failures": [
+    {
+      "raw_sha256": "5b3da292edb10e92458ea48bfeedd9d97dc89695880ed9d5120aa0f4330c0bc6",
+      "scope": "Pre-codec shared test-policy mutex Busy; static per-route exact policy copies isolate codec fixture, not production Busy/revocation qualification."
+    },
+    {
+      "raw_sha256": "58b05542f885030d669f8d408ae2a46f8d8612ec345a8c476ab00d6be5cbccab",
+      "scope": "Pre-HOST local resize wait; absent-vs-zero pixel equality fixed in fixture, original raw had no acknowledgement observation."
+    },
+    {
+      "raw_sha256": "d3b15db15caec5957df7a99c789ab45a551ebdfb0d97d46ab7c187adf10cc557",
+      "scope": "Pre-HOST retained history zero; long wrapped line replaced with short hard-broken fixture output at unchanged4KiB policy."
+    },
+    {
+      "raw_sha256": "0bbd4b53d7f81c4ec7cfcf9fc6d13d3d4a9db336e824c4cb3ad058f52e499620",
+      "scope": "First actual-runtime adapter run refused before Create: projected cached issuance epoch was passed to the permission-template constructor. Test-only clone removes only that cached advertisement; real runtime projects its current backend issuer. Production validator/auth checks unchanged; exact portable regression passes."
+    },
+    {
+      "raw_sha256": "1368a2dad669c16726eb87a11786bd46b9ac921b6d9821575cba3b9e349a5de9",
+      "scope": "Initial portable selector ran under a default feature graph and selected zero tests; stopped and not qualified. Explicit host-routing/files-transfer graph compiled the ignored fixture and selected actual1 portable tests."
+    },
+    {
+      "raw_sha256": "9a887f770992da2ef723d9c9144c47f8491254dc7b0b58c7bdd3ee081b68adab",
+      "scope": "First local-history fixture compileE0308 compared Result policy accessor to Option. Corrected only test handling; raw compile failure retained."
+    },
+    {
+      "raw_sha256": "e21caae3d76f45f74302e078ff6f97d264111dcaa35746a65eb26557f0daecae",
+      "scope": "First8MiB portable shape passed; strict int_plus_one rejected an explicit raw cap assertion style. Equivalent comparison fixed, exact portable and strict passed; no cap relaxation."
+    },
+    {
+      "ci_run": 47178102553,
+      "job": 144509467360,
+      "decoded_log_sha256": "c6e0c37809cd43c9f5171ef349c16b3be8c3972f7ee7a6008598fd678679ab9f",
+      "scope": "Linux workspace portable8MiB capacity proof hit fresh15s testencoder guard. Original073CI remains failed; no retry or production deadline increase."
+    },
+    {
+      "ci_run": 47178102553,
+      "job": 144509467377,
+      "decoded_log_sha256": "e301126012bffabbce4ff5adbb49aa3cf77e7325c3b2f1a2bc5e1fa51090167b",
+      "scope": "Mac workspace portable8MiB capacity proof hit fresh15s testencoder guard. Original073CI remains failed; no retry or production deadline increase."
+    },
+    {
+      "ci_run": 47178102553,
+      "job": 144509467411,
+      "decoded_log_sha256": "d127a15befffc2332b47d7df36f05ccbaa51abd503026ede9bfda4cda20d6b34",
+      "scope": "Mac native8MiB case stopped at capacity helper before native creation; encoder testguard expired. Original073CI remains failed; no retry or production deadline increase."
+    },
+    {
+      "ci_run": 47178102553,
+      "job": 144509467435,
+      "decoded_log_sha256": "ce6e358157d18fabb168f319e9cc96d91f89432b0727ef6eba2a7d5193c937ed",
+      "scope": "Linux native8MiB actualcase completed both capacity checks, then real attach returnedDeadline before ADOPT; exact sender/client CPU phase not established by rawlog. Original073CI remains failed; no retry or production deadline increase."
+    },
+    {
+      "ci_run": 47196602211,
+      "job": 144576352879,
+      "decoded_log_sha256": "9595e984a05e4f656c44cf68e6006a1a67798da4cb7fd7df8381b11e7d9589ca",
+      "scope": "First040 Linux workspace failed the private synchronous rich384 codec proof at its15s testcheckpoint;6542other tests passed. Test-only capacity allowance is now60s; injected deadline/cancel proofs and production15s remain unchanged. Fresh corrected-head CI required; ca8IPA remains unuploaded."
+    }
+  ],
+  "remaining": [
+    "Fresh applicable CI and full host-setup controller/provider service qualification",
+    "Actual desktop GUI and mobile rendering/layout",
+    "Full peak CPU/RSS/old-new-model/GPU overlap across platforms; one optimized component sampled observation does not close these gates",
+    "Physical mobile unavailable; no acceptance waiver",
+    "Full #1013 and combined-release acceptance"
+  ],
+  "aggregate_evidence_scope": "Original three-case aggregate only; later actual-runtime and local-history cases each retain their own pinned result receipt.",
+  "helper_pins_scope": "Common helper/child pins apply to the first seven cases; the optimized case records its rebuilt helpers separately."
+}

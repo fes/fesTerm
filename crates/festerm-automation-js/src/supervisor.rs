@@ -656,11 +656,11 @@ pub(crate) fn reap_worker(child: &mut Child) -> Result<(), Error> {
     result
 }
 
-fn poll_worker_output(
+pub(crate) fn poll_worker_output<T: serde::de::DeserializeOwned>(
     decoder: &mut Decoder,
     output: &mut impl std::io::Read,
-    poll_exit: impl FnOnce() -> std::io::Result<bool>,
-) -> Result<(Option<WorkerMessage>, bool), Error> {
+    poll_exit: impl FnOnce() -> Result<bool, Error>,
+) -> Result<(Option<T>, bool), Error> {
     // A worker can write its final frame and exit after an empty read.
     let exited = poll_exit()?;
     let message = decoder.read(output)?;
@@ -785,7 +785,7 @@ fn supervise(
                 }
             }
             let (message, child_exited) = poll_worker_output(&mut decoder, &mut output, || {
-                child.try_wait().map(|status| status.is_some())
+                Ok(child.try_wait()?.is_some())
             })?;
             if let Some(message) = message {
                 match message {
@@ -899,7 +899,7 @@ mod tests {
             ),
         };
         let mut decoder = Decoder::default();
-        let (message, child_exited) =
+        let (message, child_exited): (Option<WorkerMessage>, bool) =
             poll_worker_output(&mut decoder, &mut output, || Ok(exited.get())).unwrap();
         assert!(message.is_none() && !child_exited);
 

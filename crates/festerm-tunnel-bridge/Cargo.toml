@@ -13,12 +13,13 @@ testing = ["host-routing"]
 client = ["dep:uuid", "dep:tunnels", "dep:russh", "dep:tokio", "dep:tokio-util", "dep:reqwest", "dep:flume", "dep:zeroize", "dep:sha2"]
 # Owner-proof primitives; only explicit host-routing consumers compose a consent-gated HOST listener.
 owner-auth = ["dep:ed25519-dalek", "dep:getrandom", "dep:zeroize", "dep:festerm-secret-store", "dep:base64", "dep:sha2"]
-host-routing = ["owner-auth", "client", "dep:festerm-tunnel-client", "dep:fs2", "dep:festerm-unix-security"]
+host-routing = ["dep:flate2", "owner-auth", "client", "dep:festerm-tunnel-client", "dep:fs2", "dep:festerm-unix-security"]
 relay = ["client", "dep:festerm-sessiond", "dep:fs2", "dep:uuid", "dep:rpassword", "dep:festerm-unix-security", "dep:festerm-windows-security", "dep:cap-std", "dep:cap-fs-ext", "dep:notify"]
 
 files-transfer = ["host-routing", "dep:festerm-ssh", "dep:tracing"]
 
 [dependencies]
+flate2 = { version = "=1.1.9", default-features = false, features = ["rust_backend"], optional = true }
 festerm-ssh = { path = "../festerm-ssh", optional = true }
 tracing = { version = "0.1", optional = true }
 festerm-core = { path = "../festerm-core" }

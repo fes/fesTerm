@@ -580,9 +580,9 @@ jobs:
       - name: Test owned native HOST control, terminal and actual SSH lifecycle
         shell: bash
         run: |
-          cargo build --locked -p festerm-sessiond -p festerm-pty-test-child --bins
-          FESTERM_HOST_TEST_HELPER="$CARGO_TARGET_DIR/debug/festerm-sessiond" \
-            cargo test --locked -p festerm-tunnel-bridge --features host-routing \
+          cargo build --release --locked -p festerm-sessiond -p festerm-pty-test-child --bins
+          FESTERM_HOST_TEST_HELPER="$CARGO_TARGET_DIR/release/festerm-sessiond" \
+            cargo test --release --locked -p festerm-tunnel-bridge --features host-routing \
               native_ --lib -- --ignored --test-threads=1 \
               --skip native_authenticated_runtime_temporary_heartbeat_and_transport_loss_are_daemon_owned
       - name: Test portable owner receipt publication without relay
