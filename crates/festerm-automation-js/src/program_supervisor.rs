@@ -1000,7 +1000,7 @@ fn wait_started(
                 _ => return Err(Error::Protocol),
             }
         }
-        check_wait(child, deadline, forced, fence, generation, cpu)?;
+        check_wait(child, deadline, forced, fence, generation, cpu, None)?;
     }
 }
 
@@ -1027,7 +1027,14 @@ fn wait_operation(
     let mut host_wait = Duration::ZERO;
     loop {
         check_deadline(deadline, forced, fence, generation)?;
-        let decoded: Option<ProgramWorkerMessage> = decoder.read(output)?;
+        let (decoded, child_exited) = poll_program_output(decoder, output, || {
+            let status = child.try_wait()?;
+            #[cfg(windows)]
+            let successful = status.map(|code| code == 0);
+            #[cfg(not(windows))]
+            let successful = status.map(|status| status.success());
+            successful_program_exit(successful)
+        })?;
         if let Some(message) = decoded {
             message.validate()?;
             match message {
@@ -1088,23 +1095,64 @@ fn wait_operation(
                 ProgramWorkerMessage::Finished {
                     generation: finished_generation,
                     outcome,
-                } if finished_generation == generation && sequence != 0 => {
-                    return match outcome {
-                        ProgramOutcome::Completed {} | ProgramOutcome::Cancelled {} => {
-                            Ok(OperationResponse {
-                                output: writes,
-                                completed: true,
-                            })
-                        }
-                        _ => Err(Error::WorkerFailed("program settled unsuccessfully")),
-                    };
+                } => {
+                    return finished_operation_response(
+                        generation,
+                        sequence,
+                        finished_generation,
+                        outcome,
+                        writes,
+                    );
                 }
                 ProgramWorkerMessage::Failed { code } => return Err(worker_failure(code)),
                 _ => return Err(Error::Protocol),
             }
         }
 
-        check_wait(child, deadline, forced, fence, generation, cpu)?;
+        check_wait(
+            child,
+            deadline,
+            forced,
+            fence,
+            generation,
+            cpu,
+            Some(child_exited),
+        )?;
+    }
+}
+
+fn poll_program_output(
+    decoder: &mut Decoder,
+    output: &mut impl Read,
+    poll_exit: impl FnOnce() -> Result<bool, Error>,
+) -> Result<(Option<ProgramWorkerMessage>, bool), Error> {
+    crate::supervisor::poll_worker_output(decoder, output, poll_exit)
+}
+
+fn successful_program_exit(successful: Option<bool>) -> Result<bool, Error> {
+    match successful {
+        None => Ok(false),
+        Some(true) => Ok(true),
+        Some(false) => Err(Error::Protocol),
+    }
+}
+
+fn finished_operation_response(
+    generation: u64,
+    sequence: u64,
+    finished_generation: u64,
+    outcome: ProgramOutcome,
+    output: Vec<Vec<u8>>,
+) -> Result<OperationResponse, Error> {
+    if finished_generation != generation || sequence == 0 {
+        return Err(Error::Protocol);
+    }
+    match outcome {
+        ProgramOutcome::Completed {} | ProgramOutcome::Cancelled {} => Ok(OperationResponse {
+            output,
+            completed: true,
+        }),
+        _ => Err(Error::WorkerFailed("program settled unsuccessfully")),
     }
 }
 
@@ -1168,7 +1216,7 @@ fn serve_program_host_call(
             ProgramHostRequest::ClockSleep { milliseconds } => {
                 let deadline = Instant::now() + Duration::from_millis((*milliseconds).into());
                 while Instant::now() < deadline {
-                    check_wait(child, deadline, forced, fence, generation, cpu)?;
+                    check_wait(child, deadline, forced, fence, generation, cpu, None)?;
                 }
                 ProgramHostResult::Slept {}
             }
@@ -1303,10 +1351,16 @@ fn check_wait(
     fence: &dyn ProgramDeliveryFence,
     generation: u64,
     cpu: &mut ProgramCpuBudget,
+    observed_exit: Option<bool>,
 ) -> Result<(), Error> {
     check_deadline(deadline, forced, fence, generation)?;
     check_program_limits(child, cpu)?;
-    if child.try_wait()?.is_some() {
+    // Operation readers capture exit before reading. A second status query
+    // here could hide a final frame written immediately after an empty read.
+    if match observed_exit {
+        Some(exited) => exited,
+        None => child.try_wait()?.is_some(),
+    } {
         return Err(Error::Protocol);
     }
     #[cfg(target_os = "macos")]
@@ -1577,6 +1631,166 @@ mod delivery_race_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn program_exit_between_empty_read_and_status_check_preserves_final_message() {
+        use std::{cell::Cell, io::Read};
+
+        struct ExitingReader<'a> {
+            exited: &'a Cell<bool>,
+            final_message: std::io::Cursor<Vec<u8>>,
+        }
+
+        impl Read for ExitingReader<'_> {
+            fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+                if !self.exited.replace(true) {
+                    Err(std::io::ErrorKind::WouldBlock.into())
+                } else {
+                    self.final_message.read(bytes)
+                }
+            }
+        }
+
+        let exited = Cell::new(false);
+        let mut output = ExitingReader {
+            exited: &exited,
+            final_message: std::io::Cursor::new(
+                encode_frame(&ProgramWorkerMessage::Finished {
+                    generation: 7,
+                    outcome: ProgramOutcome::Completed {},
+                })
+                .unwrap(),
+            ),
+        };
+        let mut decoder = Decoder::default();
+        let (message, child_exited) =
+            poll_program_output(&mut decoder, &mut output, || Ok(exited.get())).unwrap();
+        assert!(
+            message.is_none() && !child_exited,
+            "an exit after the empty read must not hide the queued final frame"
+        );
+        let (message, child_exited) =
+            poll_program_output(&mut decoder, &mut output, || Ok(exited.get())).unwrap();
+        assert!(child_exited);
+        assert!(matches!(
+            message,
+            Some(ProgramWorkerMessage::Finished {
+                generation: 7,
+                outcome: ProgramOutcome::Completed {},
+            })
+        ));
+    }
+
+    #[test]
+    fn program_close_poll_rejects_missing_malformed_and_truncated_final_frames() {
+        let final_frame = encode_frame(&ProgramWorkerMessage::Finished {
+            generation: 7,
+            outcome: ProgramOutcome::Completed {},
+        })
+        .unwrap();
+        for bytes in [
+            Vec::new(),
+            final_frame[..final_frame.len() - 1].to_vec(),
+            vec![0, 0, 0, 1, b'{'],
+            vec![0, 0, 0, 0],
+        ] {
+            assert!(matches!(
+                poll_program_output(
+                    &mut Decoder::default(),
+                    &mut std::io::Cursor::new(bytes),
+                    || Ok(true),
+                ),
+                Err(Error::Protocol)
+            ));
+        }
+    }
+
+    #[test]
+    fn program_close_poll_rejects_failed_exit_before_reading_a_final_frame() {
+        struct MustNotRead;
+        impl Read for MustNotRead {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                panic!("an unsuccessful exit must not admit a queued frame")
+            }
+        }
+        assert!(matches!(
+            poll_program_output(&mut Decoder::default(), &mut MustNotRead, || {
+                successful_program_exit(Some(false))
+            }),
+            Err(Error::Protocol)
+        ));
+        assert!(!successful_program_exit(None).unwrap());
+        assert!(successful_program_exit(Some(true)).unwrap());
+    }
+
+    #[test]
+    fn program_close_completion_preserves_generation_sequence_and_outcome_checks() {
+        for (generation, sequence, finished_generation) in [(7, 1, 8), (7, 0, 7)] {
+            assert!(matches!(
+                finished_operation_response(
+                    generation,
+                    sequence,
+                    finished_generation,
+                    ProgramOutcome::Completed {},
+                    Vec::new(),
+                ),
+                Err(Error::Protocol)
+            ));
+        }
+        assert!(matches!(
+            finished_operation_response(7, 1, 7, ProgramOutcome::UnsettledWork {}, Vec::new(),),
+            Err(Error::WorkerFailed(_))
+        ));
+        let response = finished_operation_response(
+            7,
+            1,
+            7,
+            ProgramOutcome::Completed {},
+            vec![b"confirmed".to_vec()],
+        )
+        .unwrap();
+        assert!(response.completed);
+        assert_eq!(response.output, vec![b"confirmed".to_vec()]);
+    }
+
+    #[test]
+    fn program_close_poll_preserves_deadline_cancellation_and_disclosure_checks() {
+        struct Fence(bool);
+        impl ProgramDeliveryFence for Fence {
+            fn is_live(&self, generation: u64) -> bool {
+                self.0 && generation == 7
+            }
+
+            fn try_enter(
+                &self,
+                generation: u64,
+            ) -> Result<Option<Box<dyn crate::program::ProgramDeliveryPermit + '_>>, Error>
+            {
+                if self.is_live(generation) {
+                    Ok(Some(Box::new(())))
+                } else {
+                    Err(Error::DisclosureRevoked)
+                }
+            }
+        }
+        let live = Fence(true);
+        let forced = AtomicBool::new(false);
+        assert!(matches!(
+            check_deadline(Instant::now(), &forced, &live, 7),
+            Err(Error::Deadline)
+        ));
+        let deadline = Instant::now() + OPERATION_TIMEOUT;
+        forced.store(true, Ordering::Release);
+        assert!(matches!(
+            check_deadline(deadline, &forced, &live, 7),
+            Err(Error::DisclosureRevoked)
+        ));
+        forced.store(false, Ordering::Release);
+        assert!(matches!(
+            check_deadline(deadline, &forced, &Fence(false), 7),
+            Err(Error::DisclosureRevoked)
+        ));
+    }
 
     #[test]
     fn host_sleep_budget_is_aggregate_and_only_checkpoint_survives_close() {

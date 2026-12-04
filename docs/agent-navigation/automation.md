@@ -1,19 +1,19 @@
-<!-- agent-navigation: {"domain": "automation", "generator": "2", "model": "mai-code-1.1-flash", "sources": "b8c84d874b65dbf4114b19346d7ec88e39c9b6bed609980a698072996b2263c2"} -->
+<!-- agent-navigation: {"domain": "automation", "generator": "2", "model": "mai-code-1.1-flash", "sources": "642922f1d1403ee70cc7e8966e4f811acf1ade0da2978b66255898a311b4f5b6"} -->
 # Automation, workflows, and MCP
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Automation owns brokered authority, frozen workflow inputs, and MCP/controller gating before any terminal observation or input is admitted.
+This domain owns brokered automation authority, frozen workflow inputs, controller enrollment gating, and MCP protocol state around terminal observation and control.
 
 Canonical docs: [docs/automation-design.md](../../docs/automation-design.md)
 
 ## Authority kernel
 
-Use for: When a native review decides whether a connection may observe or control an exact target and how revocation is enforced.
+Use for: A native review decides whether a connection may observe or control an exact target and how revocation is enforced.
 
 - [`Broker`](../../crates/festerm-automation/src/broker.rs) — Owns grant state, exact-target revocation, and controller enrollment bounds
-- [`NativeApproval`](../../crates/festerm-automation/src/types.rs) — Binds reviewed scope, exact target refs, and native handoff decisions
+- [`NativeApproval`](../../crates/festerm-automation/src/types.rs) — Binds reviewed scope, target refs, and native handoff decisions
 
 Evidence:
 - [`workflow_concurrency_is_bounded_per_principal_and_globally`](../../crates/festerm-automation/src/tests.rs) — Shows approvals and starts are bounded and stale inputs are rejected
@@ -25,10 +25,10 @@ Caveats:
 
 ## Workflow intake
 
-Use for: When a selected bundle, parameter mapping, and native approval are validated before a workflow run starts.
+Use for: A selected bundle, parameter mapping, and native approval are validated before a workflow run starts.
 
-- [`FrozenInvocation`](../../crates/festerm-automation-workflow/src/lib.rs) — Binds the reviewed bundle, parameter digest, target map, and requested scope
 - [`NativeCommand`](../../app/festerm/src/automation/mod.rs) — Routes workflow approval, start, and denial commands from the native UI
+- [`FrozenInvocation`](../../crates/festerm-automation-workflow/src/lib.rs) — Binds the reviewed bundle, parameter digest, target map, and requested scope
 
 Evidence:
 - [`workflow_concurrency_is_bounded_per_principal_and_globally`](../../crates/festerm-automation/src/tests.rs) — Shows workflow approvals and starts are bounded and cannot replay stale input
@@ -40,7 +40,7 @@ Caveats:
 
 ## Controller flow
 
-Use for: When adapter channels, privacy gates, and controller enrollment are checked before terminal actions are sent.
+Use for: Adapter channels, privacy gates, and controller enrollment are checked before terminal actions are sent.
 
 - [`freeze_association`](../../app/festerm/src/automation/controller.rs) — Locks a reviewed controller enrollment to its exact target and validity window
 - [`FrozenAssociation`](../../app/festerm/src/automation/controller.rs) — Carries the exact identity, target, and validity token for a live enrollment
@@ -55,10 +55,10 @@ Caveats:
 
 ## MCP protocol
 
-Use for: When tool calls, negotiation, and completion semantics are validated for MCP observation and control.
+Use for: Tool calls, negotiation, and completion semantics are validated for MCP observation and control.
 
-- [`Machine`](../../crates/festerm-automation-mcp/src/lib.rs) — Owns lifecycle, in-flight IDs, and completion or refusal logic
 - [`Operation`](../../crates/festerm-automation-mcp/src/lib.rs) — Defines typed protocol operations for pairing, registration, and terminal reads
+- [`Machine`](../../crates/festerm-automation-mcp/src/lib.rs) — Owns lifecycle, in-flight IDs, and completion or refusal logic
 
 Evidence:
 - [`handshake_sequence_negotiation_and_ping`](../../crates/festerm-automation-mcp/tests/protocol.rs) — Proves initialize, negotiation, and lifecycle transitions across protocol versions
@@ -71,7 +71,7 @@ Caveats:
 
 ## JavaScript runtime
 
-Use for: For contained program execution and digest-bound save storage, without granting automation authority.
+Use for: Contained program execution and digest-bound save storage are reviewed without granting automation authority.
 
 - [`JavaScriptProgramLaunch`](../../crates/festerm-automation-js/src/program.rs) — Captures reviewed terminal-only launch capabilities and worker generation
 - [`ProgramSupervisor`](../../crates/festerm-automation-js/src/program_supervisor.rs) — Owns confined workers and disclosure fences around process IPC and event delivery
@@ -81,6 +81,6 @@ Evidence:
 - [`tw2k2_plays_through_the_confined_program_worker`](../../crates/festerm-automation-js/tests/tw2k2_program_compatibility.rs) — Exercises the real confined program worker
 
 Caveats:
-- Own-terminal programs do not gain automation-target authority or unreviewed storage.
+- Programs do not gain automation-target authority or unreviewed storage.
 - The worker generation and delivery fence must remain live before process IPC or events.
 - Developer routes remain default-off and must be selected explicitly.

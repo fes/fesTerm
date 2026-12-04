@@ -605,6 +605,11 @@ TradeWars and platform acceptance in separately reviewed delivery slices.
   Aggregate parallel supervisor admission, app refusal/release, privacy
   termination without checkpoint close, moved-tab adoption, source-window
   removal and multi-program aggregate quit are now covered.
+  Cooperative completion also covers a worker exiting between an empty pipe
+  read and its status observation: sample exit before reading, then retain
+  strict generation/outcome validation and the existing deadline, disclosure
+  and resource checks. Missing, malformed or truncated final frames and known
+  unsuccessful exits remain failures; close is never retried implicitly.
   Add the following concrete paths to the trace relationships as the remaining
   delivery slices land:
   - `javascript_program_launches_without_shell_or_target_authority`;
