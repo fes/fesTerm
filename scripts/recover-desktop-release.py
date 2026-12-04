@@ -16,6 +16,7 @@ ALLOWED_CHANGES = {
     "scripts/build_tunnel_bundle.py",
     "scripts/recover-desktop-release.py",
     "scripts/tests/test_recover_desktop_release.py",
+    "scripts/tests/test_scheduled_workflows.py",
     "scripts/tests/test_tunnel_bundle.py",
 }
 
