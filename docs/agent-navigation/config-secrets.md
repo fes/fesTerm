@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "config-secrets", "generator": "2", "model": "mai-code-1.1-flash", "sources": "6f2c96e0873d8070455146009c5a0294c1f086c0b23f8c50dd7b755334e0ea45"} -->
+<!-- agent-navigation: {"domain": "config-secrets", "generator": "2", "model": "mai-code-1.1-flash", "sources": "2fa0ce2be4a9e21245cc284e61b3e418e8685ad6bfaff8e7c12a8820b5421ca6"} -->
 # Configuration, workspace, and secrets
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns native config discovery, versioned workspace/profile metadata, opaque secret references, and user-private file creation around configuration and credential persistence.
+This domain owns native config discovery, versioned metadata, opaque secret references, and current-user-only file creation around configuration and credential persistence.
 
 Canonical docs: [docs/configuration.md](../../docs/configuration.md), [docs/adr/0008-versioned-toml-configuration.md](../../docs/adr/0008-versioned-toml-configuration.md), [docs/adr/0016-native-secret-store-boundary.md](../../docs/adr/0016-native-secret-store-boundary.md)
 
@@ -12,7 +12,7 @@ Canonical docs: [docs/configuration.md](../../docs/configuration.md), [docs/adr/
 
 Use for: Which config path wins when override and native location both exist?
 
-- [`select_configuration_source`](../../app/festerm/src/configuration_startup.rs) — Chooses the effective config path before native discovery.
+- [`select_configuration_source`](../../app/festerm/src/configuration_startup.rs) — Selects the effective config path before native discovery.
 - [`ConfigurationReloader`](../../app/festerm/src/configuration_startup.rs) — Retains the selected source, save gate, and reload state.
 
 Evidence:
@@ -21,6 +21,7 @@ Evidence:
 Caveats:
 - Selected path and TOML content stay private to the reloader.
 - Only the native directory is auto-created; overrides do not create parents.
+- Save state is intentionally opaque to avoid leaking file content in diagnostics.
 
 ## Config metadata
 
@@ -35,6 +36,7 @@ Evidence:
 Caveats:
 - Workspace validation checks tab/profile references and pane structure, not secret presence.
 - TOML stores opaque IDs only; it never carries secret bytes or key material.
+- Metadata validation is stronger than app-level trust; it does not prove a native secret exists.
 
 ## Secret boundary
 
@@ -49,6 +51,7 @@ Evidence:
 Caveats:
 - Metadata references are weak evidence of secret existence; the native store owns actuality.
 - Unsupported backends must fail rather than silently falling back to another store.
+- Reference creation is not authorization; callers must still verify native ownership and scope.
 
 ## File security
 
@@ -63,3 +66,4 @@ Evidence:
 Caveats:
 - These helpers protect publication and ownership, not transport or trust boundaries.
 - A valid private file does not by itself guarantee the caller is authorized to use it.
+- The unsafe boundary is not file encryption; only the access policy is hardened.
