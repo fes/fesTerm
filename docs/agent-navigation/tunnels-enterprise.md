@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "31b40bb13c23b855bd138e0c09b38f4f6dc75ea3c62eea8e4de19a824282c366"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8003879253e2ac24bec573d30b20b495f22987878df5f34977852ecf54d0534a"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,7 +12,7 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 
 Use for: When enabling or restoring a saved host profile before a tunnel can start.
 
-- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Protects desktop consent, filesystem policy, and exact ticket binding before enable.
+- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Validates desktop consent, filesystem policy, and exact ticket binding before enable.
 - [`ensure`](../../crates/festerm-host-setup/src/local_profiles.rs) — Reopens only the exact saved generation and rejects stale host-local state.
 
 Evidence:
@@ -25,7 +25,7 @@ Caveats:
 
 ## Session Discovery
 
-Use for: When choosing which exact host endpoint and live inventory is selected.
+Use for: When choosing which exact host endpoint and live inventory item is selected.
 
 - [`NativeSession`](../../app/festerm/src/discovery.rs) — Keeps each runtime root and hosted-source identity exact for selection.
 - [`Discovery`](../../app/festerm/src/discovery.rs) — Coalesces polling and publishes only real inventory changes.
@@ -55,15 +55,15 @@ Caveats:
 
 ## Trust Boundaries
 
-Use for: When file and PowerShell access must stay inside the chosen root and SSH trust boundary.
+Use for: When file or PowerShell access must stay within the selected host-rooted trust boundary.
 
 - [`Filesystem`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Opens only rooted directories and blocks symlink and escape writes in the local namespace.
-- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — Runs PSRP over an explicit SSH subsystem stream instead of a PTY or shell.
+- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — Runs structured PSRP over an explicit SSH subsystem stream instead of a PTY or shell.
 
 Evidence:
 - [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — Round-trips PSRP over an explicit SSH subsystem without a PTY fallback.
 
 Caveats:
 - Mutations must stay inside the validated root and allowed locations.
-- Either side can fail closed when the trusted path or SSH channel is not proven.
-- No fallback to shell or native PTY is accepted once the subsystem path is chosen.
+- No shell or PTY fallback is accepted after the SSH subsystem path is chosen.
+- Either side fails closed when the trusted path or SSH channel is not proven.

@@ -2306,7 +2306,9 @@ async fn native_authenticated_runtime_routes_two_ssh_terminals_without_cross_ses
                         }
                     }
                     Response::Refused {
-                        reason: Refusal::Busy,
+                        // Only List is repeated: uncertainty is not absence,
+                        // and a fresh read must still prove every exact target.
+                        reason: Refusal::Busy | Refusal::OutcomeUncertain,
                     } => {}
                     response => panic!("independent inventory failed: {response:?}"),
                 }
