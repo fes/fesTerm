@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "b307644cc0fddd071c093569695e424bcc7b9a20ac8c2800c88acd392f78d446"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "0fe380618b9ac46f867d61b38f2c10dcec357b7d411b6df6e550c2848ec7d994"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns packaged-update policy, native PTY smoke checks, Finder/menu hooks, and suspend/resume wake detection across macOS, Linux, and Windows.
+Desktop platform integration owns packaged update policy, live native smoke validation, OS open-document hooks, and suspend/resume wake detection.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -49,7 +49,7 @@ Use for: How do Finder opens and menu actions cross into the app?
 - [`register_ui_wake_callback`](../../crates/festerm-macos-window/src/lib.rs) — Replaces the wake callback without leaving stale reentrancy.
 
 Evidence:
-- [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — Callback replacement avoids stale reentrancy and stale wake calls.
+- [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — Callback replacement avoids stale wake calls and stale reentrancy.
 - [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Finder file URLs are converted to bounded filesystem paths.
 
 Caveats:

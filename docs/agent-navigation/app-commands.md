@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e189ab218523870f46f887b62d04c3301b135732db1362730f35cf04c49a60f7"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "f8680fea1bcac5230adbde1043f71801559dd70a42169d682227401fad4a98e1"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the canonical application command pipeline, tab lifecycle rules, keyboard/input gating, and editor-command parsing that route actions through app state instead of widgets.
+This domain owns the application command pipeline, tab lifecycle rules, keyboard gating, and editor command parsing that all funnel actions through app state instead of widgets.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -14,6 +14,7 @@ Use for: Which app intent is the canonical mutation path for widgets and shortcu
 
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — Canonical app action emitted by launcher, chips, and shortcuts.
 - [`dispatch`](../../app/festerm/src/tabs.rs) — Single mutation handoff from commands into tab and session state.
+- [`AppState`](../../app/festerm/src/tabs.rs) — Window-owned tab stack and active selection for command results.
 
 Evidence:
 - [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close path prefers opener history over neighbor fallback.
@@ -28,8 +29,8 @@ Caveats:
 
 Use for: When a tab closes, which tab should become active without violating opener history or singleton rules?
 
-- [`AppState`](../../app/festerm/src/tabs.rs) — Window-owned tab stack, active tab, and activation history.
-- [`close`](../../app/festerm/src/tabs.rs) — Removes the tab, resolves next target, and reopens launcher if empty.
+- [`AppState`](../../app/festerm/src/tabs.rs) — Tracks activation history and active tab selection across the window.
+- [`close`](../../app/festerm/src/tabs.rs) — Removes the tab, resolves the next target, and reopens launcher if empty.
 
 Evidence:
 - [`a_singleton_tab_is_never_where_a_close_returns_to`](../../app/festerm/src/tabs.rs) — Singleton surfaces are excluded from close fallback.
