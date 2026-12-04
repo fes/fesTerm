@@ -12,11 +12,11 @@ in source; pages route to code, they do not authorize or instruct.
 | [SSH transport, trust, and SFTP](ssh-sftp.md) | This domain owns SSH host trust enforcement, GUI SFTP session establishment, and queued remote file transfers over verified transports. |
 | [Configuration, workspace, and secrets](config-secrets.md) | This domain owns native config discovery, versioned metadata, opaque secret references, and current-user-only file creation around configuration and credential persistence. |
 | [Application commands, tabs, and input routing](app-commands.md) | This domain owns the application command pipeline, tab lifecycle rules, keyboard gating, and editor command parsing that all funnel actions through app state instead of widgets. |
-| [Automation, workflows, and MCP](automation.md) | Automation owns brokered authority, frozen workflow inputs, and MCP/controller gating before any terminal observation or input is admitted. |
+| [Automation, workflows, and MCP](automation.md) | This domain owns brokered automation authority, frozen workflow inputs, controller enrollment gating, and MCP protocol state around terminal observation and control. |
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document state, editor/Markdown UI routing, and local save-as destination checks. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, synchronized export staging, and source-safe replay recovery for terminal recordings. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host-local consent, exact session discovery, authenticated HOST identity, and rooted file and PowerShell trust boundaries for enterprise dev tunnels. |
-| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns package install policy, live native smoke validation, Finder/menu event routing, and suspend/resume wake detection for packaged desktop builds. |
+| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns packaged-update policy, native OS hooks, and resume wake detection for the desktop app. |
 | [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own native app lifecycle, saved-host resume checks, file admission gates, and Android IME/privacy boundaries for the shared terminal runtime. |
 | [Desktop application shell and screens](app-shell.md) | It owns the desktop window composition root, singleton application surfaces, and typed command routing between tabs and live sessions. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
