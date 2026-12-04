@@ -8982,6 +8982,13 @@ prevented profile checks and whole-cloud-byte stability remained unqualified.
 These components do not qualify later #1024/#1025 Windows fixes, physical mobile,
 wide recovery or the complete #1000 matrix.
 
+A separate editor-only Off/On cycle then withdrew and restored that exact
+source in genuine provider inventory, preserving writer epoch 3 and all original
+actors. Both first Saves passed; normal Quit and owned cleanup passed. The record
+retains an earlier private-workspace fixture failure before any Save and a later
+PNG collector refusal separately from the native component proof. No fresh
+terminal I/O was sent in this cycle.
+
 ### Existing-profile publication after an On upgrade
 
 The signed Mac 0.17.37 automatic On upgrade preserved the original running
