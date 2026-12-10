@@ -1,5 +1,25 @@
 # Manual and Usability Validation Registry
 
+## Host rename and incomplete legacy profile cleanup
+
+Automated HOST-02/HOST-04 fixtures cover repeated reviewed host renames on an
+exact stopped registration, including Windows historical failure, with unchanged
+native definition, signed helper location, host identity, permissions and durable
+session/catalog bytes. Running, queued, foreign, stale-owner/snapshot and cancelled
+work refuses without changing the receipt. Local profile startup retains its
+catalog and launch history while reporting incomplete settings application.
+TUNNEL-16 fixtures retire a never-bound legacy consent only after installer
+exclusion and worker shutdown proof; target/cloud uncertainty, stale consent and
+corrupt installation evidence remain refused.
+
+Native DT-05/usability: in an isolated signed Windows/macOS/Linux installation,
+apply a friendly-name edit through Remote access settings and verify the
+automatic restore completes, saved profiles still open and existing persistent
+shell generations survive. Exercise the never-installed legacy cleanup case
+without deleting any receipts by hand, and verify uncertain cases retain their
+records with the specific explanation. Model/native-manager fixtures do not
+qualify installed publisher/vault/cloud behavior or this native scenario.
+
 ## Mobile Files viewport and account spacing
 
 Automated: `files_viewport_keeps_transfers_and_toolbars_fixed_while_each_list_scrolls`

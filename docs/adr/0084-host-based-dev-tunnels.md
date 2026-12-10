@@ -2872,10 +2872,13 @@ anchored owner-policy and previous registration comparisons precede one atomic
 receipt replacement under a single lifecycle lease. Cancellation or a changed
 owner revision, key, binding, epoch or registration refuses completion.
 
-Only the explicitly reviewed `allow_creation`, `ordinary_access` and `filesystem`
-policy may differ. Files root, write/delete grants and revocation are copied from
+Only the explicitly reviewed friendly name, `allow_creation`,
+`allow_session_termination`, `ordinary_access` and `filesystem` policy may differ.
+The name is display metadata: applying it uses the same automatic settings
+workflow rather than requiring service replacement or manual receipt repair.
+Files root, write/delete grants and revocation are copied from
 the exact protected lifecycle snapshot, never inferred from the selected bundle.
-Friendly name, startup, installation, identity,
+Startup, installation, identity,
 enrollment, native definition, executable path/digest and all other receipt fields
 stay unchanged. The selected signed current release and the independently
 reauthenticated registered release must identify the same complete bundle.
@@ -2903,8 +2906,13 @@ directions, exact receipt/definition preservation, alternate identical cache
 location, interrupted completion, runtime exclusion and final policy/scope races.
 The replacement-history fixture additionally preserves a completed strictly
 newer update journal and its native resource through projection and retry.
+Portable Windows-manager fixtures additionally exercise repeated friendly-name
+changes, unchanged registration/definition and durable session bytes, historical
+failure preservation, and running/queued/foreign/cancelled/stale authority
+refusals. Incomplete settings application has a finite actionable diagnostic in
+both Settings and local profile startup, without forwarding private error text.
 These use real protected-file leases and synthetic signed bundles/native manager
-responses on Unix; they do not qualify installed native services, native-vault
+responses; they do not qualify installed native services, native-vault
 prompts or ordinary-user Windows execution. HOSTSETUP-01 / HOST-04 / HOST-05 still
 require matching signed helpers and native OFF→ON→OFF acceptance preserving real
 durable shells and catalog entries.

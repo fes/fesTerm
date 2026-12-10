@@ -1,5 +1,22 @@
 # Milestone Progress Narrative
 
+## Keeping host renames and interrupted profile cleanup recoverable
+
+A friendly-name change reached the protected host settings but was rejected by
+the existing native registration, leaving saved local profiles unable to start.
+The stopped, authenticated setup completion now carries the reviewed name into
+that same registration without replacing its service, helper paths, identity or
+persistent shells. Incomplete settings application has an actionable error.
+
+An older per-profile hosting record could also remain stuck in cleanup when
+setup never reached installation publication. Cleanup now retires only records
+whose retained consent proves no target binding or cloud submission, after
+the existing installer and worker fences. Missing or corrupt evidence of a
+possibly installed host still refuses cleanup and explains the local recovery
+problem rather than suggesting browser sign-in. Deterministic fixtures cover
+both recovery paths and their refusal boundaries; installed three-platform
+qualification remains separate.
+
 ## Wiring transactional JavaScript saves without exposing storage
 
 The JavaScript program worker now receives only opaque save slots, bounded

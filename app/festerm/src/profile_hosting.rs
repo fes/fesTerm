@@ -2666,6 +2666,11 @@ fn failure_message(code: &str) -> &'static str {
         "profile_host.command_mismatch" => "The exact persistent command could not be verified. Disable exposure before changing its command or session name.",
         "profile_host.account_recovery" => "Sign-in could not be verified or conflicts with another known host. A completed browser login may have changed the shared account; restore the recorded account before retrying.",
         "profile_host.profile_conflict" => "This profile changed or shares a native session name with a hosted profile. Resolve the conflict before opening or starting hosting.",
+        "profile_host.missing_installation" => "Cleanup is blocked: the protected installation receipt is missing, so fesTerm cannot verify that the recorded hosting service stopped. Keep the cleanup record; restore the matching installation receipt from a trusted backup or seek manual recovery. Browser sign-in cannot repair this local state. Persistent shells were not stopped.",
+        "profile_host.installation_identity" | "profile_host.installation_mismatch" | "setup.managed_state_decode" | "profile_host.consent_decode" | "profile_host.consent_identity" => "Protected local hosting records are unreadable or do not match this installation. Keep the cleanup record and recover the exact original receipts from a trusted backup or seek manual recovery. Browser sign-in cannot repair local ownership evidence.",
+        "profile_host.operation_busy" => "Another hosting operation is still running. Wait for it to finish, then Retry cleanup. The protected cleanup record is retained.",
+        "profile_host.worker_still_running" => "The hosting worker has not stopped. Cleanup remains tracked; wait, then Retry. Do not stop the persistent shell or delete the protected cleanup record.",
+        "profile_host.cloud_identity" => "The cloud resource could not be matched to the protected ownership record. No unverified resource was deleted. Keep the cleanup record and resolve the exact recorded tunnel identity before retrying.",
         _ => "Hosting could not complete. The protected operation is retained; check the saved profile and Retry. Cleanup may require browser sign-in.",
     }
 }
@@ -4435,6 +4440,48 @@ impl FesTermApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profile_host_cleanup_failures_explain_local_recovery_and_preserve_shells() {
+        let missing = failure_message("profile_host.missing_installation");
+        assert!(missing.contains("installation receipt is missing"));
+        assert!(missing.contains("restore the matching installation receipt"));
+        assert!(missing.contains("Browser sign-in cannot repair"));
+        assert!(missing.contains("Persistent shells were not stopped"));
+        assert!(!missing.contains("Cleanup may require browser sign-in"));
+        for code in [
+            "profile_host.installation_identity",
+            "profile_host.installation_mismatch",
+            "setup.managed_state_decode",
+            "profile_host.consent_decode",
+            "profile_host.consent_identity",
+        ] {
+            let message = failure_message(code);
+            assert!(
+                message.contains("exact original receipts"),
+                "{code}: {message}"
+            );
+            assert!(
+                message.contains("Browser sign-in cannot repair"),
+                "{code}: {message}"
+            );
+        }
+        for (code, guidance) in [
+            ("profile_host.operation_busy", "Wait for it to finish"),
+            (
+                "profile_host.worker_still_running",
+                "Do not stop the persistent shell",
+            ),
+            (
+                "profile_host.cloud_identity",
+                "No unverified resource was deleted",
+            ),
+        ] {
+            let message = failure_message(code);
+            assert!(message.contains(guidance), "{code}: {message}");
+            assert!(message.contains("cleanup record"), "{code}: {message}");
+        }
+    }
 
     #[cfg(feature = "local-host-settings")]
     #[test]

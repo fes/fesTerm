@@ -1737,6 +1737,10 @@ fn desktop_remote_access_enable_completion_reason_allowlist_and_numeric_os_are_b
         ),
         ("host.staged_artifact_mismatch", "staged_artifact_mismatch"),
         (
+            "host.service_explicit_replacement_required",
+            "settings_pending",
+        ),
+        (
             "host.service_native_operation_failed PRIVATE-CREDENTIAL",
             "unknown",
         ),
@@ -1778,6 +1782,27 @@ fn desktop_remote_access_enable_completion_reason_allowlist_and_numeric_os_are_b
     );
     let log = std::fs::read_to_string(root.path().join("worker.log")).unwrap();
     assert!(log.contains("os=13 reason=unknown"));
+}
+
+#[test]
+fn desktop_remote_access_settings_mismatch_has_exact_actionable_recovery() {
+    let reason = "host.service_explicit_replacement_required";
+    let error = failure(io::Error::other(reason));
+    assert_eq!(error, Failure::SettingsPending);
+    assert_eq!(completion_failure_code(error), "settings_pending");
+    assert!(error.notice().contains("apply settings again"));
+    assert!(error.message().contains("persistent shells are retained"));
+    for unknown in [
+        io::Error::other(format!("{reason} PRIVATE")),
+        io::Error::new(io::ErrorKind::PermissionDenied, reason),
+        io::Error::other(io::Error::other(reason)),
+    ] {
+        assert_eq!(failure(unknown), Failure::PrivateStorage);
+    }
+    assert_eq!(
+        failure(io::Error::new(io::ErrorKind::WouldBlock, reason)),
+        Failure::Busy
+    );
 }
 
 #[test]

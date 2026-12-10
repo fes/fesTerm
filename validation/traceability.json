@@ -423,6 +423,7 @@
       "requirements": [
         "docs/adr/0072-installed-profile-tunnel-hosting.md#decision",
         "docs/adr/0085-hosted-runtime-and-manual-session-migration.md#decision",
+        "docs/manual-validation.md#host-rename-and-incomplete-legacy-profile-cleanup",
         "docs/gui-design.md#profile-editing",
         "docs/application-command-model.md"
       ],
@@ -431,6 +432,11 @@
         "ADR-0085"
       ],
       "automated_tests": [
+        "profile_host_cleanup_retires_never_bound_suspended_legacy_consent",
+        "profile_host_cleanup_missing_installation_refuses_binding_and_cloud_uncertainty",
+        "profile_host_cleanup_never_bound_still_requires_installer_and_worker_fences",
+        "profile_host_cleanup_never_bound_refuses_stale_consent_and_corrupt_installation",
+        "profile_host_cleanup_failures_explain_local_recovery_and_preserve_shells",
         "hosting_initialization_keeps_legacy_permissions_and_session_files_unchanged",
         "hosting_initialization_keeps_inherited_windows_acls_and_legacy_registry",
         "deferred_restart_survives_reload_and_cannot_bind_publish_or_override_identity",
@@ -6993,6 +6999,7 @@
         "catalog_profile_never_queues_legacy_cloud_host_start",
         "local_restore_never_prompts_writes_or_resolves_helper_and_locked_store_refuses",
         "local_blocked_start_context_leaves_catalog_journals_leases_and_operations_unchanged",
+        "local_profile_settings_mismatch_is_actionable_without_start_reservation",
         "local_start_context_query_error_is_unavailable_without_reservation",
         "local_unknown_reservation_is_not_reclassified_by_start_context",
         "immediate_job_only_refuses_when_both_breakaway_modes_are_absent",
@@ -7227,6 +7234,8 @@
         "docs/headless-host.md#in-process-cloud-adapter-shared-clilibrary-api",
         "docs/headless-host.md#shared-desktopendpoint-integration-api",
         "docs/native-host-services.md#shared-lifecycle-api",
+        "docs/native-host-services.md#applying-a-reviewed-host-rename",
+        "docs/manual-validation.md#host-rename-and-incomplete-legacy-profile-cleanup",
         "docs/native-host-services.md#in-process-host-relay-recovery",
         "docs/native-host-services.md#linux-current-login-fence",
         "docs/adr/0084-host-based-dev-tunnels.md#approved-native-host-process-recovery-730",
@@ -7481,6 +7490,9 @@
         "native_service_macos_observation_rejects_wrong_identity_and_malformed_nesting",
         "native_service_macos_observation_preserves_flat_fixture_format",
         "native_service_stopped_creation_projection_preserves_registration_and_durable_state",
+        "native_service_reviewed_host_rename_preserves_registration_and_durable_state",
+        "native_service_reviewed_host_rename_refuses_unconfirmed_or_changed_authority",
+        "desktop_remote_access_settings_mismatch_has_exact_actionable_recovery",
         "native_service_windows_ready_historical_failure_projects_only_reviewed_stopped_files",
         "host_update_rejects_unprojected_files_policy_before_native_effects",
         "native_service_stopped_creation_projection_rejects_scope_policy_and_native_races",

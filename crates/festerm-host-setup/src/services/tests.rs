@@ -808,7 +808,7 @@ fn native_service_stopped_creation_projection_rejects_scope_policy_and_native_ra
         "absent",
         "orphan-runtime",
         "startup",
-        "friendly",
+        "friendly-startup",
         "owner",
         "scope",
         "path",
@@ -880,7 +880,7 @@ fn native_service_stopped_creation_projection_rejects_scope_policy_and_native_ra
                     .unwrap(),
                 );
             }
-            "startup" | "friendly" => {
+            "startup" | "friendly-startup" => {
                 store.revoke().unwrap();
                 let stopped = store.snapshot().unwrap();
                 store
@@ -888,9 +888,8 @@ fn native_service_stopped_creation_projection_rejects_scope_policy_and_native_ra
                     .unwrap();
                 let before = store.snapshot().unwrap();
                 let mut settings = before.settings.clone();
-                if case == "startup" {
-                    settings.startup = Startup::UserSignIn;
-                } else {
+                settings.startup = Startup::UserSignIn;
+                if case == "friendly-startup" {
                     settings.friendly_name.push_str(" changed");
                 }
                 let ticket = store.request_enable_if_current(&before, &settings).unwrap();
@@ -935,6 +934,147 @@ fn native_service_stopped_creation_projection_rejects_scope_policy_and_native_ra
         );
         assert_eq!(store.snapshot().unwrap(), before, "{case}");
         drop(runtime);
+    }
+}
+
+#[cfg(all(feature = "cloud", feature = "host-runtime"))]
+#[test]
+fn native_service_reviewed_host_rename_preserves_registration_and_durable_state() {
+    let (root, store, vault) = crate::enrollment::tests::setup_origin(Origin::Desktop);
+    let owners = crate::enrollment::tests::fixture_owners(&store, vault);
+    owners
+        .initialize(Path::new("host-identity"), "github:1234".into())
+        .unwrap();
+    let mut manager = services(root.path(), &store, Platform::Windows);
+    manager.state = root.path().join("installation");
+    manager.runner.receipt = manager.state.join(RECORD);
+    let stage = trusted::windows_fixture(root.path(), crate::VERSION);
+    manager
+        .install_with_recovery(&stage, store.snapshot().unwrap().epoch)
+        .unwrap();
+    let original = manager.registration().unwrap().1.unwrap();
+    let durable = manager.state.join("fixture-independent-shell-and-catalog");
+    std::fs::write(&durable, b"preserve exact shell and catalog").unwrap();
+    let selected_root = storage::private_test_directory();
+    let selected = trusted::windows_fixture(selected_root.path(), crate::VERSION);
+    for (name, historical_failure) in [("Renamed host", false), ("Renamed again", true)] {
+        store.revoke().unwrap();
+        let stopped = store.snapshot().unwrap();
+        store
+            .confirm_stopped(stopped.epoch, stopped.binding.as_ref().unwrap())
+            .unwrap();
+        let before = store.snapshot().unwrap();
+        let mut settings = before.settings.clone();
+        settings.friendly_name = name.into();
+        let ticket = store
+            .request_desktop_enable_if_current(&before, &settings)
+            .unwrap();
+        store
+            .record_provisioned(&ticket, before.binding.unwrap())
+            .unwrap();
+        let expected = store.snapshot().unwrap();
+        let owner = owners.snapshot().unwrap();
+        manager.runner.state.borrow_mut().failed = historical_failure;
+        let calls_before = manager.runner.state.borrow().calls.len();
+        for _ in 0..2 {
+            let result = manager
+                .complete_setup_with(
+                    &selected,
+                    &expected,
+                    &owner,
+                    &owners,
+                    &tokio_util::sync::CancellationToken::new(),
+                    |_| Ok(trusted::windows_fixture(root.path(), crate::VERSION)),
+                )
+                .unwrap();
+            assert_eq!(
+                result.process,
+                if historical_failure {
+                    ProcessState::Failed
+                } else {
+                    ProcessState::Stopped
+                }
+            );
+            let mut wanted = original.clone();
+            wanted.settings.friendly_name = name.into();
+            assert_eq!(manager.registration().unwrap().1.unwrap(), wanted);
+            assert_eq!(store.snapshot().unwrap(), expected);
+            assert_eq!(owners.snapshot().unwrap(), owner);
+            assert_eq!(
+                std::fs::read(&durable).unwrap(),
+                b"preserve exact shell and catalog"
+            );
+        }
+        assert!(manager.runner.state.borrow().calls[calls_before..]
+            .iter()
+            .all(|call| matches!(
+                call,
+                NativeRequest::Task {
+                    action: TaskAction::Query,
+                    ..
+                }
+            )));
+    }
+}
+
+#[cfg(all(feature = "cloud", feature = "host-runtime"))]
+#[test]
+fn native_service_reviewed_host_rename_refuses_unconfirmed_or_changed_authority() {
+    for case in ["running", "queued", "foreign", "owner", "scope", "cancel"] {
+        let (root, store, vault) = crate::enrollment::tests::setup_origin(Origin::Desktop);
+        let owners = crate::enrollment::tests::fixture_owners(&store, vault);
+        owners
+            .initialize(Path::new("host-identity"), "github:1234".into())
+            .unwrap();
+        let mut manager = services(root.path(), &store, Platform::Windows);
+        manager.state = root.path().join("installation");
+        manager.runner.receipt = manager.state.join(RECORD);
+        let stage = trusted::windows_fixture(root.path(), crate::VERSION);
+        manager
+            .install_with_recovery(&stage, store.snapshot().unwrap().epoch)
+            .unwrap();
+        store.revoke().unwrap();
+        let stopped = store.snapshot().unwrap();
+        store
+            .confirm_stopped(stopped.epoch, stopped.binding.as_ref().unwrap())
+            .unwrap();
+        let before = store.snapshot().unwrap();
+        let mut settings = before.settings.clone();
+        settings.friendly_name = "Renamed host".into();
+        let ticket = store
+            .request_desktop_enable_if_current(&before, &settings)
+            .unwrap();
+        store
+            .record_provisioned(&ticket, before.binding.unwrap())
+            .unwrap();
+        let mut expected = store.snapshot().unwrap();
+        let mut owner = owners.snapshot().unwrap();
+        let cancel = tokio_util::sync::CancellationToken::new();
+        match case {
+            "running" => manager.runner.state.borrow_mut().running = true,
+            "queued" => manager.runner.state.borrow_mut().pending_start = true,
+            "foreign" => manager.runner.state.borrow_mut().native_xml = Some("foreign".into()),
+            "owner" => owner.remote_access = !owner.remote_access,
+            "scope" => expected.settings.friendly_name.push_str(" stale"),
+            "cancel" => cancel.cancel(),
+            _ => unreachable!(),
+        }
+        let receipt = std::fs::read(&manager.runner.receipt).unwrap();
+        let scope = store.snapshot().unwrap();
+        assert!(
+            manager
+                .complete_setup_with(&stage, &expected, &owner, &owners, &cancel, |_| {
+                    Ok(trusted::windows_fixture(root.path(), crate::VERSION))
+                })
+                .is_err(),
+            "{case}"
+        );
+        assert_eq!(
+            std::fs::read(&manager.runner.receipt).unwrap(),
+            receipt,
+            "{case}"
+        );
+        assert_eq!(store.snapshot().unwrap(), scope, "{case}");
     }
 }
 

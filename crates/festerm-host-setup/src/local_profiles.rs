@@ -47,6 +47,7 @@ pub enum Error {
     Cancelled,
     Stale,
     Unavailable,
+    SettingsPending,
     Busy,
     StartRequired,
     StartContextBlocked,
@@ -59,6 +60,7 @@ impl std::fmt::Display for Error {
             Self::Cancelled=>"Local profile connection cancelled.",
             Self::Stale=>"The saved profile, recipe or host authority changed. No sibling shell was started.",
             Self::Unavailable=>"The protected profile or authenticated native helper is unavailable. No fallback shell was started.",
+            Self::SettingsPending=>"The saved host settings have not finished applying to the native helper. Apply the remote access settings in Settings > Dev Tunnels, then retry. Existing sessions are retained; no fallback shell was started.",
             Self::Busy=>"The exact profile operation is still busy. No replacement shell was started.",
             Self::StartRequired=>"This profile has no running generation. An explicit local Connect is required to start it.",
             Self::StartContextBlocked=>"This Windows launch context cannot start an independent saved session. Open fesTerm normally to start it. Existing running sessions can still be attached.",
@@ -68,6 +70,19 @@ impl std::fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
+fn helper_error(error: std::io::Error) -> Error {
+    if error.kind() == std::io::ErrorKind::Other
+        && error.to_string() == "host.service_explicit_replacement_required"
+        && !error
+            .get_ref()
+            .is_some_and(|inner| inner.is::<std::io::Error>() || inner.source().is_some())
+    {
+        Error::SettingsPending
+    } else {
+        Error::Unavailable
+    }
+}
+
 fn control(error: ControlError) -> Error {
     match error {
         ControlError::Busy => Error::Busy,
@@ -104,7 +119,7 @@ pub fn ensure(
         Services::current_user(store, state)
             .and_then(|services| services.reopen_local_profile_stage(expected.epoch))
             .and_then(|stage| stage.sessiond_path().map(Path::to_path_buf))
-            .map_err(|_| Error::Unavailable)
+            .map_err(helper_error)
     })
 }
 
@@ -390,6 +405,57 @@ mod tests {
             || Err(std::io::Error::other("context query unavailable")),
             Error::StartContextUnavailable,
         );
+    }
+
+    #[test]
+    fn local_profile_settings_mismatch_is_actionable_without_start_reservation() {
+        let (root, store, vault) = setup();
+        let state = root.path().join("s");
+        let owners = fixture_owners(&store, vault);
+        let logical = LogicalSessionId::new();
+        let recipe = Recipe::default();
+        let daemon = state.join("daemon");
+        let sessions =
+            SessionControl::with_helper(&daemon, &std::env::current_exe().unwrap()).unwrap();
+        let revision = sessions
+            .set_profile(
+                logical.clone(),
+                "11111111-1111-4111-8111-111111111111",
+                "Local",
+                recipe.clone(),
+                true,
+            )
+            .unwrap();
+        let before = daemon_files(&daemon);
+        let result = ensure_using_with_start_check(
+            &owners,
+            &state,
+            request(&logical, &recipe, revision, true, true),
+            &AtomicBool::new(false),
+            |_| {
+                Err(helper_error(std::io::Error::other(
+                    "host.service_explicit_replacement_required",
+                )))
+            },
+            || Ok(false),
+        );
+        assert!(matches!(result, Err(Error::SettingsPending)));
+        assert_eq!(daemon_files(&daemon), before);
+        let message = result.err().unwrap().to_string();
+        assert!(message.contains("Settings > Dev Tunnels"));
+        assert!(message.contains("no fallback shell"));
+        for error in [
+            std::io::Error::other("host.service_explicit_replacement_required PRIVATE"),
+            std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "host.service_explicit_replacement_required",
+            ),
+            std::io::Error::other(std::io::Error::other(
+                "host.service_explicit_replacement_required",
+            )),
+        ] {
+            assert_eq!(helper_error(error), Error::Unavailable);
+        }
     }
 
     #[test]
