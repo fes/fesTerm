@@ -39,6 +39,13 @@ invocation surface
 
 UI components may translate gestures or controls into commands, but they should not contain independent session-management or workspace policy.
 
+`ConnectRestoredLocalProfile(TabId)` handles the stopped host-managed workspace
+tab's explicit **Connect** action. Dispatch requires that exact active tab to
+still await local connection and delegates to the existing configured-profile
+launch, including its current configuration and catalog checks. A background
+completion replaces only the still-current stopped tab; navigation, closure,
+content replacement or profile changes prevent stale adoption.
+
 ### Desktop-local Remote Access
 
 `LocalRemoteAccess(Action)` is a composition-root command, not an `AppState`

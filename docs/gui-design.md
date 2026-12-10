@@ -2727,6 +2727,14 @@ snapshot of processes. Restore always launches new local processes, new SSH
 connections, and new serial-device opens; the UI never calls this process
 resumption.
 
+Host-managed local profiles are the exception: restore only attaches to an
+already running generation (ADR 0086). A stopped profile restores as **Stopped**,
+with plain guidance and an explicit **Connect** button, not a shell-start failure.
+Connect uses the current saved profile's ordinary validated local launch path
+and replaces that same tab, preserving its name and position. Restoration itself
+never starts a replacement shell. Invalid or uncertain host state remains a
+failure, not an invitation to bypass the protected catalog.
+
 A restored workspace reopens every window it recorded, each with its own tabs,
 selected tab, and - where the platform reports it - its position and size.
 A window whose geometry was never reported reopens at the default size

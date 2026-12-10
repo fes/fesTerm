@@ -1242,6 +1242,35 @@ fn select_local_route(
     }
 }
 
+#[derive(Debug)]
+pub(crate) enum ProfileConnectError {
+    StartRequired,
+    Failed(String),
+}
+
+impl From<String> for ProfileConnectError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
+impl From<&str> for ProfileConnectError {
+    fn from(message: &str) -> Self {
+        Self::Failed(message.to_owned())
+    }
+}
+
+impl std::fmt::Display for ProfileConnectError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::StartRequired => {
+                f.write_str("Session stopped. Connect to start this saved profile.")
+            }
+            Self::Failed(message) => f.write_str(message),
+        }
+    }
+}
+
 #[cfg(feature = "local-host-settings")]
 fn connect_catalog_profile(
     profile: &Profile,
@@ -1251,7 +1280,7 @@ fn connect_catalog_profile(
     scrollback: usize,
     notifier: std::sync::Arc<dyn festerm_session::SessionEventNotifier>,
     allow_start: bool,
-) -> Result<festerm_sessiond::PersistentSession, String> {
+) -> Result<festerm_sessiond::PersistentSession, ProfileConnectError> {
     let binding = binding(profile).ok_or("profile_host.binding")?;
     let logical = binding
         .installation()
@@ -1275,7 +1304,8 @@ fn connect_catalog_profile(
             notifier,
             allow_start,
             None,
-        );
+        )
+        .map_err(Into::into);
     }
     let store = festerm_host_setup::lifecycle::Store::open(
         &root,
@@ -1297,7 +1327,12 @@ fn connect_catalog_profile(
         },
         &std::sync::atomic::AtomicBool::new(false),
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(|error| match error {
+        festerm_host_setup::local_profiles::Error::StartRequired => {
+            ProfileConnectError::StartRequired
+        }
+        error => ProfileConnectError::Failed(error.to_string()),
+    })?;
     let target = Target {
         runtime_root: target.runtime_root,
         name: target.identity.name,
@@ -1305,7 +1340,7 @@ fn connect_catalog_profile(
         generation: target.identity.created_at_unix_ms,
         endpoint: target.identity.endpoint,
     };
-    attach_target(&target, notifier)
+    attach_target(&target, notifier).map_err(Into::into)
 }
 
 #[cfg(not(feature = "local-host-settings"))]
@@ -1317,7 +1352,7 @@ fn connect_catalog_profile(
     _scrollback: usize,
     _notifier: std::sync::Arc<dyn festerm_session::SessionEventNotifier>,
     _allow_start: bool,
-) -> Result<festerm_sessiond::PersistentSession, String> {
+) -> Result<festerm_sessiond::PersistentSession, ProfileConnectError> {
     Err(
         "Computer-level local hosting is unavailable in this build. No fallback shell was started."
             .into(),
@@ -1467,7 +1502,10 @@ pub(crate) fn connect_profile(
     scrollback: usize,
     notifier: std::sync::Arc<dyn festerm_session::SessionEventNotifier>,
     allow_start: bool,
-) -> (Result<festerm_sessiond::PersistentSession, String>, bool) {
+) -> (
+    Result<festerm_sessiond::PersistentSession, ProfileConnectError>,
+    bool,
+) {
     let mut bound = false;
     let result =
         connect_profile_inner(profile, size, scrollback, notifier, allow_start, &mut bound);
@@ -1481,7 +1519,7 @@ fn connect_profile_inner(
     notifier: std::sync::Arc<dyn festerm_session::SessionEventNotifier>,
     allow_start: bool,
     bound: &mut bool,
-) -> Result<festerm_sessiond::PersistentSession, String> {
+) -> Result<festerm_sessiond::PersistentSession, ProfileConnectError> {
     let binding = binding(profile).ok_or("profile_host.binding")?;
     let local = profile.as_local().ok_or("profile_host.profile")?;
     let persistence = local.persistence().ok_or("profile_host.profile")?;
@@ -1518,7 +1556,7 @@ fn connect_profile_inner(
                 );
             }
             *bound = allow_start;
-            return attach_target(target, notifier);
+            return attach_target(target, notifier).map_err(Into::into);
         }
     }
     let launch = match (
@@ -1536,6 +1574,7 @@ fn connect_profile_inner(
                 allow_start,
                 grant.target.as_ref(),
             )
+            .map_err(Into::into)
         }
     };
     let root = launch.runtime_root.clone();
@@ -1566,7 +1605,7 @@ fn connect_profile_inner(
                     "The legacy session was replaced; no session was attached or restarted.".into(),
                 );
             }
-            return attach_target(&current, notifier);
+            return attach_target(&current, notifier).map_err(Into::into);
         }
         if !allow_start {
             return Err(
@@ -1584,7 +1623,7 @@ fn connect_profile_inner(
     }
     if let Some(target) = &grant.target {
         *bound = allow_start;
-        return attach_target(target, notifier);
+        return attach_target(target, notifier).map_err(Into::into);
     }
     if !allow_start {
         return Err(
@@ -1627,7 +1666,7 @@ fn connect_profile_inner(
         })
         .map_err(|_| "The hosting consent changed. The shell was retained without exposure.")?;
     *bound = true;
-    attach_target(&target, notifier)
+    attach_target(&target, notifier).map_err(Into::into)
 }
 
 fn validate_loaded_session_name(name: &str, grant: &Consent) -> Result<(), String> {

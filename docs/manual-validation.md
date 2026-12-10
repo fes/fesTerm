@@ -1077,6 +1077,15 @@ silently starting a fallback shell. Verify genuine legacy profiles separately.
 Changing a running profile's launch command must report a recipe conflict and
 preserve that generation; applying the new command requires an explicit restart.
 
+Stopped-profile restoration has deterministic tab/controller and rendered
+overlay coverage: it shows **Stopped** and **Connect**, accepts no shell input,
+preserves tab identity/name on completion, and refuses stale adoption after
+navigation, closure, content replacement or profile removal. Native Windows,
+macOS and Linux qualification still needs a stopped catalog profile restored
+alongside a running sibling: verify no automatic shell creation, then explicitly
+Connect and verify the same tab attaches to its catalog generation without
+starting the HOST listener or creating a legacy sibling.
+
 For Desktop ordinary connections, qualify native lock/suspend cutoff both
 during bootstrap and after terminal attachment, without waiting for a UI frame.
 The session monitor reuses the existing platform privacy boundary (Linux logind,
