@@ -107,6 +107,7 @@ fn completion_failure_code(error: Failure) -> &'static str {
         Failure::ScopeChanged => "scope_changed",
         Failure::PrivateStorage => "private_storage",
         Failure::NativeObservationUnqualified => "native_observation_unqualified",
+        Failure::SettingsPending => "settings_pending",
         Failure::FileAccessReview => "file_access_review",
         Failure::MacHostHelperUnsupported => "mac_host_helper_unsupported",
         Failure::MacHostIdentityUnsupported => "mac_host_identity_unsupported",
@@ -150,6 +151,7 @@ enum CompletionReason {
     ExecutableChanged,
     AuthenticatedBundleChanged,
     StagedArtifactMismatch,
+    SettingsPending,
     Unknown,
 }
 impl CompletionReason {
@@ -163,6 +165,7 @@ impl CompletionReason {
             "host.service_executable_changed" => Self::ExecutableChanged,
             "host.service_authenticated_bundle_changed" => Self::AuthenticatedBundleChanged,
             "host.staged_artifact_mismatch" => Self::StagedArtifactMismatch,
+            "host.service_explicit_replacement_required" => Self::SettingsPending,
             _ => Self::Unknown,
         }
     }
@@ -174,6 +177,7 @@ impl CompletionReason {
             Self::ExecutableChanged => "executable_changed",
             Self::AuthenticatedBundleChanged => "authenticated_bundle_changed",
             Self::StagedArtifactMismatch => "staged_artifact_mismatch",
+            Self::SettingsPending => "settings_pending",
             Self::Unknown => "unknown",
         }
     }
@@ -579,6 +583,13 @@ fn failure(error: io::Error) -> Failure {
             .is_some_and(|inner| inner.is::<io::Error>() || inner.source().is_some())
     {
         Failure::NativeObservationUnqualified
+    } else if error.kind() == io::ErrorKind::Other
+        && detail == "host.service_explicit_replacement_required"
+        && !error
+            .get_ref()
+            .is_some_and(|inner| inner.is::<io::Error>() || inner.source().is_some())
+    {
+        Failure::SettingsPending
     } else if error.kind() == io::ErrorKind::Other
         && detail == "host.mac_host_identity_incompatible"
         && !error

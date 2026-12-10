@@ -63,7 +63,6 @@ impl<R: CommandRunner> Services<'_, R> {
         if old.removed
             || old.retiring_definition
             || old.settings.startup != snapshot.settings.startup
-            || old.settings.friendly_name != snapshot.settings.friendly_name
         {
             return Err(refused("host.service_explicit_replacement_required"));
         }
@@ -114,6 +113,7 @@ impl<R: CommandRunner> Services<'_, R> {
             return Err(refused("host.service_confirmed_stop_required"));
         }
         let mut new = old.clone();
+        new.settings.friendly_name = snapshot.settings.friendly_name.clone();
         new.settings.allow_creation = snapshot.settings.allow_creation;
         new.settings.allow_session_termination = snapshot.settings.allow_session_termination;
         new.settings.ordinary_access = snapshot.settings.ordinary_access;

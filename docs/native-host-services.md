@@ -7,6 +7,18 @@ actual native control adapters consumed by explicit shared setup/run.
 Headless management can observe, revoke/stop and retire receipt-owned resources;
 registration or a running process is not native qualification or Ready.
 
+## Applying a reviewed host rename
+
+Applying Remote access settings carries the friendly name through the existing
+automatic Disable/Enable workflow. The stopped setup completion projects that
+reviewed name into the protected registration alongside the reviewed permissions;
+it does not replace the service, change startup policy, move authenticated
+helpers, create a tunnel or restart persistent shells. The host identity,
+binding, native definition and historical process result stay unchanged.
+Cancellation, a changed owner/snapshot, an active runtime or an unconfirmed
+native stop still refuses the projection. An incomplete settings application
+has a specific recovery message rather than being reported as missing helpers.
+
 ## In-process HOST relay recovery
 
 The consented multi-session HOST may recover positively identified transient

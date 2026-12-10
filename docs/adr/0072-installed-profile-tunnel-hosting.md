@@ -76,6 +76,12 @@ CLI inventory/delete-all, checkbox disable, profile deletion and deletion of a
 locally owned Running Tunnels entry converge on it. Daemon shells, unrelated
 services, global credentials and foreign tunnels are never removal targets.
 Unmanaged cloud disappearance is distinct from a local revocation tombstone.
+If installation publication never happened, removal may retire the local consent
+only when its retained journal has no target binding, reservation, cloud identity
+or creation/submission flags, and the installer exclusion and worker-stop fences
+still succeed. Missing installation metadata alone never proves native absence.
+Ambiguous or corrupt evidence remains retained with a specific local-recovery
+explanation; this path never signs in, deletes a cloud resource or stops a shell.
 
 The desktop implementation supplies profile and owned-browser removal plus a
 bounded local cleanup inventory. The standalone `--manage` and installer
@@ -146,6 +152,8 @@ client reconnection still require separate qualification.
   malformed/oversized generation rejection at the real helper boundary and
   unchanged full-width persisted targets;
   structured helper ownership, update, no-resurrection and teardown fixtures;
+  never-bound incomplete-setup retirement, installer/worker contention, stale
+  consent, corrupt receipts and target/cloud uncertainty refusal;
   installer and package regressions specified in #618. Missing registration
   directories still require exact native-service absence; unsafe ancestors
   and unknown/foreign loaded state refuse cleanup. Executable publication

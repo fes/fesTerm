@@ -562,16 +562,20 @@ async fn bind_existing(request: BindExistingRequest) -> io::Result<ManagedHostSt
 
 fn status(installation: &str) -> io::Result<ManagedHostStatus> {
     let state = profile_hosting::installation_path(installation)?;
-    let store = Store::open(&state, installation, false)?;
+    status_in(&state, installation)
+}
+
+fn status_in(state: &Path, installation: &str) -> io::Result<ManagedHostStatus> {
+    let store = Store::open(state, installation, false)?;
     let grant = store.read()?;
-    let directory = setup_storage::private_directory(&state, false)?;
+    let directory = setup_storage::private_directory(state, false)?;
     let mut destination = None;
     let mut phase = grant.phase;
     if grant.phase == Phase::Exposed {
         match read_json::<Installation>(&directory, CONFIG) {
             Ok(record) => {
                 validate_desktop_entry(&record, installation)?;
-                if with_desktop_permit(&state, &record, || Ok(())).is_ok() {
+                if with_desktop_permit(state, &record, || Ok(())).is_ok() {
                     destination =
                         healthy_record(&directory, &record)?.map(|ready| ready.destination);
                 }
@@ -634,9 +638,17 @@ fn inventory() -> io::Result<Vec<ManagedHostStatus>> {
 
 async fn remove(installation: &str, consent: &str) -> io::Result<ManagedHostStatus> {
     let state = profile_hosting::installation_path(installation)?;
-    let store = Store::open(&state, installation, false)?;
+    remove_in(&state, installation, consent).await
+}
+
+async fn remove_in(
+    state: &Path,
+    installation: &str,
+    consent: &str,
+) -> io::Result<ManagedHostStatus> {
+    let store = Store::open(state, installation, false)?;
     store.revoke(consent)?;
-    let directory = setup_storage::private_directory(&state, false)?;
+    let directory = setup_storage::private_directory(state, false)?;
     let installer = lock(&directory, "installer.lock")?;
     installer
         .try_lock_exclusive()
@@ -650,16 +662,24 @@ async fn remove(installation: &str, consent: &str) -> io::Result<ManagedHostStat
                 .map(|executable| super::super::service_install::ServiceSpec {
                     id: record.id.clone(),
                     executable: executable.clone(),
-                    state: state.clone(),
+                    state: state.to_path_buf(),
                 })
                 .collect();
-            super::super::service_install::uninstall(&previous, &service(&record, &state))?;
+            super::super::service_install::uninstall(&previous, &service(&record, state))?;
             Some(record)
         }
 
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let grant = store.read()?;
-            if grant.cloud.is_some() || !grant.worker_stopped {
+            // Binding and reservation are durable before installation publication
+            // or native registration. Suspension alone can clear worker_stopped;
+            // missing installation bytes alone never prove a service was stopped.
+            let never_bound = grant.target.is_none()
+                && grant.cloud_reservation.is_none()
+                && grant.cloud.is_none()
+                && !grant.creation_pending
+                && !grant.creation_submitted;
+            if grant.cloud.is_some() || !grant.worker_stopped && !never_bound {
                 return Err(refused("profile_host.missing_installation"));
             }
             None
@@ -671,10 +691,10 @@ async fn remove(installation: &str, consent: &str) -> io::Result<ManagedHostStat
     if grant.creation_pending && !grant.creation_submitted {
         store.cancel_unsubmitted_creation(consent)?;
         store.complete_deletion(consent)?;
-        return status(installation);
+        return status_in(state, installation);
     }
     if grant.phase == Phase::Revoked {
-        return status(installation);
+        return status_in(state, installation);
     }
     let cli = match &record {
         Some(record) => record.cli.clone(),
@@ -689,7 +709,7 @@ async fn remove(installation: &str, consent: &str) -> io::Result<ManagedHostStat
         Ok(verified) => verified,
         Err(_) => {
             store.report_failure(consent, Failure::HelperUnavailable)?;
-            return status(installation);
+            return status_in(state, installation);
         }
     };
     let _account_lease = profile_hosting::account_lease(false)?;
@@ -702,7 +722,7 @@ async fn remove(installation: &str, consent: &str) -> io::Result<ManagedHostStat
         .is_err()
     {
         store.report_failure(consent, Failure::SignInRequired)?;
-        return status(installation);
+        return status_in(state, installation);
     }
     let id = grant
         .cloud
@@ -732,7 +752,7 @@ async fn remove(installation: &str, consent: &str) -> io::Result<ManagedHostStat
             store.complete_deletion(consent)?;
         }
     }
-    status(installation)
+    status_in(state, installation)
 }
 
 async fn suspend(installation: &str, consent: &str) -> io::Result<ManagedHostStatus> {
@@ -774,6 +794,228 @@ async fn suspend(installation: &str, consent: &str) -> io::Result<ManagedHostSta
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct CleanupFixture {
+        state: PathBuf,
+        installation: String,
+        consent: String,
+    }
+
+    impl CleanupFixture {
+        fn new(legacy: bool) -> Self {
+            let fixture = Self {
+                state: crate::test_support::private_directory("festerm-profile-cleanup"),
+                installation: uuid::Uuid::new_v4().to_string(),
+                consent: uuid::Uuid::new_v4().to_string(),
+            };
+            let store = fixture.store();
+            let product = if cfg!(windows) { "fesTerm" } else { "festerm" };
+            let mut old = fixture.target();
+            old.runtime_root = fixture.state.join("legacy").join(product).join("sessiond");
+            store
+                .prepare_hosted(
+                    &fixture.consent,
+                    "spawn-v1:cleanup",
+                    "configured-shell",
+                    profile_hosting::HostedLaunch {
+                        runtime_root: fixture.target().runtime_root,
+                        legacy: legacy.then_some(old),
+                    },
+                )
+                .unwrap();
+            store.commit_requested(&fixture.consent).unwrap();
+            fixture
+        }
+
+        fn store(&self) -> Store {
+            Store::open(&self.state, &self.installation, false).unwrap()
+        }
+
+        fn target(&self) -> profile_hosting::Target {
+            let product = if cfg!(windows) { "fesTerm" } else { "festerm" };
+            profile_hosting::Target {
+                runtime_root: self.state.join(product).join("sessiond"),
+                name: "configured-shell".into(),
+                pid: std::process::id(),
+                generation: 123,
+                endpoint: format!("session-{}-123", std::process::id()),
+            }
+        }
+
+        async fn remove(&self) -> io::Result<ManagedHostStatus> {
+            remove_in(&self.state, &self.installation, &self.consent).await
+        }
+    }
+
+    impl Drop for CleanupFixture {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.state).unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn profile_host_cleanup_retires_never_bound_suspended_legacy_consent() {
+        for (legacy, already_revoking) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let fixture = CleanupFixture::new(legacy);
+            let store = fixture.store();
+            store.suspend(&fixture.consent).unwrap();
+            if already_revoking {
+                store.revoke(&fixture.consent).unwrap();
+            }
+            let before = store.read().unwrap();
+            assert_eq!(
+                before.phase,
+                if already_revoking {
+                    Phase::Revoking
+                } else {
+                    Phase::Suspended
+                }
+            );
+            assert!(!before.worker_stopped);
+            assert!(before.target.is_none());
+            assert!(before.cloud.is_none());
+            assert!(before.cloud_reservation.is_none());
+            assert!(!before.creation_pending);
+            assert!(!before.creation_submitted);
+            assert_eq!(
+                before.hosted_launch.as_ref().unwrap().runtime_root,
+                fixture.target().runtime_root
+            );
+            assert_eq!(
+                before.hosted_launch.as_ref().unwrap().legacy.is_some(),
+                legacy
+            );
+            let directory = setup_storage::private_directory(&fixture.state, false).unwrap();
+            setup_storage::replace_private(
+                &directory,
+                Path::new("persistent-shell-fixture"),
+                b"unchanged persistent shell",
+            )
+            .unwrap();
+
+            for _ in 0..2 {
+                let status = fixture.remove().await.unwrap();
+                assert_eq!(status.phase, Phase::Revoked);
+                assert!(status.failure.is_none());
+                assert!(status.tunnel.is_none());
+                let saved = fixture.store().read().unwrap();
+                assert!(saved.worker_stopped);
+                assert_eq!(saved.hosted_launch, before.hosted_launch);
+                assert_eq!(saved.consent, before.consent);
+                assert_eq!(saved.spawn_fingerprint, before.spawn_fingerprint);
+                assert!(saved.target.is_none());
+                assert!(saved.cloud_reservation.is_none());
+                assert!(!fixture.state.join(CONFIG).exists());
+                assert_eq!(
+                    &*setup_storage::read_private(
+                        &directory,
+                        Path::new("persistent-shell-fixture"),
+                        1024,
+                    )
+                    .unwrap(),
+                    b"unchanged persistent shell"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn profile_host_cleanup_missing_installation_refuses_binding_and_cloud_uncertainty() {
+        for progress in 0..6 {
+            let fixture = CleanupFixture::new(false);
+            let store = fixture.store();
+            store
+                .bind_target(&fixture.consent, fixture.target())
+                .unwrap();
+            if progress > 0 {
+                store.reserve_creation(&fixture.consent, "1234").unwrap();
+            }
+            if progress > 1 {
+                assert!(store.claim_creation_submission(&fixture.consent).unwrap());
+            }
+            if progress > 2 {
+                let reservation = store.read().unwrap().cloud_reservation.unwrap();
+                store
+                    .record_created(
+                        &fixture.consent,
+                        CloudIdentity {
+                            qualified_id: format!("{}.usw3", reservation.name),
+                            incarnation: Some("fixture-incarnation".into()),
+                        },
+                    )
+                    .unwrap();
+            }
+            if progress > 3 {
+                store.mark_exposed(&fixture.consent).unwrap();
+            }
+            store.suspend(&fixture.consent).unwrap();
+            store.revoke(&fixture.consent).unwrap();
+            if progress == 5 {
+                store.mark_stopped(&fixture.consent).unwrap();
+            }
+            let before = store.read().unwrap();
+            assert_eq!(
+                fixture.remove().await.err().unwrap().to_string(),
+                "profile_host.missing_installation"
+            );
+            assert_eq!(fixture.store().read().unwrap(), before);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn profile_host_cleanup_never_bound_still_requires_installer_and_worker_fences() {
+        for (name, expected) in [
+            ("installer.lock", "profile_host.operation_busy"),
+            ("worker.lock", "profile_host.worker_still_running"),
+        ] {
+            let fixture = CleanupFixture::new(true);
+            let store = fixture.store();
+            store.suspend(&fixture.consent).unwrap();
+            let directory = setup_storage::private_directory(&fixture.state, false).unwrap();
+            let competing = lock(&directory, name).unwrap();
+            competing.try_lock_exclusive().unwrap();
+            assert_eq!(fixture.remove().await.err().unwrap().to_string(), expected);
+            let fenced = fixture.store().read().unwrap();
+            assert_eq!(fenced.phase, Phase::Revoking);
+            assert!(!fenced.worker_stopped);
+            FileExt::unlock(&*competing).unwrap();
+            assert_eq!(fixture.remove().await.unwrap().phase, Phase::Revoked);
+        }
+    }
+
+    #[tokio::test]
+    async fn profile_host_cleanup_never_bound_refuses_stale_consent_and_corrupt_installation() {
+        let fixture = CleanupFixture::new(true);
+        let before = fixture.store().read().unwrap();
+        assert_eq!(
+            remove_in(
+                &fixture.state,
+                &fixture.installation,
+                &uuid::Uuid::new_v4().to_string(),
+            )
+            .await
+            .err()
+            .unwrap()
+            .to_string(),
+            "profile_host.stale_consent"
+        );
+        assert_eq!(fixture.store().read().unwrap(), before);
+        let directory = setup_storage::private_directory(&fixture.state, false).unwrap();
+        setup_storage::replace_private(&directory, Path::new(CONFIG), b"corrupt").unwrap();
+        assert_eq!(
+            fixture.remove().await.err().unwrap().to_string(),
+            "setup.managed_state_decode"
+        );
+        let saved = fixture.store().read().unwrap();
+        assert_eq!(saved.phase, Phase::Revoking);
+        assert_eq!(saved.worker_stopped, before.worker_stopped);
+        assert_eq!(
+            &*setup_storage::read_private(&directory, Path::new(CONFIG), 1024).unwrap(),
+            b"corrupt"
+        );
+    }
 
     #[test]
     fn profile_host_not_found_requires_exact_pinned_cli_code_cluster_id_and_response() {
