@@ -142,6 +142,34 @@ fn scenarios() -> Vec<Scenario> {
             caption: "Requested intent is not readiness. Synthetic account selection grants no host credentials or authority.",
             capture: || capture_host_settings(true),
         },
+        #[cfg(feature = "local-host-settings")]
+        Scenario {
+            id: "dev-tunnel-host-settings-repair-off-narrow",
+            section: "dev-tunnels",
+            title: "Narrow completed off diagnosis",
+            caption: "An absent host remains off; diagnosis never grants setup authority.",
+            capture: || capture_host_settings_view(crate::app::desktop_remote_access::View {
+                scope: crate::app::desktop_remote_access::Scope::Absent,
+                repair_status: Some(crate::app::desktop_remote_access::RepairStatus::Off),
+                ..Default::default()
+            }, egui::vec2(360.0, 516.0)),
+        },
+        #[cfg(feature = "local-host-settings")]
+        Scenario {
+            id: "dev-tunnel-host-settings-repair-review",
+            section: "dev-tunnels",
+            title: "Reviewed host repair",
+            caption: "Production Cancel-default consent for maintenance and permissions, outside collapsed Details.",
+            capture: || capture_host_settings_view(crate::app::desktop_remote_access::gallery_repair_view(), egui::vec2(752.0, 516.0)),
+        },
+        #[cfg(feature = "local-host-settings")]
+        Scenario {
+            id: "dev-tunnel-host-settings-repair-review-narrow",
+            section: "dev-tunnels",
+            title: "Narrow reviewed host repair",
+            caption: "Production repair confirmation at 360 logical points; native focus/assistive-technology qualification remains separate.",
+            capture: || capture_host_settings_view(crate::app::desktop_remote_access::gallery_repair_view(), egui::vec2(360.0, 516.0)),
+        },
         Scenario {
             id:"desktop-panes-four",
             section:"desktop-panes",
@@ -385,6 +413,13 @@ fn scenarios() -> Vec<Scenario> {
                       searchable table, each row carrying an overflow menu for connecting, \
                       editing, duplicating, and deleting.",
             capture: capture_profiles_list,
+        },
+        Scenario {
+            id: "profiles-list-narrow",
+            section: "profiles",
+            title: "Narrow Profiles management",
+            caption: "Production Search/New Profile and compact offline Dev Tunnel entry at 360 logical points.",
+            capture: || render_profiles(360.0, 516.0, None),
         },
         Scenario {
             id: "profiles-ssh-editor",
@@ -771,7 +806,7 @@ fn capture_host_profile(narrow: bool) -> image::RgbaImage {
 
 #[cfg(feature = "local-host-settings")]
 fn capture_host_settings(requested: bool) -> image::RgbaImage {
-    use crate::app::desktop_remote_access::{self, Draft, HostAccount, Scope, View};
+    use crate::app::desktop_remote_access::{Draft, HostAccount, Scope, View};
     let view = View {
         accounts: vec![HostAccount {
             account_id: 424242,
@@ -785,11 +820,21 @@ fn capture_host_settings(requested: bool) -> image::RgbaImage {
         },
         ..Default::default()
     };
+    capture_host_settings_view(view, egui::vec2(752.0, 516.0))
+}
+
+#[cfg(feature = "local-host-settings")]
+fn capture_host_settings_view(
+    view: crate::app::desktop_remote_access::View,
+    size: egui::Vec2,
+) -> image::RgbaImage {
     let mut harness = gallery_harness(
-        egui::vec2(752.0, 516.0),
+        size,
         move |ui, ()| {
-            ui.heading("Remote access");
-            let _ = desktop_remote_access::show(ui, &view, &[]);
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.heading("Remote access");
+                let _ = crate::app::desktop_remote_access::show(ui, &view, &[]);
+            });
         },
         (),
     );
@@ -1066,7 +1111,7 @@ fn surface_catalog_matches_reconciled_matrix_without_dropping_controls() {
             )
         })
         .count();
-    assert_eq!(legacy_matrix_gallery_count, 50 + 52 + 10 + 27);
+    assert_eq!(legacy_matrix_gallery_count, 50 + 52 + 10 + 27 + 1);
     let gallery_only: std::collections::BTreeSet<_> = matrix["gallery_only_states"]
         .as_array()
         .unwrap()

@@ -1049,7 +1049,10 @@ impl Backend for Native {
         if request.operation == Operation::AbandonMaintenance {
             return super::automatic::abandon(request, cancel, progress);
         }
-        if matches!(request.operation, Operation::ApplyAccess(_)) {
+        if matches!(
+            request.operation,
+            Operation::ApplyAccess(_) | Operation::ApplyReviewedAccess(_)
+        ) {
             return super::automatic::execute(request, cancel, progress);
         }
         if let Operation::Share(step) = request.operation {
@@ -1324,9 +1327,10 @@ impl Native {
         diagnostic: &mut Option<HostSetupDiagnostic>,
     ) -> Result<Report, Failure> {
         match request.operation {
-            Operation::ApplyAccess(_) | Operation::AbandonMaintenance | Operation::Share(_) => {
-                Err(Failure::InvalidDraft)
-            }
+            Operation::ApplyAccess(_)
+            | Operation::ApplyReviewedAccess(_)
+            | Operation::AbandonMaintenance
+            | Operation::Share(_) => Err(Failure::InvalidDraft),
             Operation::ObserveNative => {
                 let Scope::Present(expected) = &request.expected else {
                     return Err(Failure::ScopeChanged);

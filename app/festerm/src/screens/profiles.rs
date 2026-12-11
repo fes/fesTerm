@@ -2176,12 +2176,6 @@ pub(crate) fn show_profiles(
                 .collect();
             ui.vertical(|ui| {
                 ui.add_space(24.0);
-                ui.heading("Profiles");
-                ui.label("Reusable local, SSH, SFTP, and serial launch definitions.");
-                #[cfg(feature = "experimental-dev-tunnels")]
-                if action_button(ui, ActionButtonRole::Secondary, "Dev Tunnel profiles").clicked() {
-                    next_mode = Some(ProfilesScreenMode::HostRecipes(Box::default()));
-                }
                 #[cfg(feature = "experimental-dev-tunnels")]
                 if let Some(cleanup) = ui.ctx().data(|data| {
                     data.get_temp::<std::collections::BTreeMap<String, LocalHostView>>(
@@ -2209,7 +2203,6 @@ pub(crate) fn show_profiles(
                             }
                         });
                 }
-                ui.add_space(42.0);
                 // The table below sits inside a bounded scroll, which holds
                 // back a lane for its scrollbar. This row is outside that
                 // scroll, so it has to hold back the same lane or it ends
@@ -2276,6 +2269,13 @@ pub(crate) fn show_profiles(
                     });
                 });
                 });
+                #[cfg(feature = "experimental-dev-tunnels")]
+                {
+                    ui.add_space(8.0);
+                    if action_button(ui, ActionButtonRole::Secondary, "Dev Tunnel profiles").clicked() {
+                        next_mode = Some(ProfilesScreenMode::HostRecipes(Box::default()));
+                    }
+                }
                 ui.add_space(28.0);
 
                 if configuration.profiles().is_empty() {
@@ -4858,6 +4858,32 @@ mod tests {
             "fully scrolled content needs a bottom gutter, but the last profile ended \
              {gutter} above the bottom of a {PANEL_HEIGHT} window"
         );
+    }
+
+    #[test]
+    fn profiles_list_has_a_compact_dev_tunnel_entry_without_repeated_introduction() {
+        let mut harness = profiles_harness(festerm_config::Configuration::empty());
+        harness.run();
+        assert!(harness.query_by_label("Profiles").is_none());
+        assert!(harness
+            .query_by_label("Reusable local, SSH, SFTP, and serial launch definitions.")
+            .is_none());
+        #[cfg(feature = "experimental-dev-tunnels")]
+        {
+            let entry = harness.get_by_label("Dev Tunnel profiles");
+            let rect = entry.rect();
+            assert!(rect.width() >= 24.0 && rect.height() >= 24.0);
+            assert!(rect.top() > harness.get_by_label("New Profile").rect().top());
+            entry.click();
+            harness.run();
+            let state = harness
+                .ctx
+                .data(|data| {
+                    data.get_temp::<ProfilesScreenState>(profiles_state_id(harness.state().tab_id))
+                })
+                .unwrap();
+            assert!(matches!(state.mode, ProfilesScreenMode::HostRecipes(_)));
+        }
     }
 
     #[test]

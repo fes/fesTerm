@@ -195,8 +195,10 @@ fn execute_with(
     progress: SyncSender<Progress>,
     mut step: impl FnMut(Request, &CancellationToken, SyncSender<Progress>) -> Result<Report, Failure>,
 ) -> Result<Report, Failure> {
-    let Operation::ApplyAccess(desired) = request.operation else {
-        return Err(Failure::InvalidDraft);
+    let (desired, reviewed) = match request.operation {
+        Operation::ApplyAccess(desired) => (desired, false),
+        Operation::ApplyReviewedAccess(desired) => (desired, true),
+        _ => return Err(Failure::InvalidDraft),
     };
     if cancel.is_cancelled() {
         return Err(Failure::Cancelled);
@@ -310,6 +312,16 @@ fn execute_with(
             current.failure = Some(Failure::Reconciliation);
             return Ok(current);
         }
+        if reviewed
+            && request
+                .draft
+                .settings()
+                .map_err(|_| Failure::InvalidDraft)?
+                != retained.approved
+        {
+            current.failure = Some(Failure::ScopeChanged);
+            return Ok(current);
+        }
         // Only the originally approved policy may finish retained work.
         apply_settings(&mut request.draft, &retained.approved);
     }
@@ -379,8 +391,21 @@ fn execute_with(
         next.operation = operation;
         next.expected = current.scope.clone();
         next.release = current.release.clone();
+        let reviewed_start =
+            (reviewed && operation == Operation::Start).then(|| next.expected.clone());
         current = step(next, cancel, progress.clone())?;
         if current.failure.is_some() || cancel.is_cancelled() {
+            return Ok(current);
+        }
+        if let Some(expected) = reviewed_start {
+            if current.scope != expected {
+                return Err(Failure::ScopeChanged);
+            }
+            // Start returned successfully; readiness is read-only controller work.
+            if intent.is_some() {
+                journal.as_ref().ok_or(Failure::PrivateStorage)?.clear()?;
+            }
+            current.automatic_desired = None;
             return Ok(current);
         }
         enabled_start = if operation == Operation::Enable {
@@ -460,6 +485,74 @@ fn apply_settings(draft: &mut Draft, settings: &Settings) {
     draft.ordinary_access = settings.ordinary_access;
     draft.startup_at_sign_in = settings.startup == Startup::UserSignIn;
     draft.files = FileAccessDraft::from_policy(settings.filesystem.as_ref());
+}
+
+pub(super) fn repair_step(view: &View, desired: bool) -> Result<Option<Operation>, Failure> {
+    if let Some(failure) = view.failure {
+        return match failure {
+            Failure::Reconciliation | Failure::CloudUncertain if matches!(&view.scope, Scope::Present(snapshot) if matches!(snapshot.phase, Phase::EnableRequested | Phase::Reconciling)) => {
+                Ok(Some(Operation::Reconcile))
+            }
+            _ => Err(failure),
+        };
+    }
+    if view.release.as_ref().is_some_and(|release| {
+        release.replacement.as_ref().is_some_and(|replacement| {
+            matches!(
+                replacement.state,
+                festerm_host_setup::services::ReplacementState::Prepared
+                    | festerm_host_setup::services::ReplacementState::Applying
+            )
+        })
+    }) {
+        return if view.update_eligible()
+            && view
+                .release
+                .as_ref()
+                .and_then(|release| release.replacement.as_ref())
+                .is_some_and(|replacement| replacement.to_version == festerm_host_setup::VERSION)
+        {
+            Ok(Some(Operation::Update))
+        } else {
+            Err(Failure::UpdateBlocked)
+        };
+    }
+    if !desired
+        && matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Removed)
+    {
+        return Ok(None);
+    }
+    let report = Report {
+        scope: view.scope.clone(),
+        release: view.release.clone(),
+        last_run: view.last_run,
+        ..Report::default()
+    };
+    match next_operation(desired, &view.draft, &report)? {
+        Some(Operation::Disable | Operation::Update) => Ok(Some(Operation::ApplyAccess(desired))),
+        Some(Operation::Enable) => Ok(Some(Operation::Enable)),
+        Some(Operation::Start) => {
+            // A missing history is not proof that a host needs restarting.
+            match view.last_run {
+                Some(
+                    festerm_host_setup::controller::RunState::Stopped
+                    | festerm_host_setup::controller::RunState::Failed,
+                ) => Ok(Some(Operation::Start)),
+                _ => Err(Failure::NativeObservationUnqualified),
+            }
+        }
+        None if desired
+            && view.last_run == Some(festerm_host_setup::controller::RunState::Starting) =>
+        {
+            Ok(Some(Operation::Refresh))
+        }
+        None if desired
+            && view.last_run != Some(festerm_host_setup::controller::RunState::Listening) =>
+        {
+            Err(Failure::NativeObservationUnqualified)
+        }
+        step => Ok(step),
+    }
 }
 
 fn next_operation(
@@ -955,6 +1048,153 @@ mod tests {
                         "uncertain {failed:?} must retain its original checkpoint"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn reviewed_repair_yields_after_start_without_replaying_stale_history() {
+        for (history, changed) in [
+            (None, false),
+            (
+                Some(festerm_host_setup::controller::RunState::Stopped),
+                false,
+            ),
+            (
+                Some(festerm_host_setup::controller::RunState::Failed),
+                false,
+            ),
+            (None, true),
+        ] {
+            let directory = storage::private_test_directory();
+            let (mut request, mut state) =
+                fixture(directory.path(), true, festerm_host_setup::VERSION);
+            request.operation = Operation::ApplyReviewedAccess(true);
+            state.last_run = Some(festerm_host_setup::controller::RunState::Stopped);
+            let Scope::Present(snapshot) = &state.scope else {
+                unreachable!()
+            };
+            Journal::open(directory.path())
+                .unwrap()
+                .unwrap()
+                .write(&Intent {
+                    schema: 1,
+                    desired: true,
+                    expected: (**snapshot).clone(),
+                    approved: snapshot.settings.clone(),
+                    release: release_identity(&state),
+                    target_version: festerm_host_setup::VERSION.into(),
+                    in_flight: false,
+                })
+                .unwrap();
+            let mut calls = Vec::new();
+            let (progress, _) = std::sync::mpsc::sync_channel(3);
+            let result = execute_with(
+                request,
+                &CancellationToken::new(),
+                progress,
+                |request, _, _| {
+                    calls.push(request.operation);
+                    match request.operation {
+                        Operation::Refresh => {}
+                        Operation::Start => {
+                            state.last_run = history;
+                            if changed {
+                                let Scope::Present(snapshot) = &mut state.scope else {
+                                    unreachable!()
+                                };
+                                Arc::make_mut(snapshot).epoch += 1;
+                            }
+                        }
+                        _ => panic!("reviewed Start must never replay"),
+                    }
+                    Ok(report_copy(&state))
+                },
+            );
+            assert_eq!(calls, [Operation::Refresh, Operation::Start]);
+            let retained = Journal::open(directory.path())
+                .unwrap()
+                .unwrap()
+                .read()
+                .unwrap();
+            if changed {
+                assert!(matches!(result, Err(Failure::ScopeChanged)));
+                assert!(retained.unwrap().in_flight);
+            } else {
+                let result = result.unwrap();
+                assert!(result.failure.is_none());
+                assert_eq!(result.last_run, history);
+                assert!(retained.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn reviewed_repair_refuses_retained_permissions_not_shown_in_consent() {
+        for matching in [false, true] {
+            let directory = storage::private_test_directory();
+            let (mut request, mut state) =
+                fixture(directory.path(), false, festerm_host_setup::VERSION);
+            let Scope::Present(snapshot) = &mut state.scope else {
+                unreachable!()
+            };
+            Arc::make_mut(snapshot).settings.allow_creation = true;
+            let approved = snapshot.settings.clone();
+            request.expected = state.scope.clone();
+            request.draft.allow_creation = matching;
+            request.operation = Operation::ApplyReviewedAccess(true);
+            let Scope::Present(snapshot) = &state.scope else {
+                unreachable!()
+            };
+            let intent = Intent {
+                schema: 1,
+                desired: true,
+                expected: (**snapshot).clone(),
+                approved,
+                release: release_identity(&state),
+                target_version: festerm_host_setup::VERSION.into(),
+                in_flight: false,
+            };
+            Journal::open(directory.path())
+                .unwrap()
+                .unwrap()
+                .write(&intent)
+                .unwrap();
+            let private = storage::private_directory(directory.path(), false).unwrap();
+            let before = storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap();
+            let mut calls = Vec::new();
+            let (progress, _) = std::sync::mpsc::sync_channel(3);
+            let result = execute_with(
+                request,
+                &CancellationToken::new(),
+                progress,
+                |request, _, _| {
+                    calls.push(request.operation);
+                    match request.operation {
+                        Operation::Refresh => {}
+                        Operation::Enable if matching => {
+                            assert!(request.draft.allow_creation);
+                            let Scope::Present(snapshot) = &mut state.scope else {
+                                unreachable!()
+                            };
+                            Arc::make_mut(snapshot).phase = Phase::Provisioned;
+                        }
+                        _ => panic!("unreviewed permission changes must never mutate"),
+                    }
+                    Ok(report_copy(&state))
+                },
+            )
+            .unwrap();
+            if matching {
+                assert!(result.failure.is_none());
+                assert_eq!(calls, [Operation::Refresh, Operation::Enable]);
+            } else {
+                assert_eq!(result.failure, Some(Failure::ScopeChanged));
+                assert_eq!(calls, [Operation::Refresh]);
+                assert_eq!(
+                    storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap(),
+                    before
+                );
             }
         }
     }

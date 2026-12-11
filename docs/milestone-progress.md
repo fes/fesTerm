@@ -1,5 +1,31 @@
 # Milestone Progress Narrative
 
+## Making remote-access repair visible without expanding consent
+
+The normal host page exposed setup diagnostics under Details but left users
+to choose recovery operations themselves. Diagnose & repair now checks the
+existing protected host and automatically restarts only an unchanged, approved
+stopped host. Off with no installation remains normal and stays off. Upgrades,
+permission drafts and retained recovery requests pause at visible confirmations;
+uncertain effects never become a guessed restart, reset or replacement.
+Bounded readiness reads and cancellation preserve the existing worker fences.
+Independent review caught a retained-policy consent mismatch and stale terminal
+history after Start. Reviewed maintenance now refuses differing original policy
+before any effect, while successful Start always finishes or observes finitely.
+Explicit submissions also pin unchanged fields and file permissions through
+scope refresh, so Retry cannot replace what the user submitted. A second-family
+UI review prompted clearer consent hierarchy, recorded/target versions and
+changed settings, visible cancellation feedback, and a shared keyboard-focus
+outline rather than a repair-specific style override.
+
+Profiles also drops the heading and subtitle already conveyed by its tab.
+Search/New Profile lead the list, and a compact Dev Tunnel profiles entry keeps
+the distinct offline host/session recipe workflow accessible. Deterministic
+controller and production-widget tests cover the new routing; installed native
+and assistive-technology qualification remain separate evidence.
+The UI review also recorded an existing shared accent-button contrast shortfall
+for a separate visual-system follow-up rather than introducing local overrides.
+
 ## Making stopped saved sessions actionable at startup
 
 Workspace restore correctly refused to create a missing host-managed shell, but

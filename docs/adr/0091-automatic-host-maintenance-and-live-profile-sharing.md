@@ -39,6 +39,24 @@ and file write/delete are still separate owner choices, not consequences of an
 app upgrade. Diagnostics and legacy exact-operation recovery live under Details
 or appear after failure. There is no per-paint mutation or unbounded retry loop.
 
+On-demand **Diagnose & repair** has narrower consent than the access switch.
+It reuses protected Refresh, Start and the existing Review/Confirm maintenance
+path. Off/absent is normal; no implicit install, enable or permission edit occurs.
+Only an unchanged approved stopped/failed host with the current release may
+restart automatically. Starting is observed within the existing twelve-read
+budget. Upgrades and edited policy require a foreground confirmation that names
+their effects; retained or uncertain original work is never guessed or replaced.
+Cancellation and explicit Off dominate the continuation.
+The reviewed maintenance operation separately fences its displayed policy
+against retained original approval before any mutation. A mismatch refuses;
+normal automatic startup retains its existing originally approved policy path.
+Explicit Apply settings and repair confirmation pin every submitted setting;
+their failure retries use the same policy fence after a necessary scope refresh.
+Ordinary desired-state retries retain the original maintenance behavior.
+Reviewed maintenance yields after one exact successful Start, settling only its
+maintenance intent and leaving bounded read-only readiness to the controller.
+Missing or stale history cannot replay Start inside the maintenance worker.
+
 For a supported existing local persistent shell, profile export binds its
 authenticated source to the saved profile's logical identity. Profile Off/On
 changes the publication lease while preserving the daemon, runtime root,
@@ -148,9 +166,16 @@ and may report that in-place profile sharing is unsupported.
   an already approved host; reversible exact-source profile publication; no
   duplicate shell when an existing shell is present. No broader OS permission,
   credential fallback, startup-at-login or cross-account grant is introduced.
-- **GUI/action edges affected:** `HOST-01`, `HOST-02`, `HOST-03`, `HOST-06`.
+- **GUI/action edges affected:** `HOST-01`, `HOST-02`, `HOST-03`, `HOST-04`, `HOST-06`, `PROF-01`.
 - **Automated tests required:** Automatic controller/native sequencing,
-  explicit Off after failure, checkpoint/scope mismatch refusal, same-source
+  on-demand off/absent preservation, approved same-scope restart, reviewed
+  upgrade/permission changes, missing history and retained-work refusal,
+  cancellation, bounded Starting observation, and repair visibility/consent
+  outside Details. Compact desktop Profiles must retain its offline host route.
+  Reviewed policy mismatch must refuse without native effects or journal edits;
+  successful Start with pre-start terminal history must observe finitely rather
+  than repeat Start or leave an indefinite progress state.
+  Also cover explicit Off after failure, checkpoint/scope mismatch refusal, same-source
   Off/On and old-capability refusal, and Desktop/mobile live-profile dispatch
   and layout regressions, including narrow mobile one-row headers, full-width
   actions, overflow hit targets and exact-scope takeover cancellation. See the

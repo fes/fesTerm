@@ -395,7 +395,10 @@
     {
       "ids": [
         "dev-tunnel-host-settings-off",
-        "dev-tunnel-host-settings-requested"
+        "dev-tunnel-host-settings-requested",
+        "dev-tunnel-host-settings-repair-off-narrow",
+        "dev-tunnel-host-settings-repair-review",
+        "dev-tunnel-host-settings-repair-review-narrow"
       ],
       "production_symbols": [
         "app::desktop_remote_access::show",

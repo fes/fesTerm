@@ -422,6 +422,7 @@ pub enum Operation {
     InspectProfileMetadata,
     RecoverProfileMetadata,
     ApplyAccess(bool),
+    ApplyReviewedAccess(bool),
     AbandonMaintenance,
     Refresh,
     ObserveNative,
@@ -448,6 +449,7 @@ impl Operation {
         matches!(
             self,
             Self::ApplyAccess(_)
+                | Self::ApplyReviewedAccess(_)
                 | Self::Enable
                 | Self::ApproveOwner
                 | Self::Start
@@ -464,6 +466,7 @@ pub enum Action {
     Edit(Draft),
     ApplySettings,
     RetryAutomatic,
+    DiagnoseAndRepair,
     AbandonMaintenance,
     SignInAccount,
     CopySignInCode,
@@ -699,6 +702,47 @@ pub struct View {
     pub sharing: Option<ShareStatus>,
     pub share_operation_input: String,
     pub bundle_status: BundleStatus,
+    pub repair_status: Option<RepairStatus>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RepairStatus {
+    Checking,
+    Applying,
+    Restarting,
+    Ready,
+    Off,
+    ReviewRequired,
+    Blocked,
+    Cancelled,
+}
+
+impl RepairStatus {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Checking => "Checking the existing host and its protected settings…",
+            Self::Applying => "Applying the reviewed repairs and checking the host…",
+            Self::Restarting => "Restarting the approved host and checking its reported state…",
+            Self::Ready => {
+                "Checks complete. Last reported: listening; endpoint reachability is not verified."
+            }
+            Self::Off => {
+                "Checks complete. Access is off; no installation or permissions were changed."
+            }
+            Self::ReviewRequired => {
+                "Review required before changing access, permissions, or host components."
+            }
+            Self::Blocked => {
+                "Repair could not continue safely. The reported problem still needs attention."
+            }
+            Self::Cancelled => "Repair cancelled. No further repair steps will run.",
+        }
+    }
+}
+
+struct RepairRequest {
+    expected: Scope,
+    desired: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -890,6 +934,30 @@ pub(crate) fn gallery_device_code() -> DeviceCode {
     DeviceCode(zeroize::Zeroizing::new("DEMO-CODE".into()))
 }
 
+#[cfg(test)]
+pub(crate) fn gallery_repair_view() -> View {
+    let mut scope = tests::provisioned_scope();
+    let Scope::Present(snapshot) = &mut scope else {
+        unreachable!()
+    };
+    Arc::make_mut(snapshot).settings = Draft::default().settings().unwrap();
+    View {
+        scope,
+        release: Some(festerm_host_setup::services::ReleaseMetadata {
+            recorded_version: "0.0.1".into(),
+            replacement: None,
+        }),
+        access_requested: Some(true),
+        review: Some(Operation::ApplyAccess(true)),
+        repair_status: Some(RepairStatus::ReviewRequired),
+        draft: Draft {
+            account: "42".into(),
+            ..Draft::default()
+        },
+        ..View::default()
+    }
+}
+
 impl std::fmt::Debug for DeviceCode {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("DeviceCode(<private>)")
@@ -963,9 +1031,12 @@ pub(crate) struct Controller {
     startup_observation_attempted: bool,
     startup_maintenance_pending: bool,
     automatic_requested: Option<bool>,
+    automatic_reviewed: bool,
     automatic_resume: Option<bool>,
     awaiting_account: bool,
     readiness_observation: Option<(u8, std::time::Instant)>,
+    repair_request: Option<RepairRequest>,
+    repair_scope: Option<Scope>,
     off_after_drain: Option<Scope>,
     off_after_refresh: Option<Scope>,
     device_actions: super::tunnel_browser::DeviceActions,
@@ -1001,9 +1072,12 @@ impl Controller {
             startup_observation_attempted: false,
             startup_maintenance_pending: false,
             automatic_requested: None,
+            automatic_reviewed: false,
             automatic_resume: None,
             awaiting_account: false,
             readiness_observation: None,
+            repair_request: None,
+            repair_scope: None,
             off_after_drain: None,
             off_after_refresh: None,
             device_actions: super::tunnel_browser::DeviceActions::default(),
@@ -1053,10 +1127,18 @@ impl Controller {
     }
 
     fn apply_access(&mut self, desired: bool, context: &egui::Context) {
+        self.apply_access_with_policy(desired, false, context);
+    }
+
+    fn apply_access_with_policy(&mut self, desired: bool, reviewed: bool, context: &egui::Context) {
+        self.repair_request = None;
+        self.view.repair_status = None;
+        self.repair_scope = None;
         self.view.access_requested = Some(desired);
         self.view.review = None;
         self.view.share_review = None;
         self.automatic_requested = None;
+        self.automatic_reviewed = reviewed;
         self.startup_maintenance_pending = false;
         self.awaiting_account = false;
         self.readiness_observation = None;
@@ -1072,7 +1154,15 @@ impl Controller {
             return;
         }
         self.awaiting_account = false;
-        self.start(Operation::ApplyAccess(desired), false, context);
+        self.start(
+            if reviewed {
+                Operation::ApplyReviewedAccess(desired)
+            } else {
+                Operation::ApplyAccess(desired)
+            },
+            false,
+            context,
+        );
     }
 
     pub fn reject_changed_session(&mut self) {
@@ -1211,12 +1301,42 @@ impl Controller {
                 self.view.diagnostic = None;
                 self.apply_access(requested, context);
             }
-            Action::ApplySettings | Action::RetryAutomatic => {
+            Action::ApplySettings => {
+                self.draft_edited = true;
+                self.files_edited = true;
                 let desired = self
                     .view
                     .access_requested
                     .unwrap_or_else(|| self.view.access_enabled());
-                self.apply_access(desired, context);
+                self.apply_access_with_policy(desired, true, context);
+            }
+            Action::RetryAutomatic => {
+                let desired = self
+                    .view
+                    .access_requested
+                    .unwrap_or_else(|| self.view.access_enabled());
+                self.apply_access_with_policy(desired, self.automatic_reviewed, context);
+            }
+            Action::DiagnoseAndRepair => {
+                self.automatic_requested = None;
+                self.automatic_resume = None;
+                self.startup_maintenance_pending = false;
+                self.awaiting_account = false;
+                self.readiness_observation = None;
+                self.repair_scope = None;
+                self.view.repair_status = Some(RepairStatus::Checking);
+                self.repair_request = Some(RepairRequest {
+                    expected: self.view.scope.clone(),
+                    desired: self
+                        .view
+                        .access_requested
+                        .unwrap_or_else(|| self.view.access_enabled()),
+                });
+                self.start(Operation::Refresh, false, context);
+                if !self.view.busy {
+                    self.repair_request = None;
+                    self.view.repair_status = Some(RepairStatus::Blocked);
+                }
             }
             Action::AbandonMaintenance => {
                 self.view.access_requested = Some(false);
@@ -1260,6 +1380,11 @@ impl Controller {
                     return;
                 }
                 self.view.diagnostic = None;
+                if self.view.repair_status.is_some() {
+                    self.readiness_observation = None;
+                }
+                self.view.repair_status = None;
+                self.repair_scope = None;
                 self.files_edited |= draft.files != self.view.draft.files;
                 self.view.draft = draft;
                 self.draft_edited = true;
@@ -1271,6 +1396,9 @@ impl Controller {
                 }
             }
             Action::Dismiss => {
+                self.view.repair_status = (self.view.repair_status
+                    == Some(RepairStatus::ReviewRequired))
+                .then_some(RepairStatus::Cancelled);
                 if self.view.review == Some(Operation::RecoverProfileMetadata) {
                     self.metadata_review = None;
                     self.view.metadata_recovery = MetadataRecoveryState::NoEffect;
@@ -1284,9 +1412,18 @@ impl Controller {
                 self.view.review = None;
                 self.view.share_review = None;
             }
-            Action::Refresh => self.start(Operation::Refresh, false, context),
+            Action::Refresh => {
+                if self.view.repair_status.is_some() {
+                    self.readiness_observation = None;
+                }
+                self.view.repair_status = None;
+                self.repair_scope = None;
+                self.start(Operation::Refresh, false, context);
+            }
             Action::Review(operation) => {
-                if operation.metadata_only() {
+                if operation.metadata_only()
+                    || matches!(operation, Operation::ApplyReviewedAccess(_))
+                {
                     self.view.failure = Some(Failure::ScopeChanged);
                 } else if operation == Operation::Enable && !self.view.draft.valid_files() {
                     self.view.review = None;
@@ -1335,6 +1472,19 @@ impl Controller {
                         }
                         _ => {}
                     }
+                    if self.view.repair_status == Some(RepairStatus::ReviewRequired) {
+                        self.view.repair_status = matches!(operation, Operation::ApplyAccess(_))
+                            .then_some(RepairStatus::Applying);
+                    }
+                    let operation = match operation {
+                        Operation::ApplyAccess(desired) => {
+                            self.draft_edited = true;
+                            self.files_edited = true;
+                            self.automatic_reviewed = true;
+                            Operation::ApplyReviewedAccess(desired)
+                        }
+                        operation => operation,
+                    };
                     self.start(operation, false, context);
                 }
             }
@@ -1654,6 +1804,11 @@ impl Controller {
     }
 
     fn cancel(&mut self, context: &egui::Context) {
+        self.repair_request = None;
+        self.repair_scope = None;
+        if self.view.repair_status.is_some() {
+            self.view.repair_status = Some(RepairStatus::Cancelled);
+        }
         self.automatic_requested = None;
         self.startup_maintenance_pending = false;
         self.awaiting_account = false;
@@ -1782,12 +1937,41 @@ impl Controller {
                     }
                     match result {
                         Ok(mut report) => {
+                            if self.view.repair_status == Some(RepairStatus::Restarting)
+                                && self.repair_scope.as_ref() != Some(&report.scope)
+                                && report.failure.is_none()
+                            {
+                                report.failure = Some(Failure::ScopeChanged);
+                            }
                             if report.failure.is_none() {
                                 use festerm_host_setup::controller::RunState;
+                                if pending.operation == Operation::Start
+                                    && self.view.repair_status == Some(RepairStatus::Restarting)
+                                    && matches!(
+                                        report.last_run,
+                                        Some(RunState::Stopped | RunState::Failed)
+                                    )
+                                {
+                                    // Native Start can finish before new run history is published.
+                                    report.last_run = None;
+                                }
                                 if report.last_run == Some(RunState::Starting)
                                     && self.readiness_observation.is_none()
-                                    && (pending.operation == Operation::ApplyAccess(true)
-                                        || self.startup_maintenance_pending)
+                                    && (matches!(
+                                        pending.operation,
+                                        Operation::ApplyAccess(true)
+                                            | Operation::ApplyReviewedAccess(true)
+                                    ) || self.startup_maintenance_pending
+                                        || self.view.repair_status
+                                            == Some(RepairStatus::Restarting))
+                                {
+                                    self.readiness_observation =
+                                        Some((12, std::time::Instant::now()));
+                                }
+                                if pending.operation == Operation::Start
+                                    && self.view.repair_status == Some(RepairStatus::Restarting)
+                                    && self.readiness_observation.is_none()
+                                    && report.last_run.is_none()
                                 {
                                     self.readiness_observation =
                                         Some((12, std::time::Instant::now()));
@@ -1888,6 +2072,34 @@ impl Controller {
                                 None
                             };
                             self.view.failure = report.failure;
+                            if self.view.repair_status == Some(RepairStatus::Applying) {
+                                self.view.repair_status = Some(if self.view.failure.is_some() {
+                                    RepairStatus::Blocked
+                                } else if pending.operation == Operation::ApplyReviewedAccess(false)
+                                {
+                                    RepairStatus::Off
+                                } else if self.view.last_run
+                                    == Some(festerm_host_setup::controller::RunState::Listening)
+                                {
+                                    RepairStatus::Ready
+                                } else {
+                                    self.repair_scope = Some(self.view.scope.clone());
+                                    if self.readiness_observation.is_none() {
+                                        self.readiness_observation =
+                                            Some((11, std::time::Instant::now()));
+                                    }
+                                    RepairStatus::Restarting
+                                });
+                            }
+                            if self.view.repair_status == Some(RepairStatus::Restarting) {
+                                if self.view.failure.is_some() {
+                                    self.view.repair_status = Some(RepairStatus::Blocked);
+                                } else if self.view.last_run
+                                    == Some(festerm_host_setup::controller::RunState::Listening)
+                                {
+                                    self.view.repair_status = Some(RepairStatus::Ready);
+                                }
+                            }
                             if let Some(sharing) = report.sharing {
                                 self.view.sharing = Some(sharing);
                             }
@@ -1896,7 +2108,10 @@ impl Controller {
                             // A failed mandatory observation cannot leave an
                             // obsolete pre-operation phase presented as current.
                             if pending.operation == Operation::Refresh
-                                || matches!(pending.operation, Operation::ApplyAccess(_))
+                                || matches!(
+                                    pending.operation,
+                                    Operation::ApplyAccess(_) | Operation::ApplyReviewedAccess(_)
+                                )
                                 || matches!(error, Failure::Observation { .. })
                                 || pending.operation == Operation::Enable
                                     && matches!(
@@ -1923,6 +2138,12 @@ impl Controller {
                             self.view.bound_enable_discard = None;
                             self.view.diagnostic = None;
                             self.view.failure = Some(error);
+                            if matches!(
+                                self.view.repair_status,
+                                Some(RepairStatus::Restarting | RepairStatus::Applying)
+                            ) {
+                                self.view.repair_status = Some(RepairStatus::Blocked);
+                            }
                         }
                     }
                 }
@@ -1986,12 +2207,16 @@ impl Controller {
                 }
                 return;
             }
+            if let Some(request) = self.repair_request.take() {
+                self.finish_repair(request, context);
+                return;
+            }
             if self.view.failure.is_some() {
                 self.automatic_requested = None;
                 self.startup_maintenance_pending = false;
                 self.readiness_observation = None;
             } else if let Some(desired) = self.automatic_requested.take() {
-                self.apply_access(desired, context);
+                self.apply_access_with_policy(desired, self.automatic_reviewed, context);
             } else if self.startup_maintenance_pending {
                 self.startup_maintenance_pending = false;
                 let desired = self.automatic_resume.or_else(|| match &self.view.scope {
@@ -2030,6 +2255,60 @@ impl Controller {
             }
         }
     }
+
+    fn finish_repair(&mut self, request: RepairRequest, context: &egui::Context) {
+        if self.view.failure.is_some() && matches!(self.view.scope, Scope::Unobserved) {
+            self.view.repair_status = Some(RepairStatus::Blocked);
+            return;
+        }
+        if !matches!(request.expected, Scope::Unobserved) && request.expected != self.view.scope {
+            self.view.failure = Some(Failure::ScopeChanged);
+            self.view.repair_status = Some(RepairStatus::Blocked);
+            return;
+        }
+        let step = if self.view.failure.is_none() && self.automatic_resume.is_some() {
+            // Retained maintenance needs consent to its original bounded path,
+            // not a new restart inferred from the current observation.
+            Ok(Some(Operation::ApplyAccess(request.desired)))
+        } else {
+            automatic::repair_step(&self.view, request.desired)
+        };
+        match step {
+            Ok(None) => {
+                self.view.repair_status = Some(if request.desired {
+                    RepairStatus::Ready
+                } else {
+                    RepairStatus::Off
+                });
+            }
+            Ok(Some(Operation::Start)) if !matches!(request.expected, Scope::Unobserved) => {
+                self.repair_scope = Some(self.view.scope.clone());
+                self.view.repair_status = Some(RepairStatus::Restarting);
+                self.start(Operation::Start, false, context);
+                if !self.view.busy {
+                    self.view.repair_status = Some(RepairStatus::Blocked);
+                }
+            }
+            Ok(Some(Operation::Refresh)) => {
+                self.repair_scope = Some(self.view.scope.clone());
+                self.view.repair_status = Some(RepairStatus::Restarting);
+                self.readiness_observation = Some((11, std::time::Instant::now()));
+                context.request_repaint();
+            }
+            Ok(Some(operation)) => {
+                self.action(Action::Review(operation), context);
+                self.view.repair_status = Some(if self.view.review.is_some() {
+                    RepairStatus::ReviewRequired
+                } else {
+                    RepairStatus::Blocked
+                });
+            }
+            Err(error) => {
+                self.view.failure = Some(error);
+                self.view.repair_status = Some(RepairStatus::Blocked);
+            }
+        }
+    }
 }
 
 impl Drop for Controller {
@@ -2044,7 +2323,10 @@ impl super::FesTermApp {
             &action,
             Action::RequestAccess(false) | Action::AbandonMaintenance
         ) || (matches!(&action, Action::Confirm)
-            && self.local_remote_access.view().review == Some(Operation::Disable))
+            && matches!(
+                self.local_remote_access.view().review,
+                Some(Operation::Disable | Operation::ApplyAccess(false))
+            ))
         {
             self.suspend_profile_hosting();
         }
