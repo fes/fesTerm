@@ -210,6 +210,18 @@ declare_class!(
             // TODO: center the cursor if the window had mouse grab when it
             // lost focus
             self.queue_event(WindowEvent::Focused(true));
+            // AppKit can change the visible cursor during activation without
+            // changing the cursor stored by winit or the UI integration. Refresh
+            // our view's cursor rectangles after this native focus callback;
+            // identical-icon deduplication must not leave that cursor stale.
+            let mtm = MainThreadMarker::from(self);
+            let this = self.retain();
+            RunLoop::main(mtm).queue_closure(move || {
+                let window = this.window();
+                if window.isKeyWindow() {
+                    window.invalidateCursorRectsForView(&this.view());
+                }
+            });
         }
 
         #[method(windowDidResignKey:)]
