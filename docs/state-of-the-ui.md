@@ -5,7 +5,7 @@
 
 # State of the UI
 
-**Inventory:** 483 captures; 458 distinct PNG hashes.
+**Inventory:** 487 captures; 462 distinct PNG hashes.
 
 **Captured:** 2026-11-14T01:16:04.456256+00:00 (Darwin/arm64); HEAD `b5442194c601f02e8f7f624495173b8ea3737559`; dirty sources: `True`.<br>
 **Source-tree SHA-256:** `2c76ebbe29e0bcbdcb194c3dcb79bb50feab4d16d781ee73a3b30bb32473d041`
@@ -774,6 +774,16 @@ Every saved local, SSH, SFTP, and serial profile in a single searchable table, e
 
 ![Profiles list](images/ui-state/profiles-list.png)
 
+### Narrow Profiles management
+
+Production Search/New Profile and compact offline Dev Tunnel entry at 360 logical points.
+
+**Enter:** More actions > Profiles > New Profile, saved row or row More actions; choose the captioned edit/delete/duplicate/search action<br>
+**Exit:** Cancel discards staged edits; Save commits metadata. Dismiss row menus with Escape; deletion is separately confirmed and may be blocked by references.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::show_profile_row_menu`
+
+![Narrow Profiles management](images/ui-state/profiles-list-narrow.png)
+
 ### Serial profile editor
 
 Device path and line settings (baud, data bits, parity, stop bits, flow control) for a saved serial profile.
@@ -826,6 +836,36 @@ Production hosting controls with an absent synthetic host. Identity and creation
 **Production:** `app::desktop_remote_access::show`, `screens::settings`
 
 ![Host access off](images/ui-state/dev-tunnel-host-settings-off.png)
+
+### Narrow completed off diagnosis
+
+An absent host remains off; diagnosis never grants setup authority.
+
+**Enter:** Settings → Remote access → Allow remote access through Dev Tunnels (computer-level master switch)<br>
+**Exit:** Leave Settings; turning the switch off tears down advertised shared profiles, and nothing is enabled without the typed review/confirm.<br>
+**Production:** `app::desktop_remote_access::show`, `screens::settings`
+
+![Narrow completed off diagnosis](images/ui-state/dev-tunnel-host-settings-repair-off-narrow.png)
+
+### Reviewed host repair
+
+Production Cancel-default consent for maintenance and permissions, outside collapsed Details.
+
+**Enter:** Settings → Remote access → Allow remote access through Dev Tunnels (computer-level master switch)<br>
+**Exit:** Leave Settings; turning the switch off tears down advertised shared profiles, and nothing is enabled without the typed review/confirm.<br>
+**Production:** `app::desktop_remote_access::show`, `screens::settings`
+
+![Reviewed host repair](images/ui-state/dev-tunnel-host-settings-repair-review.png)
+
+### Narrow reviewed host repair
+
+Production repair confirmation at 360 logical points; native focus/assistive-technology qualification remains separate.
+
+**Enter:** Settings → Remote access → Allow remote access through Dev Tunnels (computer-level master switch)<br>
+**Exit:** Leave Settings; turning the switch off tears down advertised shared profiles, and nothing is enabled without the typed review/confirm.<br>
+**Production:** `app::desktop_remote_access::show`, `screens::settings`
+
+![Narrow reviewed host repair](images/ui-state/dev-tunnel-host-settings-repair-review-narrow.png)
 
 ### Host access requested
 

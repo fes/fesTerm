@@ -255,6 +255,39 @@
       "sha256": "3e8971c9d0ee5e812c1cfdacf1bc19694cdd33803b4e080d1a59f5dfd45fcc57"
     },
     {
+      "id": "dev-tunnel-host-settings-repair-off-narrow",
+      "section": "dev-tunnels",
+      "title": "Narrow completed off diagnosis",
+      "caption": "An absent host remains off; diagnosis never grants setup authority.",
+      "image": "dev-tunnel-host-settings-repair-off-narrow.png",
+      "width": 360,
+      "height": 516,
+      "tier": "headless",
+      "sha256": "a821b37b22d6a07189bce6f37410c40fb51f1a43b17027a689a374ef37287b7f"
+    },
+    {
+      "id": "dev-tunnel-host-settings-repair-review",
+      "section": "dev-tunnels",
+      "title": "Reviewed host repair",
+      "caption": "Production Cancel-default consent for maintenance and permissions, outside collapsed Details.",
+      "image": "dev-tunnel-host-settings-repair-review.png",
+      "width": 752,
+      "height": 516,
+      "tier": "headless",
+      "sha256": "99f0501f690fc88c42fb98cc02f583aedfad16066ef48ef7a21f20f981b489ce"
+    },
+    {
+      "id": "dev-tunnel-host-settings-repair-review-narrow",
+      "section": "dev-tunnels",
+      "title": "Narrow reviewed host repair",
+      "caption": "Production repair confirmation at 360 logical points; native focus/assistive-technology qualification remains separate.",
+      "image": "dev-tunnel-host-settings-repair-review-narrow.png",
+      "width": 360,
+      "height": 516,
+      "tier": "headless",
+      "sha256": "049e7ccf097ce0cb69d0695c7005e4c7056b90293afe821a9aec647328558ecf"
+    },
+    {
       "id": "dev-tunnel-hosts",
       "section": "dev-tunnels",
       "title": "Explicit account-scoped host discovery",
@@ -3168,6 +3201,17 @@
       "height": 769,
       "tier": "headless",
       "sha256": "c7394f016eb06d8511d3def6e09b97c352e6f97ad983fc919e61adabc40a2159"
+    },
+    {
+      "id": "profiles-list-narrow",
+      "section": "profiles",
+      "title": "Narrow Profiles management",
+      "caption": "Production Search/New Profile and compact offline Dev Tunnel entry at 360 logical points.",
+      "image": "profiles-list-narrow.png",
+      "width": 310,
+      "height": 516,
+      "tier": "headless",
+      "sha256": "c4b6c40b96c891cbc2e68977be0a4f7e3a2ed6cdee8cbe868fc75820ccb448fe"
     },
     {
       "id": "profiles-serial-editor",
