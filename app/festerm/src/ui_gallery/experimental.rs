@@ -220,19 +220,21 @@ fn capture_remote(scene: &'static str) -> image::RgbaImage {
     harness.run_steps(4);
     let expand = match scene {
         "owner-context" => Some("Public owner binding for independent client review"),
-        "review-owner" => Some("Connect another device"),
+        "review-owner" => Some("Approve this device?"),
         "advanced" | "advanced-selected" => Some("Advanced · explicit signed local bundle"),
         _ => None,
     };
     if let Some(label) = expand {
+        harness.get_by_label("Details").click();
+        harness.run_steps(4);
         match scene {
             "owner-context" => {
-                harness.get_by_label("Connect another device").click();
+                harness
+                    .get_by_label("Advanced · manually pair an owner device")
+                    .click();
             }
             "review-owner" => {}
-            _ => {
-                harness.get_by_label("Advanced / Recovery").click();
-            }
+            _ => {}
         }
         harness.run_steps(4);
         harness.get_by_label(label).click();

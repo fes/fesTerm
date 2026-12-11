@@ -39,7 +39,7 @@ SURFACES = [
     ("hosts-session-polish hosts-session-menu hosts-takeover", "host_clients_view.rs", "Selected host → occupied long-name session; upper-right Session options opens details/secondary actions, Take over opens a Cancel-first exact-session review. Exit: dismiss the menu or Cancel/Escape/outside the modal. Synthetic inventory and review never dispatch HOST work.", "HOST-02, HOST-03, MOB-06"),
     ("hosts-unknown", "host_clients_view.rs", "Selected host → refresh authorized sessions → some session states are unknown. Exit: close the host window or explicitly refresh; synthetic inventory does not imply absence or permission to create.", "HOST-02, HOST-03"),
     ("hosts-approval-unavailable", "host_clients.rs, host_clients_view.rs", "Selected host → review protected owner approval → approval unavailable. Exit: close the host window or explicitly retry approval in a real session; the fixture contacts no vault or service.", "HOST-01"),
-    ("hosts-new hosts-profile", "host_clients_view.rs", "Selected host → New session (name a new session) or Save as profile (profile name, session name, create if missing). Exit: Cancel returns to the selected host; nothing is created or connected by capture.", "HOST-02"),
+    ("hosts-new hosts-save-session hosts-profile", "host_clients_view.rs", "Selected host → New session (name a new session) or Save as profile (profile name for an existing session, or profile/session name with create-if-missing). Exit: Cancel returns to the selected host; nothing is created, saved or connected by capture.", "HOST-02"),
     ("hosts-owner", "host_clients_view.rs", "Selected host → First connection · advanced → review the independently obtained host fingerprint. Exit: close the host window or select another host; no trust decision is submitted.", "HOST-01"),
     ("hosts-receipt", "host_clients_view.rs", "Selected host → Owner public key → review the test owner key and separate host-local approval instructions. Exit: close the host window; no real owner is approved.", "HOST-01"),
     ("hosts-import", "host_clients_view.rs", "Selected host → Details & recovery → Import public profiles → review public metadata. Exit: collapse the section or close the host window; the synthetic text is not imported.", "HOST-01"),
@@ -121,10 +121,14 @@ def equivalence_reason(members):
                 "`wide_preview` is true; the toolbar also omits that narrow-layout action. "
                 "The tablet-contents request therefore normalizes to the same rail presentation; "
                 "phone/narrow Contents sheets are captured separately.")
-    if kinds == {"mobile"} and states == {"settings"} and sizes == {(390, 844)}:
+    if kinds == {"mobile"} and states <= {"settings", "settings-lock"} and sizes == {
+        (390, 844)
+    }:
         return ("The split-keyboard gallery repeats the phone Settings control to show the Split "
                 "segment in context; it has identical geometry and counts once as visible content. "
-                "Lock variants differ because App lock is in the Security section of this viewport.")
+                "The top-level lock fixture also remains at this same scroll position, so the "
+                "injected lock capability is not visible there; the lock-bottom variants capture "
+                "the Security/App-lock region separately.")
     if kinds == {"mobile"} and states <= {"keyboard-shell", "keyboard-hinge"}:
         if sizes == {(390, 844)}:
             return ("Same Shell row keyboard at phone geometry, including the repeated gallery control. "
