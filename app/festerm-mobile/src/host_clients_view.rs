@@ -540,41 +540,38 @@ impl MobileApp {
                                         .then_some(true),
                                     )
                                     .show(ui, |ui| {
-                                        if let Some(error) = &self.hosts.error {
-                                            ui.label(error);
-                                        }
+                                        ui.collapsing("Connection details", |ui| {
+                                            if let Some(error) = &self.hosts.error {
+                                                ui.label(error);
+                                            }
+                                            if self.hosts.files_only {
+                                                if !self.hosts.locator.is_empty() {
+                                                    ui.label(&self.hosts.locator);
+                                                }
+                                            } else {
+                                                ui.label("Host locator");
+                                                host_field(
+                                                    ui,
+                                                    "Host locator",
+                                                    egui::TextEdit::singleline(
+                                                        &mut self.hosts.locator,
+                                                    ),
+                                                    false,
+                                                );
+                                                if self.hosts.ordinary_selected
+                                                    && self.hosts.inventory.is_none()
+                                                    && secondary(
+                                                        ui,
+                                                        "Advanced owner connection…",
+                                                        !self.hosts.busy(),
+                                                    )
+                                                {
+                                                    action = Some(Action::AdvancedOwner);
+                                                }
+                                            }
+                                        });
                                         if self.hosts.files_only {
-                                            if !self.hosts.locator.is_empty() {
-                                                ui.label(&self.hosts.locator);
-                                            }
-                                            if secondary(
-                                                ui,
-                                                "Review another host",
-                                                !self.hosts.busy(),
-                                            ) {
-                                                action = Some(Action::NewReview);
-                                            }
                                             return;
-                                        }
-                                        ui.label("Host locator");
-                                        host_field(
-                                            ui,
-                                            "Host locator",
-                                            egui::TextEdit::singleline(&mut self.hosts.locator),
-                                            false,
-                                        );
-                                        if secondary(ui, "Review another host", !self.hosts.busy())
-                                        {
-                                            action = Some(Action::NewReview);
-                                        }
-                                        if self.hosts.original_store.is_none()
-                                            && secondary(
-                                                ui,
-                                                "Check protected history",
-                                                !self.hosts.busy(),
-                                            )
-                                        {
-                                            action = Some(Action::RecoverOriginals);
                                         }
                                         self.show_host_recovery(ui, &mut action);
                                         ui.collapsing("Import public profiles", |ui| {
@@ -701,9 +698,6 @@ impl MobileApp {
                 ui.label("Loading authorized sessions…");
             } else if primary(ui, "Retry host connection", true) {
                 *action = Some(Action::Ordinary);
-            }
-            if !self.hosts.files_only && secondary(ui, "Advanced owner connection…", !busy) {
-                *action = Some(Action::AdvancedOwner);
             }
             return;
         }

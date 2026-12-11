@@ -350,6 +350,96 @@ fn files_host_picker_never_offers_editable_locator_or_manual_pairing() {
 }
 
 #[test]
+#[cfg(unix)]
+fn mobile_host_timeout_recovery_uses_discovery_and_hides_technical_details() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    let (_root, mut app, _, _) = recovery_fixture();
+    app.hosts.locator = "fixture.test".into();
+    app.hosts.clear_approval();
+    app.hosts.ordinary_selected = true;
+    let diagnostic = "The host operation timed out. Its sessions are not known to be absent.";
+    app.hosts.error = Some(diagnostic.into());
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(390.0, 844.0))
+        .build_ui_state(|ui, app: &mut MobileApp| app.show_hosts(ui.ctx()), app);
+    harness.run_steps(3);
+    harness.get_by_label("Host timed out. Try again.");
+    harness.get_by_label("Retry host connection");
+    harness.get_by_label("Details & recovery").click();
+    harness.run_steps(3);
+    for removed in [
+        "Review another host",
+        "Check protected history",
+        "Review saved session requests",
+        "Advanced owner connection…",
+        diagnostic,
+    ] {
+        assert!(harness.query_by_label(removed).is_none(), "{removed}");
+    }
+    harness.get_by_label("Connection details").click();
+    harness.run_steps(3);
+    harness.get_by_label(diagnostic);
+    harness.get_by_label("Advanced owner connection…");
+    harness.get_by_label("Back").click();
+    harness.run_steps(3);
+    assert!(harness.state().hosts.host_collapsed);
+    assert!(harness.state().hosts.pending.is_none());
+    assert!(harness.state().hosts.worker.is_none());
+}
+
+#[test]
+#[cfg(unix)]
+fn mobile_host_back_to_discovery_does_not_require_a_current_saved_profile() {
+    let (_root, mut app, _, _) = recovery_fixture();
+    app.hosts.saved = true;
+    assert!(!app.host_recipe_current());
+    app.host_action(&egui::Context::default(), Action::BackHosts)
+        .unwrap();
+    assert!(app.hosts.host_collapsed);
+    assert!(app.hosts.selected.is_none() && !app.hosts.saved);
+    assert!(app.host_recipe_current());
+    assert!(app.hosts.context().is_err());
+    assert!(app.hosts.pending.is_none() && app.hosts.worker.is_none());
+    assert!(app
+        .host_action(&egui::Context::default(), Action::Create)
+        .is_err());
+    assert!(app.hosts.pending.is_none() && app.hosts.worker.is_none());
+
+    app.hosts.hosts.push(TunnelSummary {
+        locator: "next.fixture".into(),
+        name: Some("Another computer".into()),
+        description: None,
+        active: true,
+    });
+    // Reach ordinary account admission for the next host without network I/O.
+    app.hosts.account.clear();
+    let error = app
+        .host_action(&egui::Context::default(), Action::SelectHost(0))
+        .unwrap_err();
+    assert_eq!(error, "Sign in to the selected account first.");
+    assert_eq!(app.hosts.locator, "next.fixture");
+    assert!(!app.hosts.host_collapsed);
+    assert!(app.hosts.pending.is_none() && app.hosts.worker.is_none());
+}
+
+#[test]
+#[cfg(unix)]
+fn mobile_host_saved_requests_remain_available_with_verified_context() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    let (_root, mut app, _, _) = recovery_fixture();
+    app.hosts.locator = "fixture.test".into();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(390.0, 844.0))
+        .build_ui_state(|ui, app: &mut MobileApp| app.show_hosts(ui.ctx()), app);
+    harness.run_steps(3);
+    harness.get_by_label("Details & recovery").click();
+    harness.run_steps(3);
+    harness.get_by_label("Review saved session requests");
+    assert!(harness.state().hosts.pending.is_none());
+    assert!(harness.state().hosts.worker.is_none());
+}
+
+#[test]
 fn mobile_host_open_is_offline_and_lock_callback_cancels_without_another_frame() {
     let mut app = app();
     app.open_hosts();
@@ -371,7 +461,7 @@ fn mobile_host_open_is_offline_and_lock_callback_cancels_without_another_frame()
     assert!(app.hosts.worker.is_none());
     assert!(app.hosts.receipt.is_none());
     assert!(!app.hosts.trust && !app.hosts.enrolled && !app.hosts.launch);
-    app.host_action(&egui::Context::default(), Action::NewReview)
+    app.host_action(&egui::Context::default(), Action::BackHosts)
         .unwrap();
     assert!(app.hosts.selected.is_none() && app.hosts.pending.is_none());
     let epoch = app.sink.live.host.epoch();
@@ -1341,6 +1431,13 @@ impl MobileApp {
                     logical: LogicalSessionId::new(),
                     generation: GenerationId::new(3).unwrap(),
                 });
+            }
+            "hosts-timeout" => {
+                fixture.hosts.clear_approval();
+                fixture.hosts.ordinary_selected = true;
+                fixture.hosts.error = Some(
+                    "The host operation timed out. Its sessions are not known to be absent.".into(),
+                );
             }
             "hosts-approval-unavailable" => {
                 fixture.hosts.clear_approval();

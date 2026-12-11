@@ -49,6 +49,8 @@ const STATES: &[&str] = &[
     "editor-edit",
     "auth-key",
     "settings",
+    "settings-diagnostics",
+    "settings-diagnostics-details",
     "files",
     "files-transfers",
     "files-conflict",
@@ -137,6 +139,7 @@ const HOST_STATES: &[&str] = &[
     "hosts-unavailable",
     "hosts-unknown",
     "hosts-approval-unavailable",
+    "hosts-timeout",
     "hosts-new",
     "hosts-save-session",
     "hosts-profile",
@@ -384,6 +387,11 @@ fn configure(app: &mut MobileApp, state: &str) {
         "settings" => {
             app.surface = Surface::Tabs;
             app.shell.tab = shell::Tab::Settings;
+        }
+        "settings-diagnostics" | "settings-diagnostics-details" => {
+            app.surface = Surface::Tabs;
+            app.shell.tab = shell::Tab::Settings;
+            app.shell.diagnostics_open = true;
         }
         "settings-bottom" | "recording-settings" => {
             app.surface = Surface::Tabs;
@@ -772,6 +780,7 @@ fn prepare_host_gallery(
     if matches!(
         state,
         "hosts-import"
+            | "hosts-timeout"
             | "hosts-recovery"
             | "hosts-originals"
             | "hosts-forget-create"
@@ -796,7 +805,8 @@ fn prepare_host_gallery(
         "hosts-owner" => Some("Independent host fingerprint"),
         "hosts-receipt" => Some("Owner public key"),
         "hosts-import" => Some("I reviewed this public metadata"),
-        "hosts-recovery" => Some("Explicitly reopen protected original actions (no network retry)"),
+        "hosts-recovery" => Some("Review saved session requests"),
+        "hosts-timeout" => Some("Host timed out. Try again."),
         "hosts-originals" => {
             Some("Synthetic public display only; no protected checkpoint or HOST action exists.")
         }
@@ -891,11 +901,7 @@ fn gallery_host_review_states_render_current_widgets_without_dispatch() {
                         .is_disabled());
                 }
                 "hosts-recovery" => {
-                    harness.get_by_label("Review another host").click();
-                    harness.run_steps(3);
-                    harness.get_by_label(
-                        "Explicitly reopen protected original actions (no network retry)",
-                    );
+                    harness.get_by_label("Review saved session requests");
                 }
                 "hosts-originals" => {
                     harness
@@ -1133,6 +1139,12 @@ fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
                 harness.run_steps(3);
                 harness.get_by_label("More").click();
             }
+            if state == "settings-diagnostics-details" {
+                use egui_kittest::kittest::Queryable;
+                harness.run_steps(3);
+                harness.get_by_label("Technical details").click();
+                harness.run_steps(3);
+            }
             if state == "settings-lock-bottom" {
                 // App lock sits mid-page in Security, so scroll its first
                 // row to the top instead of past it to About.
@@ -1174,6 +1186,7 @@ fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
             }
             // Live transfer rows request repaints for their progress clock.
             if state.starts_with("files-")
+                || state.starts_with("settings-diagnostics")
                 || state.starts_with("host-setup")
                 || state == "recording-export-calculating"
                 || state == "hosts-working"

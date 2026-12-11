@@ -7100,6 +7100,24 @@ On mobile Profiles, check **Dev Tunnel hosts…** remains above the bottom tabs
 and outside the saved-profile scroller, including a long list and a device with
 a bottom safe-area inset. Tapping it opens the same account-scoped host browser.
 
+For DIAG-01 / MOB-01 / MOB-03 / MOB-15 Settings presentation, verify About shows a
+Diagnostics entry rather than inline counters or shell-grace dumps. Open it,
+inspect counter rows, expand Technical details, and return with Back to Settings.
+The headless 320/390/834-point navigation test preserves exact observations;
+physical-phone safe-area, scroll restoration and accessibility checks remain
+pending. This does not add shell-grace runtime qualification.
+
+For HOST-01 / HOST-02 / HOST-03 / MOB-06 mobile recovery presentation,
+open a selected host after a connection timeout. Verify the compact notice and
+explicit Retry, Back to normal host discovery (also after a saved-profile
+change), and no duplicate host-selection or unconditional history buttons.
+Expand Details & recovery: full error/locator and advanced owner setup stay
+inside Connection details; failed connection alone does not expose saved-request
+recovery without host context. With verified context, Review saved session
+requests retains the existing exact request review and confirmations. The
+phone-width headless tests and synthetic timeout gallery cover presentation;
+iOS/Android native navigation and accessibility checks remain pending.
+
 For iOS HOST-01 / HOST-02 / MOB-06 index storage, preserve the existing profile directory
 and test-account credentials beneath the OS-managed sandbox. Record the app
 version and build, then capture any visible local-storage failure and its Details

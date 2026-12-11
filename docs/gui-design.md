@@ -1999,8 +1999,17 @@ selecting a host or requesting inventory. The shared profile host picker uses
 the same public-metadata tooltip; ordinary selection and account scope are unchanged.
 
 Desktop uses a host list beside the selected host's session list. Mobile uses
-a host list and a focused host-detail view, with a clear return to the list. On the mobile
-Profiles screen, **Dev Tunnel hosts…** stays immediately above the bottom tab
+a host list and a focused host-detail view, with a clear return to the list.
+On a failed mobile connection, **Retry host connection** is the main action;
+**Back** returns to normal discovery even if the saved profile changed. Do not
+add a second host-selection button in recovery. **Details & recovery** keeps
+full diagnostics, the locator and advanced owner setup under **Connection
+details**. Once host context is verified, **Review saved session requests**
+opens the existing protected create/end-request review; this is not terminal
+history and does not repeat a request. Keep implementation and storage-policy
+explanations in documentation, while retaining the existing explicit review
+and confirmation controls for individual actions.
+On the mobile Profiles screen, **Dev Tunnel hosts…** stays immediately above the bottom tab
 bar, outside the scrollable saved-profile list and within the safe area, using
 the same horizontal padding as the list.
 Desktop's New Session → Dev Tunnel entry already shows this split workspace:
@@ -2346,6 +2355,13 @@ the new order persists to configuration immediately and the Launcher's saved
 profiles follow the same order.
 
 ## Settings
+
+Mobile Settings keeps About limited to app identity, a **Diagnostics** entry
+and the offline demo. Diagnostics opens a separate screen with **Back to
+Settings**, consistent rows for lifecycle/input counters and a collapsed
+**Technical details** section for exact bounded observations. Shell-grace policy
+and recent episode data remain diagnostic observations; opening or closing the
+screen changes no runtime policy or retained connection.
 
 ![Settings surface target](images/gui-mockups/settings.png)
 
