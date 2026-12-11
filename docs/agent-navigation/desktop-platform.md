@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "662fd90874864854817fd2679504141844cd706ce0f9deb867510d50e3747bbf"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "40149b8c5f38e121085705cb3ba09aa50d70236e2cae177164bc77bb8e20b0cb"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,7 +12,7 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build is allowed to self-update and how install policy is enforced?
 
-- [`main`](../../app/festerm/build.rs) — Build script emits INSTALLATION_KIND and update key markers for packaged builds.
+- [`app/festerm/build.rs`](../../app/festerm/build.rs) — Build script emits install markers for packaged builds.
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install mode distinguishes developer, package-managed, and self-updating builds.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Constructs the backend and refuses installs outside self-updating builds.
 
