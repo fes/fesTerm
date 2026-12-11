@@ -2204,6 +2204,8 @@ pub(crate) struct SftpFileManagerTab {
     /// panes were drawn last time, not this frame's (not-yet-known) layout.
     pub(crate) last_local_pane_rect: Option<egui::Rect>,
     pub(crate) last_remote_pane_rect: Option<egui::Rect>,
+    #[cfg(test)]
+    gallery_local_display_path: Option<(PathBuf, PathBuf)>,
 }
 
 impl SftpFileManagerTab {
@@ -2297,7 +2299,19 @@ impl SftpFileManagerTab {
             pending_application_command: None,
             last_local_pane_rect: None,
             last_remote_pane_rect: None,
+            #[cfg(test)]
+            gallery_local_display_path: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_gallery_local_display_path(
+        &mut self,
+        actual_root: PathBuf,
+        display_root: PathBuf,
+    ) {
+        self.local_pane.path_text = display_root.display().to_string();
+        self.gallery_local_display_path = Some((actual_root, display_root));
     }
 
     pub(crate) fn new(
@@ -2466,6 +2480,8 @@ impl SftpFileManagerTab {
             pending_application_command: None,
             last_local_pane_rect: None,
             last_remote_pane_rect: None,
+            #[cfg(test)]
+            gallery_local_display_path: None,
         };
         let initial_local = tab.local_pane.current_path.clone();
         load_path(&mut tab, PaneFocus::Local, initial_local, false);
@@ -8482,6 +8498,8 @@ pub(crate) mod tests {
             pending_application_command: None,
             last_local_pane_rect: None,
             last_remote_pane_rect: None,
+            #[cfg(test)]
+            gallery_local_display_path: None,
         }
     }
 

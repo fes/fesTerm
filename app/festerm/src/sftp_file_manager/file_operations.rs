@@ -6,6 +6,8 @@ pub(super) struct PathLabels {
     namespaced: bool,
     #[cfg(feature = "experimental-dev-tunnels")]
     source: Option<super::host_files::FilesSource>,
+    #[cfg(test)]
+    gallery_local_display_path: Option<(PathBuf, PathBuf)>,
 }
 
 impl PathLabels {
@@ -44,6 +46,14 @@ impl PathLabels {
     }
 
     pub(super) fn path(&self, path: &SftpPath) -> String {
+        #[cfg(test)]
+        if let (SftpPath::Local(path), Some((actual_root, display_root))) =
+            (path, &self.gallery_local_display_path)
+        {
+            if let Ok(relative) = path.strip_prefix(actual_root) {
+                return display_root.join(relative).display().to_string();
+            }
+        }
         if !self.rooted || matches!(path, SftpPath::Local(_)) {
             return path.display();
         }
@@ -95,6 +105,8 @@ impl SftpFileManagerTab {
             namespaced,
             #[cfg(feature = "experimental-dev-tunnels")]
             source,
+            #[cfg(test)]
+            gallery_local_display_path: self.gallery_local_display_path.clone(),
         }
     }
 }
@@ -636,6 +648,8 @@ mod tests {
                 rooted: true,
                 namespaced: true,
                 source: Some(source),
+                #[cfg(test)]
+                gallery_local_display_path: None,
             };
             assert_eq!(labels.path(&path), expected);
             assert_eq!(
@@ -663,6 +677,8 @@ mod tests {
             rooted: true,
             namespaced: true,
             source: None,
+            #[cfg(test)]
+            gallery_local_display_path: None,
         };
         assert_eq!(retired.path(&path), "Remote folder");
         assert!(retired
@@ -677,6 +693,8 @@ mod tests {
             rooted: false,
             namespaced: false,
             source: None,
+            #[cfg(test)]
+            gallery_local_display_path: None,
         };
         assert_eq!(
             ordinary.path(&path),

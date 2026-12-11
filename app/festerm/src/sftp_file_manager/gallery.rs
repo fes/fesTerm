@@ -88,14 +88,16 @@ impl Fixture {
                 .unwrap();
                 let mut snapshot =
                     festerm_ssh::read_local_directory_snapshot_sync(root.path()).unwrap();
-                snapshot.path = SftpPath::local("/review-fixtures/Local");
                 for entry in &mut snapshot.entries {
-                    entry.path = SftpPath::local("/review-fixtures/Local").join_child(&entry.name);
                     entry.modified_at =
                         Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_726_401_600));
                 }
                 let selected = snapshot.entries[0].path.clone();
                 tab.local_pane.set_snapshot(snapshot, None);
+                tab.set_gallery_local_display_path(
+                    root.path().to_path_buf(),
+                    PathBuf::from("/review-fixtures/Local"),
+                );
                 tab.local_pane.select_single(&selected);
                 tab.review_file_operation(PaneFocus::Local, matches!(scene, Scene::DeleteLocal));
                 local_fixture = Some(root);
