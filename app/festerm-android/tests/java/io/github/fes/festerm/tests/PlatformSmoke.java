@@ -1024,12 +1024,47 @@ public final class PlatformSmoke extends Instrumentation {
         }
     }
 
+    private static void inputDiagnosticContract() throws Exception {
+        java.lang.reflect.Method allowed = FestermActivity.class.getDeclaredMethod(
+            "inputDiagnosticsAllowed", boolean.class, boolean.class);
+        allowed.setAccessible(true);
+        require(!(boolean) allowed.invoke(null, false, false), "diagnostic default off");
+        require(!(boolean) allowed.invoke(null, false, true), "release diagnostic opt-in refused");
+        require(!(boolean) allowed.invoke(null, true, false), "diagnostic requires explicit opt-in");
+        require((boolean) allowed.invoke(null, true, true), "debug diagnostic explicit opt-in");
+        java.lang.reflect.Method traceSequence = FestermActivity.class.getDeclaredMethod(
+            "inputTraceSequence", long.class);
+        traceSequence.setAccessible(true);
+        require("none".equals(traceSequence.invoke(null, -1L)),
+            "diagnostic pre-emit sequence is unavailable");
+        require("none".equals(traceSequence.invoke(null, 0L)),
+            "diagnostic zero sequence is unavailable");
+        require("7".equals(traceSequence.invoke(null, 7L)),
+            "diagnostic allocated sequence remains visible");
+        java.lang.reflect.Method reserve = FestermActivity.class.getDeclaredMethod(
+            "reserveInputTrace", java.util.concurrent.atomic.AtomicInteger.class);
+        reserve.setAccessible(true);
+        java.util.concurrent.atomic.AtomicInteger context =
+            new java.util.concurrent.atomic.AtomicInteger(64);
+        java.util.concurrent.atomic.AtomicInteger input =
+            new java.util.concurrent.atomic.AtomicInteger(128);
+        for (int i = 0; i < 64; i++) {
+            require((boolean) reserve.invoke(null, context), "context trace capacity");
+        }
+        require(!(boolean) reserve.invoke(null, context), "context trace bound");
+        for (int i = 0; i < 128; i++) {
+            require((boolean) reserve.invoke(null, input), "separate input trace capacity");
+        }
+        require(!(boolean) reserve.invoke(null, input), "input trace bound");
+    }
+
     private void keyboardLifecycle(FestermActivity activity) throws Exception {
         Field inputField = FestermActivity.class.getDeclaredField("input");
         inputField.setAccessible(true);
         View input = (View) inputField.get(activity);
         onMain(() -> {
             try {
+                inputDiagnosticContract();
                 terminalEditorContract(activity, input);
                 systemImeShowGuard(activity, input);
                 preImePlainKeys(activity, input);

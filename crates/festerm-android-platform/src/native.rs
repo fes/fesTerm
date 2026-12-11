@@ -40,6 +40,8 @@ struct Bridge {
     input: Mutex<InputQueue>,
     input_epoch: AtomicU64,
     input_sequence: AtomicU64,
+    #[cfg(debug_assertions)]
+    input_diagnostics: crate::InputDiagnostics,
     insets: Mutex<Insets>,
     hinge: Mutex<Option<(f32, f32)>>,
     lifecycle: Mutex<Option<LifecycleCallback>>,
@@ -85,6 +87,18 @@ impl Bridge {
         operation: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> jni_legacy::errors::Result<T>,
     ) -> Result<T, &'static str> {
         call_java(&self.vm, &self.activity, operation)
+    }
+
+    #[cfg(debug_assertions)]
+    fn input_diagnostic(
+        &self,
+        stage: crate::InputDiagnosticStage,
+        sequence: Option<u64>,
+        accepted: bool,
+    ) {
+        if let Some(line) = self.input_diagnostics.record(stage, sequence, accepted) {
+            eprintln!("{line}");
+        }
     }
 
     /// Best effort: the prompt may already be gone.
@@ -187,6 +201,20 @@ pub fn initialize(
             .map_err(|_| "Android activity is unavailable")?
     };
     initialize_process_services(&vm, &activity)?;
+    #[cfg(debug_assertions)]
+    let requested = match vm.attach_current_thread() {
+        Ok(mut env) => match env
+            .call_method(activity.as_obj(), "inputDiagnosticsEnabled", "()Z", &[])
+            .and_then(|value| value.z())
+        {
+            Ok(enabled) => enabled,
+            Err(_) => {
+                let _ = env.exception_clear();
+                false
+            }
+        },
+        Err(_) => false,
+    };
     *BRIDGE.lock().map_err(|_| "Android bridge is unavailable")? = Some(Arc::new(Bridge {
         vm,
         activity,
@@ -194,6 +222,8 @@ pub fn initialize(
         input: Mutex::new(InputQueue::default()),
         input_epoch: AtomicU64::new(0),
         input_sequence: AtomicU64::new(0),
+        #[cfg(debug_assertions)]
+        input_diagnostics: crate::InputDiagnostics::new(true, requested),
         insets: Mutex::new(Insets::default()),
         hinge: Mutex::new(None),
         lifecycle: Mutex::new(None),
@@ -260,6 +290,14 @@ pub fn request_repaint() -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Records only a fixed routing stage, sequence and acceptance flag.
+#[cfg(debug_assertions)]
+pub fn input_diagnostic(stage: crate::InputDiagnosticStage, sequence: Option<u64>, accepted: bool) {
+    if let Ok(bridge) = bridge() {
+        bridge.input_diagnostic(stage, sequence, accepted);
+    }
+}
+
 pub fn take_input() -> Result<Vec<Input>, &'static str> {
     let bridge = bridge()?;
     let (result, sequence) = {
@@ -283,6 +321,12 @@ pub fn take_input() -> Result<Vec<Input>, &'static str> {
         bridge.wake();
     }
     if sequence != 0 {
+        #[cfg(debug_assertions)]
+        bridge.input_diagnostic(
+            crate::InputDiagnosticStage::QueueDrain,
+            Some(sequence),
+            result.is_ok(),
+        );
         bridge.call(|env, activity| {
             env.call_method(
                 activity,
@@ -963,7 +1007,7 @@ extern "system" fn Java_io_github_fes_festerm_FestermActivity_nativeInput(
     bridge
         .input_sequence
         .store(sequence as u64, Ordering::Release);
-    match value {
+    let accepted = match value {
         Ok(text) if text.len() <= MAX_INPUT_BYTES && sequence > 0 && start >= 0 && end >= start => {
             queue.push(Input {
                 target: target as u64,
@@ -972,14 +1016,23 @@ extern "system" fn Java_io_github_fes_festerm_FestermActivity_nativeInput(
                 text,
                 start: start as usize,
                 end: end as usize,
-            });
+            })
         }
         _ => {
             let _ = env.exception_clear();
             queue.reject();
+            false
         }
-    }
+    };
     drop(queue);
+    #[cfg(not(debug_assertions))]
+    let _ = accepted;
+    #[cfg(debug_assertions)]
+    bridge.input_diagnostic(
+        crate::InputDiagnosticStage::JniIngress,
+        (sequence > 0).then_some(sequence as u64),
+        accepted,
+    );
     bridge.wake();
 }
 

@@ -2996,6 +2996,17 @@ synthetic Java/JNI ownership checks are partial evidence, not qualification of
 actual NDK/IME ingress ordering. These native acceptance checks remain open for
 the window-policy correction until exercised on the candidate build.
 
+When a future keyboard investigation needs boundary attribution, use a
+source-matched debuggable APK and an explicitly isolated emulator. Add
+`--ez io.github.fes.festerm.INPUT_DIAGNOSTICS true` to one cold Activity
+launch and retain only the bounded `fesTermInput` Java/native stages for the
+owned PID. The trace distinguishes editor callback, pre-IME, JNI ingress, queue
+drain, target, native-hardware and app-owner outcomes without
+recording text, key codes, selections, field IDs, paths or credentials. Verify
+that ordinary launches and release APKs emit nothing, and stop collection after
+the first reproducible refusal. The trace is evidence about routing state, not
+proof of actual IME delivery, shell acceptance or a complete typed command.
+
 For the current Android editor-epoch/pre-IME and shared mobile batching
 correction, run the focused test-APK `keyboard-lifecycle` scope and the shared
 fallback/ownership/batching regressions before native acceptance. Shared Rust

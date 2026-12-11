@@ -1106,15 +1106,20 @@ impl TerminalInputBatch<'_> {
             self.refused = true;
         }
         #[cfg(feature = "live-ssh")]
-        if !self.refused {
-            self.refused = !self.owner.as_ref().is_some_and(|owner| {
-                self.sink
-                    .live
-                    .connection
-                    .borrow_mut()
-                    .as_mut()
-                    .is_some_and(|live| live.send_for_owner(owner, &self.bytes))
-            });
+        {
+            let submitted = if self.refused {
+                false
+            } else {
+                self.owner.as_ref().is_some_and(|owner| {
+                    self.sink
+                        .live
+                        .connection
+                        .borrow_mut()
+                        .as_mut()
+                        .is_some_and(|live| live.send_for_owner(owner, &self.bytes))
+                })
+            };
+            self.refused = !submitted;
         }
         self.bytes.zeroize();
     }
@@ -4013,6 +4018,12 @@ impl MobileApp {
     }
 
     fn apply_native_input(&self, ctx: &egui::Context, inputs: Vec<festerm_ios_window::FieldInput>) {
+        #[cfg(all(debug_assertions, target_os = "android"))]
+        let trace = |stage, accepted| {
+            if !inputs.is_empty() {
+                festerm_android_platform::input_diagnostic(stage, None, accepted);
+            }
+        };
         if !self.lifecycle.get().active
             || !ctx.input(|input| input.focused)
             || self
@@ -4020,9 +4031,19 @@ impl MobileApp {
                 .as_ref()
                 .is_some_and(|lock| !lock.content_available())
         {
+            #[cfg(all(debug_assertions, target_os = "android"))]
+            trace(
+                festerm_android_platform::InputDiagnosticStage::AppGate,
+                false,
+            );
             return;
         }
         if ctx.memory(|memory| memory.focused()).is_some() {
+            #[cfg(all(debug_assertions, target_os = "android"))]
+            trace(
+                festerm_android_platform::InputDiagnosticStage::AppField,
+                true,
+            );
             apply_field_input(ctx, inputs);
         } else if self.terminal_surface()
             && self.terminal_input_ready(self.lifecycle.get())
@@ -4035,12 +4056,28 @@ impl MobileApp {
         {
             #[cfg(feature = "host-clients")]
             if self.hosts.open {
+                #[cfg(all(debug_assertions, target_os = "android"))]
+                trace(
+                    festerm_android_platform::InputDiagnosticStage::AppTerminal,
+                    false,
+                );
                 return;
             }
+            #[cfg(all(debug_assertions, target_os = "android"))]
+            trace(
+                festerm_android_platform::InputDiagnosticStage::AppTerminal,
+                true,
+            );
             // The native bridge already fences field targets and epochs. Terminal
             // ownership does not depend on egui retaining a widget's focus between
             // frames; only selection edits require a focused TextEdit.
             apply_input_events(ctx, inputs, None);
+        } else {
+            #[cfg(all(debug_assertions, target_os = "android"))]
+            trace(
+                festerm_android_platform::InputDiagnosticStage::AppTerminal,
+                false,
+            );
         }
     }
 

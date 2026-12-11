@@ -76,10 +76,16 @@ impl ApplicationHandler<eframe::UserEvent> for MobileHost<'_> {
             return;
         }
         if let WindowEvent::KeyboardInput { event: key, .. } = &event {
-            if self
+            let accepted = self
                 .keys
-                .push_key(key.state, &key.logical_key, key.physical_key)
-            {
+                .push_key(key.state, &key.logical_key, key.physical_key);
+            #[cfg(all(debug_assertions, target_os = "android"))]
+            festerm_android_platform::input_diagnostic(
+                festerm_android_platform::InputDiagnosticStage::NativeKey,
+                None,
+                accepted,
+            );
+            if accepted {
                 if let Some(context) = self.repaint.get() {
                     context.request_repaint();
                 }

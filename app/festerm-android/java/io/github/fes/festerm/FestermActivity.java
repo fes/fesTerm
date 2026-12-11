@@ -58,6 +58,64 @@ public final class FestermActivity extends NativeActivity {
     private boolean speechPermission, finishing;
     private Runnable speechDeadline, finishDeadline;
     private Runnable unregisterBackCallback;
+    private volatile boolean inputDiagnostics;
+    private final java.util.concurrent.atomic.AtomicInteger inputTraceBudget =
+        new java.util.concurrent.atomic.AtomicInteger(128);
+    private final java.util.concurrent.atomic.AtomicInteger contextTraceBudget =
+        new java.util.concurrent.atomic.AtomicInteger(64);
+
+    private enum InputTraceStage {
+        CONNECTION_CREATED, CONNECTION_CLOSED,
+        EDITOR_RETIRED_PRIVACY, EDITOR_RETIRED_FOCUS, EDITOR_RETIRED_WINDOW,
+        EDITOR_RETIRED_RESTORE, EDITOR_RETIRED_MODE, EDITOR_RETIRED_DOCUMENT,
+        PRIVACY_CHANGED, ACTIVITY_KEY, PRE_IME_KEY,
+        COMMIT, PREEDIT, FINISH_COMPOSING, DELETE, DELETE_CODEPOINTS, SELECTION,
+        SEND_KEY, EDITOR_ACTION, EMIT, EMIT_REFUSED
+    }
+
+    private static boolean inputDiagnosticsAllowed(boolean debuggable, boolean requested) {
+        return debuggable && requested;
+    }
+
+    public boolean inputDiagnosticsEnabled() {
+        return inputDiagnostics;
+    }
+
+    private static boolean reserveInputTrace(
+            java.util.concurrent.atomic.AtomicInteger budget) {
+        return budget.getAndUpdate(left -> Math.max(0, left - 1)) > 0;
+    }
+
+    private static String inputTraceSequence(long sequence) {
+        return sequence > 0 ? Long.toString(sequence) : "none";
+    }
+
+    private void inputTrace(InputTraceStage stage, boolean context, boolean accepted,
+                            boolean owner, boolean closed) {
+        inputTrace(stage, 0, context, accepted, owner, closed);
+    }
+
+    private void inputTrace(InputTraceStage stage, long sequence, boolean context,
+                            boolean accepted, boolean owner, boolean closed) {
+        if (!inputDiagnostics
+                || !reserveInputTrace(context ? contextTraceBudget : inputTraceBudget)) {
+            return;
+        }
+        android.util.Log.i("fesTermInput", "stage=" + stage.name()
+            + " mode=" + (input == null ? 0 : input.keyboardMode)
+            + " sequence=" + inputTraceSequence(sequence)
+            + " accepted=" + accepted
+            + " owner=" + owner
+            + " closed=" + closed
+            + " ready=" + ready
+            + " resumed=" + resumed
+            + " destroyed=" + destroyed
+            + " protected=" + protect
+            + " covered=" + cover
+            + " focus=" + (input != null && input.hasFocus())
+            + " window=" + (input != null && input.hasWindowFocus()));
+    }
+
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction()) && ready) {
@@ -77,6 +135,20 @@ public final class FestermActivity extends NativeActivity {
     private native void nativeRecordingFolderPicked(String uri);
     private native void nativeSpeech(long generation, int status, String text);
     private native void nativeSpeechLevel(long generation, float rmsDb);
+
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        try {
+            inputDiagnostics = inputDiagnosticsAllowed(
+                (getApplicationInfo().flags
+                    & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+                getIntent() != null
+                    && getIntent().getBooleanExtra(
+                        "io.github.fes.festerm.INPUT_DIAGNOSTICS", false));
+        } catch (RuntimeException ignored) {
+            inputDiagnostics = false;
+        }
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -266,6 +338,7 @@ public final class FestermActivity extends NativeActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        inputTrace(InputTraceStage.ACTIVITY_KEY, false, false, false, false);
         // Posted soft composition keeps its asynchronous ownership fence until
         // dispatch. This observer never claims a key or emits plain JNI input.
         if (input != null) input.observePostedComposition(event);
@@ -446,8 +519,9 @@ public final class FestermActivity extends NativeActivity {
         runOnUiThread(() -> {
             if (destroyed) return;
             ready = true;
+            inputTrace(InputTraceStage.PRIVACY_CHANGED, true, !covered, false, false);
             if (covered) {
-                input.retireEditor();
+                input.retireEditor(InputTraceStage.EDITOR_RETIRED_PRIVACY);
                 input.hideSystemIme();
             }
             if (enabled && (hide || covered)) {
@@ -851,7 +925,8 @@ public final class FestermActivity extends NativeActivity {
             connectionComposition = false;
         }
 
-        private void retireEditor() {
+        private void retireEditor(InputTraceStage reason) {
+            inputTrace(reason, true, false, false, false);
             clearKeyState();
             editorEpoch = new Object();
             connection = null;
@@ -891,6 +966,10 @@ public final class FestermActivity extends NativeActivity {
             // This is the only hardware routing owner, including the finite
             // native dead-key sequence; Activity may never see declined keys.
             boolean accepted = dispatchPlainKey(event);
+            inputTrace(InputTraceStage.PRE_IME_KEY, false, accepted,
+                connection instanceof EditorOwner
+                    && ((EditorOwner) connection).ownsEditor(editorEpoch),
+                false);
             if (accepted) return true;
             return super.dispatchKeyEventPreIme(event);
         }
@@ -956,12 +1035,12 @@ public final class FestermActivity extends NativeActivity {
         }
 
         @Override protected void onFocusChanged(boolean focused, int direction, Rect previous) {
-            if (!focused) retireEditor();
+            if (!focused) retireEditor(InputTraceStage.EDITOR_RETIRED_FOCUS);
             super.onFocusChanged(focused, direction, previous);
         }
 
         @Override public void onWindowFocusChanged(boolean focused) {
-            if (!focused) retireEditor();
+            if (!focused) retireEditor(InputTraceStage.EDITOR_RETIRED_WINDOW);
             super.onWindowFocusChanged(focused);
             if (focused) showSystemIme();
         }
@@ -981,10 +1060,13 @@ public final class FestermActivity extends NativeActivity {
 
         void emit(int kind, String value, int start, int end) {
             if (!ready || !resumed || keyboardMode == 0 || (protect && cover)) {
+                inputTrace(InputTraceStage.EMIT_REFUSED, false, false, false, false);
                 return;
             }
             pending = true;
-            nativeInput(editsField(keyboardMode) ? field : 0, ++sequence, kind, value, start, end);
+            sequence++;
+            inputTrace(InputTraceStage.EMIT, sequence, false, true, true, false);
+            nativeInput(editsField(keyboardMode) ? field : 0, sequence, kind, value, start, end);
         }
 
         void clear() {
@@ -1047,12 +1129,12 @@ public final class FestermActivity extends NativeActivity {
                 if (!canRestoreTerminalFocus(mode) || !requestFocus()) return;
                 if (!ready || !resumed || destroyed || cover || keyboardMode != mode
                         || field != 0 || secure || !hasWindowFocus() || !hasFocus()) return;
-                retireEditor();
+                retireEditor(InputTraceStage.EDITOR_RETIRED_RESTORE);
                 getSystemService(InputMethodManager.class).restartInput(this);
                 showSystemIme();
                 return;
             }
-            retireEditor();
+            retireEditor(InputTraceStage.EDITOR_RETIRED_MODE);
             keyboardMode = mode;
             InputMethodManager manager = getSystemService(InputMethodManager.class);
             if (mode == 0) {
@@ -1076,7 +1158,7 @@ public final class FestermActivity extends NativeActivity {
         void document(long id, String value, int start, int end, boolean secret, boolean multiple) {
             if (field == id && pending) return;
             boolean restart = field != id || secure != secret || multiline != multiple;
-            if (restart) retireEditor();
+            if (restart) retireEditor(InputTraceStage.EDITOR_RETIRED_DOCUMENT);
             field = id;
             secure = secret;
             multiline = multiple;
@@ -1094,6 +1176,7 @@ public final class FestermActivity extends NativeActivity {
         @Override public boolean onCheckIsTextEditor() { return true; }
 
         @Override public InputConnection onCreateInputConnection(EditorInfo info) {
+            inputTrace(InputTraceStage.CONNECTION_CREATED, true, true, true, false);
             boolean terminal = !editsField(keyboardMode);
             int ownerMode = keyboardMode;
             long ownerField = field;
@@ -1132,6 +1215,8 @@ public final class FestermActivity extends NativeActivity {
                 }
                 @Override public Editable getEditable() { return active() ? text : null; }
                 @Override public void closeConnection() {
+                    inputTrace(InputTraceStage.CONNECTION_CLOSED, true, !closed,
+                        ownerEpoch == editorEpoch, closed);
                     // A retired framework wrapper may close after its replacement
                     // is served. Base close must not finish that newer composition.
                     closed = true;
@@ -1146,7 +1231,10 @@ public final class FestermActivity extends NativeActivity {
                     return new String(masked);
                 }
                 @Override public boolean commitText(CharSequence value, int cursor) {
-                    if (!active() || !bounded(value)) return false;
+                    boolean accepted = active() && bounded(value);
+                    inputTrace(InputTraceStage.COMMIT, false, accepted,
+                        ownerEpoch == editorEpoch, closed);
+                    if (!accepted) return false;
                     if (!composing && value.length() == 0
                             && Selection.getSelectionStart(text) != Selection.getSelectionEnd(text)) {
                         emit(2, "", 0, 0);
@@ -1160,7 +1248,10 @@ public final class FestermActivity extends NativeActivity {
                     return result;
                 }
                 @Override public boolean setComposingText(CharSequence value, int cursor) {
-                    if (!active() || !bounded(value)) return false;
+                    boolean accepted = active() && bounded(value);
+                    inputTrace(InputTraceStage.PREEDIT, false, accepted,
+                        ownerEpoch == editorEpoch, closed);
+                    if (!accepted) return false;
                     int count = Character.codePointCount(value, 0, value.length());
                     emit(4, value.toString(), count, count);
                     composing = true;
@@ -1168,7 +1259,10 @@ public final class FestermActivity extends NativeActivity {
                     return super.setComposingText(display(value), cursor);
                 }
                 @Override public boolean finishComposingText() {
-                    if (!active()) return false;
+                    boolean accepted = active();
+                    inputTrace(InputTraceStage.FINISH_COMPOSING, false, accepted,
+                        ownerEpoch == editorEpoch, closed);
+                    if (!accepted) return false;
                     if (composing) {
                         emit(5, composition, 0, 0);
                     }
@@ -1177,7 +1271,10 @@ public final class FestermActivity extends NativeActivity {
                     return super.finishComposingText();
                 }
                 @Override public boolean deleteSurroundingText(int before, int after) {
-                    if (!active() || before < 0 || before > 256 || after != 0) return false;
+                    boolean accepted = active() && before >= 0 && before <= 256 && after == 0;
+                    inputTrace(InputTraceStage.DELETE, false, accepted,
+                        ownerEpoch == editorEpoch, closed);
+                    if (!accepted) return false;
                     int cursor = Math.max(0, Selection.getSelectionStart(text));
                     int count = Character.codePointCount(text, Math.max(0, cursor - before), cursor);
                     boolean selected = Selection.getSelectionStart(text) != Selection.getSelectionEnd(text);
@@ -1185,19 +1282,28 @@ public final class FestermActivity extends NativeActivity {
                     return super.deleteSurroundingText(before, after);
                 }
                 @Override public boolean deleteSurroundingTextInCodePoints(int before, int after) {
-                    if (!active() || before < 0 || before > 256 || after != 0) return false;
+                    boolean accepted = active() && before >= 0 && before <= 256 && after == 0;
+                    inputTrace(InputTraceStage.DELETE_CODEPOINTS, false, accepted,
+                        ownerEpoch == editorEpoch, closed);
+                    if (!accepted) return false;
                     int cursor = Math.max(0, Selection.getSelectionStart(text));
                     int count = terminal ? before : Math.min(before, Character.codePointCount(text, 0, cursor));
                     for (int i = 0; i < count; i++) emit(2, "", 0, 0);
                     return super.deleteSurroundingTextInCodePoints(before, after);
                 }
                 @Override public boolean setSelection(int start, int end) {
-                    if (!active() || start < 0 || end < start || end > text.length()) return false;
+                    boolean accepted = active() && start >= 0 && end >= start && end <= text.length();
+                    inputTrace(InputTraceStage.SELECTION, false, accepted,
+                        ownerEpoch == editorEpoch, closed);
+                    if (!accepted) return false;
                     if (!terminal) emit(3, "", Character.codePointCount(text, 0, start), Character.codePointCount(text, 0, end));
                     return super.setSelection(start, end);
                 }
                 @Override public boolean sendKeyEvent(KeyEvent event) {
-                    if (!active() || !ownsInput(this, ownerMode, ownerField)) return false;
+                    boolean accepted = active() && ownsInput(this, ownerMode, ownerField);
+                    inputTrace(InputTraceStage.SEND_KEY, false, accepted,
+                        ownerEpoch == editorEpoch, closed);
+                    if (!accepted) return false;
                     // BaseInputConnection posts to Activity asynchronously. Fence the
                     // whole accent sequence at this ingress before posting the first key.
                     // Only Activity's subsequent character dispatch retires this fence;
@@ -1212,7 +1318,10 @@ public final class FestermActivity extends NativeActivity {
                     return super.sendKeyEvent(event);
                 }
                 @Override public boolean performEditorAction(int action) {
-                    if (!active()) return false;
+                    boolean accepted = active();
+                    inputTrace(InputTraceStage.EDITOR_ACTION, false, accepted,
+                        ownerEpoch == editorEpoch, closed);
+                    if (!accepted) return false;
                     emit(6, "", KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_TAB);
                     return true;
                 }
