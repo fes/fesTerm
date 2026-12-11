@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "662fd90874864854817fd2679504141844cd706ce0f9deb867510d50e3747bbf"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "3a4ed3f0ad6b5172de03d054b9e5fdc4265e0f70e94f5969a34b5d5251561ec1"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,8 +12,8 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build is allowed to self-update and how install policy is enforced?
 
-- [`main`](../../app/festerm/build.rs) — Build script emits INSTALLATION_KIND and update key markers for packaged builds.
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install mode distinguishes developer, package-managed, and self-updating builds.
+- [`app/festerm/build.rs`](../../app/festerm/build.rs) — Build script emits app/package markers for packaged installations.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time mode selects developer, package-managed, or self-updating installs.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Constructs the backend and refuses installs outside self-updating builds.
 
 Evidence:
@@ -46,8 +46,8 @@ Caveats:
 
 Use for: How do Finder opens and menu actions cross from native OS hooks into the app?
 
-- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Semantic AppKit menu actions translated for app policy.
-- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open-document events until the app drains them.
+- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Semantic AppKit menu actions are translated for app policy.
+- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Finder open-document events are buffered until the app drains them.
 - [`register_ui_wake_callback`](../../crates/festerm-macos-window/src/lib.rs) — Replaces the wake callback without stale reentrancy.
 
 Evidence:
