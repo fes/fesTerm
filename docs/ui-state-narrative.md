@@ -25,14 +25,11 @@ RFC 5737, and users are named `devuser`, `builder` and `operator`. Captures use
 isolated user directories rather than personal configuration, credentials,
 host keys, clipboard content or shell history.
 
-Local editor and picker path bars are a remaining exception to synthetic
-identity: they display the physical fixture location under the checkout.
-The refreshed macOS headless batch uses the non-personal checkout root
-`/Volumes/Storage/src/fesTerm`, but a checkout under a user's home can expose that user's name
-and captures vary across worktrees. The pipeline is not yet PII-free by
-construction. Public regeneration requires a non-personal checkout root and
-path/metadata review until canonical synthetic document/picker display
-identities are separated from isolated physical fixture I/O.
+Editor, picker, recording and SFTP gallery path bars use canonical
+`review-fixtures` display identities. The tests still perform real isolated
+fixture I/O where necessary, but physical checkout, home and temporary-directory
+paths are not publication identities. Capture provenance is recorded separately
+from the rendered corpus so worktree location does not enter the screenshots.
 
 Coverage includes distinct forms, dialogs, menus, task, validation, refusal
 and recovery presentations. Arbitrary content, every scroll offset and all

@@ -93,6 +93,16 @@ def load_manifest(path: Path) -> list[dict]:
                 f"{path}: scenario {scenario.get('id', '<unnamed>')!r} "
                 f"is missing {', '.join(missing)}"
             )
+        caption = scenario["caption"]
+        if any(root in caption for root in ("/Users/", "/var/folders/")):
+            raise BuildError(
+                f"{path}: scenario {scenario['id']!r} exposes a host-specific path "
+                "in its publication caption"
+            )
+        if "Actual physical scene directory:" in caption:
+            raise BuildError(
+                f"{path}: scenario {scenario['id']!r} retains physical fixture identity"
+            )
         scenario["_manifest_directory"] = path.parent
         if "capture" in document:
             scenario["_capture"] = document["capture"]

@@ -143,6 +143,17 @@ class BuildUiStateDocTest(unittest.TestCase):
         self.assertIn("capture HEAD is not the binary's build HEAD", result)
         self.assertTrue(all(line == line.rstrip() for line in result.splitlines()))
 
+    def test_publication_caption_refuses_host_specific_fixture_paths(self) -> None:
+        digest = self._write_image("dialog.png")
+        scenario = self._scenario("dialog", "dialogs", digest)
+        scenario["caption"] = "Actual physical scene directory: /Users/fes/private/capture"
+        manifest = self._write_manifest([scenario])
+        with self.assertRaisesRegex(builder.BuildError, "host-specific path"):
+            builder.load_manifest(manifest)
+        scenario["caption"] = "Synthetic review fixture: /review-fixtures/dialog"
+        manifest = self._write_manifest([scenario])
+        self.assertEqual(len(builder.load_manifest(manifest)), 1)
+
     def test_builds_document_grouped_by_narrative_section_order(self) -> None:
         first = self._write_image("beta.png")
         second = self._write_image("alpha.png")

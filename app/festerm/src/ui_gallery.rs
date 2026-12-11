@@ -6331,14 +6331,8 @@ fn capture_ui_state_gallery() {
         let bytes = fs::read(&path)
             .unwrap_or_else(|error| panic!("reading back {file_name} must succeed: {error}"));
 
-        let geometry = STYLE_REVIEW_GEOMETRY.with(|slot| slot.borrow_mut().take());
-        let caption = match geometry.as_ref().and_then(|geometry| geometry["physical_fixture_directory"].as_str()) {
-            Some(directory) => format!(
-                "{} Actual physical scene directory: {directory}. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
-                scenario.caption,
-            ),
-            None => scenario.caption.to_owned(),
-        };
+        let _geometry = STYLE_REVIEW_GEOMETRY.with(|slot| slot.borrow_mut().take());
+        let caption = scenario.caption.to_owned();
         manifest_scenarios.push(ManifestScenario {
             id: scenario.id,
             section: scenario.section,
