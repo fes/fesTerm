@@ -10,6 +10,8 @@ Connect guidance. Connect reuses the ordinary validated background launch and
 replaces the same tab, preserving its name; stale results cannot overwrite a
 closed, changed or no-longer-selected target. Automatic restore remains
 attach-only, and uncertain or invalid catalog state still fails closed.
+Background launch errors also update that exact current tab's Diagnostics;
+obsolete failures cannot overwrite a replacement or appear on another surface.
 
 ## Keeping host renames and interrupted profile cleanup recoverable
 

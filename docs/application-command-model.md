@@ -44,7 +44,9 @@ tab's explicit **Connect** action. Dispatch requires that exact active tab to
 still await local connection and delegates to the existing configured-profile
 launch, including its current configuration and catalog checks. A background
 completion replaces only the still-current stopped tab; navigation, closure,
-content replacement or profile changes prevent stale adoption.
+content replacement or profile changes prevent stale adoption. A current failed
+completion records its launch error in that same tab for Diagnostics; stale
+failures do not replace a later tab's state or leak into unrelated surfaces.
 
 ### Desktop-local Remote Access
 

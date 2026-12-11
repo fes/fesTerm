@@ -5201,6 +5201,7 @@
         "workspace_restoration_recreates_ordered_fresh_local_tabs_and_focus",
         "restored_stopped_hosted_profile_requires_connect_without_a_shell_failure",
         "restored_local_connect_completion_preserves_tab_and_rejects_stale_targets",
+        "restored_local_connect_worker_failure_is_visible_only_on_its_current_tab",
         "restored_local_connect_command_ignores_nonwaiting_and_missing_tabs",
         "restored_local_connect_command_revalidates_profile_and_shows_refusal_in_place",
         "stopped_saved_profile_overlay_offers_explicit_connect_not_reconnect",

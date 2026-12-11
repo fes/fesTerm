@@ -1144,6 +1144,12 @@ impl SessionTab {
         self.local_connect_required
     }
 
+    fn fail_local_connect(&mut self, error: String) {
+        self.local_connect_required = false;
+        seed_session_startup_failure(&mut self.terminal, &error, "Local shell");
+        self.controller = SessionController::with_named_startup_error(error, "Local shell");
+    }
+
     pub fn explicit_alias(&self) -> Option<&SessionAlias> {
         self.explicit_alias.as_ref()
     }
@@ -6094,10 +6100,7 @@ impl AppState {
                         .take_if(|(target, _)| *target == Some(tab))
                         .map(|(_, error)| error);
                     if let (Some(error), Some(session)) = (error, self.session_tab_mut(tab)) {
-                        session.local_connect_required = false;
-                        seed_session_startup_failure(&mut session.terminal, &error, "Local shell");
-                        session.controller =
-                            SessionController::with_named_startup_error(error, "Local shell");
+                        session.fail_local_connect(error);
                     }
                 }
             }
@@ -8193,6 +8196,13 @@ impl AppState {
                         Some(recording.id()) == pending.recording_auto_enrollment
                     }).cloned();
                     self.place_session_with_recording(session, recording.as_ref());
+                    }
+                }
+                Err(error) if pending.restored_local_connect_instance.is_some() => {
+                    if still_requested {
+                        if let Some(session) = self.session_tab_mut(pending.target) {
+                            session.fail_local_connect(error);
+                        }
                     }
                 }
                 #[cfg(feature = "experimental-dev-tunnels")]
@@ -12948,6 +12958,61 @@ mod tests {
                     "{stale}"
                 );
             }
+        }
+    }
+
+    #[cfg(feature = "experimental-dev-tunnels")]
+    #[test]
+    fn restored_local_connect_worker_failure_is_visible_only_on_its_current_tab() {
+        for stale in ["none", "navigated", "same-profile-replaced"] {
+            let context = egui::Context::default();
+            let profile = hosted_open_test_profile();
+            let mut state = AppState::for_test_with_configuration(
+                Configuration::new(vec![profile.clone()]).unwrap(),
+            );
+            state.place_session(stopped_hosted_test_tab(&profile));
+            let target = state.active();
+            let instance = state
+                .session_tab(target)
+                .unwrap()
+                .controller
+                .automation_instance();
+            let (release, wait) = std::sync::mpsc::channel();
+            state.begin_attach_with_outcome(
+                move || {
+                    wait.recv().unwrap();
+                    (Err("fixture launch refused".into()), false)
+                },
+                false,
+                None,
+            );
+            let pending = state.pending_resume.as_mut().unwrap();
+            pending.source_profile = Some(profile.clone());
+            pending.restored_local_connect_instance = instance;
+            match stale {
+                "navigated" => state.dispatch(AppCommand::OpenSettings, &context),
+                "same-profile-replaced" => {
+                    state.active_tab_mut().content =
+                        TabContent::Session(Box::new(stopped_hosted_test_tab(&profile)));
+                }
+                _ => {}
+            }
+            release.send(()).unwrap();
+            finish_hosted_open(&mut state, &context);
+            let session = state.session_tab(target).unwrap();
+            assert!(session.controller.session().is_none());
+            if stale == "none" {
+                assert!(!session.local_connect_required());
+                assert_eq!(session.chip_status(), ChipStatus::Failed);
+                assert_eq!(
+                    session.controller.start_error(),
+                    Some("fixture launch refused")
+                );
+            } else {
+                assert!(session.local_connect_required(), "{stale}");
+                assert_eq!(session.status_bar_label(), "Stopped", "{stale}");
+            }
+            assert!(state.hosted_open_error(target).is_none(), "{stale}");
         }
     }
 
