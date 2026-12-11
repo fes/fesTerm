@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c176a7459af2f5f64ca1f0c8e8e1bd9de368faf13c57ab27cd66f578d19c6ff0"} -->
+<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "a40ad4ab2fca72a69d2101184fc23610ced47ebd98c9d9e7ef242db8c3775447"} -->
 # Terminal presentation and rendering
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Terminal presentation owns viewport state, app-owned input flow, and native or software repaint paths without session I/O.
+The terminal UI owns app-owned input flow, viewport-cached rendering, and native or software repaint paths without session I/O.
 
 Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-design.md](../../docs/gui-design.md)
 
@@ -25,7 +25,7 @@ Caveats:
 
 ## Render cache
 
-Use for: When terminal output changes or the viewport geometry shifts and visible rows must repaint without stale artifacts.
+Use for: When terminal output changes or viewport geometry shifts and visible rows must repaint without stale artifacts.
 
 - [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Caches visible row snapshots and invalidates stale rows on redraw
 - [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Owns viewport state and requests full redraws for stale geometry
@@ -43,6 +43,7 @@ Caveats:
 Use for: When the app chooses the Windows Direct2D path instead of ordinary egui painting for terminal frames.
 
 - [`install_from_environment`](../../app/festerm/src/direct2d.rs) — Gates native Direct2D only for eligible Windows Dx12 frame formats
+- [`CompositionSelection`](../../app/festerm/src/direct2d.rs) — Chooses native composition, host-copy, and retained-frame capabilities
 
 Evidence:
 - [`integrated_direct2d_matches_terminal_pixels_and_translucent_fallback`](../../app/festerm/src/direct2d.rs) — Native output matches ordinary renderer pixels and fallback behavior
@@ -57,6 +58,7 @@ Caveats:
 Use for: When panel and viewport backgrounds need a software paint path without native composition.
 
 - [`RootPanelBackground`](../../app/festerm/src/software_background.rs) — Rewrites eligible root background fills into a cheaper software paint path
+- [`opaque_window_frame`](../../app/festerm/src/software_background.rs) — Recognizes eligible large opaque window-frame fills for optimization
 
 Evidence:
 - [`root_panel_conversion_leaves_small_cells_ordinary_and_bounds_callbacks`](../../app/festerm/src/software_background.rs) — Only eligible large opaque fills are converted and callback bounds stay correct

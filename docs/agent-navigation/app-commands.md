@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "8363628d0c5e62c666f382b4fdae675a4b8ad6a6e6eaa7249921f17a5b57296b"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "0319df9625cf198d3631eb25e013ace96cbbd192c15732451a89ed922650f374"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the app command pipeline, tab lifecycle rules, keyboard gating, and editor command parsing that funnel actions through app state rather than widgets.
+This domain owns the app command pipeline, tab lifecycle rules, keyboard gating, and editor command parsing that route actions through app state rather than widgets.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -12,8 +12,8 @@ Canonical docs: [docs/application-command-model.md](../../docs/application-comma
 
 Use for: Which app intent is the canonical mutation path for widgets and shortcuts?
 
-- [`AppCommand`](../../app/festerm/src/tabs.rs) — Canonical window action emitted by launcher, chips, and shortcuts.
-- [`dispatch`](../../app/festerm/src/tabs.rs) — Single mutation handoff from commands into tab and session state.
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — Canonical product action emitted by widgets, launcher, and shortcuts.
+- [`dispatch`](../../app/festerm/src/tabs.rs) — Single state mutation handoff for commands into tabs and sessions.
 - [`AppState`](../../app/festerm/src/tabs.rs) — Window-owned tab stack and active selection for command results.
 
 Evidence:
@@ -23,7 +23,7 @@ Evidence:
 Caveats:
 - Widgets do not own tab policy.
 - dispatch is the single mutation path.
-- Launcher and Settings are singleton tabs, not close targets.
+- Launcher and Settings are singleton tabs rather than close targets.
 
 ## Tab close fallback
 
