@@ -87,7 +87,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "ad3e685b89bd27dadfe403078929063aa843b5f27515edca55fff2bab6bf1f94"
+      "sha256": "59745863a29003ed73771a5a1fd1d422b1ad58b25b4fbd8de8d0afe6a969fa8d"
     },
     {
       "id": "desktop-panes-equal",
@@ -98,7 +98,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "5957a31eb2efa9a55732bf8d914a41188492909da382da87ff6e8a3deb5ed6c5"
+      "sha256": "c91498e61f437b59151d682d2e14b3072a2e56adaa919edc21af3654ffc25138"
     },
     {
       "id": "desktop-panes-four",
@@ -109,7 +109,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "8c2b5d70ca7c16005e2e32fc70449776b302454faa2b348aba8db0b0a08ed3ce"
+      "sha256": "7fd32384a89e6a7eb986839b8250ec8c46eff8c1064a90b1cf58a60917a1f8dc"
     },
     {
       "id": "desktop-panes-handle-menu",
@@ -120,7 +120,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "306e458f4e01b1da12679887638ac80c0310403353b31a2001d584d24befb3b1"
+      "sha256": "fe1dce5049d12e704ea41e1470be0aa3d14b9b6e664665bb9a56cdbea08f6aaa"
     },
     {
       "id": "desktop-panes-handles",
@@ -131,7 +131,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "c282965831267151dacf39f8b86e411ecfc83cde7ee0def1f7d654999cda510c"
+      "sha256": "0207501f8456ac566b529d32c5df29aa37e18a23ea43247b9717f903ebfee10c"
     },
     {
       "id": "desktop-panes-hover-equal",
@@ -142,7 +142,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "5c72cac030f378309c3d5ac6d53d0c506909a3610ece30382d1899534ae33065"
+      "sha256": "24b2dbedbf47306a9fd795a67c6b1683f068d3e744872e0ee1b102853f3c2b1b"
     },
     {
       "id": "desktop-panes-hover-three",
@@ -153,7 +153,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "46714ace5a4dfbdd929ead6ec440a605f801228d26b04c69697331fbdde6165e"
+      "sha256": "8381485f86bd16fed5fb5f35432cb8e3d05737ae26928cf76fff0c5ca12ded2c"
     },
     {
       "id": "desktop-panes-hover-unequal",
@@ -164,7 +164,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "241b67e69386c9e70fe12dbf94aa72e900ac8473af299791720bb4b2a21aa336"
+      "sha256": "eb599931a6b04e4ecef4b1d4f72082a034819f8186f8329dcbb40a928e4e79e5"
     },
     {
       "id": "desktop-panes-layout",
@@ -175,7 +175,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "f5d1f0cec8c7d1cfeddfa985984ceb4fb38f3e32cd272853d00e28371bfa2f16"
+      "sha256": "d2bcdc9d1d752bd2a131e8a915642e1311a15419a7c96732bf80d46d36cd46fb"
     },
     {
       "id": "desktop-panes-moving",
@@ -186,7 +186,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "9b57a0995cd13e673136815e77168b52a3d90c2aa1aeb1572044190956f81aa9"
+      "sha256": "1cebde8a9066f633644b7b81567fc3c937acc0462f32986f8be34493b8bafc9b"
     },
     {
       "id": "desktop-panes-rearrange",
@@ -197,7 +197,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "cc64090faf54037fce508b938a58df22c7df9b45eaf6106002afc21129a8a23f"
+      "sha256": "8bdd3a913d9c78a413595b076bf2172923f952c77efc27ff98360423555e8e42"
     },
     {
       "id": "desktop-panes-single",
@@ -208,7 +208,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "ce46c4f7b96467385c20074acf0718601ccd4c6a937c24b844355dba2dee95c4"
+      "sha256": "dfb562236395e5175cc0f9e80f83a3e633735696928b23ae5865b21ad56b64ad"
     },
     {
       "id": "desktop-panes-three",
@@ -219,7 +219,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "13df086713f29e3d894ec57801e42df4fda220eaa80b6f08b40efb252904ef0a"
+      "sha256": "17f84228630bf3e2b52399b23d9309d0dee9e0d992784b8da6908e249edfacf5"
     },
     {
       "id": "desktop-panes-unequal",
@@ -230,7 +230,7 @@
       "width": 1600,
       "height": 960,
       "tier": "headless",
-      "sha256": "9436226ccc2b7ec798a83d4dafcf507484dfd46ff3819009976ab9a369d37916"
+      "sha256": "435c9442ecd278670a198ffedfb71a752fa346fb664f8dc11ff2a0bb73b78e19"
     },
     {
       "id": "dev-tunnel-host-settings-off",
@@ -241,18 +241,7 @@
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "973bf9d25bb9f09e4f4cce2adea5a84bd38db72c6cf6172da659da5653e21a99"
-    },
-    {
-      "id": "dev-tunnel-host-settings-requested",
-      "section": "dev-tunnels",
-      "title": "Host access requested",
-      "caption": "Requested intent is not readiness. Synthetic account selection grants no host credentials or authority.",
-      "image": "dev-tunnel-host-settings-requested.png",
-      "width": 752,
-      "height": 516,
-      "tier": "headless",
-      "sha256": "3e8971c9d0ee5e812c1cfdacf1bc19694cdd33803b4e080d1a59f5dfd45fcc57"
+      "sha256": "abcc6b384e3b34e71de815f6067740e9e0ea923da86b0185e05f0bcad91c61ef"
     },
     {
       "id": "dev-tunnel-host-settings-repair-off-narrow",
@@ -263,7 +252,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "a821b37b22d6a07189bce6f37410c40fb51f1a43b17027a689a374ef37287b7f"
+      "sha256": "5d87d2864ec798f27019a5564678cdf45f77d3ca4e6452007f1b4d875dc4c322"
     },
     {
       "id": "dev-tunnel-host-settings-repair-review",
@@ -274,7 +263,7 @@
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "99f0501f690fc88c42fb98cc02f583aedfad16066ef48ef7a21f20f981b489ce"
+      "sha256": "f02b6ecb8d12e8b8da35e9f4d8935313b2078d6b4a06c1f5fb58958bfc48dbf7"
     },
     {
       "id": "dev-tunnel-host-settings-repair-review-narrow",
@@ -285,18 +274,29 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "049e7ccf097ce0cb69d0695c7005e4c7056b90293afe821a9aec647328558ecf"
+      "sha256": "ebd48f1efbe7049d24b51c4968422aacc8d47dcd07b326ba9af28f59cbc9a5fe"
+    },
+    {
+      "id": "dev-tunnel-host-settings-requested",
+      "section": "dev-tunnels",
+      "title": "Host access requested",
+      "caption": "Requested intent is not readiness. Synthetic account selection grants no host credentials or authority.",
+      "image": "dev-tunnel-host-settings-requested.png",
+      "width": 752,
+      "height": 516,
+      "tier": "headless",
+      "sha256": "400680fbdb0e7306f2757d9e19239b0a7584926ba3ba7b077077e63559561217"
     },
     {
       "id": "dev-tunnel-hosts",
       "section": "dev-tunnels",
-      "title": "Explicit account-scoped host discovery",
-      "caption": "Synthetic last-listed host metadata. Opening does not query the service or assert online availability.",
+      "title": "Find & Connect account-scoped directory",
+      "caption": "First-entry split workspace with synthetic account and last-listed hosts; no real service or online-availability claim.",
       "image": "dev-tunnel-hosts.png",
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "9faa173a961a6e61ecd6cdbcb774a40abd29f94db68875a250ea4cb5a686adb4"
+      "sha256": "cc00ea167d8db1d3af805e6b6fed098d74451b9f96b50f898ea30bb2c9273ec0"
     },
     {
       "id": "dev-tunnel-hosts-error",
@@ -307,7 +307,7 @@
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "63f14379e02ff203e9f0bad6f2808c5168cafc1aba089cc32f57f0370792f5a1"
+      "sha256": "74dc82dd6f95ef26bb417040d99e79d4a64f2d778ecacf04f3c6af89cd009f5c"
     },
     {
       "id": "dev-tunnel-hosts-narrow",
@@ -318,7 +318,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "dc6c34545bb38cee3dcccb50bc802e7368d04b1589dd914607dcb128284e1c96"
+      "sha256": "eb04da49a3ed68afb2bef8332c480af89d7941347dd6bab6d841efc0b55bcc62"
     },
     {
       "id": "dev-tunnel-profile",
@@ -329,7 +329,7 @@
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "238e41ac25812f98de016b90a0a06096bb5d574b99699147017d7474285f9623"
+      "sha256": "a64f96b15e6e7981c27553fb830a08af3459b9526454c7eae07ee33bb65190ec"
     },
     {
       "id": "dev-tunnel-profile-narrow",
@@ -340,7 +340,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "668142369e3b28c6fea26d9f3d5540b202f44b61fcf2559b9c7225e64bd75f69"
+      "sha256": "49bad16e40e0799aaa25cffff58e740688fede3dc42b10fd5620cf05cead2192"
     },
     {
       "id": "diagnostics-durable-session",
@@ -373,7 +373,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "68f0316e0259861893f382148961630bfeccc033a86d156f46c6a0cec7a8201d"
+      "sha256": "76c4ca326b8dffc654035e0c78dff35a092413d26ba5114397c7f2bc70643e9e"
     },
     {
       "id": "text-editor-conflict-chip",
@@ -384,7 +384,7 @@
       "width": 980,
       "height": 700,
       "tier": "headless",
-      "sha256": "c723a4575eabeeb03bba5711947f57926b12c5d6cc23b52f7b860a5c902e4f9e"
+      "sha256": "6f559b3eb32de3a19d3e6d7f941a24bdbdf0d852ffcb126f58ffd16f4e0ee7d1"
     },
     {
       "id": "text-editor-dirty-close",
@@ -395,7 +395,7 @@
       "width": 980,
       "height": 700,
       "tier": "headless",
-      "sha256": "1054fa25241d9a93da24da5b289587c1d40234652c888447de92f6863edf6b48"
+      "sha256": "0b10a80a47b0a3cf78a53db1c41fdb4f85f0444b5f98357cabc9606f904d89c2"
     },
     {
       "id": "text-editor-find",
@@ -406,7 +406,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "12c3c43569b32df9e0be48c7103670049b476a6717335d77901f15559cd4cec9"
+      "sha256": "a097b0592855a8bafa76b3500681fffe4942735f0bca50e1514845c8db8795f4"
     },
     {
       "id": "text-editor-options",
@@ -417,7 +417,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "ff7f84b47aa4fd799564410f58983c73a6587bbc11e3e875c664d953f0e417fb"
+      "sha256": "f6d8a39ba4d9646f368b06442fc2c6524634be30ddc4336a536b3589cda4c11a"
     },
     {
       "id": "text-editor-outline",
@@ -428,7 +428,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "703000ca49eda9de8967b291bdf02a45b8db50ce27a1d1a6f76a8bd4a34167e6"
+      "sha256": "44ae81ab1f7c9792ae4cc6f63757273ee39d258ff278ff85890826b7e105f37a"
     },
     {
       "id": "text-editor-preview",
@@ -439,7 +439,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "0dd67f818c168f2ced5724481f449ce5c7a402062dafaca614de3aa2cf9ffd79"
+      "sha256": "6c09c6b43707fd9dfee61552f3442422aa4534ca19c0fe4b1edd038fb7b1fdb2"
     },
     {
       "id": "text-editor-save-as",
@@ -450,7 +450,7 @@
       "width": 1080,
       "height": 760,
       "tier": "headless",
-      "sha256": "c57963dc80aabab7e35b3916881a070c6966b3c8e4e5aee2e87a6f058182a071"
+      "sha256": "dc1358fb4ed8f8bf0eab72325f2dc9db4efe5ab1d964eaa020549dd938a29736"
     },
     {
       "id": "text-editor-saved",
@@ -461,7 +461,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "d242c3ee3357643e7a7e183e2f529ac3c3f248b0f4763a505254cbee9c9a00ab"
+      "sha256": "3a891edccb7a0e5ee64aabee7051a991d22dbd2dcf69fa825713870d08c6e618"
     },
     {
       "id": "text-editor-split",
@@ -472,7 +472,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "95c9dda6c630ebd9c70c15be132256571bed9c604ef2dfea4e55f5b16a7c5157"
+      "sha256": "828842c27c1fec974611b4449f46d1a85a73cbf4e5d40e78553a0c498c8b8e5e"
     },
     {
       "id": "text-editor-syntax",
@@ -483,7 +483,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "d7405575f1b549cb53e0ded4cdf5709d64ad12449b9ced9e809da2b9b642ce2f"
+      "sha256": "9fe267eadefa61f30eeff27b9840d95436f38d113809e521d01f392ad7e28540"
     },
     {
       "id": "text-editor-unsaved",
@@ -494,7 +494,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "61f5ee52270193a5e3b69e1f2bc3b41ebb33374b90b10678ed95ccf2e342d1b4"
+      "sha256": "55eb5ee3037a4d0866167bff8eecabf6cc294a297c68b7b32ff874577ba68b71"
     },
     {
       "id": "text-editor-vi-command",
@@ -505,7 +505,7 @@
       "width": 900,
       "height": 819,
       "tier": "headless",
-      "sha256": "f6cda4a6d1dbdb28c33741e5917fe0fbbbea10fcf91a2fe0eaee1f7f247e9284"
+      "sha256": "8f45a4303250c5bf579147f8232a3a91bb2ca7c061f53d156aea2f0201d2ff92"
     },
     {
       "id": "text-editor-vi-mode",
@@ -516,7 +516,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "7c5d64a1e4cc21c1a890e2d3dddf7c932ee66d6890a06d143ed0a583e3cac00e"
+      "sha256": "b1f0a00e97eb33ec60783ad68a717f40d26ef70359c998a8acc545a6130b765f"
     },
     {
       "id": "text-editor-vi-search",
@@ -527,7 +527,7 @@
       "width": 900,
       "height": 819,
       "tier": "headless",
-      "sha256": "fc1dadaa1c3e8b3f69bc2c39388985979f3aff5bc188e693c9aadc06d052946e"
+      "sha256": "ea5fbb31cda505d8dc5fd1c003d51d6560702853d86bee6f2c6cd3f315cfb51d"
     },
     {
       "id": "dev-tunnel-changed-host",
@@ -538,7 +538,7 @@
       "width": 560,
       "height": 208,
       "tier": "headless",
-      "sha256": "37255aa7125833f82198076028ea83204d297b667856f5b5810b8580c66161db"
+      "sha256": "9db6e419f419bf3779164dee472b8f8eda603bdf5fffc6d45e6086ed3f321a6b"
     },
     {
       "id": "dev-tunnel-connect",
@@ -549,7 +549,7 @@
       "width": 560,
       "height": 137,
       "tier": "headless",
-      "sha256": "5857ae41e8b115fe831d7bc9e1d8041e94106ff259b9ce83a271859e16290bba"
+      "sha256": "01af10681cf844f06458710e78ac4b04cc845f9ed4714260017a233036276afb"
     },
     {
       "id": "dev-tunnel-connect-error",
@@ -560,7 +560,7 @@
       "width": 560,
       "height": 124,
       "tier": "headless",
-      "sha256": "5b81a5dc4c0b37dbb4151bf1d8ca768fece41974f754b84e4604796ca97af553"
+      "sha256": "163208a5e4989d0a61a8e79d5ecf3b90b24cf2e8e190749da46aae1a09ede1e1"
     },
     {
       "id": "dev-tunnel-device",
@@ -571,7 +571,7 @@
       "width": 560,
       "height": 227,
       "tier": "headless",
-      "sha256": "45236e9c6d118d3179e9933685bdb3da3d3bdd2ce01601055b87ce02e9041484"
+      "sha256": "820ec110541b804134cf3c9c59f347299b3d8a56113c1e33013e283783a3cf6b"
     },
     {
       "id": "dev-tunnel-save-account",
@@ -582,7 +582,7 @@
       "width": 560,
       "height": 184,
       "tier": "headless",
-      "sha256": "5c8f031f0ce193066b59b21e60871c3df48a36d1b4d64ccd1a812f230da622ee"
+      "sha256": "f8e3a317edec7835ab7bac0462265fe6011815949ab04af118cd3447440f31f9"
     },
     {
       "id": "dev-tunnel-trust",
@@ -593,7 +593,7 @@
       "width": 560,
       "height": 184,
       "tier": "headless",
-      "sha256": "53a58a3a5d1838d3dafc95d2a4fd5ef004a410f668a34efe8026e17f54106103"
+      "sha256": "262e4e785506fe52ac22413f1987ca1acba5fddd3314e78fbd4dd7d88ee785e8"
     },
     {
       "id": "dev-tunnels-delete",
@@ -604,7 +604,7 @@
       "width": 560,
       "height": 227,
       "tier": "headless",
-      "sha256": "588bc9d3dd561ea382389e051f4b95519e4bb054d5a69e0d3a3e7a118cf8d05d"
+      "sha256": "734ef91050389acce4deb965e70643f59d38cb622a18a4f9df0d410b6c75ba63"
     },
     {
       "id": "dev-tunnels-empty",
@@ -615,7 +615,7 @@
       "width": 560,
       "height": 166,
       "tier": "headless",
-      "sha256": "5b737f742a932c552367ada609ae5f3ec70db5b3d642da299260064ea5ab5606"
+      "sha256": "dbaad63608003576afa6b2ea0ec29dd42aa6819d7765b0170ed000e3d4a5a0ca"
     },
     {
       "id": "dev-tunnels-error",
@@ -626,7 +626,7 @@
       "width": 560,
       "height": 155,
       "tier": "headless",
-      "sha256": "4a4c3c0dba234edddcd50d631a9fd090ff5935b90bb4be5b8f2aaea3fd99d92d"
+      "sha256": "5b8c8fb7d07dec0e7134277856e2b227da87d0e010c87aa221bd1798372591e8"
     },
     {
       "id": "dev-tunnels-list",
@@ -637,7 +637,7 @@
       "width": 560,
       "height": 236,
       "tier": "headless",
-      "sha256": "687361af922f98ad4709809c6d1e88e93d0690e4b7fdce4be5a30ffd3565e36b"
+      "sha256": "a383137c4327ab12c859d445906c357f0bd946c5679692ee4544ca3d6bb2d3ae"
     },
     {
       "id": "dev-tunnels-rename",
@@ -648,7 +648,7 @@
       "width": 560,
       "height": 307,
       "tier": "headless",
-      "sha256": "8cd3b37efe63640a297c0a11a83e7b88b9f4dec92e05f6ed759bf65ee762ec6e"
+      "sha256": "1d98c8451d45ebf801f5f59db95299ae7a32d3aac19b881b6c036467592a3bc4"
     },
     {
       "id": "dev-tunnels-signin",
@@ -659,7 +659,7 @@
       "width": 560,
       "height": 227,
       "tier": "headless",
-      "sha256": "69b5b450edc00fcc2e481480b59f1045da51dab3eaaa4da03866389d313d2d48"
+      "sha256": "9e0a14da31fbb99f4e2a02e6c0558af70da8aeb10ce78d04a968fa505f5b433a"
     },
     {
       "id": "dev-tunnels-working",
@@ -670,7 +670,7 @@
       "width": 560,
       "height": 137,
       "tier": "headless",
-      "sha256": "d5afd6705801562787c02498b4409a6e7096a9227722ff9b5dbfd2380f7387e7"
+      "sha256": "9472389ecf4590d9c1d7056aa8d1150997dd282a1f4073d31e16711da7916737"
     },
     {
       "id": "enterprise-closed",
@@ -791,7 +791,7 @@
       "width": 660,
       "height": 769,
       "tier": "headless",
-      "sha256": "2b06fd1cd67838c0a8d53504975fe95a5b06bf4bc7abe5f953af8ac6e74b6739"
+      "sha256": "9aeb9ee96c89fcd785c00d8302c7b4d761b35657b78a68037f26e6684127fc15"
     },
     {
       "id": "host-attach-exact-generation",
@@ -802,7 +802,7 @@
       "width": 660,
       "height": 596,
       "tier": "headless",
-      "sha256": "68b3a84d2d158c7c64cb06572371942f3b538db550667dc725056c0ac13b5256"
+      "sha256": "f0684e0c9cc4061d953a902198f83c66081981aceee4f4f7a1323d0a85aeb12d"
     },
     {
       "id": "host-create-review",
@@ -813,7 +813,7 @@
       "width": 660,
       "height": 769,
       "tier": "headless",
-      "sha256": "f6812ebde80810e27ec2fcf0293789eb021210611d52b5aa5d9f8a320f53f0b6"
+      "sha256": "41799040423b29bd677ed0076b56aa2813980686260cf88fb0cb14be0a10aca0"
     },
     {
       "id": "host-inventory-empty",
@@ -824,7 +824,7 @@
       "width": 660,
       "height": 702,
       "tier": "headless",
-      "sha256": "153ed8ef114f4d54079d3246c12e7fabe2a9734c89e4958fb5e24cb5e1b05711"
+      "sha256": "c01a659f208d258ec5705a91444e921de856736e927efe556b0f02832d4fd1e9"
     },
     {
       "id": "host-inventory-sessions",
@@ -835,7 +835,7 @@
       "width": 660,
       "height": 802,
       "tier": "headless",
-      "sha256": "c6ff4115e19f893c87da77bd2846886f8f5eaa61fcd75b959dbc6b8d352c3dc3"
+      "sha256": "8227f8aa4786e8b9a621f6e7a1f61859d024180580853a8a403721ecaddbefd0"
     },
     {
       "id": "host-inventory-unknown",
@@ -846,7 +846,7 @@
       "width": 660,
       "height": 720,
       "tier": "headless",
-      "sha256": "3177e10ca8144e06fe5bac2170c98da4270a1b0f1612273f1d232c6a1867e37d"
+      "sha256": "2b0e983b4a1f49b4b6c1377a0559fbcfc046166b640f5ed6ec2e8e34b334c9ba"
     },
     {
       "id": "host-owner-key",
@@ -857,7 +857,7 @@
       "width": 660,
       "height": 415,
       "tier": "headless",
-      "sha256": "19ab2bb825d069897e58e17416199b10476fee5af9caefd7b11552ef50dbd6d9"
+      "sha256": "e330996cd09c2b8dcc128fe81b79d418ae6c21dd0314b0dac6bca4d33d3ce8cf"
     },
     {
       "id": "host-profile-picker-open",
@@ -866,9 +866,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-profile-picker-open.png",
       "width": 416,
-      "height": 346,
+      "height": 387,
       "tier": "headless",
-      "sha256": "bc056c43f41ecd249b6202ed0fe47fbfd3a26e84f59d9c4069edd2500fa96333"
+      "sha256": "bb338ff90c3422dcbd4a631758cdedbd0b653966f421da9537c33145eef430bb"
     },
     {
       "id": "host-profile-picker-refreshing",
@@ -877,9 +877,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-profile-picker-refreshing.png",
       "width": 416,
-      "height": 400,
+      "height": 441,
       "tier": "headless",
-      "sha256": "f7e3abf31d6fd31caf3cd4127459b093f146ec26fe44f0739a14c85eca8429e2"
+      "sha256": "ca3ab8af2e07e09fd4bfeb3720b317ac666baa1178b1cb46f900d02c6b05a93a"
     },
     {
       "id": "host-profile-picker-stale",
@@ -888,9 +888,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-profile-picker-stale.png",
       "width": 416,
-      "height": 379,
+      "height": 420,
       "tier": "headless",
-      "sha256": "15e88109e852e3c4e60bd6e9dd7ab4e61267c14ca813c9ce5623938ece9b313c"
+      "sha256": "18876505049cda9c5d0398568db94e43c18211887669feaeb0e90a2b6571ebbe"
     },
     {
       "id": "host-profile-session-existing",
@@ -899,9 +899,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-profile-session-existing.png",
       "width": 416,
-      "height": 359,
+      "height": 414,
       "tier": "headless",
-      "sha256": "cb0d68c16e11aef4ee36d0a1bbebeef1f2fb82692657ab3ae26a029b6ef4e517"
+      "sha256": "c5d94aa526155a31e2c139ade4e86cb5a86f08a7013f25b2e8eb1793d73a6899"
     },
     {
       "id": "host-profile-session-locked",
@@ -910,9 +910,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-profile-session-locked.png",
       "width": 416,
-      "height": 350,
+      "height": 382,
       "tier": "headless",
-      "sha256": "6c9e2c8a61e382b902fb063b58ce93f08206462062f87d6ad1d80453159dbd78"
+      "sha256": "bd3c683dd71889f576da5f9981d8237dc95e41346af44efc0683b1106b126c02"
     },
     {
       "id": "host-profile-session-new",
@@ -921,9 +921,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-profile-session-new.png",
       "width": 416,
-      "height": 359,
+      "height": 409,
       "tier": "headless",
-      "sha256": "a651580ce500b8a1b2de9b328bfc2202254ae4ab209fe32c0051c12d9e190cbb"
+      "sha256": "6606f035ae23dc7fdb95b8b5f177b6764ded83e851291b73797e049ef0091f9f"
     },
     {
       "id": "host-profile-session-open",
@@ -931,10 +931,10 @@
       "title": "New Dev Tunnel profile \u00b7 existing sessions dropdown",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-profile-session-open.png",
-      "width": 441,
-      "height": 346,
+      "width": 416,
+      "height": 414,
       "tier": "headless",
-      "sha256": "e032b8b57901c0f7a5ab3a7ead1baaaded6617ca40e22edf0c930bcba90aa1dd"
+      "sha256": "5e512cdf56f9f6d169b42281197a1eeb7a40337f527ecb0dac51d9ca57305add"
     },
     {
       "id": "host-recipes-add",
@@ -943,9 +943,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-add.png",
       "width": 390,
-      "height": 346,
+      "height": 333,
       "tier": "headless",
-      "sha256": "dc3e33287640481bcf68df632c776a4371875d7a41db5c9a0f12e0eadb0b5bf7"
+      "sha256": "f19ed1c8ca0a7c617ecdc01ed7404d81829bd9ddb7b7a406b5fa3826f070992c"
     },
     {
       "id": "host-recipes-copy",
@@ -967,7 +967,7 @@
       "width": 623,
       "height": 196,
       "tier": "headless",
-      "sha256": "1beb86a5f152298b1bf92f2d2666fab1912ceef614f92017a55f6a3b199f869e"
+      "sha256": "917c0c6490ebef3731310f76bafc11f27114bbe5de6a9ab2b89b90dfd55e6f57"
     },
     {
       "id": "host-recipes-edit",
@@ -976,9 +976,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-edit.png",
       "width": 390,
-      "height": 350,
+      "height": 328,
       "tier": "headless",
-      "sha256": "d242eae605a6e77516e8c36bcf7aa58eb54376e983a88c7bbef9efc290853a2a"
+      "sha256": "15b85d8fe3e725c15b3f85f9a53801ef76c1301f414c82d22b3b63f929de1874"
     },
     {
       "id": "host-recipes-edit-always-create",
@@ -987,9 +987,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-edit-always-create.png",
       "width": 390,
-      "height": 350,
+      "height": 333,
       "tier": "headless",
-      "sha256": "87e8e343e789e2c465beb483bef274e32651e46eb68f7e0b78150aa7f0635f18"
+      "sha256": "f48a2eb967f5ce03e2a3f07aaf10d98b74d1289b19ba3b98c34f82c5a2d7848c"
     },
     {
       "id": "host-recipes-edit-attach-only",
@@ -998,9 +998,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-edit-attach-only.png",
       "width": 390,
-      "height": 350,
+      "height": 333,
       "tier": "headless",
-      "sha256": "87e8e343e789e2c465beb483bef274e32651e46eb68f7e0b78150aa7f0635f18"
+      "sha256": "f48a2eb967f5ce03e2a3f07aaf10d98b74d1289b19ba3b98c34f82c5a2d7848c"
     },
     {
       "id": "host-recipes-edit-resume",
@@ -1009,9 +1009,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-edit-resume.png",
       "width": 390,
-      "height": 350,
+      "height": 328,
       "tier": "headless",
-      "sha256": "d242eae605a6e77516e8c36bcf7aa58eb54376e983a88c7bbef9efc290853a2a"
+      "sha256": "15b85d8fe3e725c15b3f85f9a53801ef76c1301f414c82d22b3b63f929de1874"
     },
     {
       "id": "host-recipes-edit-temporary",
@@ -1020,9 +1020,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-edit-temporary.png",
       "width": 390,
-      "height": 350,
+      "height": 328,
       "tier": "headless",
-      "sha256": "d242eae605a6e77516e8c36bcf7aa58eb54376e983a88c7bbef9efc290853a2a"
+      "sha256": "15b85d8fe3e725c15b3f85f9a53801ef76c1301f414c82d22b3b63f929de1874"
     },
     {
       "id": "host-recipes-error",
@@ -1110,7 +1110,7 @@
       "width": 660,
       "height": 835,
       "tier": "headless",
-      "sha256": "9db473f7500ec31fec4be8d36409d19f710e393d5d253b37d8268b13272e77fd"
+      "sha256": "d6f5e557e086a5f7fd54f52877c5cb8c0decd766d9c6743bd23923d4aaa6ed3c"
     },
     {
       "id": "host-retry-original",
@@ -1121,7 +1121,7 @@
       "width": 660,
       "height": 802,
       "tier": "headless",
-      "sha256": "0e78d10f8b1312ad8f0d97ee96552cd45bb5b71f2d1b8fb8f8418b75ad14e787"
+      "sha256": "dc1f4f3561ddec807c89d96809c3bca0c7e7c336fd8955c31c77137af1e1a873"
     },
     {
       "id": "host-review",
@@ -1132,7 +1132,7 @@
       "width": 660,
       "height": 407,
       "tier": "headless",
-      "sha256": "57ae92ec4e7052c3fb3fd077bebed6dfdd8d0737936f148409e837e1a41434b9"
+      "sha256": "f999d03491ec3ab94006b20c87f67044b7ffd934e7b10294a8315ce84640ab10"
     },
     {
       "id": "host-review-error",
@@ -1143,7 +1143,7 @@
       "width": 660,
       "height": 440,
       "tier": "headless",
-      "sha256": "ef0b6ad4acc3f43e72a99c62f1390fbcf3f94878be192997f6ae8bc9ffee7a6c"
+      "sha256": "7fc2943ef76085e0ba9cddd0354fa747a2858b3f1b8a441bf3004fe621dc12e8"
     },
     {
       "id": "host-review-working",
@@ -1154,7 +1154,7 @@
       "width": 660,
       "height": 456,
       "tier": "headless",
-      "sha256": "73bd467610d126c8af3a24233844aff669db80c0823ba7c52b681a5aa5471bd1"
+      "sha256": "db566a611852f4768cf5f1ec907e33dfdaeb1eb92f8c803f6192f8662687da77"
     },
     {
       "id": "host-setup-linux",
@@ -1163,9 +1163,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-setup-linux.png",
       "width": 796,
-      "height": 513,
+      "height": 525,
       "tier": "headless",
-      "sha256": "5f8f9c7dceb90d372021729036d218b5c5ab76d940723bc9711c4a903a2c29e7"
+      "sha256": "a21bcdfa43b2b2cd063946bdbb31d545ceffe2a846fc4b28e18455912ab249e1"
     },
     {
       "id": "host-setup-macos",
@@ -1174,9 +1174,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-setup-macos.png",
       "width": 796,
-      "height": 492,
+      "height": 504,
       "tier": "headless",
-      "sha256": "898face39c90fc34056e5d20d7aa3d6598bd9f740e574e204ba18c5548fdd10d"
+      "sha256": "0c285b5346398ef17dbcd5065670d3c84251a55bea2eb4d8d2d8163b432eea50"
     },
     {
       "id": "host-setup-upgrade",
@@ -1185,9 +1185,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-setup-upgrade.png",
       "width": 796,
-      "height": 513,
+      "height": 525,
       "tier": "headless",
-      "sha256": "9416006f90dafd048ff786169581a74049ca3563bef4934a530a123c2e20e40f"
+      "sha256": "75400acb7b8da013f891864908e7a03ff3a43bf582a37a356daa5bbf707df9ec"
     },
     {
       "id": "host-setup-windows",
@@ -1196,9 +1196,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-setup-windows.png",
       "width": 796,
-      "height": 507,
+      "height": 519,
       "tier": "headless",
-      "sha256": "e7479edb20812442c5c79ba709c3ed3b09c3b371a0586fcee6cb2ab9eaf78d12"
+      "sha256": "076a4aa8e26b5356dd05b3837fe6dc492cb9d1a852693b19e39b4985ba7e11a7"
     },
     {
       "id": "host-temporary-review",
@@ -1209,7 +1209,51 @@
       "width": 660,
       "height": 769,
       "tier": "headless",
-      "sha256": "af1eab4c4f8da9f0cd0d7967369ea1819d7a349187c6cd4a04b81c7b9d606987"
+      "sha256": "67f6711b73ccbcd448f21ee4ff6e2cee949f796464eb90b3c048083517a75795"
+    },
+    {
+      "id": "host-workspace-narrow",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 narrow host session list",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-narrow.png",
+      "width": 594,
+      "height": 813,
+      "tier": "headless",
+      "sha256": "1f7160034a6ea0cf87bf8790614be22d95a816df213064f686791b82bc3aa524"
+    },
+    {
+      "id": "host-workspace-new-shell",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 host default shell and optional local shortcut",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-new-shell.png",
+      "width": 1094,
+      "height": 419,
+      "tier": "headless",
+      "sha256": "d373cde97b62f4f6dabe6f8d5287a533303214a135c4d5be55abe5bb5b705946"
+    },
+    {
+      "id": "host-workspace-new-shell-narrow",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 narrow new shell form",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-new-shell-narrow.png",
+      "width": 594,
+      "height": 606,
+      "tier": "headless",
+      "sha256": "2881c9f67ea02886044891a41d7592df0586a010f0569e8eadb62536e263e7e8"
+    },
+    {
+      "id": "host-workspace-sessions",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 host session table",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-sessions.png",
+      "width": 592,
+      "height": 490,
+      "tier": "headless",
+      "sha256": "29ffe05b59207015fbc56bd50b8b140d92e31ebde589650eba83368862341607"
     },
     {
       "id": "hosting-account",
@@ -1779,9 +1823,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "profile-dev-tunnel-advanced.png",
       "width": 796,
-      "height": 470,
+      "height": 488,
       "tier": "headless",
-      "sha256": "2f787e21afe8e50f18759a3c04bd954f7b7c87e3c206a1a7cfee3125e23e1bb0"
+      "sha256": "dd540013f5768286adcbc9d729d243438bb64ef117e32f246c833e7da522abfb"
     },
     {
       "id": "profile-dev-tunnel-edit",
@@ -1790,9 +1834,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "profile-dev-tunnel-edit.png",
       "width": 796,
-      "height": 449,
+      "height": 467,
       "tier": "headless",
-      "sha256": "0fc76459d594f7ec52c6900ff1f6a8af93e5d8620a36e60ac7d6e7f995c1e61f"
+      "sha256": "bdbb0b4ffa610df21658b2555e8b027ebbc269ff287bde6a59e7891164a75c7f"
     },
     {
       "id": "profile-dev-tunnel-legacy",
@@ -1801,9 +1845,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "profile-dev-tunnel-legacy.png",
       "width": 796,
-      "height": 390,
+      "height": 408,
       "tier": "headless",
-      "sha256": "5d4cbce5e50014e2f9a968b1998ce0ae325c64a29349a56303bae735ef828367"
+      "sha256": "b8264f5b1503f8b8ff0a3e11cec8229b8fc6bd5c0cad5daaac473534c4bd0260"
     },
     {
       "id": "profile-dev-tunnel-new",
@@ -1812,9 +1856,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "profile-dev-tunnel-new.png",
       "width": 796,
-      "height": 449,
+      "height": 467,
       "tier": "headless",
-      "sha256": "e627d29120a0fe13fd19b7d2b72bd5fbb36d0a1b3f6d41f3a3b97a80ac2f2eeb"
+      "sha256": "4a9a8ba681a72c141c6633dfdaf9e3df9a28cc87077b6f089b37e2b5e823d549"
     },
     {
       "id": "profile-dev-tunnel-save-error",
@@ -1823,9 +1867,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "profile-dev-tunnel-save-error.png",
       "width": 796,
-      "height": 467,
+      "height": 485,
       "tier": "headless",
-      "sha256": "1143dc634bc17853e407de9aca6a9fbf5173db900c25b209575216e41f55f69c"
+      "sha256": "10ba932e88d702c2051e9c1e4c05bb01b02176877131e4cdc8e979e2a21fb065"
     },
     {
       "id": "profile-dev-tunnel-saving",
@@ -1834,9 +1878,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "profile-dev-tunnel-saving.png",
       "width": 796,
-      "height": 449,
+      "height": 467,
       "tier": "headless",
-      "sha256": "095ad7bab33ac3ec0871de22ed67a00e973890c3900883e2f732205315194af6"
+      "sha256": "e75b7a4eaedc8ec131a647fde2f6100807a1d8c13fb61a28d0914444d70f95f9"
     },
     {
       "id": "profile-dev-tunnel-validation",
@@ -1845,9 +1889,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "profile-dev-tunnel-validation.png",
       "width": 796,
-      "height": 467,
+      "height": 485,
       "tier": "headless",
-      "sha256": "632f97e83a2dc6edea180393905eedd13b647f431e56f70e9c35cc446a7d6dfc"
+      "sha256": "e6b08efe52916dd011426093d22ee48d3f8467da746e0945e714a39ad3aef02b"
     },
     {
       "id": "profile-powershell-endpoint-changed",
@@ -2241,9 +2285,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-absent.png",
       "width": 1100,
-      "height": 99,
+      "height": 160,
       "tier": "headless",
-      "sha256": "ec44bab4d1a70cfd1e847ce07eaca6bc6a7e999228c6ae62ed2fcd62b652fcfe"
+      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
     },
     {
       "id": "remote-acquiring",
@@ -2252,9 +2296,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-acquiring.png",
       "width": 1100,
-      "height": 153,
+      "height": 197,
       "tier": "headless",
-      "sha256": "6ef7b4c525b75a5cfbd044e1cfaf41e1089922552a017ebd0d2d00458dbf743d"
+      "sha256": "9bd0ae0b27b66f5c2856f9821ade6ecf43d410222d27da21e699abd1fe1b821e"
     },
     {
       "id": "remote-advanced-bundle",
@@ -2263,9 +2307,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-advanced-bundle.png",
       "width": 1100,
-      "height": 542,
+      "height": 764,
       "tier": "headless",
-      "sha256": "d12d4b39e740c16b81a0b6c869b00a848de84805588a945fe7857da49041f8ac"
+      "sha256": "15e9279097a15d4ae69f3adabacac1e33ebd09279b07789c8804ce37ebfc512a"
     },
     {
       "id": "remote-advanced-selected",
@@ -2274,9 +2318,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-advanced-selected.png",
       "width": 1100,
-      "height": 542,
+      "height": 764,
       "tier": "headless",
-      "sha256": "60b7efc11c18bbe8d55f660883a682d296c0c6d595e424564eeb20b80cd4d5f4"
+      "sha256": "04f7c2075e2744226fea1be23d9a5f77fce89721da7d91eb6787424ab19771cd"
     },
     {
       "id": "remote-authenticated",
@@ -2285,9 +2329,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-authenticated.png",
       "width": 1100,
-      "height": 153,
+      "height": 197,
       "tier": "headless",
-      "sha256": "6ef7b4c525b75a5cfbd044e1cfaf41e1089922552a017ebd0d2d00458dbf743d"
+      "sha256": "9bd0ae0b27b66f5c2856f9821ade6ecf43d410222d27da21e699abd1fe1b821e"
     },
     {
       "id": "remote-cancelling",
@@ -2296,9 +2340,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-cancelling.png",
       "width": 1100,
-      "height": 171,
+      "height": 206,
       "tier": "headless",
-      "sha256": "fe5dd7507f82c57354ba1e506d70f8bc33dfd1a338964bf8a88c94a2f12ee567"
+      "sha256": "422460c023472bdf9320ee87ae778af81cea2fcd3e3c5b066e50e13c450e146b"
     },
     {
       "id": "remote-cleanup-guidance",
@@ -2307,9 +2351,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-cleanup-guidance.png",
       "width": 1100,
-      "height": 126,
+      "height": 187,
       "tier": "headless",
-      "sha256": "6a24c5f1f4fd5623042f46791da324977599251c348c9ebb98135675176e0ba1"
+      "sha256": "e770f383ed5096b2c5898352065b418380d09fb965a254ad2421b612b5b90632"
     },
     {
       "id": "remote-cleanup-missing",
@@ -2318,9 +2362,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-cleanup-missing.png",
       "width": 1100,
-      "height": 126,
+      "height": 187,
       "tier": "headless",
-      "sha256": "6a24c5f1f4fd5623042f46791da324977599251c348c9ebb98135675176e0ba1"
+      "sha256": "e770f383ed5096b2c5898352065b418380d09fb965a254ad2421b612b5b90632"
     },
     {
       "id": "remote-cleanup-unverified",
@@ -2329,9 +2373,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-cleanup-unverified.png",
       "width": 1100,
-      "height": 126,
+      "height": 187,
       "tier": "headless",
-      "sha256": "6a24c5f1f4fd5623042f46791da324977599251c348c9ebb98135675176e0ba1"
+      "sha256": "e770f383ed5096b2c5898352065b418380d09fb965a254ad2421b612b5b90632"
     },
     {
       "id": "remote-complete",
@@ -2340,9 +2384,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-complete.png",
       "width": 1100,
-      "height": 126,
+      "height": 160,
       "tier": "headless",
-      "sha256": "a3ce23650f690e8589df9e8f1d2a59eae092bf69e73a18555c8ce24347df36b7"
+      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
     },
     {
       "id": "remote-device-signin",
@@ -2351,9 +2395,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-device-signin.png",
       "width": 1100,
-      "height": 206,
+      "height": 260,
       "tier": "headless",
-      "sha256": "9502cc05115cecc73b89a5ffebe1c448f07e3890786ed138e50f430a4bfca301"
+      "sha256": "8edd26ad39e6e140cc88f61a7106953021e9eaf6852eb672dc2102c4be63b135"
     },
     {
       "id": "remote-disabled",
@@ -2362,9 +2406,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-disabled.png",
       "width": 1100,
-      "height": 99,
+      "height": 160,
       "tier": "headless",
-      "sha256": "ec44bab4d1a70cfd1e847ce07eaca6bc6a7e999228c6ae62ed2fcd62b652fcfe"
+      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
     },
     {
       "id": "remote-enable-requested",
@@ -2373,9 +2417,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-enable-requested.png",
       "width": 1100,
-      "height": 233,
+      "height": 256,
       "tier": "headless",
-      "sha256": "8972540f299e9d24448ff899987c5de4e018e9aa650a1345a1f57539ed69bc18"
+      "sha256": "08a6d316b5ea439571fd9fcc6254a3cd43abdf2294852b4eafd89b864518be39"
     },
     {
       "id": "remote-error-account",
@@ -2384,9 +2428,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-account.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "5aafa3e9504e3abd06879aa5a520d77f8af03417a614b50baea70cfbe0113dc3"
+      "sha256": "3aa75cdcde6cc183d520f584a8b6a2d0f91b79900509c7507356ae21b95b644c"
     },
     {
       "id": "remote-error-busy",
@@ -2395,9 +2439,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-busy.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "a9d06fc06c84fb1ae12f667e935547495693e7ecaa791965a1502d190b8384e8"
+      "sha256": "30cc2f67da737e972016bb5f6a253d901d22e5015b4674af14191821c36eb9a1"
     },
     {
       "id": "remote-error-cancelled",
@@ -2406,9 +2450,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-cancelled.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "a9d06fc06c84fb1ae12f667e935547495693e7ecaa791965a1502d190b8384e8"
+      "sha256": "a00629fb031bb1a15efdcdded5dce6a6e953f2e4afda7e209f7a71688277601e"
     },
     {
       "id": "remote-error-changed",
@@ -2417,9 +2461,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-changed.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "7cbcd7a3454ea2e3aa2de0f0b0803da707b5f5b2e6a9ffe10c352714bce488fd"
+      "sha256": "ae14db5862546ccd5fe09f3f29e0094e8c7c99afedc8cef22ea319440b32dcbf"
     },
     {
       "id": "remote-error-cloud",
@@ -2428,9 +2472,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-cloud.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "45d7e0474d2eaea0d1c13eb86b91355c955d6b3e434169f46de27b261c06a388"
+      "sha256": "71795fc86513d4334dd15ef5cec4a6dadd02e53f20644e3b1ef1b4b9d8c068ae"
     },
     {
       "id": "remote-error-download",
@@ -2439,9 +2483,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-download.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "1793c22fdd21d0b06162e72482fd4429c7257b4198e9b692eab082250e817ad8"
+      "sha256": "0c29c30e6fdfecca2de0f1161aa11e5f39c9a1dc8b88e88bcad0872dce7f468f"
     },
     {
       "id": "remote-error-draft",
@@ -2450,9 +2494,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-draft.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "01f82e7d5fad0d453b87749654db7c27342882e7e739d6901d3636732967d6f5"
+      "sha256": "809db3a228a13926193c9edcb8ef3553fe5579b78f7922632f019809c4eeba70"
     },
     {
       "id": "remote-error-native",
@@ -2461,9 +2505,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-native.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "c486e00647cd568d55c32522afe61b8b178e0871ee19ce822c35ad893351bc7e"
+      "sha256": "3b092e1bd651c21a08dad7fcd9385b8650e2f8e54240efcad51d2de8344a96ae"
     },
     {
       "id": "remote-error-owner",
@@ -2472,9 +2516,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-owner.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "afd311d3270e3078dff705fac1541f4a5d08b21a8ef173cf46df2e126055c502"
+      "sha256": "353d5f8ec6e31bf22da5ca4d999056aa89bf4a92aefe179651db6923c206e923"
     },
     {
       "id": "remote-error-platform",
@@ -2483,9 +2527,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-platform.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "0e30b61c1d37c30ac0f0955049b04b5990beeec411a673d311f881be0cb1e0a4"
+      "sha256": "a482ad9bc9267db9c50bf8d02c4b36950a8f45daa33620f96d49be8a90d26f5b"
     },
     {
       "id": "remote-error-private",
@@ -2494,9 +2538,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-private.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "adf8f0355db7290fe3757cbee8a2d579eca48189f7dd6060f2108ee4478afebf"
+      "sha256": "7e736d9c6f8ae4759eced0452d231df7fa2a664f3183ffd5bf91bdbc920d95d3"
     },
     {
       "id": "remote-error-recovery",
@@ -2505,9 +2549,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-recovery.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "45d7e0474d2eaea0d1c13eb86b91355c955d6b3e434169f46de27b261c06a388"
+      "sha256": "1fa6117b82bc90f728caeae08536139f4c32e96666075c95b16158bfc70c6ef0"
     },
     {
       "id": "remote-error-refresh",
@@ -2516,9 +2560,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-refresh.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "7cbcd7a3454ea2e3aa2de0f0b0803da707b5f5b2e6a9ffe10c352714bce488fd"
+      "sha256": "ae14db5862546ccd5fe09f3f29e0094e8c7c99afedc8cef22ea319440b32dcbf"
     },
     {
       "id": "remote-error-session",
@@ -2527,9 +2571,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-session.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "3aba7bb803de3c2239ba4150e3f490275937040cd34b01ec19c33c95d50cca2c"
+      "sha256": "e94e40f9c4f1cf98fece6eed5dac09824914cd2e7fcecf9806343b10088fb57f"
     },
     {
       "id": "remote-error-share",
@@ -2538,9 +2582,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-share.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "21c9f07d018a479d447acb897d98a0554269eadec86c27fda313c5599a86c324"
+      "sha256": "3cbebfb17bef14f18984c033bfef7732b9e3950701f8e30de495fa2bc953c649"
     },
     {
       "id": "remote-error-signature",
@@ -2549,9 +2593,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-signature.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "a620412d762121ef8513068104009bebffd5a6911c22841fee0e6eb8ae1cc9e0"
+      "sha256": "0fa5cfbcc4baeac50d8be2af5546ae53690392c7aaad6afb85a8c29fb4d73ed0"
     },
     {
       "id": "remote-error-unpublished",
@@ -2560,9 +2604,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-unpublished.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "00f42e07a8cc229f6a35e56ab5348f7b135d8c2d9925fb554158d7c4e301211c"
+      "sha256": "7b8a43a97c1ad86a648ecced18f2cb832b9f430914dd6c983590a7265f518490"
     },
     {
       "id": "remote-error-vault",
@@ -2571,9 +2615,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-vault.png",
       "width": 1100,
-      "height": 144,
+      "height": 188,
       "tier": "headless",
-      "sha256": "3d61b7a07acdc683655c943887e15c74bb832d5852e9c5b1eb330f9c40c4cec9"
+      "sha256": "185023cf8fa3e06b3bcd222af7d6204e738747445fa051d0b25e3503e5a33d2a"
     },
     {
       "id": "remote-owner-context",
@@ -2582,9 +2626,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-owner-context.png",
       "width": 1100,
-      "height": 423,
+      "height": 1031,
       "tier": "headless",
-      "sha256": "dae5772ce430409f8a30d0f7c723c153f07303aedd81c05249c160fdba0e1eb1"
+      "sha256": "5cb25a3c765cd0411f85fcb52fd84cb433557f86bd02c881921a3a92d22cfc14"
     },
     {
       "id": "remote-provisioned",
@@ -2593,9 +2637,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-provisioned.png",
       "width": 1100,
-      "height": 233,
+      "height": 246,
       "tier": "headless",
-      "sha256": "8972540f299e9d24448ff899987c5de4e018e9aa650a1345a1f57539ed69bc18"
+      "sha256": "9671131fc375b4aa6bbcaf0d97b5062725d1ba8f3cd65ca594cc9190ae6e4d4a"
     },
     {
       "id": "remote-qualifying",
@@ -2604,9 +2648,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-qualifying.png",
       "width": 1100,
-      "height": 153,
+      "height": 197,
       "tier": "headless",
-      "sha256": "6ef7b4c525b75a5cfbd044e1cfaf41e1089922552a017ebd0d2d00458dbf743d"
+      "sha256": "9bd0ae0b27b66f5c2856f9821ade6ecf43d410222d27da21e699abd1fe1b821e"
     },
     {
       "id": "remote-reconciling",
@@ -2615,9 +2659,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-reconciling.png",
       "width": 1100,
-      "height": 233,
+      "height": 256,
       "tier": "headless",
-      "sha256": "8972540f299e9d24448ff899987c5de4e018e9aa650a1345a1f57539ed69bc18"
+      "sha256": "08a6d316b5ea439571fd9fcc6254a3cd43abdf2294852b4eafd89b864518be39"
     },
     {
       "id": "remote-removed",
@@ -2626,9 +2670,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-removed.png",
       "width": 1100,
-      "height": 99,
+      "height": 160,
       "tier": "headless",
-      "sha256": "ec44bab4d1a70cfd1e847ce07eaca6bc6a7e999228c6ae62ed2fcd62b652fcfe"
+      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
     },
     {
       "id": "remote-review-disable",
@@ -2637,9 +2681,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-disable.png",
       "width": 1100,
-      "height": 203,
+      "height": 237,
       "tier": "headless",
-      "sha256": "06d79dd88e070b4dfbf5b20cc680f41f09862344905836d2576f168d4586016f"
+      "sha256": "2e2062f5b9a39033cdace65282384fdb360fef2d0add211b450cd65ee32ee6c1"
     },
     {
       "id": "remote-review-enable",
@@ -2648,9 +2692,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-enable.png",
       "width": 1100,
-      "height": 239,
+      "height": 432,
       "tier": "headless",
-      "sha256": "26ecdcffbd211c6eefe938529db85a0978342da3be5f3fa8f30b94a7a36e0198"
+      "sha256": "ef16656da0390527c86af3900ce143ca7f95523d68f5305111d650f0acc390c1"
     },
     {
       "id": "remote-review-inspect",
@@ -2659,9 +2703,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-inspect.png",
       "width": 1100,
-      "height": 203,
+      "height": 237,
       "tier": "headless",
-      "sha256": "56a63f780d00797fa63750bb0073d8dde67f90e91c11d4bc9b6c2a78597151e1"
+      "sha256": "ebe088d3f3257f75a497ed2fc9bf1cfd1b3f698fb7436eba32ceb85fbad78e2e"
     },
     {
       "id": "remote-review-observe",
@@ -2670,9 +2714,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-observe.png",
       "width": 1100,
-      "height": 203,
+      "height": 254,
       "tier": "headless",
-      "sha256": "74a90cc0dcf348a91f0268369f86f3d53887a2b1d6da8c640c6cc1ded980e8b6"
+      "sha256": "2573dabd69b42cc2752881ac998ca57722b7e979da7219dbf01ab608583026cc"
     },
     {
       "id": "remote-review-owner",
@@ -2681,9 +2725,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-owner.png",
       "width": 1100,
-      "height": 640,
+      "height": 825,
       "tier": "headless",
-      "sha256": "9c4a7be5210a50f77dccabc779a3936efdf5acbd30d66faa4d9e8e3d4ece1f38"
+      "sha256": "f3c4c519b0a3341462a455577cd505bfc782711230fe1964bd9bd033577c389b"
     },
     {
       "id": "remote-review-recover",
@@ -2692,9 +2736,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-recover.png",
       "width": 1100,
-      "height": 203,
+      "height": 254,
       "tier": "headless",
-      "sha256": "0da83f18067aa75d1f2d2cbede83be4dc57cade4d9627d95401341bf9e54e5ac"
+      "sha256": "83092eaea1d73f8e28ee72ac1da7d4655394fb2cd5016a4e1bd0060564974843"
     },
     {
       "id": "remote-review-start",
@@ -2703,9 +2747,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-start.png",
       "width": 1100,
-      "height": 203,
+      "height": 237,
       "tier": "headless",
-      "sha256": "4f37f064b189ba6a1e155c6b0b2a381a38c689f15336e0f75a5e6f3173343103"
+      "sha256": "022d978f233f2eb3268050648447502ee98dac4aa9fc71c72477ae47f3ccd4f3"
     },
     {
       "id": "remote-review-uninstall",
@@ -2714,9 +2758,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-uninstall.png",
       "width": 1100,
-      "height": 203,
+      "height": 237,
       "tier": "headless",
-      "sha256": "acac840b7e9d0f55f5e3622a2589a7c2cdfc270ea8ec5ad10811cf03a550a58e"
+      "sha256": "065539f3fdb07aa3de091b62cbaf058a0b25549f3023ce41a9be92b557830a0c"
     },
     {
       "id": "remote-share-active",
@@ -2725,9 +2769,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-active.png",
       "width": 1100,
-      "height": 153,
+      "height": 296,
       "tier": "headless",
-      "sha256": "3e70549d946780af680253c1cf1d5171bb358dce900919478c38e63598146012"
+      "sha256": "e22ac84190802fcfa01e43d1e777c834e64ace5e5f437b59d09867d9d8203ba0"
     },
     {
       "id": "remote-share-eligible",
@@ -2736,9 +2780,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-eligible.png",
       "width": 1100,
-      "height": 153,
+      "height": 160,
       "tier": "headless",
-      "sha256": "3e70549d946780af680253c1cf1d5171bb358dce900919478c38e63598146012"
+      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
     },
     {
       "id": "remote-share-prepared",
@@ -2747,9 +2791,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-prepared.png",
       "width": 1100,
-      "height": 153,
+      "height": 340,
       "tier": "headless",
-      "sha256": "3e70549d946780af680253c1cf1d5171bb358dce900919478c38e63598146012"
+      "sha256": "f3bb613fa2db6fa928fef987d800a4a0a9156f6a9f5d60e62a71fa29ab847b6e"
     },
     {
       "id": "remote-share-recovery",
@@ -2758,9 +2802,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-recovery.png",
       "width": 1100,
-      "height": 153,
+      "height": 237,
       "tier": "headless",
-      "sha256": "3e70549d946780af680253c1cf1d5171bb358dce900919478c38e63598146012"
+      "sha256": "abf8c0f9ff538033e9762a9c199c0ed5dfad8bd938df3503c90ae39a36dd28ec"
     },
     {
       "id": "remote-share-released",
@@ -2769,9 +2813,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-released.png",
       "width": 1100,
-      "height": 153,
+      "height": 296,
       "tier": "headless",
-      "sha256": "3e70549d946780af680253c1cf1d5171bb358dce900919478c38e63598146012"
+      "sha256": "a2dd61692bd7feb3bb4eadb1858cb3464d476830eba3196fc3ceacb3bd2278c2"
     },
     {
       "id": "remote-share-revoked",
@@ -2780,9 +2824,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-revoked.png",
       "width": 1100,
-      "height": 153,
+      "height": 296,
       "tier": "headless",
-      "sha256": "3e70549d946780af680253c1cf1d5171bb358dce900919478c38e63598146012"
+      "sha256": "729589ad242ea6cfdfd35d340c1e6bf363fa5278847f5e24c4598f0fa4e48088"
     },
     {
       "id": "remote-share-uncertain",
@@ -2791,9 +2835,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-uncertain.png",
       "width": 1100,
-      "height": 153,
+      "height": 313,
       "tier": "headless",
-      "sha256": "3e70549d946780af680253c1cf1d5171bb358dce900919478c38e63598146012"
+      "sha256": "8f2f4c47fd4428cf34e2bb3ea57f27978539070165217badc4f2cb3cfceaadb5"
     },
     {
       "id": "remote-share-unsupported",
@@ -2802,9 +2846,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-unsupported.png",
       "width": 1100,
-      "height": 153,
+      "height": 237,
       "tier": "headless",
-      "sha256": "3e70549d946780af680253c1cf1d5171bb358dce900919478c38e63598146012"
+      "sha256": "abf8c0f9ff538033e9762a9c199c0ed5dfad8bd938df3503c90ae39a36dd28ec"
     },
     {
       "id": "remote-stop-requested",
@@ -2813,9 +2857,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-stop-requested.png",
       "width": 1100,
-      "height": 99,
+      "height": 160,
       "tier": "headless",
-      "sha256": "ec44bab4d1a70cfd1e847ce07eaca6bc6a7e999228c6ae62ed2fcd62b652fcfe"
+      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
     },
     {
       "id": "remote-unobserved",
@@ -2824,9 +2868,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-unobserved.png",
       "width": 1100,
-      "height": 126,
+      "height": 160,
       "tier": "headless",
-      "sha256": "a3ce23650f690e8589df9e8f1d2a59eae092bf69e73a18555c8ce24347df36b7"
+      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
     },
     {
       "id": "workflow-cancelling",
@@ -2835,9 +2879,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-cancelling.png",
       "width": 1099,
-      "height": 103,
+      "height": 157,
       "tier": "headless",
-      "sha256": "f49322bc09f80526fb9434bc2f0933e3a1312181367312e4db554e0ea97de33e"
+      "sha256": "d41ef2f91f01d58036627e7c29bff8473cd5bd62e3da274e1d46ec1ed79c6b6a"
     },
     {
       "id": "workflow-capabilities",
@@ -2846,9 +2890,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-capabilities.png",
       "width": 1099,
-      "height": 413,
+      "height": 467,
       "tier": "headless",
-      "sha256": "464f2515ae6c172a5b879b8356fd8ae094de26f306531a59e4fab4bb4843b55a"
+      "sha256": "5a1326a5f687b8c90d68b871d88a04f1f7db3045adf54f3f13a8d10363bde769"
     },
     {
       "id": "workflow-capturing",
@@ -2857,9 +2901,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-capturing.png",
       "width": 1099,
-      "height": 103,
+      "height": 157,
       "tier": "headless",
-      "sha256": "873f462396a98d575d631d95672bb54454481abb61787f43a488832c61ca1b3a"
+      "sha256": "7107dcd525941fe7a5ad96f12e4c4937bb31a559bd9970061a641dd89da77264"
     },
     {
       "id": "workflow-empty",
@@ -2868,9 +2912,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-empty.png",
       "width": 1099,
-      "height": 65,
+      "height": 119,
       "tier": "headless",
-      "sha256": "577b679e31093e45aef1e0f1e5300b730e786dec64aca11252855012842f8f16"
+      "sha256": "bbbd09cba4d54c056a78bf5ba28aea1f4d6315360d439d58af791c63ea10748a"
     },
     {
       "id": "workflow-failed",
@@ -2879,9 +2923,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-failed.png",
       "width": 1099,
-      "height": 83,
+      "height": 137,
       "tier": "headless",
-      "sha256": "afb985b5a684b9e765e69995046397560fb1c804cabb8a9958dd54016c57af68"
+      "sha256": "219e69285272ba5246b3bdeeea027192748f054d040c17aec7a8144501ebf2ce"
     },
     {
       "id": "workflow-input",
@@ -2890,9 +2934,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-input.png",
       "width": 1099,
-      "height": 229,
+      "height": 283,
       "tier": "headless",
-      "sha256": "c41493b71a4ba3dbbff3c9c083be73891d575a9c9668798b1b49ea666e059d81"
+      "sha256": "707c32fabef3810d8c960d32344fa379209a4dd681b99181a8189beb8b8a1a26"
     },
     {
       "id": "workflow-input-queued",
@@ -2901,9 +2945,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-input-queued.png",
       "width": 1099,
-      "height": 265,
+      "height": 319,
       "tier": "headless",
-      "sha256": "74b6797bfbef750e4a1450b046e5ff2ab1fa370fb424c4d2c1c978992b4664d4"
+      "sha256": "e2ba0be8811a344cba2f83378cb4d559df936c6e1762aa0366933d89c9e895ee"
     },
     {
       "id": "workflow-monitoring",
@@ -2912,9 +2956,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-monitoring.png",
       "width": 1099,
-      "height": 245,
+      "height": 299,
       "tier": "headless",
-      "sha256": "bcbbe74c4e75a91ff72bf617b2ca2bd6c4c248839214661b3463849cd74d4ebd"
+      "sha256": "ec55af246a5f646e5ea3f99eba4bb3112a9a63cb302aeddede22271346ae8383"
     },
     {
       "id": "workflow-parameters",
@@ -2923,9 +2967,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-parameters.png",
       "width": 1099,
-      "height": 485,
+      "height": 539,
       "tier": "headless",
-      "sha256": "0d64c21eef707d0c3c16ccced64c5f0b84bed3d23db78fff634ccce7e84ac627"
+      "sha256": "7edc53927fed540df62397bd21089e971c017bc82788dd64cb78565473087814"
     },
     {
       "id": "workflow-parameters-invalid",
@@ -2934,9 +2978,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-parameters-invalid.png",
       "width": 1099,
-      "height": 377,
+      "height": 431,
       "tier": "headless",
-      "sha256": "7f74793e3966664092a977508aa1d43ebed14d31b90fd0286580dd6ba2274be8"
+      "sha256": "95bd62c1dfffaad7bb940634e89f7486afff8b212c613c04ca391b55d0d80233"
     },
     {
       "id": "workflow-parameters-reviewed",
@@ -2945,9 +2989,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-parameters-reviewed.png",
       "width": 1099,
-      "height": 377,
+      "height": 431,
       "tier": "headless",
-      "sha256": "fbf0419d3533278feff53b9015ced3cca35d495ebcfadba4bf4996361d3ed509"
+      "sha256": "c04b4aa50081c36d826ffeaad7b1f7b4d10ae8795a0e63d8fbeb1f80298c76b1"
     },
     {
       "id": "workflow-preview",
@@ -2956,9 +3000,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-preview.png",
       "width": 1099,
-      "height": 266,
+      "height": 320,
       "tier": "headless",
-      "sha256": "a2a3655b503b3c3a42ad7e5eac51dd178d33488fe8837e4ea5a8a07c3d8ad99d"
+      "sha256": "bce48f6e5d10d6da261be473b6505a7604f7ff634b3586bdc0e97c8efbbfdd27"
     },
     {
       "id": "workflow-ready",
@@ -2967,9 +3011,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-ready.png",
       "width": 1099,
-      "height": 291,
+      "height": 345,
       "tier": "headless",
-      "sha256": "e20e103f1575d71d68ecb9139991365b375693a1e499cb576621f6ad45ad79b6"
+      "sha256": "6e79be3b6a6b0410e8c16a4bc85c7a791ba584f993503bec2a7a10dda6aa4d5e"
     },
     {
       "id": "workflow-ready-no-target",
@@ -2978,9 +3022,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-ready-no-target.png",
       "width": 1099,
-      "height": 308,
+      "height": 362,
       "tier": "headless",
-      "sha256": "64c5228154efd0eb91243a4129c6ffdee3ee01b599f1346315cbced2af8e5b65"
+      "sha256": "f98fad0f4cbdf1f156f3c77f0cec2b10bf273a5f6ba943235f8797679f7dcd83"
     },
     {
       "id": "workflow-running",
@@ -2989,9 +3033,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-running.png",
       "width": 1099,
-      "height": 122,
+      "height": 176,
       "tier": "headless",
-      "sha256": "68592cd0056aa1a59afcf5dbc6ddab8065ae94ac77f4f6195f9b078a91fed589"
+      "sha256": "2278e967a276a38970c4c5f6729483db0f3c100a2bdd210e8a21308dc3e7ace8"
     },
     {
       "id": "workflow-sending",
@@ -3000,9 +3044,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-sending.png",
       "width": 1099,
-      "height": 225,
+      "height": 279,
       "tier": "headless",
-      "sha256": "5da68d8301bbc275fddabb5c3d13bb1a8a34428be4cc42da4a6a2c521aaff0f6"
+      "sha256": "c5e6ea15880102b944dbf72e26ec3cc6e363a057c75feccc15089864c0aed0d8"
     },
     {
       "id": "workflow-source",
@@ -3011,9 +3055,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-source.png",
       "width": 1099,
-      "height": 375,
+      "height": 429,
       "tier": "headless",
-      "sha256": "6edeaf3e89a3df9ba9a03efd1fe727c6241e46cec61a31adff990138f6ab8aad"
+      "sha256": "5131a221e204e81a062548a954ae997ebb0c428f8aa43e72e84103b7d1bffe55"
     },
     {
       "id": "workflow-source-last",
@@ -3022,9 +3066,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-source-last.png",
       "width": 1099,
-      "height": 951,
+      "height": 1005,
       "tier": "headless",
-      "sha256": "330a853f0587248b51111c9c68f237cee1209177dfa792c4efd0ca25297e2a51"
+      "sha256": "3385ac0f611f3fbd74d368bae34a3e15737bc4a57ec627ca0f8f51af683daa04"
     },
     {
       "id": "workflow-source-modules",
@@ -3033,9 +3077,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-source-modules.png",
       "width": 1099,
-      "height": 1386,
+      "height": 1440,
       "tier": "headless",
-      "sha256": "f3ccc8c97080d374094fcfaf127fcede40ae305913fa0a7409a18b585afc0d8d"
+      "sha256": "d4aaf5a1119a61aeaaf94a14d978276787647b485fe1d38763dd377cdeb6944b"
     },
     {
       "id": "workflow-source-page2",
@@ -3044,9 +3088,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-source-page2.png",
       "width": 1099,
-      "height": 1386,
+      "height": 1440,
       "tier": "headless",
-      "sha256": "56332608d061445904ba902458f28265cebb2976f5d73945d3d73f25a31569e5"
+      "sha256": "c579c7c74d87c4fb9afc98615b948a1d71d26c1b61ff0f1b881d7eb28079a59b"
     },
     {
       "id": "workflow-starting",
@@ -3055,9 +3099,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-starting.png",
       "width": 1099,
-      "height": 139,
+      "height": 193,
       "tier": "headless",
-      "sha256": "f661c460fa5b8331f273bf45302bf3aa88382c06f67fc6a8fba44477fdd20b25"
+      "sha256": "c84d77dd6ae76a47a48d91d096f4b625c29199a52a372b7230ac574fdd91433e"
     },
     {
       "id": "workflow-waiting",
@@ -3066,9 +3110,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "workflow-waiting.png",
       "width": 1099,
-      "height": 103,
+      "height": 157,
       "tier": "headless",
-      "sha256": "be6a3e7712597cda4437541380c1f1effeb60c95efbe9e46035ec7ab91ddd80d"
+      "sha256": "05052405d6f1e997479fc0ccf495d3ee91233508ccdfbbf6d6924bc5a7145583"
     },
     {
       "id": "keyboard-editor-collapsed",
@@ -3079,7 +3123,7 @@
       "width": 640,
       "height": 1300,
       "tier": "headless",
-      "sha256": "5c31036a5f778a8c8e05422ac2aa240ad37a2f6322b9964b24cc37a88a45b8d9"
+      "sha256": "5d9d7ae129a8fd2ca4d7b6d87fb1c9e7b8faf110575439f892901461fa096f61"
     },
     {
       "id": "keyboard-editor-filtered",
@@ -3090,7 +3134,7 @@
       "width": 960,
       "height": 592,
       "tier": "headless",
-      "sha256": "50ebc5bf4ba0ef822a80a3324a52c48d196a330310fa6a5f5bce7796c31030d1"
+      "sha256": "d13186cf347bc232b786f7bc192e3c5b4327e7f82871210cc7d78c9712302489"
     },
     {
       "id": "keyboard-editor-press-keys",
@@ -3101,7 +3145,7 @@
       "width": 960,
       "height": 1300,
       "tier": "headless",
-      "sha256": "7d806f3c87ea0529fd38fd96b6fd194ee7e42bf13ae308493f38ee495aa5a450"
+      "sha256": "e3c02e357bcbd80911b02471338c8f2bb7b6c44c2c2dcf6cfef5229ec2b97367"
     },
     {
       "id": "keyboard-editor-selected",
@@ -3112,7 +3156,7 @@
       "width": 960,
       "height": 1300,
       "tier": "headless",
-      "sha256": "f7d7b77dc668e8490ff966e0fea619bef20f229fa8c77afc734f02cbc2ed7436"
+      "sha256": "3664473120c8789965f6ea9b9963dda431b05b63d13391926ed7dd8d66401718"
     },
     {
       "id": "markdown-outline",
@@ -3156,7 +3200,7 @@
       "width": 1228,
       "height": 876,
       "tier": "headless",
-      "sha256": "f5986a6f15add6e4d5c02f1204e67a6275c80224f81a0df0ea8933845fa4d34b"
+      "sha256": "1b0fb1bba6dc95384e3088147a8b5f39e885fe28c09acd3aafbf4b9ac7a1555d"
     },
     {
       "id": "launcher-empty",
@@ -3167,7 +3211,7 @@
       "width": 1228,
       "height": 876,
       "tier": "headless",
-      "sha256": "8670cce3f6f33a92b3191e14f4418bcff3da2c8fbae3f514da6ac6d313d68663"
+      "sha256": "c888b7f63be806ae8db8149e5194cdeb5af13b47662aa485a65c5731c3449ae9"
     },
     {
       "id": "launcher-narrow",
@@ -3178,7 +3222,7 @@
       "width": 522,
       "height": 920,
       "tier": "headless",
-      "sha256": "382b6ddc64da5b49a5d52885435b1758a06754688dbc528a6e3a0d8f571dc1d9"
+      "sha256": "550e4fc64a15a60af5168ae6af019669ec16b6a9bab60302e0a486b9f685f306"
     },
     {
       "id": "launcher-populated",
@@ -3189,7 +3233,7 @@
       "width": 1228,
       "height": 876,
       "tier": "headless",
-      "sha256": "20425e1a6eaf1e65885293317b1d6e1212692c1b1083a6682c0f41e6a27031af"
+      "sha256": "b785b19b0390896f91bb40b2608d31994156812a1f7a082e86a46849572f9213"
     },
     {
       "id": "profiles-list",
@@ -3198,9 +3242,9 @@
       "caption": "Every saved local, SSH, SFTP, and serial profile in a single searchable table, each row carrying an overflow menu for connecting, editing, duplicating, and deleting.",
       "image": "profiles-list.png",
       "width": 710,
-      "height": 769,
+      "height": 699,
       "tier": "headless",
-      "sha256": "c7394f016eb06d8511d3def6e09b97c352e6f97ad983fc919e61adabc40a2159"
+      "sha256": "bd5f8ae367a1552ee5eeb5d0caf40af4d04ba73cf13a561e4a178c2157b8104b"
     },
     {
       "id": "profiles-list-narrow",
@@ -3286,9 +3330,9 @@
       "caption": "Workspace restore and close confirmation, the local-shell launch preference, and the New Session tab options (on by default).",
       "image": "settings-terminal-typography.png",
       "width": 874,
-      "height": 411,
+      "height": 503,
       "tier": "headless",
-      "sha256": "eebe8ff04cca581918f6e2469a6e3b163115719efeaf536541ad4a922de03438"
+      "sha256": "3dfa4000abeb911b8c60b773b3e78359dc770d11edfaa8301f0754ace5fc322d"
     },
     {
       "id": "sftp-workspace-browser",
@@ -3299,7 +3343,7 @@
       "width": 1176,
       "height": 756,
       "tier": "headless",
-      "sha256": "1e0c10da232ee6b95b323dc0e6c8db6ee73a1d01e4d60e546353ac27ce7206d4"
+      "sha256": "ad060c29122c1c0cc782298080da881b8cacf40acb08c66c687e3c6afc8d2a33"
     },
     {
       "id": "about-licenses",
@@ -3310,7 +3354,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "3e81b4f2d9b394c93db5e0ab2b086d9a5f7dd7abb61213262375ff47038f5130"
+      "sha256": "76e667d079a9719bd59e8e7b314b1841c80bc06bce797da42c2724b21f93565f"
     },
     {
       "id": "about-licenses-narrow",
@@ -3321,7 +3365,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "6bc2e64b3fce06b9b84a1230ab86d6f1d77add80669c5d071c055e0666e81f7f"
+      "sha256": "aac2f9f04ab4f02072f0864be6cd4c7c24cdc861ee3580d07593a92616334d9a"
     },
     {
       "id": "about-unavailable",
@@ -3332,7 +3376,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "9f9de60431e1029b5524bd631999f56453d6eec0158f7447a80a7f7cae017a8c"
+      "sha256": "59641d1d034629e3fe43e7e93f37c9f4aa263e2215243fab9b1059097331a619"
     },
     {
       "id": "about-unavailable-narrow",
@@ -3343,7 +3387,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "3d5bcab993653b1088915a807831687ad9a5fdb0010b948407abe1568aac7a19"
+      "sha256": "6f5b760fabafb00867238cbf03ab9f5c580673ac4b6d63bd766f931c42fe2cb5"
     },
     {
       "id": "about-update-idle",
@@ -3354,7 +3398,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "e0968daff010bb4462461dc48274d20282c31b60f62cb9625161a02d82a35436"
+      "sha256": "4998e8697d364b7312eb18bc3a9e3d5cecb587698c8bb4d01506e19c2f0edce5"
     },
     {
       "id": "about-update-idle-narrow",
@@ -3365,7 +3409,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "b36dbd3909629d43d7754c9f272b560ae252aaf748092251d553fc9426a1f56b"
+      "sha256": "60fa93287edb853578fe4a513f7e994b8b60f5aeab67432c1635ad48a9cd343c"
     },
     {
       "id": "about-update-installed",
@@ -3376,7 +3420,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "4b2ebb5f371e0d2e285111f06e2c15c71ea2b38ef85d20f7478912f552356f5c"
+      "sha256": "1548349d84d46dd64e1db39021b8f6b62b43bb8bafc8f6e0f754f405a7675828"
     },
     {
       "id": "about-update-installed-narrow",
@@ -3387,7 +3431,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "2bbffb6d1d55070d637abcd03884d727c72589b36b9986e4ba27dd83f0ff1b83"
+      "sha256": "594f737fd4c755db67e00b8adc7b70be095984543a3fb34d360c808c80dcb8cd"
     },
     {
       "id": "about-update-ready",
@@ -3398,7 +3442,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "4ecaf7adf4c48e3fc6fc6d6342d050475790c29bc3a05b345f912afddd6cc8b4"
+      "sha256": "60efac127fffadee0e14f16759487c9efa5e788017635d0c480877709019545c"
     },
     {
       "id": "about-update-ready-narrow",
@@ -3409,7 +3453,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "bc764719442b13a9430bf60befadb98bd908605ef405c2cc9a24d689c8093b40"
+      "sha256": "3e6de9826d0d9b5706ef96b08883f4bf6efae5cbd8d179fd0ec4b4ae2a3297fc"
     },
     {
       "id": "chip-context-first",
@@ -3420,7 +3464,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "5ec1c30f3dc4ce870ba16827c4b7cb60b5ee05ccc0d054ce5ca2fddb6703e481"
+      "sha256": "38c78f55b5321fa891fdd426c5191f42829eda186b4d204ca774269fc9ead2f7"
     },
     {
       "id": "chip-context-first-narrow",
@@ -3431,7 +3475,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "2cb5ad0c632196df7838242826f15b04cc0f08f0ac4309f155a39cfca5d8e473"
+      "sha256": "f5abdde812290f94c4d17002a70a6d5271a8c5c3e5bcc430d329ffb219831a71"
     },
     {
       "id": "chip-context-last-read-only",
@@ -3442,7 +3486,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "06fad0db7bef4864bc109a9490e059fe097707df3ae5540675f3c12d4e1f2fa1"
+      "sha256": "5835a5b4665261708df3189267ac938c50ab593c691f71896c27d1376c70d454"
     },
     {
       "id": "chip-context-last-read-only-narrow",
@@ -3453,7 +3497,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "a5c532ecedecacedc3c000b8a6656b2591258b8aa7f3580c226ea3105bfef295"
+      "sha256": "92ffef36b7e94b735449f1b0a9903f668fcc299b334413c9c84344bbb2124daa"
     },
     {
       "id": "chip-context-middle-inactive",
@@ -3475,7 +3519,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "2827ef660cc5f10c896e29403bf302a92dc64f87bf8b6584c13068a8fa1ba192"
+      "sha256": "c69c327bdb6a2591ed6345a777ce4e3f73a984a798307fff4a412f92dac5cb65"
     },
     {
       "id": "chrome-expanded-menu",
@@ -3486,7 +3530,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "e41ccb90e63ca91df54d4e7e65bebac56c63316bb0bb7a413ec29f2801a6ba06"
+      "sha256": "ae8e9d0053bb78c508fe8f445f47104b44b6051195e012305611761bc40d0685"
     },
     {
       "id": "chrome-expanded-menu-narrow",
@@ -3497,7 +3541,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "cf4a8748698fe8902c27e207486d3681aced0ba28ef4f670ccfa2dd4025c20bf"
+      "sha256": "f2ff12dbaceb080432100096b86c81efd90e0574115eb36a735bf32711b54296"
     },
     {
       "id": "open-file-error",
@@ -3508,7 +3552,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "e7aaf0e6dd7411b12fbcba3cf38a2c8d6095f1fee24ddc9c4207f4848cd63e14"
+      "sha256": "356da3a32dc70cd30b179a390ce400bd7b44d0572b87d5c6e0f7897abd42cfc7"
     },
     {
       "id": "open-file-error-narrow",
@@ -3519,7 +3563,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "bb06e8f3bdd8fc42407695e49c88a12ff02e4e788fe7e9b189675a355f7fbfd2"
+      "sha256": "89b6712aed16a7422b409115d396ef5f4b87efd18a3e250f04e7ae0102e38c9b"
     },
     {
       "id": "open-file-large-ready",
@@ -3530,7 +3574,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "e0c8b1900ff9463f7ac3b17cd07c69e8c0df41fdc87897c1c7a0b1c25e8a4a3d"
+      "sha256": "81fb87ee751dae30a0e97d6c9bc5fd54163f877eb56e7bd3ec6dce103434fc56"
     },
     {
       "id": "open-file-large-ready-narrow",
@@ -3541,7 +3585,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "073030fe6b601bc7b5b5a966ff23b4200ab1598e8b4fea1903fa96b21e0d2d97"
+      "sha256": "d89091055f69192e9e12be0cb2241789e4d110e76757d124ecb6c0baebfbe062"
     },
     {
       "id": "open-file-small-ready",
@@ -3552,7 +3596,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "350344b12ac82d261c8dc2ed1d22d0cd3857d9f381fb0a3adf5d2cf9a459fabf"
+      "sha256": "702c433bbc189371cc041744a5f29ceb7a055b3c6de454abe4c0ab30dc664ac4"
     },
     {
       "id": "open-file-small-ready-narrow",
@@ -3563,7 +3607,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "fecee20aea478f4041085cf2066324252a7905f170931745ef8190b4dcb40670"
+      "sha256": "0a235433251a1cfaee06fa95bdecc0f559e1f3a97e6dee7c3a6d26b1f2565b43"
     },
     {
       "id": "palette-command-menu",
@@ -3574,7 +3618,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "12d15df8113f27e1bd52cbba6663ccdb5f9a95db4f4b9176bfa42f22ffade3ad"
+      "sha256": "015ccedc9d8dd16b9c663cb1a416e9172d53b1bdd30e756d6fd3ea8adb51cfb6"
     },
     {
       "id": "palette-command-menu-narrow",
@@ -3585,7 +3629,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "688f38c2b413b88cf364200bad769453a82c5d76bea552c0c9803c22f4d757fe"
+      "sha256": "583d2ab393e47ca87262cf506eb2452d1572ddbeb6f03cc8c2bfbcc9cf340f8e"
     },
     {
       "id": "safety-dirty-document",
@@ -3596,7 +3640,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "742b4063a384e781cb06ab4c6598ae281ebef2b2d268b577986cf64ace060d2d"
+      "sha256": "ec1b88aa1b5c946a8f97a4456e18868411b308e2c6e3187785c917ea3368404c"
     },
     {
       "id": "safety-dirty-document-narrow",
@@ -3607,7 +3651,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "450333e234ac4711ab3b857211d3b0ef7cfc1a9f720e95b5ec2fb834ea8a0a89"
+      "sha256": "fab3c5aca83d06fe04b4f70c6cae78575333d1bd0ef966c993555c765e570303"
     },
     {
       "id": "safety-live-close",
@@ -3618,7 +3662,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "a62f971e9c0a9c0e67cceb3138b63356ed44d8a81ebc6f079cb027a749978151"
+      "sha256": "0eb87bda7c5fa91e69841d1cd9a46330cb6b97d58628600fab1b9d247e143cee"
     },
     {
       "id": "safety-live-close-narrow",
@@ -3629,7 +3673,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "ce7e1980ab3cd6709a0e06f0055578c13a6102f22d44f42657ddb099e7c1eab9"
+      "sha256": "4ee021dac6a1affb3dd2200c2baf41ae40316b60449d8403fd21cc2ea94192c0"
     },
     {
       "id": "safety-paste",
@@ -3640,7 +3684,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "6d402a4030944474d91cafbce60b02fe38c796fed776707aff6593dc235b316e"
+      "sha256": "1139957e1d25c686f589183350a4b66c7e91849f26e1542c41a59d06b43ea1f5"
     },
     {
       "id": "safety-paste-narrow",
@@ -3651,7 +3695,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "377a38c5f5833bbe8b0eef492672ac7c077419e813b0018608d4692c6f9316a6"
+      "sha256": "d62624d07d5c11b6fc84ab1f1dd3248cabd6c0fbeca043c1e9ac92c2b5484a4f"
     },
     {
       "id": "save-as-error",
@@ -3662,7 +3706,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "0cdd26e19e13aac900180d8d857a2cf17393624cb8ad943d32ded716fd38c70f"
+      "sha256": "d26a153eb4726d8a2d88b6c09b512e6d8b7c1a7bdcabd7e220874258a698ee40"
     },
     {
       "id": "save-as-error-narrow",
@@ -3673,7 +3717,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "7c7b160a9f794a9649c2e45842fc57ab6f66f336015ca1a3eba7bc340d8253fe"
+      "sha256": "4127ecc79fe3454f569ce242b442474fe936d31d0cf3f74f11803a116e926ec9"
     },
     {
       "id": "save-as-large-ready",
@@ -3684,7 +3728,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "ab8302aa83ca688a03e0502f9e6d55d19cd0c4104ebd67b256f0c1df1b926cfa"
+      "sha256": "d35870c05d0f93575b81eda0b1c34eb8ffae10d671c511e37dc1df70c75d6cee"
     },
     {
       "id": "save-as-large-ready-narrow",
@@ -3695,7 +3739,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "324f997c0297c6f31935477b3b7b6155ea26b63bfdbd76f9b4abb24e68b2bac9"
+      "sha256": "7c85fcc330f2fe0d0db4d20be42827595bbe61896d3e3176656a5d0d81b0b5e6"
     },
     {
       "id": "save-as-overwrite",
@@ -3706,7 +3750,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "1d99a8410e78c2371c0dfcdffc8584ea67ccbe20fdbc5f5465d75c63efb5d9c5"
+      "sha256": "6186eef321eb3eb2ecd65f80f32d1fe96a62f1f03c5839afc8ce64a1fd45aa67"
     },
     {
       "id": "save-as-overwrite-narrow",
@@ -3717,7 +3761,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "e05d0ee9ceb0d153a9288e18593ff2d2b0a658f399d1bcf981e68d88c9ede10d"
+      "sha256": "5f6af0493a208e42766c15bc503c8d3cfe7aab2a2dda2e05bcc8bb59303670fe"
     },
     {
       "id": "save-as-small-ready",
@@ -3728,7 +3772,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "22ee3a8f95b1d71cfe72c9e80bf4f295b123cdae2146f2fd896b23d8747770d4"
+      "sha256": "d35870c05d0f93575b81eda0b1c34eb8ffae10d671c511e37dc1df70c75d6cee"
     },
     {
       "id": "save-as-small-ready-narrow",
@@ -3739,18 +3783,18 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "324f997c0297c6f31935477b3b7b6155ea26b63bfdbd76f9b4abb24e68b2bac9"
+      "sha256": "7c85fcc330f2fe0d0db4d20be42827595bbe61896d3e3176656a5d0d81b0b5e6"
     },
     {
       "id": "style-about-ready-licenses-baseline",
       "section": "surface-probes",
       "title": "About with packaged update and licenses \u2014 752 \u00d7 516 root",
-      "caption": "The existing synthetic ReadyToInstall controller is combined with expanded licenses in the real About dialog; no download or installation occurs. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-about-ready-licenses-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "The existing synthetic ReadyToInstall controller is combined with expanded licenses in the real About dialog; no download or installation occurs. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.",
       "image": "style-about-ready-licenses-baseline.png",
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "bdafb9c5434c50ba60b1c1b7c8f5972fd911de70f31e8401f01bfed77c5d359f",
+      "sha256": "00bb7d6c503c2e4316dc6b380664cde6746932668c03c5c106a0d97cc659d829",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -3814,7 +3858,7 @@
         "default_focus": null,
         "fixture": "AboutReadyLicenses",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-about-ready-licenses-baseline",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -3839,12 +3883,12 @@
       "id": "style-about-ready-licenses-narrow",
       "section": "surface-probes",
       "title": "About with packaged update and licenses \u2014 360 \u00d7 516 root",
-      "caption": "The existing synthetic ReadyToInstall controller is combined with expanded licenses in the real About dialog; no download or installation occurs. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-about-ready-licenses-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "The existing synthetic ReadyToInstall controller is combined with expanded licenses in the real About dialog; no download or installation occurs. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.",
       "image": "style-about-ready-licenses-narrow.png",
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "932c21822005fe04ec00707de2f710bf91cf8f45c0192f2c125be6b6e5f79a16",
+      "sha256": "7bfc56cd13580c06e14612bb898d980d6ad8b4b2722227a37e56c5140b8f251d",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -3854,9 +3898,9 @@
             "in_root": true,
             "label": "Copy Version Information",
             "rect": [
-              31.0,
+              18.0,
               426.0,
-              329.0,
+              316.0,
               454.0
             ]
           },
@@ -3866,9 +3910,9 @@
             "in_root": true,
             "label": "Install and Restart",
             "rect": [
-              31.0,
+              18.0,
               343.0,
-              143.25,
+              130.25,
               371.0
             ]
           },
@@ -3878,9 +3922,9 @@
             "in_root": true,
             "label": "Hide Licenses",
             "rect": [
-              154.90625,
+              141.90625,
               457.0,
-              241.0,
+              228.0,
               485.0
             ]
           },
@@ -3890,9 +3934,9 @@
             "in_root": true,
             "label": "Close",
             "rect": [
-              249.0,
+              236.0,
               457.0,
-              329.0,
+              316.0,
               485.0
             ]
           }
@@ -3900,15 +3944,15 @@
         "adapter": null,
         "area_in_root": true,
         "area_rect": [
+          3.0,
           16.0,
-          16.0,
-          344.0,
+          356.53125,
           500.0
         ],
         "default_focus": null,
         "fixture": "AboutReadyLicenses",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-about-ready-licenses-narrow",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -3933,12 +3977,12 @@
       "id": "style-about-ready-licenses-short",
       "section": "surface-probes",
       "title": "About with packaged update and licenses \u2014 360 \u00d7 240 root",
-      "caption": "Actual application content after its state was verified at 752 \u00d7 516 and the root resized to 360 \u00d7 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-about-ready-licenses-short. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "Actual application content after its state was verified at 752 \u00d7 516 and the root resized to 360 \u00d7 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed.",
       "image": "style-about-ready-licenses-short.png",
       "width": 360,
       "height": 240,
       "tier": "headless",
-      "sha256": "820111dfd9cd22337134869aa8d14231b0470597639907748353849c274a844c",
+      "sha256": "77ce9ee534112f3e0072394e20d47cf8954cb83f2cdd9a877123b6fdd5092f1f",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -3948,9 +3992,9 @@
             "in_root": true,
             "label": "Copy Version Information",
             "rect": [
-              31.0,
+              18.0,
               150.0,
-              329.0,
+              316.0,
               178.0
             ]
           },
@@ -3966,9 +4010,9 @@
             "in_root": true,
             "label": "Hide Licenses",
             "rect": [
-              154.90625,
+              141.90625,
               181.0,
-              241.0,
+              228.0,
               209.0
             ]
           },
@@ -3978,9 +4022,9 @@
             "in_root": true,
             "label": "Close",
             "rect": [
-              249.0,
+              236.0,
               181.0,
-              329.0,
+              316.0,
               209.0
             ]
           }
@@ -3988,15 +4032,15 @@
         "adapter": null,
         "area_in_root": true,
         "area_rect": [
+          3.0,
           16.0,
-          16.0,
-          344.0,
+          356.53125,
           224.0
         ],
         "default_focus": null,
         "fixture": "AboutReadyLicenses",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-about-ready-licenses-short",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4021,12 +4065,12 @@
       "id": "style-dirty-document-close-baseline",
       "section": "surface-probes",
       "title": "Final dirty-document close \u2014 752 \u00d7 516 root",
-      "caption": "An actual edit and final-view close request preserve the document origin, Save default, Discard changes and Cancel. The source remains unchanged. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-dirty-document-close-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "An actual edit and final-view close request preserve the document origin, Save default, Discard changes and Cancel. The source remains unchanged. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.",
       "image": "style-dirty-document-close-baseline.png",
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "8930242b2db3104aa2931c49c644021a7b166c405cebf783deac039536c11da7",
+      "sha256": "6c8fe5aa16182b0c48ebe6a3c5190c23cf4eafc695f9a857c05156afc26d04d2",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4037,9 +4081,9 @@
             "label": "Save",
             "rect": [
               572.0,
-              308.0,
+              301.0,
               656.0,
-              336.0
+              329.0
             ]
           },
           {
@@ -4049,9 +4093,9 @@
             "label": "Discard changes",
             "rect": [
               424.0,
-              308.0,
+              301.0,
               556.0,
-              336.0
+              329.0
             ]
           },
           {
@@ -4061,9 +4105,9 @@
             "label": "Cancel",
             "rect": [
               324.0,
-              308.0,
+              301.0,
               408.0,
-              336.0
+              329.0
             ]
           }
         ],
@@ -4071,14 +4115,14 @@
         "area_in_root": true,
         "area_rect": [
           89.0,
-          167.0,
+          174.0,
           663.0,
-          350.0
+          343.0
         ],
         "default_focus": "Save",
         "fixture": "DirtyClose",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-dirty-document-close-baseline",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4103,12 +4147,12 @@
       "id": "style-dirty-document-close-narrow",
       "section": "surface-probes",
       "title": "Final dirty-document close \u2014 360 \u00d7 516 root",
-      "caption": "An actual edit and final-view close request preserve the document origin, Save default, Discard changes and Cancel. The source remains unchanged. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-dirty-document-close-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "An actual edit and final-view close request preserve the document origin, Save default, Discard changes and Cancel. The source remains unchanged. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.",
       "image": "style-dirty-document-close-narrow.png",
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "6aec25a2c40e54e4662350b7013b6c4952d6d71d6ff0ef30c0da4e0b13b9a5f8",
+      "sha256": "bd550932444acd3ad4c99e5e254f942a45e5a7a88ad74d2503df626f28c389dc",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4119,9 +4163,9 @@
             "label": "Save",
             "rect": [
               253.0,
-              314.0,
+              293.0,
               337.0,
-              342.0
+              321.0
             ]
           },
           {
@@ -4131,9 +4175,9 @@
             "label": "Discard changes",
             "rect": [
               105.0,
-              314.0,
+              293.0,
               237.0,
-              342.0
+              321.0
             ]
           },
           {
@@ -4143,9 +4187,9 @@
             "label": "Cancel",
             "rect": [
               253.0,
-              345.0,
+              324.0,
               337.0,
-              373.0
+              352.0
             ]
           }
         ],
@@ -4153,14 +4197,14 @@
         "area_in_root": true,
         "area_rect": [
           16.0,
-          130.0,
+          151.0,
           344.0,
-          387.0
+          366.0
         ],
         "default_focus": "Save",
         "fixture": "DirtyClose",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-dirty-document-close-narrow",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4185,12 +4229,12 @@
       "id": "style-dirty-document-close-short",
       "section": "surface-probes",
       "title": "Final dirty-document close \u2014 360 \u00d7 240 root",
-      "caption": "Actual application content after its state was verified at 752 \u00d7 516 and the root resized to 360 \u00d7 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-dirty-document-close-short. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "Actual application content after its state was verified at 752 \u00d7 516 and the root resized to 360 \u00d7 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed.",
       "image": "style-dirty-document-close-short.png",
       "width": 360,
       "height": 240,
       "tier": "headless",
-      "sha256": "20d189545e9ac6f728c95c0a1f5cd4ba396c467859472e0848d851ea3f29eda6",
+      "sha256": "9747862ad715182723c2b97b9d727ba7316197e542bde3586e6863293e7a5f46",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4201,9 +4245,9 @@
             "label": "Save",
             "rect": [
               253.0,
-              156.0,
+              155.0,
               337.0,
-              184.0
+              183.0
             ]
           },
           {
@@ -4213,9 +4257,9 @@
             "label": "Discard changes",
             "rect": [
               105.0,
-              156.0,
+              155.0,
               237.0,
-              184.0
+              183.0
             ]
           },
           {
@@ -4225,9 +4269,9 @@
             "label": "Cancel",
             "rect": [
               253.0,
-              187.0,
+              186.0,
               337.0,
-              215.0
+              214.0
             ]
           }
         ],
@@ -4235,14 +4279,14 @@
         "area_in_root": true,
         "area_rect": [
           16.0,
-          12.0,
+          13.0,
           344.0,
-          229.0
+          228.0
         ],
         "default_focus": "Save",
         "fixture": "DirtyClose",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-dirty-document-close-short",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4267,12 +4311,12 @@
       "id": "style-expanded-overflow-baseline",
       "section": "surface-probes",
       "title": "Expanded overflow over a live synthetic session \u2014 752 \u00d7 516 root",
-      "caption": "Actual More actions exposes the applicable palette and inspector controls, including narrow-width collapse. Menu action bounds and row heights are recorded without inventing a menu budget. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-expanded-overflow-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "Actual More actions exposes the applicable palette and inspector controls, including narrow-width collapse. Menu action bounds and row heights are recorded without inventing a menu budget. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.",
       "image": "style-expanded-overflow-baseline.png",
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "04d568086801eaf756ad7153348f99b1fb2f9204e08ae1c1b111e23959dd7d42",
+      "sha256": "04d7c8120b0dc1514bc0be9a773d8bc1c12ced73152e9e1570a3f98c45673102",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4282,7 +4326,7 @@
             "in_root": true,
             "label": "New File",
             "rect": [
-              553.0,
+              143.0,
               48.0,
               729.0,
               78.0
@@ -4294,7 +4338,7 @@
             "in_root": true,
             "label": "Open File\u2026",
             "rect": [
-              553.0,
+              143.0,
               80.0,
               729.0,
               110.0
@@ -4306,10 +4350,10 @@
             "in_root": true,
             "label": "Open Profiles",
             "rect": [
-              553.0,
-              112.0,
+              143.0,
+              176.0,
               729.0,
-              142.0
+              206.0
             ]
           },
           {
@@ -4318,10 +4362,10 @@
             "in_root": true,
             "label": "Open Settings",
             "rect": [
-              553.0,
-              144.0,
+              143.0,
+              208.0,
               729.0,
-              174.0
+              238.0
             ]
           },
           {
@@ -4336,10 +4380,10 @@
             "in_root": true,
             "label": "Session inspector",
             "rect": [
-              553.0,
-              208.0,
+              143.0,
+              112.0,
               729.0,
-              238.0
+              142.0
             ]
           },
           {
@@ -4348,10 +4392,10 @@
             "in_root": true,
             "label": "About fesTerm",
             "rect": [
-              553.0,
-              240.0,
+              143.0,
+              272.0,
               729.0,
-              270.0
+              302.0
             ]
           }
         ],
@@ -4361,7 +4405,7 @@
         "default_focus": null,
         "fixture": "ExpandedOverflow",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-expanded-overflow-baseline",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4386,12 +4430,12 @@
       "id": "style-expanded-overflow-narrow",
       "section": "surface-probes",
       "title": "Expanded overflow over a live synthetic session \u2014 360 \u00d7 516 root",
-      "caption": "Actual More actions exposes the applicable palette and inspector controls, including narrow-width collapse. Menu action bounds and row heights are recorded without inventing a menu budget. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-expanded-overflow-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "Actual More actions exposes the applicable palette and inspector controls, including narrow-width collapse. Menu action bounds and row heights are recorded without inventing a menu budget. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.",
       "image": "style-expanded-overflow-narrow.png",
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "859aaf4ba9cb17ffa3cb4c26450d103c706c1df16abbd1ab492dc7b8b79b1110",
+      "sha256": "87c22c8b8520cfd96a8d2ade9588b08952526fff0acf45baf5672a258e9b93ad",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4401,9 +4445,9 @@
             "in_root": true,
             "label": "New File",
             "rect": [
-              161.0,
+              7.0,
               48.0,
-              337.0,
+              353.0,
               78.0
             ]
           },
@@ -4413,9 +4457,9 @@
             "in_root": true,
             "label": "Open File\u2026",
             "rect": [
-              161.0,
+              7.0,
               80.0,
-              337.0,
+              353.0,
               110.0
             ]
           },
@@ -4425,10 +4469,10 @@
             "in_root": true,
             "label": "Open Profiles",
             "rect": [
-              161.0,
-              112.0,
-              337.0,
-              142.0
+              7.0,
+              176.0,
+              353.0,
+              206.0
             ]
           },
           {
@@ -4437,10 +4481,10 @@
             "in_root": true,
             "label": "Open Settings",
             "rect": [
-              161.0,
-              144.0,
-              337.0,
-              174.0
+              7.0,
+              208.0,
+              353.0,
+              238.0
             ]
           },
           {
@@ -4455,10 +4499,10 @@
             "in_root": true,
             "label": "Session inspector",
             "rect": [
-              161.0,
-              208.0,
-              337.0,
-              238.0
+              7.0,
+              112.0,
+              353.0,
+              142.0
             ]
           },
           {
@@ -4467,10 +4511,10 @@
             "in_root": true,
             "label": "About fesTerm",
             "rect": [
-              161.0,
-              240.0,
-              337.0,
-              270.0
+              7.0,
+              272.0,
+              353.0,
+              302.0
             ]
           }
         ],
@@ -4480,7 +4524,7 @@
         "default_focus": null,
         "fixture": "ExpandedOverflow",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-expanded-overflow-narrow",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4505,12 +4549,12 @@
       "id": "style-live-close-long-identity-baseline",
       "section": "surface-probes",
       "title": "Live close with long target identity \u2014 752 \u00d7 516 root",
-      "caption": "A real rename and generation-targeted close request preserve the long synthetic session identity and Cancel default. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-live-close-long-identity-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "A real rename and generation-targeted close request preserve the long synthetic session identity and Cancel default. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.",
       "image": "style-live-close-long-identity-baseline.png",
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "729814b7605054aed8a774a1f7809f8d3bbb2de78c02c140939c514fc316b6d9",
+      "sha256": "7bbccd54ba31346023e361f04aeaaaee09bbec0be54fb0a25277535d5b34ac94",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4550,7 +4594,7 @@
         "default_focus": "Cancel",
         "fixture": "LongLiveClose",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-live-close-long-identity-baseline",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4575,12 +4619,12 @@
       "id": "style-live-close-long-identity-narrow",
       "section": "surface-probes",
       "title": "Live close with long target identity \u2014 360 \u00d7 516 root",
-      "caption": "A real rename and generation-targeted close request preserve the long synthetic session identity and Cancel default. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-live-close-long-identity-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "A real rename and generation-targeted close request preserve the long synthetic session identity and Cancel default. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.",
       "image": "style-live-close-long-identity-narrow.png",
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "28abd630c84eea3b60ebc3396b56daf9a9dd1764ae46ae82eb226abd5b6d8892",
+      "sha256": "181c36c59a6382e419398ec81a04eed8d92b07c2f2a47eeeb555b65ef8971fe0",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4620,7 +4664,7 @@
         "default_focus": "Cancel",
         "fixture": "LongLiveClose",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-live-close-long-identity-narrow",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4645,12 +4689,12 @@
       "id": "style-open-file-deep-error-baseline",
       "section": "surface-probes",
       "title": "Open File missing deep directory \u2014 752 \u00d7 516 root",
-      "caption": "A missing owned path produces the actual directory-task error before resizing; no loading fallback is substituted. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-error-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "A missing owned path produces the actual directory-task error before resizing; no loading fallback is substituted. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.",
       "image": "style-open-file-deep-error-baseline.png",
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "b54e7a6544b14166e87a143a51dc000f40b0f58f6867b24d65c77440cd220021",
+      "sha256": "27194c87df2f27a1232689b7a94051ea910e0333bbd3725cddc23a74b97080b3",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4678,7 +4722,7 @@
         "default_focus": null,
         "fixture": "DeepOpenError",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-error-baseline",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4703,12 +4747,12 @@
       "id": "style-open-file-deep-error-narrow",
       "section": "surface-probes",
       "title": "Open File missing deep directory \u2014 360 \u00d7 516 root",
-      "caption": "A missing owned path produces the actual directory-task error before resizing; no loading fallback is substituted. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-error-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "A missing owned path produces the actual directory-task error before resizing; no loading fallback is substituted. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.",
       "image": "style-open-file-deep-error-narrow.png",
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "fc171aaa4ea1b609a7f05d8fa95942d2deca46c8f6c917117d7b2da5ec5323fe",
+      "sha256": "89b6712aed16a7422b409115d396ef5f4b87efd18a3e250f04e7ae0102e38c9b",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4736,7 +4780,7 @@
         "default_focus": null,
         "fixture": "DeepOpenError",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-error-narrow",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4761,12 +4805,12 @@
       "id": "style-open-file-deep-ready-baseline",
       "section": "surface-probes",
       "title": "Open File in a deep owned directory \u2014 752 \u00d7 516 root",
-      "caption": "Twelve owned files are loaded by the actual directory task; the ready listing is asserted before resizing. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-ready-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "Twelve owned files are loaded by the actual directory task; the ready listing is asserted before resizing. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.",
       "image": "style-open-file-deep-ready-baseline.png",
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "1bf652fe061948d0c7314bf09804ca98d2469a764fa2e72e7200079f6d3b9708",
+      "sha256": "2e7d0ac730423143f8fecf086388e407fb4f92ad36d4b2d9315de2da4dee7d11",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4794,7 +4838,7 @@
         "default_focus": null,
         "fixture": "DeepOpenReady",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-ready-baseline",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4819,12 +4863,12 @@
       "id": "style-open-file-deep-ready-narrow",
       "section": "surface-probes",
       "title": "Open File in a deep owned directory \u2014 360 \u00d7 516 root",
-      "caption": "Twelve owned files are loaded by the actual directory task; the ready listing is asserted before resizing. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-ready-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "Twelve owned files are loaded by the actual directory task; the ready listing is asserted before resizing. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.",
       "image": "style-open-file-deep-ready-narrow.png",
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "8f52053e37e8dd723faff9d3766ecd4c117e6061ace07f0ccf0bab7f6a93136d",
+      "sha256": "0a235433251a1cfaee06fa95bdecc0f559e1f3a97e6dee7c3a6d26b1f2565b43",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4852,7 +4896,7 @@
         "default_focus": null,
         "fixture": "DeepOpenReady",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-ready-narrow",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4877,12 +4921,12 @@
       "id": "style-open-file-deep-ready-short",
       "section": "surface-probes",
       "title": "Open File in a deep owned directory \u2014 360 \u00d7 240 root",
-      "caption": "Actual application content after its state was verified at 752 \u00d7 516 and the root resized to 360 \u00d7 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-ready-short. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "Actual application content after its state was verified at 752 \u00d7 516 and the root resized to 360 \u00d7 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed.",
       "image": "style-open-file-deep-ready-short.png",
       "width": 360,
       "height": 240,
       "tier": "headless",
-      "sha256": "63ce39bc14f18c72a7e80ea3b7191d2305f99b44de6ef7bb4ddae5ab73ebc437",
+      "sha256": "cee852df460225a8e053ad252f2057820068331097ca94129ecf2c942ca6bff2",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4910,7 +4954,7 @@
         "default_focus": null,
         "fixture": "DeepOpenReady",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-ready-short",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4935,12 +4979,12 @@
       "id": "style-palette-long-identity-baseline",
       "section": "surface-probes",
       "title": "Filtered palette with long identity and secondary path \u2014 752 \u00d7 516 root",
-      "caption": "An actual session rename, synthetic terminal-title protocol metadata and real palette filtering expose the full accessible identity, long secondary path and configured quick-tab shortcut. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-palette-long-identity-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "An actual session rename, synthetic terminal-title protocol metadata and real palette filtering expose the full accessible identity, long secondary path and configured quick-tab shortcut. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.",
       "image": "style-palette-long-identity-baseline.png",
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "e9de0ca5736882caf9b354205992357ac5126f3cf050ca37692eded910b0d1fd",
+      "sha256": "6a2b4c3b5f00c5414e4f575aa877e9b922b04b00ed33ba808f819e808ada96f5",
       "geometry": {
         "accessible_identity": {
           "in_root": true,
@@ -4964,7 +5008,7 @@
         "default_focus": null,
         "fixture": "LongPalette",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-palette-long-identity-baseline",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -4989,12 +5033,12 @@
       "id": "style-palette-long-identity-narrow",
       "section": "surface-probes",
       "title": "Filtered palette with long identity and secondary path \u2014 360 \u00d7 516 root",
-      "caption": "An actual session rename, synthetic terminal-title protocol metadata and real palette filtering expose the full accessible identity, long secondary path and configured quick-tab shortcut. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-palette-long-identity-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "An actual session rename, synthetic terminal-title protocol metadata and real palette filtering expose the full accessible identity, long secondary path and configured quick-tab shortcut. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.",
       "image": "style-palette-long-identity-narrow.png",
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "ed3f1b1f16c601748b9981aea7f726a4394f553c6323d570634dd806ede8581a",
+      "sha256": "d3212079856383a2828cd3056eccb03118da2a186f5f660a90e4bfe537ae6471",
       "geometry": {
         "accessible_identity": {
           "in_root": true,
@@ -5018,7 +5062,7 @@
         "default_focus": null,
         "fixture": "LongPalette",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-palette-long-identity-narrow",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -5043,12 +5087,12 @@
       "id": "style-paste-max-preview-baseline",
       "section": "surface-probes",
       "title": "Maximum bounded paste preview \u2014 752 \u00d7 516 root",
-      "caption": "The actual paste-policy preview reaches eight lines and 800 characters, with an omission notice and Cancel default. No clipboard is read and no bytes are delivered. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-paste-max-preview-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "The actual paste-policy preview reaches eight lines and 800 characters, with an omission notice and Cancel default. No clipboard is read and no bytes are delivered. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.",
       "image": "style-paste-max-preview-baseline.png",
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "f1401f943efddf3eb92c41ff2c01b0eb579493fb7576fd1481b700c88eab9291",
+      "sha256": "6d01b40ad7ed4450b4ec81e9d05fdc4d0b17ebc9d7a8dab3b7fe19bb1a450654",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -5088,7 +5132,7 @@
         "default_focus": "Cancel",
         "fixture": "MaxPaste",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-paste-max-preview-baseline",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -5113,12 +5157,12 @@
       "id": "style-paste-max-preview-narrow",
       "section": "surface-probes",
       "title": "Maximum bounded paste preview \u2014 360 \u00d7 516 root",
-      "caption": "The actual paste-policy preview reaches eight lines and 800 characters, with an omission notice and Cancel default. No clipboard is read and no bytes are delivered. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-paste-max-preview-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "The actual paste-policy preview reaches eight lines and 800 characters, with an omission notice and Cancel default. No clipboard is read and no bytes are delivered. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.",
       "image": "style-paste-max-preview-narrow.png",
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "2f66f820fe66fff95b51725913d7e50f87ba6d6ecda44430e7ed45f162c5cae9",
+      "sha256": "0439c863b83ad5e805069acb236438f19b2e4daef3b3c8d8c68648b0d833470e",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -5158,7 +5202,7 @@
         "default_focus": "Cancel",
         "fixture": "MaxPaste",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-paste-max-preview-narrow",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -5183,12 +5227,12 @@
       "id": "style-paste-max-preview-short",
       "section": "surface-probes",
       "title": "Maximum bounded paste preview \u2014 360 \u00d7 240 root",
-      "caption": "Actual application content after its state was verified at 752 \u00d7 516 and the root resized to 360 \u00d7 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-paste-max-preview-short. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "Actual application content after its state was verified at 752 \u00d7 516 and the root resized to 360 \u00d7 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed.",
       "image": "style-paste-max-preview-short.png",
       "width": 360,
       "height": 240,
       "tier": "headless",
-      "sha256": "67bd336fd3747d931826c261607573e17059e9b6de22603a5fa0a0308f295d9d",
+      "sha256": "85179475e0277d43768a3a4bb8bd9b995b01d6fa538cb9544f12104c510b4443",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -5228,7 +5272,7 @@
         "default_focus": "Cancel",
         "fixture": "MaxPaste",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-paste-max-preview-short",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -5253,12 +5297,12 @@
       "id": "style-save-as-notes-overwrite-baseline",
       "section": "surface-probes",
       "title": "Save As existing NOTES.md \u2014 752 \u00d7 516 root",
-      "caption": "The actual task loads an owned deep destination containing NOTES.md, producing the overwrite notice beside the disabled remote destination. Save is never pressed. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-save-as-notes-overwrite-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "The actual task loads an owned deep destination containing NOTES.md, producing the overwrite notice beside the disabled remote destination. Save is never pressed. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.",
       "image": "style-save-as-notes-overwrite-baseline.png",
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "947e0a695468ff8ec2735238eacd8b80db14fd6e5f5bef2b1148e9b63a0f7a9c",
+      "sha256": "5e5c4388bf98e6c2e1d09b6a14966e0802b3da51b5db93af42111d4c09750753",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -5310,7 +5354,7 @@
         "default_focus": null,
         "fixture": "NotesOverwrite",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-save-as-notes-overwrite-baseline",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -5335,12 +5379,12 @@
       "id": "style-save-as-notes-overwrite-narrow",
       "section": "surface-probes",
       "title": "Save As existing NOTES.md \u2014 360 \u00d7 516 root",
-      "caption": "The actual task loads an owned deep destination containing NOTES.md, producing the overwrite notice beside the disabled remote destination. Save is never pressed. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-save-as-notes-overwrite-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "The actual task loads an owned deep destination containing NOTES.md, producing the overwrite notice beside the disabled remote destination. Save is never pressed. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.",
       "image": "style-save-as-notes-overwrite-narrow.png",
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "4b6cb29961c25a4d8f101c530e83bb1236c7af9b1c876e0541d8e81b982fc24d",
+      "sha256": "d6364d6b35f0629bf05cbc39ef693d12f1929e3d0ad1217d94738bacec826c26",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -5392,7 +5436,7 @@
         "default_focus": null,
         "fixture": "NotesOverwrite",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-save-as-notes-overwrite-narrow",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -5417,12 +5461,12 @@
       "id": "style-save-as-notes-overwrite-short",
       "section": "surface-probes",
       "title": "Save As existing NOTES.md \u2014 360 \u00d7 240 root",
-      "caption": "Actual application content after its state was verified at 752 \u00d7 516 and the root resized to 360 \u00d7 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-save-as-notes-overwrite-short. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.",
+      "caption": "Actual application content after its state was verified at 752 \u00d7 516 and the root resized to 360 \u00d7 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed.",
       "image": "style-save-as-notes-overwrite-short.png",
       "width": 360,
       "height": 240,
       "tier": "headless",
-      "sha256": "37cea88914dc4a1d0c64442565e7a5c05ab2b44d392d4d81bcd3e4966ce85cc8",
+      "sha256": "c7cf986315ad6f1b886569e7c7a2acdc454907422f9a7dd4fc8dde9a3830acc2",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -5474,7 +5518,7 @@
         "default_focus": null,
         "fixture": "NotesOverwrite",
         "native_pixels_per_point": 1.0,
-        "physical_fixture_directory": "/Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-save-as-notes-overwrite-short",
+        "physical_fixture_directory": "/review-fixtures/ui-state",
         "physical_fixture_identity": "owned checkout paths; publication review required",
         "physical_identity_mode": {
           "cross_worktree_identity": "unqualified",
@@ -5702,7 +5746,7 @@
       "width": 1000,
       "height": 900,
       "tier": "headless",
-      "sha256": "ffbd9ab32398deb8bc04b3d4a6c23dc474f260985e590afbffdfc0b1ade27581"
+      "sha256": "73017b25774795d7b06860a6c1972ef5858c1bd64e70e8777ff628957450c30b"
     },
     {
       "id": "about-update-check-failed",
@@ -5713,7 +5757,7 @@
       "width": 1000,
       "height": 900,
       "tier": "headless",
-      "sha256": "3fc631fb301561d98b3a34d373faaea76fd4019867669c2f433d37fef4177c5e"
+      "sha256": "0099a34abbbb7a52a2394becb37abb50c1322934512be67ad0fe30e7bf65046d"
     },
     {
       "id": "about-update-checking",
@@ -5724,7 +5768,7 @@
       "width": 1000,
       "height": 900,
       "tier": "headless",
-      "sha256": "c18b5e513799085d80d1751478b6d72e003f1b41b17f540e0dc840db2db8c849"
+      "sha256": "02978f3ac210f0b8c39783d6e565b95636d6eaac63057e29ad2c9e7b06835495"
     },
     {
       "id": "about-update-current",
@@ -5735,7 +5779,7 @@
       "width": 1000,
       "height": 900,
       "tier": "headless",
-      "sha256": "0839fd859fa36eaa7082b8c792f1207de961ca59b6ba64ec409715af9810ed68"
+      "sha256": "5579935afcb81ee2d90699df8216d491f535d040bfd0e633613d10026fa45f06"
     },
     {
       "id": "about-update-downloading",
@@ -5746,7 +5790,7 @@
       "width": 1000,
       "height": 900,
       "tier": "headless",
-      "sha256": "3e8f6c2bb2e83227f7151a7ab21824f864de803ecd936f9ceb71527a5be5c6ff"
+      "sha256": "99e501f06086c9398b5e48e9848bd64e11e00261860cb32882c859692a39f0ea"
     },
     {
       "id": "about-update-install-failed",
@@ -5757,7 +5801,7 @@
       "width": 1000,
       "height": 900,
       "tier": "headless",
-      "sha256": "a30df5e17c8533b5153947ff5140fd8fe147a033d0e465e23ea62a07f0f5534c"
+      "sha256": "ef6d658a7838defbfe4a968522658a0c3447b280b1596bafb19a355d63e17c2b"
     },
     {
       "id": "about-update-installing",
@@ -5768,7 +5812,7 @@
       "width": 1000,
       "height": 900,
       "tier": "headless",
-      "sha256": "b39185cec00b1f6caab401ffb2a52400ac5ab3bf8000eeea3ae8b2b4382e2dec"
+      "sha256": "7393588d5e44ed12c74295ade0ceea6e62a6bd2f797e92765e4cfac995d55479"
     },
     {
       "id": "about-update-refresh-download",
@@ -5779,7 +5823,7 @@
       "width": 1000,
       "height": 900,
       "tier": "headless",
-      "sha256": "6c9be769dea274c278b06f9468f20562207a10911dbd3008508bdbd8f2d3bc5e"
+      "sha256": "e51237df349fee41823b09ff7c4f8354bea81cb9486532847cc0446da17386fc"
     },
     {
       "id": "about-update-refresh-install",
@@ -5790,7 +5834,7 @@
       "width": 1000,
       "height": 900,
       "tier": "headless",
-      "sha256": "6c9be769dea274c278b06f9468f20562207a10911dbd3008508bdbd8f2d3bc5e"
+      "sha256": "e51237df349fee41823b09ff7c4f8354bea81cb9486532847cc0446da17386fc"
     },
     {
       "id": "chrome-rename-session",
@@ -5823,7 +5867,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "64cf66863926b83a564d843c972919b7d746e7fd2bd1b237ef0173b044e7c299"
+      "sha256": "ebc57225c31d6ac8bb84d4bd5cb256d7298540ce2673d19874f34b93f381e77d"
     },
     {
       "id": "document-open-refusal",
@@ -5834,7 +5878,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "8c7d1cda852e9b1005348e3efe239716eb0a3ce4ece328cdec3f825dd72cc03b"
+      "sha256": "2a65b33306551c455b97df95f1024781124c1642e7298270e783d2cee46bb147"
     },
     {
       "id": "editor-conflict-no-source",
@@ -5845,7 +5889,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "cd8fadebebe3e756069c9b2226e702e4c6ab0858318bdf9e50ceb79849635416"
+      "sha256": "2c265674d0052eafae2eb5fe17fc7260b0a065863527de243f2ec1147e1862fa"
     },
     {
       "id": "editor-find-invalid-pattern",
@@ -5856,7 +5900,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "32d21fb5e1640c700f2cb3cc1bc2f3f20f5b97ced14fcc444226ea30feb505e8"
+      "sha256": "b8936f5bbb03bcec48f0568c7ddfe5469c9cc6b1d04e079a6a65ce9c1af3e1a4"
     },
     {
       "id": "editor-find-no-match",
@@ -5867,7 +5911,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "d729fe68a9da2d12364edb15424bdf532801f5a6705881384c88f85a8c87f8c4"
+      "sha256": "9f730a34c5e8ada8982b59c0695de1713e46533731775b4179445a1cbd74b3c4"
     },
     {
       "id": "editor-recovery-error",
@@ -5878,7 +5922,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "20db674d2c367888a0ea01962759b6348036d05b748fb14556a47dd9404d703a"
+      "sha256": "7617997917a8d0c9671dbb3d102f36adaea3b99c90cf101715285c5b957c7839"
     },
     {
       "id": "editor-save-error",
@@ -5889,7 +5933,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "a50973a395eea54cfbd1a7cedef72c4f78ebb07124314769cee4047ad1c6afc6"
+      "sha256": "86efd42a83e192be8ba9c4abefd0bc5a1665a5252d84919692fc6ed9b2402e4d"
     },
     {
       "id": "editor-save-pending",
@@ -5900,7 +5944,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "ed6fafcd081fdb27651559e09892674eceb5f35a110a5180b6db622542d5a58f"
+      "sha256": "0540a7b1647ac296f964759e2201a359ad5f6d807fbca865a0ff0c582d4484b0"
     },
     {
       "id": "editor-source-missing",
@@ -5911,7 +5955,7 @@
       "width": 900,
       "height": 820,
       "tier": "headless",
-      "sha256": "1e54dad7efe566998918d53a9ec4217896f117621d65a3bd3b1482b298df3bed"
+      "sha256": "7f291fd76210906081fb2530f17261384a0b1c00547d28c00903a50e1c218692"
     },
     {
       "id": "editor-source-offline",
@@ -5944,7 +5988,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "292335dd5e2ce05bb3af728530a069d4c169785bb5e89b07ee49d4aeca0c6079"
+      "sha256": "995a0b673ade01032a18303a17da3391f487118f6cfb16969655678b7497f554"
     },
     {
       "id": "inspector-local-diagnostics",
@@ -5977,7 +6021,7 @@
       "width": 988,
       "height": 996,
       "tier": "headless",
-      "sha256": "8fb9a5fd6174644bfd47fc963a443a2e1929f09bb4d21654ba29aadf702ccca4"
+      "sha256": "13c2f36c62a930912dddd4b2ea0997d9f397ef1b2a7305a5aa5e86cf363f402e"
     },
     {
       "id": "launcher-search-empty",
@@ -5988,7 +6032,7 @@
       "width": 988,
       "height": 996,
       "tier": "headless",
-      "sha256": "72905c6ebe4b466439c683ae3e193916613991b46956396a08be3cfabc2a9639"
+      "sha256": "babbac9d1da26ef5802e9cabe429cffca290a6838640fd966bae83fd4c9d4c0b"
     },
     {
       "id": "local-launch-error",
@@ -6142,7 +6186,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "e6f328540ea9c9c77cafac98d694126238b832bb871ba766eefbf4b73bd05df9"
+      "sha256": "a3989e8593e7c516be995b509fcce7884ed67a18014a1ca281a1ac1a7da15bc4"
     },
     {
       "id": "palette-no-match",
@@ -6153,7 +6197,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "f2d822cf42d6088e108237dcb37ba674e6d9dbada26f902b68391ac84c8bf0bb"
+      "sha256": "4ad3e3aacf4af96cd22dcca0a9718d1a999d4475714b03504625206f9867548f"
     },
     {
       "id": "port-forward-manager",
@@ -6164,7 +6208,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "ad7a51cb6d55694fdcd248697dd56258106f009a4a8e561aa3cfaee1eab33643"
+      "sha256": "138b3d9b4c1e9010dd88ef2c59247873019a02418db8801a89f1c246661f7da5"
     },
     {
       "id": "port-forward-validation",
@@ -6175,7 +6219,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "2e6d3e0fe52d2a7e16261205caa40237090abec168400c6e943342e0c3f7960f"
+      "sha256": "37bf1b44635cad0a74c6cf032e02d9f2efad2eac93cd3a8f894bed23a5fa0e72"
     },
     {
       "id": "profiles-delete-confirmation",
@@ -6217,9 +6261,9 @@
       "caption": "Profiles > New Profile. Exit: choose a transport or Escape.",
       "image": "profiles-new-menu.png",
       "width": 958,
-      "height": 769,
+      "height": 699,
       "tier": "headless",
-      "sha256": "c9b75d6b1f1f7fef0aff89cdb1550805913198fbb6f9e256f78c71e0fbfcc86a"
+      "sha256": "46179c4eb37b9bd1c010d26eedb718228a23630371359672f581e1f3f819125b"
     },
     {
       "id": "profiles-row-menu",
@@ -6228,9 +6272,9 @@
       "caption": "Profiles > saved SSH row > More actions. Exit: choose an action or Escape.",
       "image": "profiles-row-menu.png",
       "width": 1000,
-      "height": 769,
+      "height": 699,
       "tier": "headless",
-      "sha256": "492f12aa02669064f83cab9c552892b1ef8ec7ba564bd17589fba2fce6950b1b"
+      "sha256": "14d35c658ec841b4f1942a4fab6f8fdb31450ffb6d6009e89d15b3301a03cd66"
     },
     {
       "id": "profiles-search-empty",
@@ -6239,9 +6283,9 @@
       "caption": "Profiles > Search profiles > unmatched query. Exit: clear the query.",
       "image": "profiles-search-empty.png",
       "width": 950,
-      "height": 318,
+      "height": 248,
       "tier": "headless",
-      "sha256": "7ae15ddd6e08288348a6ff530110e70d904657ecd6ae1372dec856eb5ba0bd2c"
+      "sha256": "7dc72118fe0af879f7162650957748e4a55d7197664adf9a40b3c7350c1667ed"
     },
     {
       "id": "safety-close-window",
@@ -6252,7 +6296,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "fd5742153c508f7c4e3c0183c27de34e057cb540388d35bc4d1c585af38e8080"
+      "sha256": "c35156d42ffe101fc9ef1578cc57f08f561143090edc6f9d1c692e6261c6ae4e"
     },
     {
       "id": "safety-file-drop",
@@ -6263,7 +6307,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "d166a3de934a9ba27b7e081c507a71310d193ac29436b04049b4a47fa114a984"
+      "sha256": "c2ca0545f00a5fc159a42e00ccb850fbd2fe1d42ccdb8a1c24633f09d0fd3458"
     },
     {
       "id": "safety-install-update",
@@ -6274,7 +6318,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "f6fbdef98435e08ed6d7ebf54e6a63e9a6c73b8858b0a1470bcff36da7f8549b"
+      "sha256": "a5e519e89cbf61190003de1003e969fd8e3c0f9c21558890f132776b0881e337"
     },
     {
       "id": "safety-native-takeover",
@@ -6285,7 +6329,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "33ceaef49377a03e72232b37dc3bf7b71b35fbdb3855efa24ebb852ba39f939c"
+      "sha256": "0512caecf967af32347e718308d4dcc1c81a530a9d0907c1d4466201bcbd2d64"
     },
     {
       "id": "safety-native-terminate",
@@ -6296,7 +6340,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "afecae849e446054e72cbd5201c23ea4a80e502c8af0b44a1121ba272b727c0f"
+      "sha256": "507b6d793ada84c5119e8794ac4fa2b6dc5a4fb370ba70c5f79099b98c4689cd"
     },
     {
       "id": "safety-quit",
@@ -6307,7 +6351,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "eab2a7e01e5aa895764f1369b4e7367dbc676972d3e29f4052bfa6f351eff087"
+      "sha256": "7e9db363906501adf5a68c81855cdf9f198c49ec1dee7ff073882ebc4e5a4aef"
     },
     {
       "id": "safety-reset-settings",
@@ -6318,7 +6362,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "c1d1af1c7129507f928845d0ae5c2c9c98fd73f20a2afe99b23deba964a929eb"
+      "sha256": "acd59e94434982887479fe12f439da0725e41eed5ea15f0eba66f0654c149bb8"
     },
     {
       "id": "safety-restart-update",
@@ -6329,7 +6373,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "7570ff6c6f2d680eee6c8075f5f8e58995801e674004054e6c9afce69602f697"
+      "sha256": "272c395a557d6934d295cf110a23b3cc841ef174d51092b06dd3a63b9d532d73"
     },
     {
       "id": "serial-validation",
@@ -6351,7 +6395,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "5ba6a105a2b63a0f2374181b4d2034e9dc3ffb9bcb9803254bd32b7cd73a07d7"
+      "sha256": "c08f5236f626ecf43273f98cd5ddc4ed286d97614793569ac15f29c9e228476a"
     },
     {
       "id": "session-exited",
@@ -6362,7 +6406,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "c515beb64542dd0201f9e01b5ea12cd7ae5c3be34572f35d8a19a73bea4a19ee"
+      "sha256": "f370d4fcb9d128e001f45a08aa687bf55e4824eef0838e81f8906191ef1ea7d5"
     },
     {
       "id": "session-failed",
@@ -6373,7 +6417,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "425b5266b07fc87c57c01968b3ab22697eee3636e88f2494304e47126e6d9bfb"
+      "sha256": "c95eaf27ffb1cae04721cdb38ad4aae4b6d0b8ef2261338b98c439cebd186baa"
     },
     {
       "id": "session-starting",
@@ -6384,7 +6428,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "73443573c351b8db4eaa25e7fc7611c221c0d0fdb569611e68ddc46590b0c6f7"
+      "sha256": "6b309c4441182908cc19b81beb09b397b298a077f243bfab38b4d2ef0736889b"
     },
     {
       "id": "settings-all-cards",
@@ -6395,7 +6439,7 @@
       "width": 974,
       "height": 4012,
       "tier": "headless",
-      "sha256": "84d262e36601d18fc90b8badc12fb214716cb66c0d8e4b95f9a0cbe8833b0f0e"
+      "sha256": "b3c0d66702a8d726878b4b61a3fa229a53f0da62297d717074785294cba74ed0"
     },
     {
       "id": "sftp-authentication",
@@ -6417,7 +6461,7 @@
       "width": 1180,
       "height": 820,
       "tier": "headless",
-      "sha256": "2529cf3497d6ad801f47cf8e53439f8a6904a70682dea242e5752ba640f88ea1"
+      "sha256": "5f55d81e904d4aa41c0e6ae26b1763966b8050a1fd84d0486cd7c1d2967e29e6"
     },
     {
       "id": "sftp-browser-narrow",
@@ -6428,7 +6472,7 @@
       "width": 460,
       "height": 820,
       "tier": "headless",
-      "sha256": "47f8d60537a4f0d5688a94bb84a308917806971b6167bf48a0cf19428a7f017f"
+      "sha256": "c4476f8040eb52a011854bc0a6893c5f0a9365a5e9a0f1432d90e40c3c2f668c"
     },
     {
       "id": "sftp-browser-swapped",
@@ -6439,7 +6483,7 @@
       "width": 1180,
       "height": 820,
       "tier": "headless",
-      "sha256": "48c7128b1b3ce609f65eaab0ca27e7250fa0e7bd7037eb4b591b2c48582fb599"
+      "sha256": "34279cb3189b3ea84dd39758a6e784fb015eea7b87cff1ea565ad07ce00be29f"
     },
     {
       "id": "sftp-collision",
@@ -6450,7 +6494,7 @@
       "width": 1180,
       "height": 1180,
       "tier": "headless",
-      "sha256": "18dc92cff4cf0a90c55860c771e1c5f0355169ec611a5fe1361f69fe9d3d71e2"
+      "sha256": "cd3d51db52fcf8765bb56bbf9722b60caf772ba073cc809504b188ab6e49eded"
     },
     {
       "id": "sftp-connecting",
@@ -6475,6 +6519,28 @@
       "sha256": "0dee46d0a9838bb6a1877580cd0532126c51f446f5ef43bdbabbac37113047b7"
     },
     {
+      "id": "sftp-delete-local",
+      "section": "workflow-surfaces",
+      "title": "GUI SFTP: permanent Local delete review",
+      "caption": "Local > select owned scratch file > Delete. Actual target is displayed; Cancel is focused and no deletion is submitted.",
+      "image": "sftp-delete-local.png",
+      "width": 1180,
+      "height": 820,
+      "tier": "headless",
+      "sha256": "72ed50ef0873fbef060cb7ba965cc256044318c2c98a9da2d61a0e9a0150f84f"
+    },
+    {
+      "id": "sftp-delete-remote",
+      "section": "workflow-surfaces",
+      "title": "GUI SFTP: permanent Remote delete review",
+      "caption": "Remote > select synthetic file > Delete. Actual captured side/endpoint/path is displayed; no deletion is submitted.",
+      "image": "sftp-delete-remote.png",
+      "width": 1180,
+      "height": 820,
+      "tier": "headless",
+      "sha256": "a6675dda249d2a82420b5df102090f5a04a52dc57995e9d453510218fdb935d8"
+    },
+    {
       "id": "sftp-directory-loading",
       "section": "workflow-surfaces",
       "title": "GUI SFTP: directory requests pending",
@@ -6483,7 +6549,7 @@
       "width": 1180,
       "height": 820,
       "tier": "headless",
-      "sha256": "4ff63f0a7bf0380692e85341ab6f12dd0d65d722911cb0c26461da854dcad91e"
+      "sha256": "483a9f5fa6d925c924f5380b551ab0de416dd11487b66e3bd99d3fd9143d1d9f"
     },
     {
       "id": "sftp-disconnected",
@@ -6494,7 +6560,7 @@
       "width": 1180,
       "height": 820,
       "tier": "headless",
-      "sha256": "000a0881cd444205624e6169c36296a6060a3e081d3f5226d3a6bc214a1cc513"
+      "sha256": "ab8025bd4960ff176b9397225ff9c679cfc3abb484184b6ceb10133037d2bb58"
     },
     {
       "id": "sftp-filter-no-match",
@@ -6505,7 +6571,7 @@
       "width": 1180,
       "height": 820,
       "tier": "headless",
-      "sha256": "7194712fb94b07bd31d3a3535bf68f8c4381feba5a2d6caee8ebb1280fc43233"
+      "sha256": "791592a6e7c2e98ccd4abf03a187f59bfb9c47c266970db504dcd508129aa4e9"
     },
     {
       "id": "sftp-listing-error",
@@ -6516,7 +6582,7 @@
       "width": 1180,
       "height": 820,
       "tier": "headless",
-      "sha256": "d8ce0fab5c2aca401f2e2e9045ed4ce39eda6a505a1b59fca63aa089b4a01c71"
+      "sha256": "c1fe835eff42b85664dd3cf1e9c2f1b0532270c1537d25605afc287862ea4150"
     },
     {
       "id": "sftp-local-context-menu",
@@ -6527,7 +6593,29 @@
       "width": 1180,
       "height": 820,
       "tier": "headless",
-      "sha256": "d09b3061d1953c4e42b47a10cbab6c5fd837f5bc1573c657626970208e6bfd99"
+      "sha256": "55a74407bf28ebf39ad076275fb0cdc211573d95745eff9b33109bff7f062a78"
+    },
+    {
+      "id": "sftp-new-local-directory",
+      "section": "workflow-surfaces",
+      "title": "GUI SFTP: new Local directory",
+      "caption": "Local > New directory. Production dialog against an owned scratch folder; no Create is submitted.",
+      "image": "sftp-new-local-directory.png",
+      "width": 1180,
+      "height": 820,
+      "tier": "headless",
+      "sha256": "4b32cf71d1024908186b19cdd67382cb83a84945c899e55dcfd8a0d25283b5c5"
+    },
+    {
+      "id": "sftp-new-remote-directory",
+      "section": "workflow-surfaces",
+      "title": "GUI SFTP: new Remote directory",
+      "caption": "Remote > New directory. Production dialog against synthetic remote metadata; no SFTP command is submitted.",
+      "image": "sftp-new-remote-directory.png",
+      "width": 1180,
+      "height": 820,
+      "tier": "headless",
+      "sha256": "7cf9a7c488d0cfd8a9d9844e735db9dab5179435b9e0457cdc06efd572e662e2"
     },
     {
       "id": "sftp-operation-error",
@@ -6538,7 +6626,7 @@
       "width": 1180,
       "height": 820,
       "tier": "headless",
-      "sha256": "6a9a69274f25262b27720edd13bf2c6a68292aac91381d3e8c67d6f90af7812d"
+      "sha256": "6692b7a77502fb20bbd7757ee2bb2b5ec22260b6653662ee262c4a1d73ed4bee"
     },
     {
       "id": "sftp-path-editing",
@@ -6549,7 +6637,7 @@
       "width": 1180,
       "height": 820,
       "tier": "headless",
-      "sha256": "faa6e1dc6dc25f1bd8602d3e2dd603fcd758cc60354e0199dd7fef34e61ab7ba"
+      "sha256": "ec3fe7608b7b13389527519d5e8a55ee47860c73ebb15ce249a27493b492a4c9"
     },
     {
       "id": "sftp-private-key",
@@ -6560,7 +6648,7 @@
       "width": 1180,
       "height": 820,
       "tier": "headless",
-      "sha256": "cfd3f07c20636c1c647e861902d4c3cf7db8512b86006ed3bbca8ef2a06db3ee"
+      "sha256": "6dc1de0d0464860ca5d3e8f0237a0706b6414d848db87530555eb97ccd04fad4"
     },
     {
       "id": "sftp-text-mode-form",
@@ -6580,9 +6668,20 @@
       "caption": "File manager > Transfers drawer. Isolated production drawer shows live progress and completed/failed history without the surrounding panes. Scroll for remaining rows.",
       "image": "sftp-transfer-details.png",
       "width": 1180,
-      "height": 287,
+      "height": 272,
       "tier": "headless",
-      "sha256": "a5a023e1677edc803c054fbe9e99e0524f7d62db1470a9fe43ce529b491b408f"
+      "sha256": "98e079b074eb8abdaa782efb72d7a5252ea50f2f808d2605da3feadd31935c1d"
+    },
+    {
+      "id": "sftp-transfer-details-narrow",
+      "section": "workflow-surfaces",
+      "title": "GUI SFTP: narrow transfer drawer",
+      "caption": "Production transfer drawer at 460 logical pixels: padded finite-width percent/byte progress and wrapped controls; synthetic worker events only.",
+      "image": "sftp-transfer-details-narrow.png",
+      "width": 460,
+      "height": 820,
+      "tier": "headless",
+      "sha256": "439706c9a9639baaebc5cfab11fb00cafe1b8645e6cad54160e65ad2f4e8465b"
     },
     {
       "id": "sftp-transfer-history",
@@ -6593,7 +6692,7 @@
       "width": 1180,
       "height": 1180,
       "tier": "headless",
-      "sha256": "243b1897b5634e40c78d186070dba5078f466a40f876383e4c776b3cf3aeb8f8"
+      "sha256": "6434e198e318db6a14dcbd0fd9b88829cb9f9206e356c874dc00d17ef5e517a7"
     },
     {
       "id": "sftp-trust-changed",
@@ -6624,9 +6723,9 @@
       "caption": "New Session > SSH > Certificate. Exit: switch auth or Back.",
       "image": "ssh-certificate.png",
       "width": 804,
-      "height": 872,
+      "height": 893,
       "tier": "headless",
-      "sha256": "8eb4748128589ef2ede5419b0ba440d7bd8fd4225c2fbb6c22499927b9e9d9f2"
+      "sha256": "203043078763c86357b584f54e7399a0de5e04ff014a64adf106220a62f6dbbc"
     },
     {
       "id": "ssh-durable-recovery",
@@ -6648,7 +6747,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "455b4b6fdfdde94b85eaf2b734d94cc240ff56a091e842ea2dbad7b9a00bc458"
+      "sha256": "ef353f9d90a966a7f2a95b7aa1f4e1e155ee83a372562e4d8509e11dfdaaddc3"
     },
     {
       "id": "ssh-password-retry",
@@ -6659,7 +6758,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "0e6d6f0c9ddd70c3220153997612cb9a233d47a2afcd515dd0a6861beae351ce"
+      "sha256": "073aeb97f75677b5b4e27940007a2aef1e9b2499f9bc758c28445df44d4b3d5c"
     },
     {
       "id": "ssh-private-key",
@@ -6668,9 +6767,9 @@
       "caption": "New Session > SSH > Private key. Key and passphrase are empty; no credential is read. Exit: switch auth or Back.",
       "image": "ssh-private-key.png",
       "width": 804,
-      "height": 751,
+      "height": 772,
       "tier": "headless",
-      "sha256": "ff190c0362ed5e0803f0db207216115b4a69ab77651db2e2bff9fcebb7207a08"
+      "sha256": "72cddc5070c8fd2710eed541b6edfe72f2f1069a48dcbc3f0049baeee0860159"
     },
     {
       "id": "ssh-separate-fields",
@@ -6692,7 +6791,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "02f987484f19cefc00e01e35e63bd9c1225ae527f06ed093c49a092ca0c02b63"
+      "sha256": "5c38b0515a6fa870a5e5831fbd1e755589e4b880096a928d4a5682ef1c0e70c8"
     },
     {
       "id": "ssh-trust-unknown",
@@ -6703,7 +6802,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "ea277b8b4a50e7bb44fcb1bc3d7855c78be805c0600bd392d2ab6c4e5af3dbca"
+      "sha256": "2464fd508af9e1621af29ab569f4984316de2d7a099a29c65343beef3da9843f"
     },
     {
       "id": "ssh-validation",
@@ -6725,7 +6824,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "3c96a207b64db56198af28f240768243b114f6af736d5edaa0c06ee2e09f01a2"
+      "sha256": "b467bb1c5d51a06265765faac28e6bb19acbd5d5a7d1f1f8345c4d4b41b765df"
     },
     {
       "id": "terminal-find-no-match",
@@ -6736,7 +6835,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "3e8d934c38360a072f1df09c0ddf87b53438d678bdb25c5cda5e64e38d0c21ea"
+      "sha256": "94721aeadb85bcd301c253a7ddac31c3d08bfedb9a4da581d8ae1a2776fa3a55"
     },
     {
       "id": "terminal-focus-mode",
@@ -6758,7 +6857,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "7565b9fd2018d280a60ac9f9a482ff92126e95e7f540d2dacf9c982a0b9012f3"
+      "sha256": "2f042f237660810fedc82de0e325c8d6391ea4cf9772bb9b801175dad32bb6d9"
     },
     {
       "id": "terminal-rectangle-selected",
@@ -6769,7 +6868,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "1e1dda9ed5fcbd62d84051ab0eb24a5160922346a762278807c64f4fac2ca4ee"
+      "sha256": "af1e6456d6a38d86eac30387a812c4e16add570db19c6a7ba79c1d36bb402788"
     },
     {
       "id": "terminal-smart-refusal",
@@ -6780,7 +6879,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "2c3a38057afd10d9e12482b0ed1965560b569f3c73134486d34b3cf616075e03"
+      "sha256": "e13455117c33b445d165bc1797897783b87870666f6e95387450cd0f78a56987"
     },
     {
       "id": "terminal-smart-selection",
@@ -6791,7 +6890,7 @@
       "width": 1000,
       "height": 760,
       "tier": "headless",
-      "sha256": "7c745c14087960e62ed76dbb7ab29fa0ce2688d773d3f36a015b7a19cb9ee9cc"
+      "sha256": "cb9d9e0a378e9f7c091b402a6c8a78e745d6c690fcc0fd58b7fbfbeeac3ae4a6"
     },
     {
       "id": "workspace-sftp-restored",
@@ -6817,15 +6916,15 @@
     }
   ],
   "capture": {
-    "started_utc": "2026-11-14T01:12:42.163669+00:00",
-    "source_revision": "b5442194c601f02e8f7f624495173b8ea3737559",
-    "source_dirty": true,
-    "source_tree_sha256": "2c76ebbe29e0bcbdcb194c3dcb79bb50feab4d16d781ee73a3b30bb32473d041",
+    "started_utc": "2026-12-11T23:51:05.303863+00:00",
+    "source_revision": "df1ea846182bfbaeacc5f74b3dcbd77ae03d43e1",
+    "source_dirty": false,
+    "source_tree_sha256": "be5efc691b788f04a66510a4340aac27d9509f7b90cdbe82e9af595fe44571db",
     "system": "Darwin",
     "release": "27.2.0",
     "machine": "arm64",
     "scope": "Production egui widgets, headless wgpu; not native compositor or usability acceptance",
     "isolation": "Fresh repository-owned HOME/XDG directories; synthetic fixtures, no personal profile/credentials/clipboard",
-    "completed_utc": "2026-11-14T01:16:04.456256+00:00"
+    "completed_utc": "2026-12-11T23:53:35.991259+00:00"
   }
 }

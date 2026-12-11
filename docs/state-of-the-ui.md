@@ -5,16 +5,10 @@
 
 # State of the UI
 
-**Inventory:** 487 captures; 462 distinct PNG hashes.
+**Inventory:** 492 captures; 471 distinct PNG hashes.
 
-**Captured:** 2026-11-14T01:16:04.456256+00:00 (Darwin/arm64); HEAD `b5442194c601f02e8f7f624495173b8ea3737559`; dirty sources: `True`.<br>
-**Source-tree SHA-256:** `2c76ebbe29e0bcbdcb194c3dcb79bb50feab4d16d781ee73a3b30bb32473d041`
-
-**Captured:** 2026-11-17T21:20:56.414895+00:00 (Darwin/arm64); HEAD `6f0a3f656e40f831cd7c4d288ba2e36ca7b643c1`; dirty sources: `True`.<br>
-**Source-tree SHA-256:** `8ed7c7217aad5513464b7b948bbb4ff0eefc2c4dfd3925d780d564c5399564e0`
-
-**Capture binary:** SHA-256 `c0b7f94fea492d2e7d77dd989d4fee101110be6841860eff338097dfe99fab13`; build HEAD `921f7d85f3007d137f2410d58bb1684770d89003`; dirty build sources: `True`.<br>
-**Widget-source qualification:** exact recorded widget files match `6f0a3f656e40f831cd7c4d288ba2e36ca7b643c1`; capture HEAD is not the binary's build HEAD.
+**Captured:** 2026-12-11T23:53:35.991259+00:00 (Darwin/arm64); HEAD `df1ea846182bfbaeacc5f74b3dcbd77ae03d43e1`; dirty sources: `False`.<br>
+**Source-tree SHA-256:** `be5efc691b788f04a66510a4340aac27d9509f7b90cdbe82e9af595fe44571db`
 
 ## How to read this document
 
@@ -31,14 +25,11 @@ RFC 5737, and users are named `devuser`, `builder` and `operator`. Captures use
 isolated user directories rather than personal configuration, credentials,
 host keys, clipboard content or shell history.
 
-Local editor and picker path bars are a remaining exception to synthetic
-identity: they display the physical fixture location under the checkout.
-The refreshed macOS headless batch uses the non-personal checkout root
-`/Volumes/Storage/src/fesTerm`, but a checkout under a user's home can expose that user's name
-and captures vary across worktrees. The pipeline is not yet PII-free by
-construction. Public regeneration requires a non-personal checkout root and
-path/metadata review until canonical synthetic document/picker display
-identities are separated from isolated physical fixture I/O.
+Editor, picker, recording and SFTP gallery path bars use canonical
+`review-fixtures` display identities. The tests still perform real isolated
+fixture I/O where necessary, but physical checkout, home and temporary-directory
+paths are not publication identities. Capture provenance is recorded separately
+from the rendered corpus so worktree location does not enter the screenshots.
 
 Coverage includes distinct forms, dialogs, menus, task, validation, refusal
 and recovery presentations. Arbitrary content, every scroll offset and all
@@ -877,15 +868,15 @@ Requested intent is not readiness. Synthetic account selection grants no host cr
 
 ![Host access requested](images/ui-state/dev-tunnel-host-settings-requested.png)
 
-### Explicit account-scoped host discovery
+### Find & Connect account-scoped directory
 
-Synthetic last-listed host metadata. Opening does not query the service or assert online availability.
+First-entry split workspace with synthetic account and last-listed hosts; no real service or online-availability claim.
 
 **Enter:** New Session (launcher) → Dev Tunnel host card → Select a host / Find hosts (per signed-in GitHub account) → optional Refresh<br>
 **Exit:** Close the launcher tab or choose another launcher card; selecting a host only stages local metadata and never connects until Connect/Create is pressed.<br>
 **Production:** `screens::host_workspace::show`
 
-![Explicit account-scoped host discovery](images/ui-state/dev-tunnel-hosts.png)
+![Find & Connect account-scoped directory](images/ui-state/dev-tunnel-hosts.png)
 
 ### Host discovery with retained results
 
@@ -1772,8 +1763,8 @@ Settings > SFTP pane order > remote left, then return to file manager.
 
 Transfer > existing destination. Exit: Replace/Skip/Keep Both/Cancel; optional apply-to-all. Synthetic worker event; no overwrite.
 
-**Enter:** New Session > SFTP > graphical file manager, or saved SSH/SFTP profile > Open SFTP; navigate/transfer as captioned<br>
-**Exit:** Cancel collision or choose an explicit decision; Retry/Edit connection after error; close the SFTP chip to leave.<br>
+**Enter:** Queue an SFTP upload/download whose destination already exists<br>
+**Exit:** Cancel leaves that item collision-paused; Keep Both, Skip or Replace is an explicit per-item decision and does not exit the SFTP surface.<br>
 **Production:** `sftp_file_manager::SftpFileManagerTab::show`, `sftp_file_manager::show_collision_modal`
 
 ![GUI SFTP: collision decision](images/ui-state/sftp-collision.png)
@@ -1798,6 +1789,26 @@ GUI SFTP connection fails before first listing. Exit: Retry or Edit connection.
 
 ![GUI SFTP: first connection failed](images/ui-state/sftp-connection-failed.png)
 
+### GUI SFTP: permanent Local delete review
+
+Local > select owned scratch file > Delete. Actual target is displayed; Cancel is focused and no deletion is submitted.
+
+**Enter:** In an authenticated graphical SFTP surface, select a file/link/empty folder and choose Delete from the Local or Remote pane<br>
+**Exit:** Cancel is inert and returns to browsing. Delete permanently is an explicit one-attempt leaf deletion; failure or uncertainty requires refresh and review.<br>
+**Production:** `sftp_file_manager::SftpFileManagerTab::show_file_operation_dialog`
+
+![GUI SFTP: permanent Local delete review](images/ui-state/sftp-delete-local.png)
+
+### GUI SFTP: permanent Remote delete review
+
+Remote > select synthetic file > Delete. Actual captured side/endpoint/path is displayed; no deletion is submitted.
+
+**Enter:** In an authenticated graphical SFTP surface, select a file/link/empty folder and choose Delete from the Local or Remote pane<br>
+**Exit:** Cancel is inert and returns to browsing. Delete permanently is an explicit one-attempt leaf deletion; failure or uncertainty requires refresh and review.<br>
+**Production:** `sftp_file_manager::SftpFileManagerTab::show_file_operation_dialog`
+
+![GUI SFTP: permanent Remote delete review](images/ui-state/sftp-delete-remote.png)
+
 ### GUI SFTP: directory requests pending
 
 Navigate/refresh a directory > bounded listing pending. Exit: response/error, or another navigation; no loader runs in capture.
@@ -1812,9 +1823,9 @@ Navigate/refresh a directory > bounded listing pending. Exit: response/error, or
 
 Connected file manager > connection lost. Exit: Retry/Edit connection; retained listing stays visible.
 
-**Enter:** New Session > SFTP > graphical file manager, or saved SSH/SFTP profile > Open SFTP; navigate/transfer as captioned<br>
-**Exit:** Cancel collision or choose an explicit decision; Retry/Edit connection after error; close the SFTP chip to leave.<br>
-**Production:** `sftp_file_manager::SftpFileManagerTab::show`, `sftp_file_manager::show_collision_modal`
+**Enter:** A previously ready graphical SFTP connection drops while browsing<br>
+**Exit:** Retry/Edit connection after reviewing the explicit stale banner, or close the SFTP tab. No silent reconnect is implied by capture.<br>
+**Production:** `sftp_file_manager::SftpFileManagerTab::show`
 
 ![GUI SFTP: stale listing after disconnect](images/ui-state/sftp-disconnected.png)
 
@@ -1842,19 +1853,39 @@ Navigate/refresh a remote directory > permission denied. Exit: Retry, return to 
 
 Local pane > right-click a file > Reveal in Finder/Explorer. Exit: Escape; no native file manager is opened.
 
-**Enter:** New Session > SFTP > graphical file manager, or saved SSH/SFTP profile > Open SFTP; navigate/transfer as captioned<br>
-**Exit:** Cancel collision or choose an explicit decision; Retry/Edit connection after error; close the SFTP chip to leave.<br>
-**Production:** `sftp_file_manager::SftpFileManagerTab::show`, `sftp_file_manager::show_collision_modal`
+**Enter:** Graphical SFTP Local pane → right-click a selected file<br>
+**Exit:** Escape dismisses the menu. Reveal in Finder/Explorer is an explicit OS handoff; the remote pane never offers this action.<br>
+**Production:** `sftp_file_manager::SftpFileManagerTab::show`
 
 ![GUI SFTP: local file context menu](images/ui-state/sftp-local-context-menu.png)
+
+### GUI SFTP: new Local directory
+
+Local > New directory. Production dialog against an owned scratch folder; no Create is submitted.
+
+**Enter:** In an authenticated graphical SFTP surface, choose New directory on the Local or Remote pane<br>
+**Exit:** Cancel leaves the parent snapshot unchanged. A valid, current parent may be explicitly submitted with Create; changed scope or full admission keeps the review.<br>
+**Production:** `sftp_file_manager::SftpFileManagerTab::show_file_operation_dialog`
+
+![GUI SFTP: new Local directory](images/ui-state/sftp-new-local-directory.png)
+
+### GUI SFTP: new Remote directory
+
+Remote > New directory. Production dialog against synthetic remote metadata; no SFTP command is submitted.
+
+**Enter:** In an authenticated graphical SFTP surface, choose New directory on the Local or Remote pane<br>
+**Exit:** Cancel leaves the parent snapshot unchanged. A valid, current parent may be explicitly submitted with Create; changed scope or full admission keeps the review.<br>
+**Production:** `sftp_file_manager::SftpFileManagerTab::show_file_operation_dialog`
+
+![GUI SFTP: new Remote directory](images/ui-state/sftp-new-remote-directory.png)
 
 ### GUI SFTP: operation refusal
 
 File manager > open an unsupported/oversize file. Exit: dismiss banner or choose another file.
 
-**Enter:** New Session > SFTP > graphical file manager, or saved SSH/SFTP profile > Open SFTP; navigate/transfer as captioned<br>
-**Exit:** Cancel collision or choose an explicit decision; Retry/Edit connection after error; close the SFTP chip to leave.<br>
-**Production:** `sftp_file_manager::SftpFileManagerTab::show`, `sftp_file_manager::show_collision_modal`
+**Enter:** In a connected graphical SFTP pane, open an unsupported or oversize file<br>
+**Exit:** Dismiss the error or choose another file; the existing browsing/session state remains visible.<br>
+**Production:** `sftp_file_manager::SftpFileManagerTab::show`
 
 ![GUI SFTP: operation refusal](images/ui-state/sftp-operation-error.png)
 
@@ -1892,19 +1923,29 @@ New Session > SFTP > turn graphical file manager off. Exit: Connect or Back.
 
 File manager > Transfers drawer. Isolated production drawer shows live progress and completed/failed history without the surrounding panes. Scroll for remaining rows.
 
-**Enter:** New Session > SFTP > graphical file manager, or saved SSH/SFTP profile > Open SFTP; navigate/transfer as captioned<br>
-**Exit:** Cancel collision or choose an explicit decision; Retry/Edit connection after error; close the SFTP chip to leave.<br>
-**Production:** `sftp_file_manager::SftpFileManagerTab::show`, `sftp_file_manager::show_collision_modal`
+**Enter:** Open an authenticated graphical SFTP surface; choose Transfers to inspect queued, active, collision-paused or completed work<br>
+**Exit:** Close the drawer or use Clear; an explicit item/batch Cancel is a bounded transfer action, not an exit from the SFTP surface.<br>
+**Production:** `sftp_file_manager::SftpFileManagerTab::show_transfer_drawer`
 
 ![GUI SFTP: isolated transfer drawer](images/ui-state/sftp-transfer-details.png)
+
+### GUI SFTP: narrow transfer drawer
+
+Production transfer drawer at 460 logical pixels: padded finite-width percent/byte progress and wrapped controls; synthetic worker events only.
+
+**Enter:** Open an authenticated graphical SFTP surface; choose Transfers to inspect queued, active, collision-paused or completed work<br>
+**Exit:** Close the drawer or use Clear; an explicit item/batch Cancel is a bounded transfer action, not an exit from the SFTP surface.<br>
+**Production:** `sftp_file_manager::SftpFileManagerTab::show_transfer_drawer`
+
+![GUI SFTP: narrow transfer drawer](images/ui-state/sftp-transfer-details-narrow.png)
 
 ### GUI SFTP: transfer progress and history
 
 Select local/remote files > Upload/Download. Synthetic typed worker events show running, completed and failed rows; no files are transferred.
 
-**Enter:** New Session > SFTP > graphical file manager, or saved SSH/SFTP profile > Open SFTP; navigate/transfer as captioned<br>
-**Exit:** Cancel collision or choose an explicit decision; Retry/Edit connection after error; close the SFTP chip to leave.<br>
-**Production:** `sftp_file_manager::SftpFileManagerTab::show`, `sftp_file_manager::show_collision_modal`
+**Enter:** Open an authenticated graphical SFTP surface; choose Transfers to inspect queued, active, collision-paused or completed work<br>
+**Exit:** Close the drawer or use Clear; an explicit item/batch Cancel is a bounded transfer action, not an exit from the SFTP surface.<br>
+**Production:** `sftp_file_manager::SftpFileManagerTab::show_transfer_drawer`
 
 ![GUI SFTP: transfer progress and history](images/ui-state/sftp-transfer-history.png)
 
@@ -2746,41 +2787,41 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** New session → Dev Tunnel → selected host → Sessions / New host shell<br>
-**Exit:** Done or Escape closes the browser; issued creation remains the same original for explicit retry.<br>
+**Enter:** New session → Dev Tunnel → selected host → Sessions<br>
+**Exit:** Done, Escape or Back closes the host browser or returns to the selected host. No session action is submitted by capture.<br>
 **Production:** `FesTermApp::show_host_browser`, `host_browser::Browser`
 
-![Find & Connect · narrow host session list](images/ui-state/host-workspace/host-workspace-narrow.png)
+![Find & Connect · narrow host session list](images/ui-state/host-workspace-narrow.png)
 
 ### Find & Connect · host default shell and optional local shortcut
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** New session → Dev Tunnel → selected host → Sessions / New host shell<br>
-**Exit:** Done or Escape closes the browser; issued creation remains the same original for explicit retry.<br>
+**Enter:** New session → Dev Tunnel → selected host → New host shell<br>
+**Exit:** Cancel or Escape returns without creation. Create & Connect explicitly submits the reviewed persistent default-shell request; capture never submits it.<br>
 **Production:** `FesTermApp::show_host_browser`, `host_browser::Browser`
 
-![Find & Connect · host default shell and optional local shortcut](images/ui-state/host-workspace/host-workspace-new-shell.png)
+![Find & Connect · host default shell and optional local shortcut](images/ui-state/host-workspace-new-shell.png)
 
 ### Find & Connect · narrow new shell form
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** New session → Dev Tunnel → selected host → Sessions / New host shell<br>
-**Exit:** Done or Escape closes the browser; issued creation remains the same original for explicit retry.<br>
+**Enter:** New session → Dev Tunnel → selected host → New host shell<br>
+**Exit:** Cancel or Escape returns without creation. Create & Connect explicitly submits the reviewed persistent default-shell request; capture never submits it.<br>
 **Production:** `FesTermApp::show_host_browser`, `host_browser::Browser`
 
-![Find & Connect · narrow new shell form](images/ui-state/host-workspace/host-workspace-new-shell-narrow.png)
+![Find & Connect · narrow new shell form](images/ui-state/host-workspace-new-shell-narrow.png)
 
 ### Find & Connect · host session table
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** New session → Dev Tunnel → selected host → Sessions / New host shell<br>
-**Exit:** Done or Escape closes the browser; issued creation remains the same original for explicit retry.<br>
+**Enter:** New session → Dev Tunnel → selected host → Sessions<br>
+**Exit:** Done, Escape or Back closes the host browser or returns to the selected host. No session action is submitted by capture.<br>
 **Production:** `FesTermApp::show_host_browser`, `host_browser::Browser`
 
-![Find & Connect · host session table](images/ui-state/host-workspace/host-workspace-sessions.png)
+![Find & Connect · host session table](images/ui-state/host-workspace-sessions.png)
 
 ### Profile hosting · explicit GitHub account choice
 
@@ -4960,7 +5001,7 @@ The real editor and destination picker browse twelve task-loaded synthetic files
 
 ### About with packaged update and licenses — 752 × 516 root
 
-The existing synthetic ReadyToInstall controller is combined with expanded licenses in the real About dialog; no download or installation occurs. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-about-ready-licenses-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+The existing synthetic ReadyToInstall controller is combined with expanded licenses in the real About dialog; no download or installation occurs. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.
 
 **Enter:** More actions > About fesTerm; expand licenses or inspect the captioned synthetic updater state<br>
 **Exit:** Close/Escape returns to the prior owner; no update download, installation or restart is executed.<br>
@@ -4970,7 +5011,7 @@ The existing synthetic ReadyToInstall controller is combined with expanded licen
 
 ### About with packaged update and licenses — 360 × 516 root
 
-The existing synthetic ReadyToInstall controller is combined with expanded licenses in the real About dialog; no download or installation occurs. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-about-ready-licenses-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+The existing synthetic ReadyToInstall controller is combined with expanded licenses in the real About dialog; no download or installation occurs. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.
 
 **Enter:** More actions > About fesTerm; expand licenses or inspect the captioned synthetic updater state<br>
 **Exit:** Close/Escape returns to the prior owner; no update download, installation or restart is executed.<br>
@@ -4980,7 +5021,7 @@ The existing synthetic ReadyToInstall controller is combined with expanded licen
 
 ### About with packaged update and licenses — 360 × 240 root
 
-Actual application content after its state was verified at 752 × 516 and the root resized to 360 × 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-about-ready-licenses-short. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+Actual application content after its state was verified at 752 × 516 and the root resized to 360 × 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed.
 
 **Enter:** More actions > About fesTerm; expand licenses or inspect the captioned synthetic updater state<br>
 **Exit:** Close/Escape returns to the prior owner; no update download, installation or restart is executed.<br>
@@ -4990,7 +5031,7 @@ Actual application content after its state was verified at 752 × 516 and the ro
 
 ### Final dirty-document close — 752 × 516 root
 
-An actual edit and final-view close request preserve the document origin, Save default, Discard changes and Cancel. The source remains unchanged. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-dirty-document-close-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+An actual edit and final-view close request preserve the document origin, Save default, Discard changes and Cancel. The source remains unchanged. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.
 
 **Enter:** Open File > synthetic text/Markdown file > Edit/Preview/Split; perform the captioned Find/options/save/conflict/close trigger<br>
 **Exit:** Close Find/options with Escape; resolve conflicts explicitly. Final dirty close offers Save, Discard changes or Cancel.<br>
@@ -5000,7 +5041,7 @@ An actual edit and final-view close request preserve the document origin, Save d
 
 ### Final dirty-document close — 360 × 516 root
 
-An actual edit and final-view close request preserve the document origin, Save default, Discard changes and Cancel. The source remains unchanged. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-dirty-document-close-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+An actual edit and final-view close request preserve the document origin, Save default, Discard changes and Cancel. The source remains unchanged. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.
 
 **Enter:** Open File > synthetic text/Markdown file > Edit/Preview/Split; perform the captioned Find/options/save/conflict/close trigger<br>
 **Exit:** Close Find/options with Escape; resolve conflicts explicitly. Final dirty close offers Save, Discard changes or Cancel.<br>
@@ -5010,7 +5051,7 @@ An actual edit and final-view close request preserve the document origin, Save d
 
 ### Final dirty-document close — 360 × 240 root
 
-Actual application content after its state was verified at 752 × 516 and the root resized to 360 × 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-dirty-document-close-short. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+Actual application content after its state was verified at 752 × 516 and the root resized to 360 × 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed.
 
 **Enter:** Open File > synthetic text/Markdown file > Edit/Preview/Split; perform the captioned Find/options/save/conflict/close trigger<br>
 **Exit:** Close Find/options with Escape; resolve conflicts explicitly. Final dirty close offers Save, Discard changes or Cancel.<br>
@@ -5020,7 +5061,7 @@ Actual application content after its state was verified at 752 × 516 and the ro
 
 ### Expanded overflow over a live synthetic session — 752 × 516 root
 
-Actual More actions exposes the applicable palette and inspector controls, including narrow-width collapse. Menu action bounds and row heights are recorded without inventing a menu budget. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-expanded-overflow-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+Actual More actions exposes the applicable palette and inspector controls, including narrow-width collapse. Menu action bounds and row heights are recorded without inventing a menu budget. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.
 
 **Enter:** Upper window chrome > More actions or right-click the captioned session chip<br>
 **Exit:** Escape/outside click dismisses menu; no chip close/move is dispatched during capture.<br>
@@ -5030,7 +5071,7 @@ Actual More actions exposes the applicable palette and inspector controls, inclu
 
 ### Expanded overflow over a live synthetic session — 360 × 516 root
 
-Actual More actions exposes the applicable palette and inspector controls, including narrow-width collapse. Menu action bounds and row heights are recorded without inventing a menu budget. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-expanded-overflow-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+Actual More actions exposes the applicable palette and inspector controls, including narrow-width collapse. Menu action bounds and row heights are recorded without inventing a menu budget. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.
 
 **Enter:** Upper window chrome > More actions or right-click the captioned session chip<br>
 **Exit:** Escape/outside click dismisses menu; no chip close/move is dispatched during capture.<br>
@@ -5040,7 +5081,7 @@ Actual More actions exposes the applicable palette and inspector controls, inclu
 
 ### Live close with long target identity — 752 × 516 root
 
-A real rename and generation-targeted close request preserve the long synthetic session identity and Cancel default. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-live-close-long-identity-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+A real rename and generation-targeted close request preserve the long synthetic session identity and Cancel default. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.
 
 **Enter:** Perform the captioned close/quit/update/paste/file-drop/reset/native takeover/termination action<br>
 **Exit:** Cancel preserves the exact target and live sessions; destructive or input-producing actions require explicit confirmation and are never activated by capture.<br>
@@ -5050,7 +5091,7 @@ A real rename and generation-targeted close request preserve the long synthetic 
 
 ### Live close with long target identity — 360 × 516 root
 
-A real rename and generation-targeted close request preserve the long synthetic session identity and Cancel default. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-live-close-long-identity-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+A real rename and generation-targeted close request preserve the long synthetic session identity and Cancel default. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.
 
 **Enter:** Perform the captioned close/quit/update/paste/file-drop/reset/native takeover/termination action<br>
 **Exit:** Cancel preserves the exact target and live sessions; destructive or input-producing actions require explicit confirmation and are never activated by capture.<br>
@@ -5060,7 +5101,7 @@ A real rename and generation-targeted close request preserve the long synthetic 
 
 ### Open File missing deep directory — 752 × 516 root
 
-A missing owned path produces the actual directory-task error before resizing; no loading fallback is substituted. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-error-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+A missing owned path produces the actual directory-task error before resizing; no loading fallback is substituted. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.
 
 **Enter:** More actions > Open File; browse the synthetic ready/error directory described in the caption<br>
 **Exit:** Cancel/Escape preserves the previous surface; select a file only deliberately.<br>
@@ -5070,7 +5111,7 @@ A missing owned path produces the actual directory-task error before resizing; n
 
 ### Open File missing deep directory — 360 × 516 root
 
-A missing owned path produces the actual directory-task error before resizing; no loading fallback is substituted. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-error-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+A missing owned path produces the actual directory-task error before resizing; no loading fallback is substituted. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.
 
 **Enter:** More actions > Open File; browse the synthetic ready/error directory described in the caption<br>
 **Exit:** Cancel/Escape preserves the previous surface; select a file only deliberately.<br>
@@ -5080,7 +5121,7 @@ A missing owned path produces the actual directory-task error before resizing; n
 
 ### Open File in a deep owned directory — 752 × 516 root
 
-Twelve owned files are loaded by the actual directory task; the ready listing is asserted before resizing. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-ready-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+Twelve owned files are loaded by the actual directory task; the ready listing is asserted before resizing. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.
 
 **Enter:** More actions > Open File; browse the synthetic ready/error directory described in the caption<br>
 **Exit:** Cancel/Escape preserves the previous surface; select a file only deliberately.<br>
@@ -5090,7 +5131,7 @@ Twelve owned files are loaded by the actual directory task; the ready listing is
 
 ### Open File in a deep owned directory — 360 × 516 root
 
-Twelve owned files are loaded by the actual directory task; the ready listing is asserted before resizing. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-ready-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+Twelve owned files are loaded by the actual directory task; the ready listing is asserted before resizing. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.
 
 **Enter:** More actions > Open File; browse the synthetic ready/error directory described in the caption<br>
 **Exit:** Cancel/Escape preserves the previous surface; select a file only deliberately.<br>
@@ -5100,7 +5141,7 @@ Twelve owned files are loaded by the actual directory task; the ready listing is
 
 ### Open File in a deep owned directory — 360 × 240 root
 
-Actual application content after its state was verified at 752 × 516 and the root resized to 360 × 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-open-file-deep-ready-short. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+Actual application content after its state was verified at 752 × 516 and the root resized to 360 × 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed.
 
 **Enter:** More actions > Open File; browse the synthetic ready/error directory described in the caption<br>
 **Exit:** Cancel/Escape preserves the previous surface; select a file only deliberately.<br>
@@ -5110,7 +5151,7 @@ Actual application content after its state was verified at 752 × 516 and the ro
 
 ### Filtered palette with long identity and secondary path — 752 × 516 root
 
-An actual session rename, synthetic terminal-title protocol metadata and real palette filtering expose the full accessible identity, long secondary path and configured quick-tab shortcut. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-palette-long-identity-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+An actual session rename, synthetic terminal-title protocol metadata and real palette filtering expose the full accessible identity, long secondary path and configured quick-tab shortcut. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.
 
 **Enter:** More actions > Command palette or configured shortcut; filter/select category as captioned<br>
 **Exit:** Escape dismisses category popup first, then palette, restoring the exact prior viable focus owner.<br>
@@ -5120,7 +5161,7 @@ An actual session rename, synthetic terminal-title protocol metadata and real pa
 
 ### Filtered palette with long identity and secondary path — 360 × 516 root
 
-An actual session rename, synthetic terminal-title protocol metadata and real palette filtering expose the full accessible identity, long secondary path and configured quick-tab shortcut. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-palette-long-identity-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+An actual session rename, synthetic terminal-title protocol metadata and real palette filtering expose the full accessible identity, long secondary path and configured quick-tab shortcut. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.
 
 **Enter:** More actions > Command palette or configured shortcut; filter/select category as captioned<br>
 **Exit:** Escape dismisses category popup first, then palette, restoring the exact prior viable focus owner.<br>
@@ -5130,7 +5171,7 @@ An actual session rename, synthetic terminal-title protocol metadata and real pa
 
 ### Maximum bounded paste preview — 752 × 516 root
 
-The actual paste-policy preview reaches eight lines and 800 characters, with an omission notice and Cancel default. No clipboard is read and no bytes are delivered. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-paste-max-preview-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+The actual paste-policy preview reaches eight lines and 800 characters, with an omission notice and Cancel default. No clipboard is read and no bytes are delivered. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.
 
 **Enter:** Perform the captioned close/quit/update/paste/file-drop/reset/native takeover/termination action<br>
 **Exit:** Cancel preserves the exact target and live sessions; destructive or input-producing actions require explicit confirmation and are never activated by capture.<br>
@@ -5140,7 +5181,7 @@ The actual paste-policy preview reaches eight lines and 800 characters, with an 
 
 ### Maximum bounded paste preview — 360 × 516 root
 
-The actual paste-policy preview reaches eight lines and 800 characters, with an omission notice and Cancel default. No clipboard is read and no bytes are delivered. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-paste-max-preview-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+The actual paste-policy preview reaches eight lines and 800 characters, with an omission notice and Cancel default. No clipboard is read and no bytes are delivered. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.
 
 **Enter:** Perform the captioned close/quit/update/paste/file-drop/reset/native takeover/termination action<br>
 **Exit:** Cancel preserves the exact target and live sessions; destructive or input-producing actions require explicit confirmation and are never activated by capture.<br>
@@ -5150,7 +5191,7 @@ The actual paste-policy preview reaches eight lines and 800 characters, with an 
 
 ### Maximum bounded paste preview — 360 × 240 root
 
-Actual application content after its state was verified at 752 × 516 and the root resized to 360 × 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-paste-max-preview-short. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+Actual application content after its state was verified at 752 × 516 and the root resized to 360 × 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed.
 
 **Enter:** Perform the captioned close/quit/update/paste/file-drop/reset/native takeover/termination action<br>
 **Exit:** Cancel preserves the exact target and live sessions; destructive or input-producing actions require explicit confirmation and are never activated by capture.<br>
@@ -5160,7 +5201,7 @@ Actual application content after its state was verified at 752 × 516 and the ro
 
 ### Save As existing NOTES.md — 752 × 516 root
 
-The actual task loads an owned deep destination containing NOTES.md, producing the overwrite notice beside the disabled remote destination. Save is never pressed. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-save-as-notes-overwrite-baseline. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+The actual task loads an owned deep destination containing NOTES.md, producing the overwrite notice beside the disabled remote destination. Save is never pressed. Gallery-only geometry evidence, not a timing or native acceptance result. Physical fixture paths, where present, belong to this checkout and require publication review.
 
 **Enter:** Editor > Save As; select the captioned synthetic destination directory/name<br>
 **Exit:** Cancel/Escape leaves the document intact. Existing targets require explicit confirmation; capture never presses Save.<br>
@@ -5170,7 +5211,7 @@ The actual task loads an owned deep destination containing NOTES.md, producing t
 
 ### Save As existing NOTES.md — 360 × 516 root
 
-The actual task loads an owned deep destination containing NOTES.md, producing the overwrite notice beside the disabled remote destination. Save is never pressed. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-save-as-notes-overwrite-narrow. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+The actual task loads an owned deep destination containing NOTES.md, producing the overwrite notice beside the disabled remote destination. Save is never pressed. The same fixture at a narrow root; clipping or inaccessible actions are recorded, not treated as a pass. Owned physical checkout paths require publication review.
 
 **Enter:** Editor > Save As; select the captioned synthetic destination directory/name<br>
 **Exit:** Cancel/Escape leaves the document intact. Existing targets require explicit confirmation; capture never presses Save.<br>
@@ -5180,7 +5221,7 @@ The actual task loads an owned deep destination containing NOTES.md, producing t
 
 ### Save As existing NOTES.md — 360 × 240 root
 
-Actual application content after its state was verified at 752 × 516 and the root resized to 360 × 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed. Actual physical scene directory: /Volumes/Storage/src/fesTerm-settings-ia/target/ui-gallery-fixtures/surface-batch/style-save-as-notes-overwrite-short. This is real I/O identity, not anonymized or synthetic display metadata; only explicitly matched owned runs qualify that input identity.
+Actual application content after its state was verified at 752 × 516 and the root resized to 360 × 240. This exposes disclosure scrolling and action reachability; the manifest records missing/off-root controls rather than certifying them. Owned physical checkout paths require publication review. No timing or native acceptance is claimed.
 
 **Enter:** Editor > Save As; select the captioned synthetic destination directory/name<br>
 **Exit:** Cancel/Escape leaves the document intact. Existing targets require explicit confirmation; capture never presses Save.<br>
