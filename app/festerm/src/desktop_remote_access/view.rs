@@ -12,16 +12,14 @@ pub(crate) fn show(
 ) -> Option<Action> {
     ui.spacing_mut().interact_size.y = ui.spacing().interact_size.y.max(24.0);
     let mut action = None;
-    // Presentation only: reveal each newly opened Enable/Update review once.
+    // Presentation only: reveal each newly opened installation review once.
     // One fixed entry is not consent or operation state; closing clears it.
     let identity = match (&view.scope, view.review) {
         (Scope::Absent, Some(Operation::Enable)) => Some((Operation::Enable, None)),
-        (Scope::Present(snapshot), Some(operation @ (Operation::Enable | Operation::Update))) => {
-            Some((
-                operation,
-                Some((snapshot.installation.clone(), snapshot.epoch)),
-            ))
-        }
+        (Scope::Present(snapshot), Some(operation)) => Some((
+            operation,
+            Some((snapshot.installation.clone(), snapshot.epoch)),
+        )),
         (_, Some(Operation::RecoverProfileMetadata)) => Some((
             Operation::RecoverProfileMetadata,
             Some(("profile-metadata".into(), view.metadata_review_generation)),
@@ -51,9 +49,23 @@ pub(crate) fn show(
         action = Some(Action::RequestAccess(requested));
     }
     settings_note(ui, &view.draft.friendly_name);
+    ui.add_enabled_ui(
+        !view.busy && view.review.is_none() && view.repair_status != Some(RepairStatus::Restarting),
+        |ui| {
+            if action_button(ui, ActionButtonRole::Accent, "Diagnose & repair").clicked() {
+                action = Some(Action::DiagnoseAndRepair);
+            }
+        },
+    );
+    if let Some(status) = view.repair_status {
+        ui.label(status.label());
+    }
     if let Some(failure) = view.failure {
         ui.colored_label(theme::STATUS_ERROR, failure.notice());
-        if !view.busy && action_button(ui, ActionButtonRole::Secondary, "Try again").clicked() {
+        if view.repair_status.is_none()
+            && !view.busy
+            && action_button(ui, ActionButtonRole::Secondary, "Try again").clicked()
+        {
             action = Some(Action::RetryAutomatic);
         }
     } else if view.cancelling {
@@ -61,13 +73,20 @@ pub(crate) fn show(
     } else if view.busy {
         ui.horizontal(|ui| {
             ui.spinner();
-            ui.label(if requested {
-                "Setting up remote access…"
-            } else {
-                "Turning off remote access…"
-            });
+            ui.label(
+                if matches!(
+                    view.repair_status,
+                    Some(RepairStatus::Checking | RepairStatus::Restarting)
+                ) {
+                    "Running repair checks…"
+                } else if requested {
+                    "Setting up remote access…"
+                } else {
+                    "Turning off remote access…"
+                },
+            );
         });
-    } else if requested {
+    } else if requested && view.repair_status.is_none() {
         ui.label(
             if view.accounts.is_empty() && view.bound_account().is_none() {
                 "Sign in to finish enabling access"
@@ -77,7 +96,7 @@ pub(crate) fn show(
                 "Setting up remote access…"
             },
         );
-    } else {
+    } else if !requested && matches!(view.repair_status, None | Some(RepairStatus::Off)) {
         settings_note(
             ui,
             "Turn on to make chosen sessions available to your GitHub account.",
@@ -509,7 +528,8 @@ pub(crate) fn show(
                 let (title, confirm_label) = if operation == Operation::RecoverProfileMetadata && matches!(view.metadata_recovery, MetadataRecoveryState::Pending(_)) {
                     ("Resume profile recovery?", "Resume recovery")
                 } else { confirmation_labels(operation, &draft) };
-                ui.strong(title);
+                if matches!(operation, Operation::ApplyAccess(_)) { ui.heading(title); }
+                else { ui.strong(title); }
                 if operation == Operation::Reconcile {
                     settings_note(ui, "Recovery can retire an unsupported request only after verifying that its cloud host is absent. Review Enable again afterward.");
                 }
@@ -529,7 +549,11 @@ pub(crate) fn show(
                         ui.label("Remote access will stay off. Choose On separately when you are ready.");
                         settings_note(ui, "This does not start, stop or replace any session.");
                     }
-                    Operation::Enable => {
+                    Operation::Enable | Operation::ApplyAccess(true) => {
+                        if operation == Operation::ApplyAccess(true) {
+                            ui.label("Temporarily turn access off, update signed components if needed, and restore access with the permissions below. Existing shells and host identity stay unchanged.");
+                            repair_review_summary(ui, view, &draft, true);
+                        }
                         ui.label(format!("Host: {}", draft.friendly_name));
                         let account = view.accounts.iter()
                             .find(|account| account.account_id.to_string() == draft.account)
@@ -570,17 +594,28 @@ pub(crate) fn show(
                         } else {
                             "Start automatically at sign-in: Off"
                         });
+                        if operation != Operation::ApplyAccess(true) || draft.manual_bundle {
                         ui.label(if draft.manual_bundle {
                             "Use the signed host component selected in Advanced."
                         } else {
                             "Set up fesTerm's signed host component for your user on this computer."
                         });
-                        ui.label("You may be asked to sign in. Setup can create a Dev Tunnel. No shell sessions are created or shared by enabling access.");
+                        }
+                        ui.label(if operation == Operation::ApplyAccess(true) {
+                            "You may need to sign in again. Repair does not create or share shells."
+                        } else {
+                            "You may be asked to sign in. Setup can create a Dev Tunnel. No shell sessions are created or shared by enabling access."
+                        });
                         match draft.ordinary_access {
                             OrdinaryAccess::ProviderOwner => {
+                                if operation == Operation::ApplyAccess(true) {
+                                    ui.label("Clients signed in to this host's GitHub account may open shared sessions without device pairing.");
+                                    ui.label("Shared shells retain this computer's user privileges. A valid tunnel credential grants this access; creation requires the separate permission above.");
+                                } else {
                                 ui.label("Enable and start listening now. Starting automatically at OS sign-in remains a separate preference.");
                                 ui.label("Allow clients signed in to this host's GitHub account to list and open shared sessions without device pairing.");
                                 ui.label("A shared shell runs as your user on this computer and has that user's file and command permissions. Anyone holding a valid tunnel connection credential can obtain this access. New shells require the separate creation setting.");
+                                }
                             }
                             OrdinaryAccess::OwnerOnly => {
                                 ui.label("Account-based connections are disabled. Only separately paired owner devices can connect.");
@@ -594,6 +629,10 @@ pub(crate) fn show(
                     Operation::ApproveOwner => {
                         ui.label("Approve this exact public key/fingerprint and selected permissions? Native vault errors never select file storage.");
                         settings_note(ui, "Cancelling in-flight permission work fences this host; persistent shells remain untouched.");
+                    }
+                    Operation::ApplyAccess(false) => {
+                        ui.label("Turn access off and update existing signed components if needed. Access stays off; host identity and existing shells are preserved. Edited permissions are not applied.");
+                        repair_review_summary(ui, view, &draft, false);
                     }
                     Operation::Update => {
                         let from = view.release.as_ref().map(|release| release.from_version()).unwrap_or("unavailable");
@@ -634,7 +673,7 @@ pub(crate) fn show(
                 footer.response
             });
             if reveal_review {
-                if operation == Operation::Enable {
+                if matches!(operation, Operation::Enable | Operation::ApplyAccess(true)) {
                     // Enable's consent summary can exceed the viewport. Reveal
                     // its explicit actions rather than centering a too-tall group.
                     review.inner.scroll_to_me(Some(egui::Align::Center));
@@ -652,7 +691,9 @@ pub(crate) fn show(
     if draft != view.draft {
         action = Some(Action::Edit(draft));
     }
-    if view.busy && action_button(ui, ActionButtonRole::Secondary, "Cancel operation").clicked() {
+    if (view.busy || view.repair_status == Some(RepairStatus::Restarting))
+        && action_button(ui, ActionButtonRole::Secondary, "Cancel operation").clicked()
+    {
         action = Some(Action::Cancel);
     }
     if view.cancelling {
@@ -846,6 +887,66 @@ fn cleanup(ui: &mut egui::Ui, view: &View) {
     }
 }
 
+fn repair_review_summary(ui: &mut egui::Ui, view: &View, draft: &Draft, desired: bool) {
+    if let Some(release) = &view.release {
+        ui.label(format!("Recorded host version: {}", release.from_version()));
+    }
+    ui.label(format!(
+        "Target host version: {}",
+        festerm_host_setup::VERSION
+    ));
+    let mut changed = Vec::new();
+    if desired {
+        match draft.settings() {
+            Ok(settings) => {
+                if let Scope::Present(snapshot) = &view.scope {
+                    let current = &snapshot.settings;
+                    for (name, differs) in [
+                        ("host name", current.friendly_name != settings.friendly_name),
+                        (
+                            "shell creation",
+                            current.allow_creation != settings.allow_creation,
+                        ),
+                        (
+                            "session termination",
+                            current.allow_session_termination != settings.allow_session_termination,
+                        ),
+                        (
+                            "connection access",
+                            current.ordinary_access != settings.ordinary_access,
+                        ),
+                        ("file access", current.filesystem != settings.filesystem),
+                        ("sign-in startup", current.startup != settings.startup),
+                    ] {
+                        if differs {
+                            changed.push(name);
+                        }
+                    }
+                }
+            }
+            Err(failure) => {
+                ui.colored_label(
+                    theme::STATUS_ERROR,
+                    format!("Invalid host settings: {failure}"),
+                );
+                return;
+            }
+        }
+    }
+    ui.label(if view.release.as_ref().is_some_and(|release| release.update_available(festerm_host_setup::VERSION)) {
+        "Reason: Recorded components are older than this app."
+    } else if !desired && matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Provisioned) {
+        "Reason: Finish turning remote access off."
+    } else if !changed.is_empty() {
+        "Reason: Requested settings differ from the protected host settings."
+    } else {
+        "Reason: An unfinished maintenance request needs confirmation."
+    });
+    if !changed.is_empty() {
+        ui.label(format!("Requested changes: {}", changed.join(", ")));
+    }
+}
+
 fn field(ui: &mut egui::Ui, label: &str, value: &mut String) {
     ui.label(label);
     ui.add(egui::TextEdit::singleline(value).char_limit(4096));
@@ -874,7 +975,9 @@ fn confirmation_labels(operation: Operation, draft: &Draft) -> (&'static str, &'
         Operation::Disable => ("Disable remote access?", "Disable access"),
         Operation::Uninstall => ("Remove this host?", "Remove host"),
         Operation::Share(_) => ("Review session sharing?", "Continue"),
-        Operation::ApplyAccess(_) => ("Apply remote access settings?", "Apply settings"),
+        Operation::ApplyAccess(_) | Operation::ApplyReviewedAccess(_) => {
+            ("Apply remote-access repairs?", "Apply repairs")
+        }
         Operation::AbandonMaintenance => ("Keep remote access off?", "Keep access off"),
     }
 }

@@ -98,33 +98,43 @@ fn scoped_action_button(
 ) -> Response {
     let rest = action_button_visuals(role, false);
     let hover = action_button_visuals(role, true);
-    ui.scope(|ui| {
-        let visuals = &mut ui.style_mut().visuals.widgets;
-        for widget in [
-            &mut visuals.inactive,
-            &mut visuals.active,
-            &mut visuals.open,
-        ] {
-            widget.weak_bg_fill = rest.fill;
-            widget.bg_fill = rest.fill;
-            widget.bg_stroke = rest.stroke;
-            widget.fg_stroke = Stroke::new(1.0, rest.foreground);
-        }
-        visuals.hovered.weak_bg_fill = hover.fill;
-        visuals.hovered.bg_fill = hover.fill;
-        visuals.hovered.bg_stroke = hover.stroke;
-        visuals.hovered.fg_stroke = Stroke::new(1.0, hover.foreground);
-        // Disabled buttons are faded by `Ui::disable`'s opacity multiplier, so the
-        // label colour is the same in both states.
-        let text = RichText::new(label).color(rest.foreground);
-        add(
-            ui,
-            egui::Button::new(if monospace { text.monospace() } else { text })
-                .corner_radius(ACTION_BUTTON_CORNER_RADIUS)
-                .min_size(egui::vec2(0.0, 24.0)),
-        )
-    })
-    .inner
+    let response = ui
+        .scope(|ui| {
+            let visuals = &mut ui.style_mut().visuals.widgets;
+            for widget in [
+                &mut visuals.inactive,
+                &mut visuals.active,
+                &mut visuals.open,
+            ] {
+                widget.weak_bg_fill = rest.fill;
+                widget.bg_fill = rest.fill;
+                widget.bg_stroke = rest.stroke;
+                widget.fg_stroke = Stroke::new(1.0, rest.foreground);
+            }
+            visuals.hovered.weak_bg_fill = hover.fill;
+            visuals.hovered.bg_fill = hover.fill;
+            visuals.hovered.bg_stroke = hover.stroke;
+            visuals.hovered.fg_stroke = Stroke::new(1.0, hover.foreground);
+            // Disabled buttons are faded by `Ui::disable`'s opacity multiplier, so the
+            // label colour is the same in both states.
+            let text = RichText::new(label).color(rest.foreground);
+            add(
+                ui,
+                egui::Button::new(if monospace { text.monospace() } else { text })
+                    .corner_radius(ACTION_BUTTON_CORNER_RADIUS)
+                    .min_size(egui::vec2(0.0, 24.0)),
+            )
+        })
+        .inner;
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            response.rect.expand(2.0),
+            ACTION_BUTTON_CORNER_RADIUS + 2.0,
+            Stroke::new(2.0, theme::BORDER_ACTIVE),
+            egui::StrokeKind::Outside,
+        );
+    }
+    response
 }
 
 #[derive(Clone, Copy)]
@@ -198,6 +208,39 @@ pub fn search_field(ui: &mut Ui, field_config: SearchField<'_>, value: &mut Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focused_action_button_paints_an_outline_without_layout_shift() {
+        let context = egui::Context::default();
+        let mut rects = Vec::new();
+        let mut draw = |ui: &mut egui::Ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let response = action_button(ui, ActionButtonRole::Secondary, "Not now");
+                rects.push(response.rect);
+                response.request_focus();
+            });
+        };
+        let mut unfocused = context.run_ui(egui::RawInput::default(), &mut draw);
+        let mut focused = context.run_ui(egui::RawInput::default(), &mut draw);
+        unfocused.textures_delta.clear();
+        focused.textures_delta.clear();
+        let is_outline = |shape: &egui::epaint::ClippedShape| {
+            matches!(&shape.shape, egui::Shape::Rect(shape)
+                if shape.stroke == Stroke::new(2.0, theme::BORDER_ACTIVE)
+                    && shape.stroke_kind == egui::StrokeKind::Outside)
+        };
+        assert!(!unfocused.shapes.iter().any(is_outline));
+        let outline = focused
+            .shapes
+            .iter()
+            .find(|shape| is_outline(shape))
+            .unwrap();
+        let egui::Shape::Rect(outline) = &outline.shape else {
+            unreachable!()
+        };
+        assert_eq!(rects[0], rects[1]);
+        assert_eq!(outline.rect, rects[1].expand(2.0));
+    }
 
     #[test]
     fn modal_size_reserves_the_entire_frame_and_root_gutter() {

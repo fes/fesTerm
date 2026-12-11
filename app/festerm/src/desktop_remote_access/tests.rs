@@ -132,6 +132,91 @@ fn desktop_remote_access_hostname_seed_fits_friendly_name_contract() {
 
 struct Fake<F>(F);
 
+#[test]
+fn guided_repair_is_visible_without_details_and_exposes_reviewed_permissions() {
+    use egui_kittest::{
+        kittest::{NodeT, Queryable},
+        Harness,
+    };
+    for size in [egui::vec2(360.0, 516.0), egui::vec2(1000.0, 1200.0)] {
+        let mut harness = Harness::builder().with_size(size).build_ui_state(
+            |ui, state: &mut (View, Option<Action>)| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if let Some(action) = show(ui, &state.0, &[]) {
+                        state.1 = Some(action);
+                    }
+                });
+            },
+            (
+                View {
+                    scope: Scope::Absent,
+                    ..View::default()
+                },
+                None,
+            ),
+        );
+        harness.run();
+        let repair = harness.get_by_label("Diagnose & repair");
+        let rect = repair.rect();
+        assert!(rect.width() >= 24.0 && rect.height() >= 24.0 && rect.right() <= size.x);
+        assert!(harness.query_by_label("Refresh local status").is_none());
+        repair.click();
+        harness.run();
+        assert!(matches!(harness.state().1, Some(Action::DiagnoseAndRepair)));
+        harness.state_mut().0.repair_status = Some(RepairStatus::Off);
+        harness.run();
+        harness.get_by_label("Turn on to make chosen sessions available to your GitHub account.");
+    }
+    let mut current = provisioned_scope();
+    let Scope::Present(snapshot) = &mut current else {
+        unreachable!()
+    };
+    Arc::make_mut(snapshot).settings = Draft::default().settings().unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1000.0, 1200.0))
+        .build_ui_state(
+            |ui, state: &mut (View, Option<Action>)| {
+                if let Some(action) = show(ui, &state.0, &[]) {
+                    state.1 = Some(action);
+                }
+            },
+            (
+                View {
+                    scope: current,
+                    review: Some(Operation::ApplyAccess(true)),
+                    repair_status: Some(RepairStatus::ReviewRequired),
+                    draft: Draft {
+                        allow_creation: true,
+                        ..Draft::default()
+                    },
+                    ..View::default()
+                },
+                None,
+            ),
+        );
+    harness.run();
+    harness.get_by_label("Create additional shells: On");
+    harness.get_by_label(&format!(
+        "Target host version: {}",
+        festerm_host_setup::VERSION
+    ));
+    harness.get_by_label("Remote file access: Off");
+    assert!(harness
+        .get_by_label("Diagnose & repair")
+        .accesskit_node()
+        .is_disabled());
+    harness.get_by_label("Requested changes: shell creation");
+    harness.get_by_label("Apply repairs").click();
+    harness.run();
+    assert!(matches!(harness.state().1, Some(Action::Confirm)));
+    harness.state_mut().0.review = None;
+    harness.state_mut().0.repair_status = Some(RepairStatus::Restarting);
+    harness.run();
+    harness.get_by_label("Cancel operation").click();
+    harness.run();
+    assert!(matches!(harness.state().1, Some(Action::Cancel)));
+}
+
 impl<F> Backend for Fake<F>
 where
     F: Fn(Request, &CancellationToken) -> Result<Report, Failure> + Send + Sync,

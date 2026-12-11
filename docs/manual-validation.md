@@ -8954,6 +8954,28 @@ prefixes remain inaccessible through both relative and absolute aliases.
 
 ### Automatic host maintenance and live export (ADR 0091)
 
+DT-05 / DT-08 on-demand repair: on an isolated signed installation, press
+**Diagnose & repair** with access off and no installation; verify it stays off
+without a download or native setup. On an approved stopped host, verify a single
+host restart while durable shells retain their identities. Exercise Starting,
+missing history, changed protected scope and Cancel/Off during observation.
+With older components or edited permissions, verify the visible Cancel-default
+review appears without opening Details, names interruption and every grant, and
+does not mutate before Confirm. Verify unknown native effects remain failures
+and exact-operation recovery never substitutes another signed release.
+DT-02 usability: Profiles shows Search/New Profile without a repeated heading;
+its compact Dev Tunnel profiles entry still opens the offline recipe list at
+wide and narrow desktop widths. Controller/structural cases are automated;
+fresh installed native and assistive-technology usability evidence remains
+pending. Headless captures cannot qualify cloud reachability or native vaults.
+Structural tests cover the shared visible keyboard-focus outline, disabled
+Diagnose during consent, changed-setting disclosure and cancellation feedback.
+Native keyboard order, focus return and screen-reader delivery remain pending.
+The independent UI review also measured a pre-existing shared affirmative-button
+contrast shortfall (white on `ACCENT_ACTION`, 3.924:1 versus 4.5:1 for normal
+text). Its visual-system correction remains a separate DT-02 usability follow-up;
+this workflow change does not introduce a local color override.
+
 Start completion component coverage uses
 `desktop_remote_access_start_post_effect_history_contention_resolves_without_replay`
 and `desktop_remote_access_start_completion_retains_absolute_bound_and_strict_failures`.

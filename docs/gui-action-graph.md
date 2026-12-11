@@ -2000,6 +2000,27 @@ readiness states, not success, absence or installed/native qualification.
 | `HOST-05` | Headless package → configured service | Configure/status/acquisition/staging/native qualification; explicit setup → public owner context → host-local approve-owner → run/run-status; service-status/disable/cleanup-local/uninstall/recover-cleanup; authenticated stopped update/update-status | Shared origin/account/exact-owned receipt policy; disabled configuration, zero-shell access-off setup; independent default-No creation/end/temporary, temporary never creates; exact signed bundle/helper and fresh vault policy; initial child startup retries only installation/service-lease WouldBlock within a fixed2s window with fresh full original snapshot/current consent and cancellation, never manager Start or cached permission; watchdog retries installation contention, never cached permission; update strictly newer current release + explicit signed from-version, existing identity/binding, stopped host/runtime, protected old/new native reservation; history/native Running/cloud presence is not Ready; Linux UserSignIn requires current-logon proof | Revoke before exact native stop/runtime-lease release; never-published absence requires full lease/phase/epoch/instance fences and no replacement history, including Committed/Aborted journals; status stays no-observation; corrupt/foreign/uncertain evidence is not absence; update Prepared/Applying retains unknown old/new state, same-intent retry only, no automatic enable/rollback/repair or daemon kill; partial-update cleanup reconciles both resources; unsuccessful cloud CleanupPending/deletion remains separate | P,H,N; core removal fixtures retain explicit fake cloud/account/native contexts, real Services/private lifecycle and a panic-on-manager runner; update cores use typed fake native/network/credentials and synthetic signatures; coupled daemon launches authenticated old cached entry in installation namespace, preserving PID/generation/endpoint, frontend/control and helper path/bytes with negative controls; current-source binary tagged old is not genuine older-release/publisher/native switching or Windows account acceptance; separate client trust/index/chooser, first bootstrap, platform and cloud-deletion gates remain |
 | `HOST-06` | Existing installation → updated/migrated host | Desktop Settings Remote access and startup → automatic exact protected Disable/Update/restore of approved On/Off intent; collapsed Details retains exact manual recovery; authenticated stopped update; owned inventory/preview/reservation; separate owner approval; current-daemon bind/switch/resume/defer/exact release/rollback | Exact signed old/new artifacts; protected source/account/key/claim/namespace/generation, owner/principal/issuer and preview/destination epoch; no grant expansion or frontend acquisition; private maintenance intent checkpoints each exact substep; uncertain in-flight work never infers success or replays; explicit Off remains usable; live stop requires separate default-No exact-generation consent, never setup/sharing/migration consent | Same-operation immutable binding/activation/release intent; revoke before exact release/claims rollback; retain cleanup/revocation evidence and legacy use; old helpers defer without restart/create; manual provider review does not complete removal | P: stopped-update, authenticity/publication, receipt-bound guidance, reservation/authentication/recovery fixtures; controlled current-source live binding/frontend/PTY is separate from genuine cross-version/installed Windows/macOS/Linux switching, cloud/vault/GUI acceptance |
 
+For `PROF-01` / `HOST-02`, desktop Profiles omits the repeated heading/subtitle.
+Search and New Profile introduce the table, with the compact Dev Tunnel profiles
+route below them. The distinct offline host/session recipe list remains reachable;
+the entry does not connect or change saved metadata.
+
+`HOST-04` / `HOST-06` additionally expose **Diagnose & repair** outside Details.
+One explicit request captures the protected host and current access choice,
+refreshes on the admitted worker, and automatically restarts only an unchanged
+approved stopped/failed host with the current recorded release and unchanged
+policy. Starting receives at most twelve further observations, not another Start.
+Off with absent/disabled/removed state remains off without installation. Upgrades,
+permission edits and retained maintenance use the visible existing Review/Confirm
+path; uncertain effects require exact-operation recovery or a finite refusal.
+Scope changes, cancellation and Off retire the continuation; no permission,
+vault, identity or durable-shell reset is introduced. Reported Listening is
+historical local evidence, not endpoint acceptance.
+Reviewed repair refuses a retained policy that differs from the displayed
+approval before any native effect or journal rewrite. Normal startup maintenance
+retains its existing original-policy behavior. A successful Start with stale
+terminal history enters finite observation instead of another Start.
+
 HOST-04/06 reviewed friendly-name changes use the existing automatic settings
 sequence. Stopped setup completion updates only the same authenticated
 registration's display name and reviewed policy; native definition, startup,

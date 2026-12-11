@@ -2012,6 +2012,11 @@ and confirmation controls for individual actions.
 On the mobile Profiles screen, **Dev Tunnel hosts…** stays immediately above the bottom tab
 bar, outside the scrollable saved-profile list and within the safe area, using
 the same horizontal padding as the list.
+Desktop Profiles starts with Search and New Profile, without repeating the tab's
+title or explaining ordinary launch definitions. A compact **Dev Tunnel
+profiles** entry below that toolbar opens the distinct offline host/session
+recipe list; it is not another connection action. Keep the toolbar's right edge
+aligned with the table's reserved scrollbar lane.
 Desktop's New Session → Dev Tunnel entry already shows this split workspace:
 account and hosts on the left, sign-in/loading/empty/error guidance on the right
 until a host is selected. Back returns to New Session; the legacy single-session
@@ -4360,6 +4365,39 @@ only when multiple eligible accounts remain. Required sign-in stays foreground.
 Normal setup, signed component update, enable/disable and endpoint observation
 run automatically on one bounded worker. A configured phase alone is never
 shown as a listening endpoint.
+
+**Diagnose & repair** is a prominent action outside Details. It observes the
+existing protected host and preserves the current On/Off choice. An absent,
+disabled or removed host with access off is a normal state, not a repair
+failure; diagnosis does not install or enable it. An unchanged approved host
+with a current signed release and a reported Stopped/Failed state may restart
+automatically through the existing Start worker. A Starting report receives
+only the bounded readiness observations, never another Start. Missing history
+does not authorize a restart or prove readiness.
+
+Upgrades, edited permissions, retained maintenance, and exact-operation recovery
+pause at the existing visible, Cancel-default confirmation outside Details.
+The repair confirmation names temporary access interruption, the signed app
+version, all requested permissions and the preserved host/shell identity.
+Unknown native effects, changed protected scope and permission/storage errors
+remain failures; diagnosis never resets permissions or native storage. Cancel
+and explicit Off stop every remaining repair step. Reported Listening is not
+proof that a remote endpoint is reachable.
+Reviewed maintenance refuses before mutation if a retained original policy
+differs from the displayed permissions; it never silently substitutes broader
+permissions. Normal startup maintenance still restores its original approved
+policy, without treating permission drafts as new consent.
+Explicit Apply settings, repair confirmation and their failure retries pin the
+submitted settings and use the same displayed-policy fence, including when they
+must first refresh an unknown scope. Ordinary desired-state retries preserve
+their original maintenance behavior.
+The confirmation shows the recorded and target component versions, the reason
+for review, and the names of changed settings. Its interruption notice uses body
+text and its heading is distinct from the permission list. Diagnose is disabled
+while a confirmation is open; Not now leaves a Cancelled status instead of
+silently erasing the repair outcome. Guided status replaces the generic enabled
+line. Shared action buttons draw a two-point external keyboard-focus outline
+with the existing active-border token, without changing their hit rectangles.
 
 On an app update, an existing host is maintained while preserving its protected
 On/Off choice, identity, account, policies, shared catalog and durable shells.

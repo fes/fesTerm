@@ -17,6 +17,508 @@ where
 }
 
 #[test]
+fn guided_repair_preserves_off_and_never_installs_an_absent_host() {
+    for observed in [false, true] {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let recorded = calls.clone();
+        let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+            recorded.lock().unwrap().push(request.operation);
+            Ok(Report {
+                scope: Scope::Absent,
+                ..Report::default()
+            })
+        })));
+        if observed {
+            controller.view.scope = Scope::Absent;
+        }
+        let context = egui::Context::default();
+        controller.action(Action::DiagnoseAndRepair, &context);
+        drain(&mut controller, &context);
+        assert_eq!(*calls.lock().unwrap(), [Operation::Refresh]);
+        assert_eq!(controller.view.repair_status, Some(RepairStatus::Off));
+        assert_eq!(controller.view.access_status(), Some(false));
+        assert!(controller.view.review.is_none());
+    }
+}
+
+#[test]
+fn guided_repair_restarts_only_an_unchanged_approved_stopped_host() {
+    for previously_observed in [false, true] {
+        let scope = provisioned_scope();
+        let original = scope.clone();
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let recorded = calls.clone();
+        let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+            recorded.lock().unwrap().push(request.operation);
+            if request.operation == Operation::Start {
+                assert_eq!(request.expected, original);
+                let Scope::Present(snapshot) = &original else {
+                    unreachable!()
+                };
+                assert_eq!(request.draft.settings().unwrap(), snapshot.settings);
+            }
+            Ok(Report {
+                scope: original.clone(),
+                release: Some(festerm_host_setup::services::ReleaseMetadata {
+                    recorded_version: festerm_host_setup::VERSION.into(),
+                    replacement: None,
+                }),
+                last_run: Some(if request.operation == Operation::Start {
+                    festerm_host_setup::controller::RunState::Listening
+                } else {
+                    festerm_host_setup::controller::RunState::Stopped
+                }),
+                ..Report::default()
+            })
+        })));
+        controller.view.access_requested = Some(true);
+        if previously_observed {
+            controller.view.scope = scope;
+        }
+        let context = egui::Context::default();
+        controller.action(Action::DiagnoseAndRepair, &context);
+        drain(&mut controller, &context);
+        assert_eq!(
+            *calls.lock().unwrap(),
+            if previously_observed {
+                vec![Operation::Refresh, Operation::Start]
+            } else {
+                vec![Operation::Refresh]
+            }
+        );
+        assert_eq!(
+            controller.view.review,
+            (!previously_observed).then_some(Operation::Start)
+        );
+        assert_eq!(
+            controller.view.repair_status,
+            Some(if previously_observed {
+                RepairStatus::Ready
+            } else {
+                RepairStatus::ReviewRequired
+            })
+        );
+    }
+}
+
+#[test]
+fn guided_repair_requires_confirmation_for_upgrades_and_permission_edits() {
+    for (desired, older, edited) in [
+        (false, true, false),
+        (true, true, false),
+        (true, false, true),
+    ] {
+        let scope = provisioned_scope();
+        let original = scope.clone();
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let recorded = calls.clone();
+        let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+            recorded.lock().unwrap().push(request.operation);
+            Ok(Report {
+                scope: original.clone(),
+                release: Some(festerm_host_setup::services::ReleaseMetadata {
+                    recorded_version: if older {
+                        "0.0.1"
+                    } else {
+                        festerm_host_setup::VERSION
+                    }
+                    .into(),
+                    replacement: None,
+                }),
+                last_run: Some(festerm_host_setup::controller::RunState::Stopped),
+                ..Report::default()
+            })
+        })));
+        controller.view.scope = scope;
+        controller.view.access_requested = Some(desired);
+        if edited {
+            controller.view.draft.allow_creation = !controller.view.draft.allow_creation;
+            controller.view.draft.account = "42".into();
+            controller.draft_edited = true;
+        }
+        let context = egui::Context::default();
+        controller.action(Action::DiagnoseAndRepair, &context);
+        drain(&mut controller, &context);
+        assert_eq!(*calls.lock().unwrap(), [Operation::Refresh]);
+        assert_eq!(
+            controller.view.review,
+            Some(Operation::ApplyAccess(desired))
+        );
+        assert_eq!(
+            controller.view.repair_status,
+            Some(RepairStatus::ReviewRequired)
+        );
+        assert_eq!(controller.view.access_requested, Some(desired));
+        controller.action(Action::Dismiss, &context);
+        assert_eq!(*calls.lock().unwrap(), [Operation::Refresh]);
+        assert_eq!(controller.view.repair_status, Some(RepairStatus::Cancelled));
+    }
+}
+
+#[test]
+fn guided_repair_refuses_changed_scope_missing_history_and_uncertain_maintenance() {
+    for case in 0..4 {
+        let scope = provisioned_scope();
+        let mut observed = scope.clone();
+        if case == 0 {
+            let Scope::Present(snapshot) = &mut observed else {
+                unreachable!()
+            };
+            Arc::make_mut(snapshot).epoch += 1;
+        }
+        let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+            assert_eq!(request.operation, Operation::Refresh);
+            Ok(Report {
+                scope: observed.clone(),
+                release: Some(festerm_host_setup::services::ReleaseMetadata {
+                    recorded_version: festerm_host_setup::VERSION.into(),
+                    replacement: None,
+                }),
+                last_run: (case != 1).then_some(festerm_host_setup::controller::RunState::Stopped),
+                failure: (case == 2).then_some(Failure::Reconciliation),
+                automatic_desired: (case == 3).then_some(true),
+                ..Report::default()
+            })
+        })));
+        controller.view.scope = scope;
+        let context = egui::Context::default();
+        controller.action(Action::DiagnoseAndRepair, &context);
+        drain(&mut controller, &context);
+        if case == 3 {
+            assert_eq!(controller.view.review, Some(Operation::ApplyAccess(true)));
+            assert_eq!(
+                controller.view.repair_status,
+                Some(RepairStatus::ReviewRequired)
+            );
+        } else {
+            assert_eq!(controller.view.repair_status, Some(RepairStatus::Blocked));
+            assert_eq!(
+                controller.view.failure,
+                Some(match case {
+                    0 => Failure::ScopeChanged,
+                    1 => Failure::NativeObservationUnqualified,
+                    _ => Failure::Reconciliation,
+                })
+            );
+        }
+    }
+}
+
+#[test]
+fn guided_repair_cancelled_observation_never_queues_a_restart() {
+    let scope = provisioned_scope();
+    let original = scope.clone();
+    let (started, start_observed) = mpsc::sync_channel(1);
+    let (release, released) = mpsc::sync_channel(1);
+    let released = Mutex::new(released);
+    let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+        assert_eq!(request.operation, Operation::Refresh);
+        started.send(()).unwrap();
+        released
+            .lock()
+            .unwrap()
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap();
+        Ok(Report {
+            scope: original.clone(),
+            last_run: Some(festerm_host_setup::controller::RunState::Stopped),
+            ..Report::default()
+        })
+    })));
+    controller.view.scope = scope;
+    let context = egui::Context::default();
+    controller.action(Action::DiagnoseAndRepair, &context);
+    start_observed
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
+    controller.action(Action::Cancel, &context);
+    release.send(()).unwrap();
+    drain(&mut controller, &context);
+    assert!(controller.repair_request.is_none());
+    assert_eq!(controller.view.repair_status, Some(RepairStatus::Cancelled));
+    assert_eq!(controller.view.failure, Some(Failure::Cancelled));
+}
+
+#[test]
+fn guided_repair_observes_a_starting_host_without_restarting_it() {
+    for outcome in 0..4 {
+        let scope = provisioned_scope();
+        let original = scope.clone();
+        let calls = Arc::new(AtomicU8::new(0));
+        let recorded = calls.clone();
+        let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+            assert_eq!(request.operation, Operation::Refresh);
+            let count = recorded.fetch_add(1, Ordering::SeqCst);
+            Ok(Report {
+                scope: if outcome == 2 && count > 0 {
+                    let Scope::Present(mut snapshot) = original.clone() else {
+                        unreachable!()
+                    };
+                    Arc::make_mut(&mut snapshot).epoch += 1;
+                    Scope::Present(snapshot)
+                } else {
+                    original.clone()
+                },
+                release: Some(festerm_host_setup::services::ReleaseMetadata {
+                    recorded_version: festerm_host_setup::VERSION.into(),
+                    replacement: None,
+                }),
+                last_run: Some(if count < 2 || outcome != 0 {
+                    festerm_host_setup::controller::RunState::Starting
+                } else {
+                    festerm_host_setup::controller::RunState::Listening
+                }),
+                ..Report::default()
+            })
+        })));
+        controller.view.scope = scope;
+        let context = egui::Context::default();
+        controller.action(Action::DiagnoseAndRepair, &context);
+        drain(&mut controller, &context);
+        if outcome == 3 {
+            assert!(!controller.view.busy);
+            controller.action(Action::Cancel, &context);
+            assert!(controller.readiness_observation.is_none());
+            assert_eq!(controller.view.repair_status, Some(RepairStatus::Cancelled));
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+            continue;
+        }
+        for _ in 0..14 {
+            if let Some((remaining, _)) = controller.readiness_observation {
+                controller.readiness_observation = Some((remaining, std::time::Instant::now()));
+                controller.poll(&context);
+                drain(&mut controller, &context);
+            }
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), [3, 13, 2][outcome]);
+        assert_eq!(
+            controller.view.repair_status,
+            Some(if outcome == 0 {
+                RepairStatus::Ready
+            } else {
+                RepairStatus::Blocked
+            })
+        );
+        assert_eq!(
+            controller.view.failure,
+            match outcome {
+                0 => None,
+                1 => Some(Failure::NativeTimeout),
+                _ => Some(Failure::ScopeChanged),
+            }
+        );
+        assert!(controller.readiness_observation.is_none());
+    }
+}
+
+#[test]
+fn guided_repair_successful_start_rechecks_stale_history_without_replay() {
+    for case in 0..4 {
+        let scope = provisioned_scope();
+        let original = scope.clone();
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let recorded = calls.clone();
+        let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+            let count = {
+                let mut calls = recorded.lock().unwrap();
+                calls.push(request.operation);
+                calls.len()
+            };
+            assert_eq!(
+                request.operation,
+                if count == 2 {
+                    Operation::Start
+                } else {
+                    Operation::Refresh
+                }
+            );
+            Ok(Report {
+                scope: original.clone(),
+                release: Some(festerm_host_setup::services::ReleaseMetadata {
+                    recorded_version: festerm_host_setup::VERSION.into(),
+                    replacement: None,
+                }),
+                last_run: if count == 2 && case == 2 {
+                    None
+                } else {
+                    Some(if count == 3 && case != 3 {
+                        festerm_host_setup::controller::RunState::Listening
+                    } else if count == 2 && case == 1 {
+                        festerm_host_setup::controller::RunState::Failed
+                    } else {
+                        festerm_host_setup::controller::RunState::Stopped
+                    })
+                },
+                ..Report::default()
+            })
+        })));
+        controller.view.scope = scope;
+        let context = egui::Context::default();
+        controller.action(Action::DiagnoseAndRepair, &context);
+        drain(&mut controller, &context);
+        let (remaining, _) = controller
+            .readiness_observation
+            .expect("successful Start must finish or observe");
+        controller.readiness_observation = Some((remaining, std::time::Instant::now()));
+        controller.poll(&context);
+        drain(&mut controller, &context);
+        assert_eq!(
+            *calls.lock().unwrap(),
+            [Operation::Refresh, Operation::Start, Operation::Refresh]
+        );
+        assert_eq!(
+            controller.view.repair_status,
+            Some(if case == 3 {
+                RepairStatus::Blocked
+            } else {
+                RepairStatus::Ready
+            })
+        );
+        assert!(controller.readiness_observation.is_none());
+    }
+}
+
+#[test]
+fn explicit_settings_and_retry_keep_the_policy_fence_after_refresh() {
+    for known in [false, true] {
+        for (edited, action) in [
+            (false, Action::ApplySettings),
+            (true, Action::ApplySettings),
+            (true, Action::RetryAutomatic),
+        ] {
+            let Scope::Present(mut snapshot) = provisioned_scope() else {
+                unreachable!()
+            };
+            Arc::make_mut(&mut snapshot).phase = Phase::Disabled;
+            Arc::make_mut(&mut snapshot).settings.allow_creation = true;
+            Arc::make_mut(&mut snapshot).settings.filesystem = Draft {
+                files: FileAccessDraft {
+                    enabled: true,
+                    root: std::env::temp_dir(),
+                    ..FileAccessDraft::default()
+                },
+                ..Draft::default()
+            }
+            .settings()
+            .unwrap()
+            .filesystem;
+            let original = Scope::Present(snapshot);
+            let scope = original.clone();
+            let calls = Arc::new(Mutex::new(Vec::new()));
+            let recorded = calls.clone();
+            let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+                recorded.lock().unwrap().push(request.operation);
+                let failure = match request.operation {
+                    Operation::Refresh => None,
+                    Operation::ApplyReviewedAccess(true) => {
+                        assert_eq!(request.expected, original);
+                        assert!(!request.draft.allow_creation);
+                        assert!(!request.draft.files.enabled);
+                        Some(Failure::ScopeChanged)
+                    }
+                    _ => {
+                        panic!("explicit policy application must not resume unreviewed permissions")
+                    }
+                };
+                Ok(Report {
+                    scope: original.clone(),
+                    failure,
+                    ..Report::default()
+                })
+            })));
+            controller.view.access_requested = Some(true);
+            controller.view.draft.account = "42".into();
+            controller.draft_edited = edited;
+            controller.automatic_reviewed = matches!(action, Action::RetryAutomatic);
+            controller.files_edited = controller.automatic_reviewed;
+            if known {
+                controller.view.scope = scope;
+            }
+            let context = egui::Context::default();
+            controller.action(action, &context);
+            drain(&mut controller, &context);
+            assert_eq!(controller.view.failure, Some(Failure::ScopeChanged));
+            assert_eq!(
+                *calls.lock().unwrap(),
+                if known {
+                    vec![Operation::ApplyReviewedAccess(true)]
+                } else {
+                    vec![Operation::Refresh, Operation::ApplyReviewedAccess(true)]
+                }
+            );
+            controller.action(Action::ApplySettings, &context);
+            drain(&mut controller, &context);
+            controller.action(Action::RetryAutomatic, &context);
+            drain(&mut controller, &context);
+            assert!(calls.lock().unwrap().iter().all(|operation| matches!(
+                operation,
+                Operation::Refresh | Operation::ApplyReviewedAccess(true)
+            )));
+        }
+    }
+}
+
+#[test]
+fn guided_repair_off_dominates_a_pending_observation() {
+    let scope = provisioned_scope();
+    let original = scope.clone();
+    let (started, start_observed) = mpsc::sync_channel(1);
+    let (release, released) = mpsc::sync_channel(1);
+    let released = Mutex::new(released);
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let recorded = calls.clone();
+    let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+        let first = {
+            let mut calls = recorded.lock().unwrap();
+            calls.push(request.operation);
+            calls.len() == 1
+        };
+        if first {
+            started.send(()).unwrap();
+            released
+                .lock()
+                .unwrap()
+                .recv_timeout(std::time::Duration::from_secs(3))
+                .unwrap();
+        }
+        let mut scope = original.clone();
+        match request.operation {
+            Operation::Refresh => {}
+            Operation::ApplyAccess(false) => {
+                let Scope::Present(snapshot) = &mut scope else {
+                    unreachable!()
+                };
+                Arc::make_mut(snapshot).phase = Phase::Disabled;
+            }
+            _ => panic!("Off must prevent any Start, Enable or update"),
+        }
+        Ok(Report {
+            scope,
+            ..Report::default()
+        })
+    })));
+    controller.view.scope = scope;
+    let context = egui::Context::default();
+    controller.action(Action::DiagnoseAndRepair, &context);
+    start_observed
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
+    controller.action(Action::RequestAccess(false), &context);
+    release.send(()).unwrap();
+    drain(&mut controller, &context);
+    assert_eq!(
+        *calls.lock().unwrap(),
+        [
+            Operation::Refresh,
+            Operation::Refresh,
+            Operation::ApplyAccess(false)
+        ]
+    );
+    assert_eq!(controller.view.access_status(), Some(false));
+    assert!(controller.repair_request.is_none());
+}
+
+#[test]
 fn automatic_off_dominates_pending_on_failure_and_waits_for_admission_to_drain() {
     for (foreign, observation_failure) in [
         (false, None),
