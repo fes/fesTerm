@@ -1139,6 +1139,87 @@ mod tests {
     use super::*;
 
     #[test]
+    fn window_cursor_follows_consecutive_hover_targets_without_clicking() {
+        for native in [false, true] {
+            let context = egui::Context::default();
+            let window = Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0));
+            let frame = |events: Vec<egui::Event>, show_control: bool| {
+                let mut output = context.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(window),
+                        focused: !events
+                            .iter()
+                            .any(|event| matches!(event, egui::Event::WindowFocused(false))),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        let root = ui.new_child(
+                            UiBuilder::new()
+                                .id_salt("hover-transitions")
+                                .max_rect(window),
+                        );
+                        if !native {
+                            handle_resize_border(&root);
+                        }
+                        if show_control {
+                            root.interact(
+                                Rect::from_min_size(egui::pos2(100.0, 100.0), vec2(80.0, 40.0)),
+                                root.id().with("control"),
+                                Sense::click(),
+                            )
+                            .on_hover_cursor(CursorIcon::PointingHand);
+                        }
+                        root.interact(
+                            Rect::from_min_size(egui::pos2(300.0, 100.0), vec2(80.0, 40.0)),
+                            root.id().with("text"),
+                            Sense::hover(),
+                        )
+                        .on_hover_cursor(CursorIcon::Text);
+                        set_resize_border_cursor(&root, window, native);
+                    },
+                );
+                output.textures_delta.clear();
+                output.platform_output.cursor_icon
+            };
+            frame(Vec::new(), true);
+            for (point, expected) in [
+                (egui::pos2(1.0, 1.0), CursorIcon::ResizeNorthWest),
+                (egui::pos2(600.0, 300.0), CursorIcon::Default),
+                (egui::pos2(120.0, 120.0), CursorIcon::PointingHand),
+                (egui::pos2(320.0, 120.0), CursorIcon::Text),
+                (egui::pos2(799.0, 599.0), CursorIcon::ResizeSouthEast),
+                (egui::pos2(600.0, 300.0), CursorIcon::Default),
+            ] {
+                let output = frame(vec![egui::Event::PointerMoved(point)], true);
+                assert_eq!(output, expected, "native={native}, point={point:?}");
+            }
+            for focused in [false, true] {
+                let output = frame(vec![egui::Event::WindowFocused(focused)], true);
+                assert_eq!(
+                    output,
+                    CursorIcon::Default,
+                    "activation cannot change the desired interior cursor"
+                );
+            }
+            let output = frame(
+                vec![
+                    egui::Event::PointerGone,
+                    egui::Event::PointerMoved(egui::pos2(120.0, 120.0)),
+                ],
+                true,
+            );
+            assert_eq!(output, CursorIcon::PointingHand);
+            let output = frame(Vec::new(), false);
+            assert_eq!(
+                output,
+                CursorIcon::Default,
+                "removed hover target cannot retain its cursor"
+            );
+        }
+    }
+
+    #[test]
     fn window_resize_border_keeps_undecorated_drag_and_native_gesture_ownership_separate() {
         for native in [false, true] {
             let mut harness = Harness::builder()

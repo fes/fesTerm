@@ -3208,7 +3208,8 @@
         "window_resize_cursor_preserves_overlapping_real_close_control_ownership",
         "window_resize_cursor_native_decorations_preserve_interiors_and_small_geometry",
         "window_resize_border_keeps_undecorated_drag_and_native_gesture_ownership_separate",
-        "window_resize_cursor_keeps_owned_edges_over_background_and_disabled_controls"
+        "window_resize_cursor_keeps_owned_edges_over_background_and_disabled_controls",
+        "window_cursor_follows_consecutive_hover_targets_without_clicking"
       ],
       "manual_scenarios": [
         "NP-01",
@@ -3220,6 +3221,7 @@
         "native update apply, fullscreen, native link handoff, and native DPI branches remain capability/platform dependent",
         "scripts/tests/test_run_macos_development.py and opt-in scripts/run-macos-development.py --check cover only development environment/identity and Launcher-only Quit; signed-package and live-session teardown evidence remains required",
         "scripts/tests/test_helper_candidate.py covers source-bound eligibility and exact candidate provenance for normal and helper-only nonpublishing Release dispatches; both retain existing protected signing/authentication gates and native publisher/workflow qualification",
+        "macOS inactive-window/title-bar activation followed by in-window hover, focus loss before deferred cursor refresh, and close-before-refresh remain pending native regression checks; portable hover/focus output tests do not qualify AppKit cursor restoration.",
         "Pinned Windows, native macOS and Linux/X11 hover components are accepted separately in validation/native-cursor-hover.json. The original Linux caller postcondition failed after all ten observations; its minimal correction is separate. Actual resize/drag, other DPI and broader control precedence remain pending; final egui PlatformOutput tests do not prove native cursor behavior or the original observed failure cause.",
         "Mac hover component: signed GUI0.17.27/sourcefed on native macOS27.2.1 arm64 at2x; ten captures/nine moves/no other input show arrow, four edge axes, four diagonal corners and restored arrow. Identity/pointer/foreground/window geometry restoration passed. Public10 DERIVED pixel-preserving cursor ROIs carry exact canonical region/source hash/size provenance; full production Settings captures stay private. Earlier clipped crops and pre-effect AX getter refusal retained, no app/helper/TCC/permission change or drag, other-DPI or broader window validation. Previously accepted Windows ten-point native stock-shape hover is not rerun. Linux GUI0.17.24/source697 separately passed ten native cursor observations and positive restoration; original caller bytecode postcondition failed afterward and its caller-only -B correction separately passed a cold-import OLD-fail/NEW-pass check with native/process APIs forbidden, without replay or reclassifying the original phase. Ten unchanged PNGs and original ARGB samples retain exact channel-permutation provenance; no drag, other DPI or whole-controller success is inferred."
       ]
