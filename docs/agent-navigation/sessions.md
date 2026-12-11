@@ -1,16 +1,16 @@
-<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c2091c754581bdcfdaecb2365d1f9498138891d513858900c3be60607b9883e0"} -->
+<!-- agent-navigation: {"domain": "sessions", "generator": "2", "model": "mai-code-1.1-flash", "sources": "bdc740bf3a8c624b1b107b6ad0a311e63f44e2c5bd34806f584208814dc8f7be"} -->
 # Sessions, PTY, serial, and persistence daemon
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the session lifecycle contract, PTY/serial backends, daemon-backed persistence and recovery, and host-side attachment controls.
+This domain owns the session lifecycle contract, PTY and serial backends, daemon-backed persistence and recovery, and host-side attach controls.
 
 Canonical docs: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 
 ## Session contract
 
-Use for: When checking lifecycle and reply rules for every session backend
+Use for: When checking lifecycle and reply rules for every backend session implementation
 
 - [`SessionLifecycle`](../../crates/festerm-session/src/lib.rs) — Lifecycle boundary for terminal vs reconnectable states.
 - [`Session`](../../crates/festerm-session/src/lib.rs) — Backend contract for I/O, resize, lifecycle, and reply ownership.
@@ -26,7 +26,7 @@ Caveats:
 
 ## PTY and serial
 
-Use for: When choosing which concrete backend owns PTY or serial I/O and queue pressure
+Use for: When choosing which backend owns PTY or serial I/O and how queue pressure is handled
 
 - [`LocalPtySession`](../../crates/festerm-pty/src/lib.rs) — Local PTY worker with bounded event and command queues.
 - [`SerialSession`](../../crates/festerm-serial/src/lib.rs) — Serial adapter with stop ordering and local-only resize semantics.
@@ -58,10 +58,9 @@ Caveats:
 
 ## Terminal flow
 
-Use for: When following output, resize, and recovery events through wire order
+Use for: When following output, resize, and recovery events through app-level wire order
 
-- [`pump_session_events`](../../app/festerm/src/session_controller.rs) — Drains SessionEvent streams and applies mutations in order.
-- [`forward_terminal_replies`](../../app/festerm/src/session_controller.rs) — Drains backend-owned replies without duplicate forwarding.
+- [`SessionController`](../../app/festerm/src/session_controller.rs) — Drains backend events, applies terminal mutations, and owns pending writes.
 
 Evidence:
 - [`native_daemon_snapshot_matches_fresh_terminal_after_large_output`](../../crates/festerm-sessiond/tests/native_daemon.rs) — Large-output recovery matches the fresh live terminal state.

@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "fbd9df976236d0b296572a81dbb5c6db30fbec5e7c7567819bf2fec2ba3e95e9"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "31ac95c560001c02269ec111c4ec6eac1eb5474c7c96e1015ad218a4613b1de8"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Mobile hosts own native app lifecycle, saved-host resume checks, file admission gates, and Android IME/privacy boundaries for the shared terminal runtime.
+Mobile hosts own native app lifecycle, saved-host selection checks, file admission gates, and Android IME/privacy boundaries for the shared terminal runtime.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
@@ -12,8 +12,8 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 
 Use for: When the app boots, resumes, or suspends before the first shell draw
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the event loop and native bridges before the first UI frame
-- [`NativeLifecycle`](../../app/festerm-mobile/src/lib.rs) — Tracks active/suspended state and defers permission-driven suspension
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the event loop and native bridge before first UI frame
+- [`NativeLifecycle`](../../app/festerm-mobile/src/lib.rs) — Tracks active vs deferred suspension and app-lock transitions
 
 Evidence:
 - [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Suspension retires live state without repainting
@@ -42,11 +42,11 @@ Caveats:
 
 Use for: When file actions, transfer panes, or remote writes are about to open or mutate
 
-- [`files_admission_epoch`](../../app/festerm-mobile/src/host_clients.rs) — Requires active foreground and unlocked app before files opens
+- [`files_admission_epoch`](../../app/festerm-mobile/src/host_clients.rs) — Requires active foreground and unlocked app before file entries open
 - [`files_admitted_token`](../../app/festerm-mobile/src/host_clients.rs) — Rejects stale or canceled tokens after lock and privacy transitions
 
 Evidence:
-- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Privacy invalidation retires stale file admissions without a new epoch
+- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Privacy invalidation retires stale admissions without a new epoch
 - [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Lock or home refresh creates a fresh epoch before re-admission
 
 Caveats:

@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "1a22eb5610978e8771a9426ea0c7d053b56dab45c6464c714a68b80a30b84ba6"} -->
+<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c176a7459af2f5f64ca1f0c8e8e1bd9de368faf13c57ab27cd66f578d19c6ff0"} -->
 # Terminal presentation and rendering
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -10,7 +10,7 @@ Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-de
 
 ## Input routing
 
-Use for: When key, paste, focus, or mouse events must reach the terminal core without UI session I/O.
+Use for: When key, paste, focus, or mouse events must reach the terminal core without session I/O.
 
 - [`EncodedInputSink`](../../crates/festerm-ui-egui/src/input.rs) — Application-owned sink for encoded bytes and route diagnostics
 - [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware event routing into the terminal core and sink
