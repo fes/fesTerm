@@ -8459,6 +8459,7 @@ impl FesTermApp {
                             session.chip_status(),
                             session.reconnect_available(),
                             session.recovery_retry_message(),
+                            session.local_connect_required(),
                         );
                     }
                 }
@@ -9172,6 +9173,12 @@ impl FesTermApp {
         if let Some(action) = overlay_action {
             let context = ui.ctx().clone();
             match action {
+                OverlayAction::Connect => {
+                    self.state.dispatch(
+                        AppCommand::ConnectRestoredLocalProfile(active_tab_id),
+                        &context,
+                    );
+                }
                 OverlayAction::Reconnect => {
                     self.state
                         .dispatch(AppCommand::ReconnectSession(self.state.active()), &context);

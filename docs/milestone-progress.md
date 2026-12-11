@@ -1,5 +1,18 @@
 # Milestone Progress Narrative
 
+## Making stopped saved sessions actionable at startup
+
+Workspace restore correctly refused to create a missing host-managed shell, but
+presented that ordinary stopped state as "Local shell could not start" and hid
+the useful reason behind a generic Failed status. The protected catalog's typed
+start-required result now restores a stopped, input-disabled tab with explicit
+Connect guidance. Connect reuses the ordinary validated background launch and
+replaces the same tab, preserving its name; stale results cannot overwrite a
+closed, changed or no-longer-selected target. Automatic restore remains
+attach-only, and uncertain or invalid catalog state still fails closed.
+Background launch errors also update that exact current tab's Diagnostics;
+obsolete failures cannot overwrite a replacement or appear on another surface.
+
 ## Keeping host renames and interrupted profile cleanup recoverable
 
 A friendly-name change reached the protected host settings but was rejected by

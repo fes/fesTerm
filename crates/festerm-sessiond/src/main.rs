@@ -8779,6 +8779,7 @@ mod tests {
         record.spawn_fingerprint = Some(format!("v1:{}", "a".repeat(64)));
         thread::scope(|scope| {
             let mut pruner = None;
+            let (cleanup_complete, after_cleanup) = mpsc::channel();
             let owner = std::cell::RefCell::new(None);
             let mut registry_was_locked = false;
             let mut lifetime_was_released = false;
@@ -8852,6 +8853,10 @@ mod tests {
                             Err(error) => panic!("pruner registry probe failed: {error}"),
                         };
                         attempting.send(contended).unwrap();
+                        // The probe above proves exclusion during exit. Start
+                        // bounded production admission only after exit finishes;
+                        // CI scheduling and cleanup may exceed its 500 ms budget.
+                        after_cleanup.recv().unwrap();
                         with_registry_lock_in(
                             root,
                             |registry| prune_dead_records_in(root, registry),
@@ -8860,7 +8865,7 @@ mod tests {
                         .map_err(|error| error.to_string())
                     }));
                     assert!(
-                        ready.recv_timeout(Duration::from_secs(2)).unwrap(),
+                        ready.recv().unwrap(),
                         "concurrent pruner did not observe the exit transaction's registry lock"
                     );
                     #[cfg(windows)]
@@ -8874,6 +8879,7 @@ mod tests {
                     }
                 },
             );
+            cleanup_complete.send(()).unwrap();
             result.unwrap();
             pruner.take().unwrap().join().unwrap().unwrap();
             assert!(

@@ -5199,6 +5199,13 @@
       ],
       "automated_tests": [
         "workspace_restoration_recreates_ordered_fresh_local_tabs_and_focus",
+        "restored_stopped_hosted_profile_requires_connect_without_a_shell_failure",
+        "restored_local_connect_completion_preserves_tab_and_rejects_stale_targets",
+        "restored_local_connect_worker_failure_is_visible_only_on_its_current_tab",
+        "restored_local_connect_command_ignores_nonwaiting_and_missing_tabs",
+        "restored_local_connect_command_revalidates_profile_and_shows_refusal_in_place",
+        "stopped_saved_profile_overlay_offers_explicit_connect_not_reconnect",
+        "no_session_fallback_is_not_a_prompt",
         "workspace_capture_preserves_order_focus_and_omits_nonrestorable_sessions",
         "native_smoke_startup_uses_the_controlled_fixture_instead_of_restoring_workspace",
         "native_smoke_does_not_request_or_write_workspace_persistence",

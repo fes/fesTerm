@@ -22,6 +22,8 @@ use crate::chrome::ChipStatus;
 /// into every overlay.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OverlayAction {
+    /// Starts a stopped saved local profile only after explicit user action.
+    Connect,
     /// Requests recovery through the owning application's session command.
     Reconnect,
     /// Opens (or focuses) the session inspector for lifecycle/error detail.
@@ -50,6 +52,7 @@ pub fn show(
     status: ChipStatus,
     reconnect_available: bool,
     disconnected_message: Option<&str>,
+    local_connect_required: bool,
 ) -> Option<OverlayAction> {
     if !overlay_status(status) {
         return None;
@@ -64,7 +67,12 @@ pub fn show(
             Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_max_width(260.0);
                 ui.vertical_centered(|ui| {
-                    ui.label(RichText::new(status.accessible_label()).strong().small());
+                    let label = if local_connect_required {
+                        "Stopped"
+                    } else {
+                        status.accessible_label()
+                    };
+                    ui.label(RichText::new(label).strong().small());
                     if status == ChipStatus::Disconnected {
                         if let Some(message) = disconnected_message {
                             ui.label(RichText::new(message).small());
@@ -72,6 +80,9 @@ pub fn show(
                     }
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
+                        if local_connect_required && ui.button("Connect").clicked() {
+                            action = Some(OverlayAction::Connect);
+                        }
                         if reconnect_available
                             && matches!(status, ChipStatus::Disconnected | ChipStatus::Failed)
                             && ui.button("Reconnect").clicked()
@@ -101,7 +112,8 @@ mod tests {
             .with_size(egui::vec2(400.0, 300.0))
             .build_ui_state(
                 move |ui, action: &mut Option<OverlayAction>| {
-                    if let Some(clicked) = show(ui.ctx(), status, reconnect_available, None) {
+                    if let Some(clicked) = show(ui.ctx(), status, reconnect_available, None, false)
+                    {
                         *action = Some(clicked);
                     }
                 },
@@ -163,6 +175,34 @@ mod tests {
         harness.get_by_label("Reconnect").click();
         harness.run();
         assert_eq!(*harness.state(), Some(OverlayAction::Reconnect));
+    }
+
+    #[test]
+    fn stopped_saved_profile_overlay_offers_explicit_connect_not_reconnect() {
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(500.0, 300.0))
+            .build_ui_state(
+                |ui, action: &mut Option<OverlayAction>| {
+                    if let Some(clicked) = show(
+                        ui.ctx(),
+                        ChipStatus::Disconnected,
+                        false,
+                        Some("This saved session is stopped. Connect to start it."),
+                        true,
+                    ) {
+                        *action = Some(clicked);
+                    }
+                },
+                None,
+            );
+        harness.run();
+        harness.get_by_label("Stopped");
+        harness.get_by_label("This saved session is stopped. Connect to start it.");
+        assert!(harness.query_by_label("Reconnect").is_none());
+        assert!(harness.query_by_label("Failed").is_none());
+        harness.get_by_label("Connect").click();
+        harness.run();
+        assert_eq!(*harness.state(), Some(OverlayAction::Connect));
     }
 
     #[test]

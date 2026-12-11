@@ -872,6 +872,7 @@ struct RecordingAutoEnrollment {
 }
 
 pub struct SessionTab {
+    local_connect_required: bool,
     remote_files: Option<crate::remote_files::RemoteFileCapability>,
     pub terminal: Terminal,
     pub controller: SessionController<ApplicationSession>,
@@ -1139,6 +1140,16 @@ struct SessionResultMeta<'a> {
 }
 
 impl SessionTab {
+    pub(crate) fn local_connect_required(&self) -> bool {
+        self.local_connect_required
+    }
+
+    fn fail_local_connect(&mut self, error: String) {
+        self.local_connect_required = false;
+        seed_session_startup_failure(&mut self.terminal, &error, "Local shell");
+        self.controller = SessionController::with_named_startup_error(error, "Local shell");
+    }
+
     pub fn explicit_alias(&self) -> Option<&SessionAlias> {
         self.explicit_alias.as_ref()
     }
@@ -1719,7 +1730,7 @@ impl SessionTab {
             make_notifier(context),
             configuration_valid,
         );
-        Self::hosted_profile_result(profile, dimensions, &native, result)
+        Self::hosted_profile_result(profile, dimensions, &native, result.map_err(Into::into))
     }
 
     #[cfg(feature = "experimental-dev-tunnels")]
@@ -1727,9 +1738,40 @@ impl SessionTab {
         profile: &festerm_config::Profile,
         dimensions: Dimensions,
         native: &LocalProfile,
-        result: Result<PersistentSession, String>,
+        result: Result<PersistentSession, crate::app::profile_hosting::ProfileConnectError>,
     ) -> Self {
         let local = profile.as_local().expect("local hosted profile");
+        if matches!(
+            result,
+            Err(crate::app::profile_hosting::ProfileConnectError::StartRequired)
+        ) {
+            let mut terminal = Terminal::new(dimensions).expect("default dimensions");
+            terminal.set_color_scheme(festerm_ui_egui::terminal_color_scheme());
+            terminal
+                .ingest(b"Session stopped.\r\n\r\nConnect to start this saved profile. No commands run until you connect.\r\n");
+            let mut tab = Self::from_controller(
+                terminal,
+                SessionController::with_named_startup_error(
+                    "Session stopped. Connect to start this saved profile.".into(),
+                    "Local shell",
+                ),
+                SessionResultMeta {
+                    label: profile.identifier(),
+                    launch_secondary: local_profile_secondary(native),
+                    profile_identifier: Some(profile.identifier().to_owned()),
+                    session_name: "Local shell",
+                    inspector_transport: InspectorTransport::Local {
+                        persistence: local.persistence().map(|persistence| InspectorPersistence {
+                            provider_label: persistence.provider().label(),
+                            session_name: persistence.session_name().to_owned(),
+                        }),
+                    },
+                    ssh_password_retry: None,
+                },
+            );
+            tab.local_connect_required = true;
+            return tab;
+        }
         Self::from_local_session_result(
             result.map(ApplicationSession::Persistent),
             dimensions,
@@ -2149,14 +2191,7 @@ impl SessionTab {
         dimensions: Dimensions,
         meta: SessionResultMeta<'_>,
     ) -> Self {
-        let SessionResultMeta {
-            label,
-            launch_secondary,
-            profile_identifier,
-            session_name,
-            inspector_transport,
-            ssh_password_retry,
-        } = meta;
+        let session_name = meta.session_name;
         let mut terminal =
             Terminal::new(dimensions).expect("default terminal allocation should succeed");
         // Color queries have to be answered with the shades this front end
@@ -2191,7 +2226,24 @@ impl SessionTab {
                 SessionController::with_named_startup_error(message, session_name)
             }
         };
+        Self::from_controller(terminal, controller, meta)
+    }
+
+    fn from_controller(
+        terminal: Terminal,
+        controller: SessionController<ApplicationSession>,
+        meta: SessionResultMeta<'_>,
+    ) -> Self {
+        let SessionResultMeta {
+            label,
+            launch_secondary,
+            profile_identifier,
+            inspector_transport,
+            ssh_password_retry,
+            ..
+        } = meta;
         Self {
+            local_connect_required: false,
             remote_files: None,
             terminal,
             controller,
@@ -2415,6 +2467,9 @@ impl SessionTab {
     /// Compact, accessible connection-state vocabulary for the chip status
     /// dot (`docs/gui-design.md` "Connection states").
     pub fn chip_status(&self) -> ChipStatus {
+        if self.local_connect_required {
+            return ChipStatus::Disconnected;
+        }
         if self.controller.start_error().is_some() {
             return ChipStatus::Failed;
         }
@@ -2652,6 +2707,9 @@ impl SessionTab {
 
     /// Transport-specific factual state for the persistent status bar.
     pub fn status_bar_label(&self) -> &'static str {
+        if self.local_connect_required {
+            return "Stopped";
+        }
         match (&self.inspector_transport, self.chip_status()) {
             (_, ChipStatus::Starting) => "Starting",
             (_, ChipStatus::Reconnecting) => "Reconnecting",
@@ -2681,6 +2739,9 @@ impl SessionTab {
     }
 
     pub fn recovery_retry_message(&self) -> Option<&'static str> {
+        if self.local_connect_required {
+            return Some("This saved session is stopped. Connect to start it.");
+        }
         let Some(SessionLifecycle::Disconnected(error)) = self.controller.lifecycle() else {
             return None;
         };
@@ -3531,6 +3592,7 @@ pub enum AppCommand {
     /// Requests one bounded fresh SSH transport attempt for `tab`. Local,
     /// stopped, or already-reconnecting tabs reject this safely.
     ReconnectSession(TabId),
+    ConnectRestoredLocalProfile(TabId),
     ActivateTab(TabId),
     CombinePanes {
         source: TabId,
@@ -3996,6 +4058,7 @@ fn native_alias_identity(
 }
 
 struct PendingResume {
+    restored_local_connect_instance: Option<u64>,
     requires_running_sessions: bool,
     recording_auto_enrollment: Option<festerm_recording::RecordingId>,
     target: TabId,
@@ -6007,6 +6070,40 @@ impl AppState {
                 self.request_reconnect(tab);
                 context.request_repaint();
             }
+            AppCommand::ConnectRestoredLocalProfile(tab) => {
+                if tab != self.active {
+                    return;
+                }
+                let Some((profile_id, instance)) = self
+                    .session_tab(tab)
+                    .filter(|session| session.local_connect_required)
+                    .and_then(|session| {
+                        Some((
+                            session.profile_identifier.clone()?,
+                            session.controller.automation_instance()?,
+                        ))
+                    })
+                else {
+                    return;
+                };
+                if self.pending_resume.is_some() || self.pending_native_termination.is_some() {
+                    return;
+                }
+                self.start_configured_local_profile(&profile_id, context);
+                if let Some(pending) = &mut self.pending_resume {
+                    pending.restored_local_connect_instance = Some(instance);
+                }
+                #[cfg(feature = "experimental-dev-tunnels")]
+                if self.pending_resume.is_none() {
+                    let error = self
+                        .hosted_open_error
+                        .take_if(|(target, _)| *target == Some(tab))
+                        .map(|(_, error)| error);
+                    if let (Some(error), Some(session)) = (error, self.session_tab_mut(tab)) {
+                        session.fail_local_connect(error);
+                    }
+                }
+            }
             AppCommand::ActivateTab(id) => self.activate(id),
             AppCommand::RedrawTerminal(id) => {
                 if let Some(session) = self.session_tab_mut(id) {
@@ -7714,6 +7811,7 @@ impl AppState {
         match handle {
             Ok(handle) => {
                 self.pending_resume = Some(PendingResume {
+                    restored_local_connect_instance: None,
                     requires_running_sessions: require_running_sessions,
                     recording_auto_enrollment,
                     target: self.active,
@@ -8036,6 +8134,19 @@ impl AppState {
             let still_requested = (!pending.requires_running_sessions
                 || self.show_resumable_sessions)
                 && self.active == pending.target
+                && pending
+                    .restored_local_connect_instance
+                    .is_none_or(|instance| {
+                        self.session_tab(pending.target).is_some_and(|session| {
+                            session.local_connect_required
+                                && session.controller.automation_instance() == Some(instance)
+                                && session.profile_identifier.as_deref()
+                                    == pending
+                                        .source_profile
+                                        .as_ref()
+                                        .map(|profile| profile.identifier())
+                        })
+                    })
                 && (pending.source_profile.is_some()
                     || matches!(self.active_tab().content, TabContent::Launcher))
                 && pending.source_profile.as_ref().is_none_or(|profile| {
@@ -8085,6 +8196,13 @@ impl AppState {
                         Some(recording.id()) == pending.recording_auto_enrollment
                     }).cloned();
                     self.place_session_with_recording(session, recording.as_ref());
+                    }
+                }
+                Err(error) if pending.restored_local_connect_instance.is_some() => {
+                    if still_requested {
+                        if let Some(session) = self.session_tab_mut(pending.target) {
+                            session.fail_local_connect(error);
+                        }
                     }
                 }
                 #[cfg(feature = "experimental-dev-tunnels")]
@@ -9045,6 +9163,9 @@ impl AppState {
                         | TabContent::SftpAuthenticationRequired(_)
                         | TabContent::SftpFileManagerAuthenticationRequired(_)
                 )
+                || matches!(&tab.content, TabContent::Session(saved)
+                    if saved.local_connect_required
+                        && saved.profile_identifier == session.profile_identifier)
             {
                 match &tab.content {
                     TabContent::SshAuthenticationRequired(saved)
@@ -9058,6 +9179,9 @@ impl AppState {
                             == Some(saved.profile.identifier()) =>
                     {
                         session.set_alias(saved.alias.clone());
+                    }
+                    TabContent::Session(saved) if saved.local_connect_required => {
+                        session.set_alias(saved.explicit_alias.clone());
                     }
                     _ => {}
                 }
@@ -9679,6 +9803,7 @@ impl SessionTab {
             SessionController::for_test(ApplicationSession::TestSsh(session.clone()));
         controller.set_lifecycle_for_test(SessionLifecycle::Running);
         Self {
+            local_connect_required: false,
             remote_files: None,
             terminal: Terminal::new(dimensions).expect("terminal allocation"),
             controller,
@@ -12700,6 +12825,246 @@ mod tests {
                 .unwrap(),
             ))
             .unwrap()
+    }
+
+    #[cfg(feature = "experimental-dev-tunnels")]
+    fn stopped_hosted_test_tab(profile: &festerm_config::Profile) -> SessionTab {
+        SessionTab::hosted_profile_result(
+            profile,
+            Dimensions::new(80, 24).unwrap(),
+            &profile.as_local().unwrap().to_local_profile(),
+            Err(crate::app::profile_hosting::ProfileConnectError::StartRequired),
+        )
+    }
+
+    #[cfg(feature = "experimental-dev-tunnels")]
+    #[test]
+    fn restored_stopped_hosted_profile_requires_connect_without_a_shell_failure() {
+        let profile = hosted_open_test_profile();
+        let stopped = stopped_hosted_test_tab(&profile);
+        assert!(stopped.local_connect_required());
+        assert_eq!(stopped.chip_status(), ChipStatus::Disconnected);
+        assert_eq!(stopped.status_bar_label(), "Stopped");
+        assert!(stopped.controller.session().is_none());
+        assert!(!stopped.accepts_typed_input());
+        assert!(!stopped.reconnect_available());
+        assert!(stopped
+            .terminal
+            .row_text(0)
+            .unwrap()
+            .starts_with("Session stopped."));
+        assert!(stopped
+            .recovery_retry_message()
+            .unwrap()
+            .contains("Connect"));
+
+        let failed = SessionTab::hosted_profile_result(
+            &profile,
+            Dimensions::new(80, 24).unwrap(),
+            &profile.as_local().unwrap().to_local_profile(),
+            Err(crate::app::profile_hosting::ProfileConnectError::Failed(
+                "This profile has no running generation. An explicit local Connect is required to start it.".into(),
+            )),
+        );
+        assert!(!failed.local_connect_required());
+        assert_eq!(failed.chip_status(), ChipStatus::Failed);
+        assert!(failed
+            .terminal
+            .row_text(0)
+            .unwrap()
+            .starts_with("Local shell could not start."));
+    }
+
+    #[cfg(feature = "experimental-dev-tunnels")]
+    #[test]
+    fn restored_local_connect_completion_preserves_tab_and_rejects_stale_targets() {
+        for stale in [
+            "none",
+            "navigated",
+            "replaced",
+            "same-profile-replaced",
+            "profile-removed",
+            "closed",
+        ] {
+            let context = egui::Context::default();
+            let profile = hosted_open_test_profile();
+            let mut state = AppState::for_test_with_configuration(
+                Configuration::new(vec![profile.clone()]).unwrap(),
+            );
+            let mut stopped = stopped_hosted_test_tab(&profile);
+            stopped.set_alias(Some(SessionAlias::new("My shell").unwrap()));
+            state.place_session(stopped);
+            let target = state.active();
+            let durable_id = state.active_tab().durable_id.clone();
+            let pane_id = state.active_tab().pane_id.clone();
+            let tab_count = state.tabs.len();
+            let (release, wait) = std::sync::mpsc::channel();
+            state.begin_attach_with_outcome(
+                move || {
+                    wait.recv().unwrap();
+                    let mut session = SessionTab::for_test_ssh(
+                        crate::session_controller::fake::FakeSshSession::new([]),
+                        "user",
+                        "host.example.test",
+                        22,
+                    );
+                    session.profile_identifier = Some("hosted".to_owned());
+                    (Ok(session), false)
+                },
+                false,
+                None,
+            );
+            let instance = state
+                .session_tab(target)
+                .unwrap()
+                .controller
+                .automation_instance();
+            let pending = state.pending_resume.as_mut().unwrap();
+            pending.source_profile = Some(profile.clone());
+            pending.restored_local_connect_instance = instance;
+            match stale {
+                "navigated" => state.dispatch(AppCommand::OpenSettings, &context),
+                "replaced" => {
+                    state.active_tab_mut().content = TabContent::Launcher;
+                }
+                "same-profile-replaced" => {
+                    state.active_tab_mut().content =
+                        TabContent::Session(Box::new(stopped_hosted_test_tab(&profile)));
+                }
+                "profile-removed" => {
+                    state.replace_configuration(Configuration::new(Vec::new()).unwrap());
+                }
+                "closed" => state.dispatch(AppCommand::CloseTab(target), &context),
+                _ => {}
+            }
+            let expected_tabs = state.tabs.len();
+            release.send(()).unwrap();
+            finish_hosted_open(&mut state, &context);
+            if stale == "none" {
+                assert_eq!(state.tabs.len(), tab_count);
+                assert_eq!(state.active(), target);
+                assert_eq!(state.active_tab().durable_id, durable_id);
+                assert_eq!(state.active_tab().pane_id, pane_id);
+                let connected = state.session_tab(target).unwrap();
+                assert!(!connected.local_connect_required());
+                assert!(connected.controller.session().is_some());
+                assert_eq!(connected.label, "My shell");
+            } else {
+                assert_eq!(state.tabs.len(), expected_tabs, "{stale}");
+                assert!(
+                    !state
+                        .session_tabs_with_id_mut()
+                        .any(|(_, session)| { session.controller.session().is_some() }),
+                    "{stale}"
+                );
+            }
+        }
+    }
+
+    #[cfg(feature = "experimental-dev-tunnels")]
+    #[test]
+    fn restored_local_connect_worker_failure_is_visible_only_on_its_current_tab() {
+        for stale in ["none", "navigated", "same-profile-replaced"] {
+            let context = egui::Context::default();
+            let profile = hosted_open_test_profile();
+            let mut state = AppState::for_test_with_configuration(
+                Configuration::new(vec![profile.clone()]).unwrap(),
+            );
+            state.place_session(stopped_hosted_test_tab(&profile));
+            let target = state.active();
+            let instance = state
+                .session_tab(target)
+                .unwrap()
+                .controller
+                .automation_instance();
+            let (release, wait) = std::sync::mpsc::channel();
+            state.begin_attach_with_outcome(
+                move || {
+                    wait.recv().unwrap();
+                    (Err("fixture launch refused".into()), false)
+                },
+                false,
+                None,
+            );
+            let pending = state.pending_resume.as_mut().unwrap();
+            pending.source_profile = Some(profile.clone());
+            pending.restored_local_connect_instance = instance;
+            match stale {
+                "navigated" => state.dispatch(AppCommand::OpenSettings, &context),
+                "same-profile-replaced" => {
+                    state.active_tab_mut().content =
+                        TabContent::Session(Box::new(stopped_hosted_test_tab(&profile)));
+                }
+                _ => {}
+            }
+            release.send(()).unwrap();
+            finish_hosted_open(&mut state, &context);
+            let session = state.session_tab(target).unwrap();
+            assert!(session.controller.session().is_none());
+            if stale == "none" {
+                assert!(!session.local_connect_required());
+                assert_eq!(session.chip_status(), ChipStatus::Failed);
+                assert_eq!(
+                    session.controller.start_error(),
+                    Some("fixture launch refused")
+                );
+            } else {
+                assert!(session.local_connect_required(), "{stale}");
+                assert_eq!(session.status_bar_label(), "Stopped", "{stale}");
+            }
+            assert!(state.hosted_open_error(target).is_none(), "{stale}");
+        }
+    }
+
+    #[test]
+    fn restored_local_connect_command_ignores_nonwaiting_and_missing_tabs() {
+        let context = egui::Context::default();
+        let mut state =
+            AppState::for_test_with_configuration(Configuration::new(Vec::new()).unwrap());
+        let target = state.active();
+        state.dispatch(AppCommand::ConnectRestoredLocalProfile(target), &context);
+        state.dispatch(
+            AppCommand::ConnectRestoredLocalProfile(TabId::next()),
+            &context,
+        );
+        assert!(state.pending_resume.is_none());
+        assert_eq!(state.tabs.len(), 1);
+        assert!(matches!(state.active_tab().content, TabContent::Launcher));
+    }
+
+    #[cfg(feature = "experimental-dev-tunnels")]
+    #[test]
+    fn restored_local_connect_command_revalidates_profile_and_shows_refusal_in_place() {
+        let context = egui::Context::default();
+        let hosted = hosted_open_test_profile();
+        let ordinary = festerm_config::Profile::local("ordinary", "shell", Vec::new(), None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "hosted-shell")
+            .unwrap();
+        let mut state = AppState::for_test_with_configuration(
+            Configuration::new(vec![hosted.clone(), ordinary]).unwrap(),
+        );
+        state.place_session(stopped_hosted_test_tab(&hosted));
+        let target = state.active();
+        state.dispatch(AppCommand::OpenSettings, &context);
+        state.dispatch(AppCommand::ConnectRestoredLocalProfile(target), &context);
+        assert!(state.session_tab(target).unwrap().local_connect_required());
+        assert!(state.pending_resume.is_none());
+        state.dispatch(AppCommand::ActivateTab(target), &context);
+        let count = state.tabs.len();
+        state.dispatch(AppCommand::ConnectRestoredLocalProfile(target), &context);
+        assert!(state.pending_resume.is_none());
+        assert_eq!(state.active(), target);
+        assert_eq!(state.tabs.len(), count);
+        let refused = state.session_tab(target).unwrap();
+        assert!(!refused.local_connect_required());
+        assert_eq!(refused.chip_status(), ChipStatus::Failed);
+        assert!(refused.controller.session().is_none());
+        assert!(refused
+            .controller
+            .start_error()
+            .unwrap()
+            .contains("unique native persistent session name"));
     }
 
     #[cfg(feature = "experimental-dev-tunnels")]

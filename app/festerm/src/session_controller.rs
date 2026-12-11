@@ -2543,7 +2543,7 @@ pub fn seed_session_startup_failure(
 \r\n\
 \x1b[1;33mfesTerm remains in no-session mode; this is not a shell.\x1b[0m\r\n\
 \r\n\
-Check the session status line for the content-free launch error.\r\n\
+Open Diagnostics for the launch error.\r\n\
 No commands are executed until a session can be created.\r\n"
         )
         .as_bytes(),
@@ -4917,6 +4917,9 @@ mod tests {
         assert!(terminal
             .row_text(2)
             .is_some_and(|row| row.starts_with("fesTerm remains in no-session mode")));
+        assert!(terminal
+            .row_text(4)
+            .is_some_and(|row| row.starts_with("Open Diagnostics for the launch error.")));
     }
 
     #[test]
