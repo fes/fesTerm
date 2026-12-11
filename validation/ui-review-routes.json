@@ -95,12 +95,44 @@
       ]
     },
     {
-      "ids": ["sftp-transfer-details", "sftp-transfer-details-narrow"],
+      "ids": ["sftp-transfer-details", "sftp-transfer-details-narrow", "sftp-transfer-history"],
       "production_symbols": ["sftp_file_manager::SftpFileManagerTab::show_transfer_drawer"],
       "route": "Open an authenticated graphical SFTP surface; choose Transfers to inspect queued, active, collision-paused or completed work",
       "exit": "Close the drawer or use Clear; an explicit item/batch Cancel is a bounded transfer action, not an exit from the SFTP surface.",
       "gui_ids": ["SFTPG-02"],
       "notes": "The narrow scene captures the same production transfer drawer at constrained width; native transfer publication remains separate."
+    },
+    {
+      "ids": ["sftp-collision"],
+      "production_symbols": ["sftp_file_manager::SftpFileManagerTab::show", "sftp_file_manager::show_collision_modal"],
+      "route": "Queue an SFTP upload/download whose destination already exists",
+      "exit": "Cancel leaves that item collision-paused; Keep Both, Skip or Replace is an explicit per-item decision and does not exit the SFTP surface.",
+      "gui_ids": ["SFTPG-03"],
+      "notes": "Synthetic worker events only; capture never overwrites a file."
+    },
+    {
+      "ids": ["sftp-local-context-menu"],
+      "production_symbols": ["sftp_file_manager::SftpFileManagerTab::show"],
+      "route": "Graphical SFTP Local pane → right-click a selected file",
+      "exit": "Escape dismisses the menu. Reveal in Finder/Explorer is an explicit OS handoff; the remote pane never offers this action.",
+      "gui_ids": ["SFTPG-07"],
+      "notes": "No native file-manager process is opened during capture."
+    },
+    {
+      "ids": ["sftp-operation-error"],
+      "production_symbols": ["sftp_file_manager::SftpFileManagerTab::show"],
+      "route": "In a connected graphical SFTP pane, open an unsupported or oversize file",
+      "exit": "Dismiss the error or choose another file; the existing browsing/session state remains visible.",
+      "gui_ids": ["SFTPG-05"],
+      "notes": "The gallery supplies a typed synthetic refusal, not a fetched document."
+    },
+    {
+      "ids": ["sftp-disconnected"],
+      "production_symbols": ["sftp_file_manager::SftpFileManagerTab::show"],
+      "route": "A previously ready graphical SFTP connection drops while browsing",
+      "exit": "Retry/Edit connection after reviewing the explicit stale banner, or close the SFTP tab. No silent reconnect is implied by capture.",
+      "gui_ids": ["SFTPG-04"],
+      "notes": "The retained snapshot is synthetic and read-only."
     },
     {
       "ids": ["sftp-new-local-directory", "sftp-new-remote-directory"],
