@@ -158,6 +158,14 @@ impl SaveAsPicker {
         self.poll();
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_display_directory_for_gallery(&mut self, display_root: PathBuf) {
+        self.pane.set_local_display_root_for_gallery(display_root);
+        if self.pane.details.is_some() {
+            self.pane.details = Some("The synthetic folder is unavailable.".into());
+        }
+    }
+
     fn load(&mut self, path: SftpPath) {
         self.refresh_notice = None;
         self.pane.loading = true;

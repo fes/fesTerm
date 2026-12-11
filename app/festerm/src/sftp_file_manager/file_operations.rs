@@ -45,15 +45,21 @@ impl PathLabels {
         self.text(text)
     }
 
-    pub(super) fn path(&self, path: &SftpPath) -> String {
+    pub(super) fn mapped_path(&self, path: &SftpPath) -> SftpPath {
         #[cfg(test)]
         if let (SftpPath::Local(path), Some((actual_root, display_root))) =
             (path, &self.gallery_local_display_path)
         {
             if let Ok(relative) = path.strip_prefix(actual_root) {
-                return display_root.join(relative).display().to_string();
+                return SftpPath::local(display_root.join(relative));
             }
         }
+        path.clone()
+    }
+
+    pub(super) fn path(&self, path: &SftpPath) -> String {
+        let mapped = self.mapped_path(path);
+        let path = &mapped;
         if !self.rooted || matches!(path, SftpPath::Local(_)) {
             return path.display();
         }
@@ -700,6 +706,21 @@ mod tests {
             ordinary.path(&path),
             path.display(),
             "ordinary SFTP keeps its own path contract"
+        );
+        let gallery = PathLabels {
+            rooted: false,
+            namespaced: false,
+            source: None,
+            gallery_local_display_path: Some((
+                PathBuf::from("/var/folders/private-gallery"),
+                PathBuf::from("/review-fixtures/Local"),
+            )),
+        };
+        assert_eq!(
+            gallery.path(&SftpPath::local(
+                "/var/folders/private-gallery/reviewed.txt"
+            )),
+            "/review-fixtures/Local/reviewed.txt"
         );
         assert_eq!(path, original, "view labels never replace operation paths");
     }

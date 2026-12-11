@@ -9602,6 +9602,7 @@ impl FesTermApp {
         // error path, rather than falling back to the user's home directory.
         let mut picker = MarkdownFilePicker::new_for_test(directory, context.clone());
         picker.complete_pending_for_test();
+        picker.set_display_directory_for_gallery("/review-fixtures/open-file/listing".into());
         self.overlays.markdown_file_picker = Some(picker);
     }
 
@@ -9616,9 +9617,14 @@ impl FesTermApp {
         self.state
             .dispatch(AppCommand::OpenTextEditor { path: source }, context);
         assert!(self.state.active_document().is_some());
+        let TabContent::TextEditor(editor) = &mut self.state.active_tab_mut().content else {
+            panic!("gallery save-as source must open in the real editor");
+        };
+        editor.set_origin_label_for_gallery("review-fixtures/editor/SOURCE.md");
         let mut picker =
             crate::save_as::SaveAsPicker::new_for_test(directory, name, context.clone());
         picker.complete_pending_for_test();
+        picker.set_display_directory_for_gallery("/review-fixtures/save-as/listing".into());
         self.overlays.save_as_picker = Some(picker);
     }
 
@@ -9685,10 +9691,23 @@ impl FesTermApp {
         let TabContent::TextEditor(editor) = &mut self.state.active_tab_mut().content else {
             panic!("gallery document must open in the real editor");
         };
+        editor.set_origin_label_for_gallery("review-fixtures/editor/SOURCE.md");
         editor.set_mode_for_gallery(crate::text_editor::EditorMode::Edit);
         editor.type_for_gallery(&documents, "\nSynthetic unsaved change.\n");
         self.request_active_tab_close_for_gallery(context);
         assert!(self.overlays.pending_document_close.is_some());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_pending_document_close_origin_for_gallery(
+        &mut self,
+        origin: impl Into<String>,
+    ) {
+        self.overlays
+            .pending_document_close
+            .as_mut()
+            .expect("gallery close request")
+            .origin = origin.into();
     }
 
     #[cfg(test)]

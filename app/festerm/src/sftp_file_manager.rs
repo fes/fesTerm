@@ -1298,6 +1298,20 @@ impl SftpPaneState {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_local_display_root_for_gallery(&mut self, display_root: PathBuf) {
+        let root = SftpPath::local(display_root);
+        self.current_path = root.clone();
+        self.previous_valid_path = root.clone();
+        self.path_text = root.display().to_string();
+        if let Some(snapshot) = &mut self.snapshot {
+            snapshot.path = root.clone();
+            for entry in &mut snapshot.entries {
+                entry.path = root.join_child(&entry.name);
+            }
+        }
+    }
+
     fn selected_items(&mut self) -> Vec<SftpDirectoryItem> {
         let selected_paths = self.selected_paths.clone();
         self.visible_entries()
@@ -3250,6 +3264,7 @@ impl SftpFileManagerTab {
             |ui| {
                 ui.style_mut().spacing.item_spacing = egui::vec2(0.0, 0.0);
                 let pane = pane_mut(self, focus);
+                let display_path = path_labels.mapped_path(&pane.current_path);
                 if location_chooser {pane.editing_path=false;pane.path_text.clear();}
                 let interactions_enabled = !(focus == PaneFocus::Remote && pane.stale);
                 let error_summary = pane.error.clone();
@@ -3500,7 +3515,7 @@ impl SftpFileManagerTab {
                                                         ui.horizontal_centered(|ui| {
                                                             let mut previous_label_was_root_slash = false;
                                                             for (index, segment) in
-                                                                display_location_breadcrumb_segments(&pane.current_path, display_root.as_deref(), location_base.as_deref(),location_chooser)
+                                                                display_location_breadcrumb_segments(&display_path, display_root.as_deref(), location_base.as_deref(),location_chooser)
                                                                     .into_iter()
                                                                     .enumerate()
                                                             {
@@ -3559,7 +3574,7 @@ impl SftpFileManagerTab {
                                                 format!(
                                                     "{} path {}",
                                                     focus.label(),
-                                                    if location_chooser {"Choose an allowed location".into()}else{location_base.as_ref().and_then(|base|remote_virtual_path(&pane.current_path).and_then(|path|path.strip_prefix(base))).filter(|relative|!relative.is_empty()).map_or_else(||if location_base.is_some(){"/".into()}else{pane.current_path.display()},str::to_owned)}
+                                                    if location_chooser {"Choose an allowed location".into()}else{location_base.as_ref().and_then(|base|remote_virtual_path(&pane.current_path).and_then(|path|path.strip_prefix(base))).filter(|relative|!relative.is_empty()).map_or_else(||if location_base.is_some(){"/".into()}else{path_labels.path(&pane.current_path)},str::to_owned)}
                                                 ),
                                             )
                                         });
@@ -7797,6 +7812,14 @@ impl MarkdownFilePicker {
         // Test-controlled pickers have no worker; drive this after every load.
         self.local_loader.run_pending_for_test();
         self.poll();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_display_directory_for_gallery(&mut self, display_root: PathBuf) {
+        self.pane.set_local_display_root_for_gallery(display_root);
+        if self.pane.details.is_some() {
+            self.pane.details = Some("The synthetic folder is unavailable.".into());
+        }
     }
 
     fn with_local_loader(

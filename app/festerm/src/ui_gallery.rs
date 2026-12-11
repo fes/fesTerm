@@ -3650,6 +3650,15 @@ pub(crate) struct SurfaceFixture {
 }
 
 impl SurfaceFixture {
+    fn sanitize_gallery_display_paths(&mut self, kind: SurfaceKind) {
+        if kind == SurfaceKind::DirtyClose {
+            let SurfaceBody::App(app) = &mut self.body else {
+                unreachable!()
+            };
+            app.set_pending_document_close_origin_for_gallery("review-fixtures/editor/SOURCE.md");
+        }
+    }
+
     fn install_context_assets(&mut self, kind: SurfaceKind, context: &egui::Context) {
         if matches!(
             kind,
@@ -6161,6 +6170,7 @@ pub(crate) fn capture_surface_gallery(kind: SurfaceKind, narrow: bool) -> image:
     harness.remove_cursor();
     harness.run_steps(2);
     assert_surface(kind, &harness);
+    harness.state_mut().sanitize_gallery_display_paths(kind);
     let image = harness.render().expect("render production-widget surface");
     drop(harness);
     fs::remove_dir_all(directory).unwrap();
@@ -6331,7 +6341,19 @@ fn capture_ui_state_gallery() {
         let bytes = fs::read(&path)
             .unwrap_or_else(|error| panic!("reading back {file_name} must succeed: {error}"));
 
-        let geometry = STYLE_REVIEW_GEOMETRY.with(|slot| slot.borrow_mut().take());
+        let geometry = STYLE_REVIEW_GEOMETRY
+            .with(|slot| slot.borrow_mut().take())
+            .map(|mut geometry| {
+                if let Some(object) = geometry.as_object_mut() {
+                    if object.contains_key("physical_fixture_directory") {
+                        object.insert(
+                            "physical_fixture_directory".into(),
+                            serde_json::Value::String("/review-fixtures/ui-state".into()),
+                        );
+                    }
+                }
+                geometry
+            });
         let caption = scenario.caption.to_owned();
         manifest_scenarios.push(ManifestScenario {
             id: scenario.id,
