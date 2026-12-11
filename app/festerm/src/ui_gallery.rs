@@ -6331,7 +6331,7 @@ fn capture_ui_state_gallery() {
         let bytes = fs::read(&path)
             .unwrap_or_else(|error| panic!("reading back {file_name} must succeed: {error}"));
 
-        let _geometry = STYLE_REVIEW_GEOMETRY.with(|slot| slot.borrow_mut().take());
+        let geometry = STYLE_REVIEW_GEOMETRY.with(|slot| slot.borrow_mut().take());
         let caption = scenario.caption.to_owned();
         manifest_scenarios.push(ManifestScenario {
             id: scenario.id,
