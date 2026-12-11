@@ -161,9 +161,21 @@ without splitting or increasing capacity. This changes neither queue capacity no
 session/backend ownership contract. It also affects iOS shared input and thus
 requires its existing mobile regression coverage.
 
+An explicit debug-only Activity intent enables bounded metadata tracing across
+the Android input boundaries: Java connection/editor admission, JNI ingress,
+queue drain, target matching and app ownership. Native hardware events use an
+explicitly absent source sequence. The trace uses fixed stages plus acceptance
+booleans. It cannot receive text, key codes, selection, field identity, paths
+or credentials; release builds and ordinary debug launches refuse it. Java and
+native budgets are independent and finite. This facility is diagnostic
+evidence for future regressions, never an input owner, permission, behavioral
+change or replacement for native IME/remote-session acceptance.
+
 Validation impact remains `MOB-02`/`MOB-06`: focused Java editor/lifecycle and
 Rust fallback/batching regressions pass in offline and HOST-client builds;
 focused Java instrumentation compiles, with native execution pending. A frozen
 diagnostic APK passed one genuine Gboard `e` through focused-field encoding;
 this is not current-source, unfocused-terminal, full typing or device acceptance.
-Diagnostic log hooks are excluded from the production correction.
+The generalized trace is disabled by default, release-closed and bounded; its
+portable Rust and test-APK-only contracts cover opt-in and capacity, while
+actual tag emission and native IME interpretation remain manual checks.

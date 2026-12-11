@@ -84,7 +84,15 @@ impl KeyboardBridge {
             Ok(inputs) => inputs
                 .into_iter()
                 .filter_map(|mut input| {
-                    if input.target != self.field.borrow().as_ref().map_or(0, |field| field.field) {
+                    let matched =
+                        input.target == self.field.borrow().as_ref().map_or(0, |field| field.field);
+                    #[cfg(debug_assertions)]
+                    native::input_diagnostic(
+                        native::InputDiagnosticStage::TargetFilter,
+                        Some(input.sequence),
+                        matched,
+                    );
+                    if !matched {
                         return None;
                     }
                     let text = std::mem::take(&mut input.text);

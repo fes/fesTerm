@@ -5,6 +5,134 @@ use zeroize::Zeroize;
 
 pub const MAX_INPUT_BYTES: usize = 64 * 1024;
 const MAX_INPUT_EVENTS: usize = 256;
+#[cfg(any(test, all(target_os = "android", debug_assertions)))]
+const INPUT_DIAGNOSTIC_LIMIT: usize = 128;
+
+/// Fixed Android input-routing boundaries used by the opt-in debug trace.
+///
+/// Variants carry no input content, key codes, selectors, paths or credentials.
+/// Callers report only whether the current boundary accepted the operation.
+#[cfg(any(test, all(target_os = "android", debug_assertions)))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InputDiagnosticStage {
+    JniIngress,
+    QueueDrain,
+    TargetFilter,
+    NativeKey,
+    AppGate,
+    AppField,
+    AppTerminal,
+}
+
+#[cfg(any(test, all(target_os = "android", debug_assertions)))]
+impl InputDiagnosticStage {
+    fn label(self) -> &'static str {
+        match self {
+            Self::JniIngress => "jni_ingress",
+            Self::QueueDrain => "queue_drain",
+            Self::TargetFilter => "target_filter",
+            Self::NativeKey => "native_key",
+            Self::AppGate => "app_gate",
+            Self::AppField => "app_field",
+            Self::AppTerminal => "app_terminal",
+        }
+    }
+}
+
+/// A bounded, metadata-only trace for one debug Activity.
+#[cfg(any(test, all(target_os = "android", debug_assertions)))]
+pub(crate) struct InputDiagnostics {
+    enabled: bool,
+    remaining: std::sync::atomic::AtomicUsize,
+}
+
+#[cfg(any(test, all(target_os = "android", debug_assertions)))]
+impl InputDiagnostics {
+    pub(crate) fn new(debug_build: bool, requested: bool) -> Self {
+        Self {
+            enabled: debug_build && requested,
+            remaining: std::sync::atomic::AtomicUsize::new(INPUT_DIAGNOSTIC_LIMIT),
+        }
+    }
+
+    pub(crate) fn record(
+        &self,
+        stage: InputDiagnosticStage,
+        input_sequence: Option<u64>,
+        accepted: bool,
+    ) -> Option<String> {
+        use std::sync::atomic::Ordering;
+        if !self.enabled {
+            return None;
+        }
+        self.remaining
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+                left.checked_sub(1)
+            })
+            .ok()?;
+        Some(format!(
+            "fesTermInput stage={} sequence={} accepted={}",
+            stage.label(),
+            input_sequence.map_or_else(|| "none".to_owned(), |sequence| sequence.to_string()),
+            accepted
+        ))
+    }
+}
+
+#[cfg(test)]
+mod input_diagnostic_tests {
+    use super::{Input, InputDiagnosticStage, InputDiagnostics, InputQueue};
+
+    #[test]
+    fn input_diagnostics_require_debug_explicit_opt_in_and_are_bounded() {
+        for (debug, requested) in [(false, false), (false, true), (true, false)] {
+            assert!(InputDiagnostics::new(debug, requested)
+                .record(InputDiagnosticStage::AppTerminal, Some(7), true)
+                .is_none());
+        }
+        let trace = InputDiagnostics::new(true, true);
+        for record in 1..=128 {
+            let line = trace
+                .record(InputDiagnosticStage::NativeKey, Some(record), false)
+                .unwrap();
+            assert!(line.starts_with("fesTermInput stage=native_key sequence="));
+        }
+        assert!(trace
+            .record(InputDiagnosticStage::AppTerminal, Some(129), true)
+            .is_none());
+    }
+
+    #[test]
+    fn input_diagnostic_record_contains_only_finite_metadata() {
+        let trace = InputDiagnostics::new(true, true);
+        let canary = "PRIVATE-input-canary-秘密";
+        let mut queue = InputQueue::default();
+        assert!(queue.push(Input {
+            text: canary.into(),
+            sequence: 9,
+            ..Default::default()
+        }));
+        let batch = queue.take().unwrap();
+        let line = trace
+            .record(
+                InputDiagnosticStage::JniIngress,
+                Some(batch[0].sequence),
+                true,
+            )
+            .unwrap();
+        assert_eq!(
+            line,
+            "fesTermInput stage=jni_ingress sequence=9 accepted=true"
+        );
+        assert!(!line.contains(canary));
+        assert_eq!(
+            trace
+                .record(InputDiagnosticStage::NativeKey, None, false)
+                .unwrap(),
+            "fesTermInput stage=native_key sequence=none accepted=false"
+        );
+    }
+}
 
 /// Character offsets, never UTF-16 offsets. Native code converts at the seam.
 #[derive(Default)]
@@ -40,19 +168,20 @@ impl InputQueue {
         self.overflow = true;
     }
 
-    pub fn push(&mut self, input: Input) {
+    pub fn push(&mut self, input: Input) -> bool {
         if self.overflow {
-            return;
+            return false;
         }
         if self.events.len() >= MAX_INPUT_EVENTS
             || input.text.len() > MAX_INPUT_BYTES.saturating_sub(self.bytes)
         {
             self.clear();
             self.overflow = true;
-            return;
+            return false;
         }
         self.bytes += input.text.len();
         self.events.push_back(input);
+        true
     }
 
     /// Overflow is an explicit failure, never a partially replayed command.
@@ -193,18 +322,18 @@ mod tests {
     #[test]
     fn overflow_rejects_the_whole_batch_and_reports_failure() {
         let mut queue = InputQueue::default();
-        queue.push(Input {
+        assert!(queue.push(Input {
             text: "command".into(),
             ..Input::default()
-        });
-        queue.push(Input {
+        }));
+        assert!(!queue.push(Input {
             text: "x".repeat(MAX_INPUT_BYTES),
             ..Input::default()
-        });
-        queue.push(Input {
+        }));
+        assert!(!queue.push(Input {
             text: "\n".into(),
             ..Input::default()
-        });
+        }));
         assert!(queue.take().is_err());
         assert!(queue.take().unwrap().is_empty());
     }

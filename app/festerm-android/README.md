@@ -183,7 +183,40 @@ This is component evidence, not full typing, physical-device or HOST matrix
 acceptance.
 The frozen diagnostic APK's genuine Gboard single `e` reached the focused-field
 encoder path only; it does not qualify terminal fallback, long typing or full
-keyboard behavior. No diagnostic logging hooks ship with this correction.
+keyboard behavior.
+
+### Android input routing diagnostics
+
+Development APKs can opt into one Activity's bounded input-routing trace by
+adding `--ez io.github.fes.festerm.INPUT_DIAGNOSTICS true` to the cold launch
+intent. Release APKs refuse the opt-in, and ordinary development launches leave
+it disabled. The option is not persisted and does not change input ownership,
+queue admission or keyboard behavior.
+
+The trace reports fixed stage names and booleans across Java editor admission,
+JNI ingress, queue draining, target matching and app ownership. Native hardware
+events use a separate source without a Java input sequence. It never records
+typed text, key codes, selections,
+field IDs, paths or credentials. Java reserves at most 64 connection/lifecycle
+records and 128 input records; the native bridge independently permits at most
+128 records per Activity. The records localize where a future input regression
+first changes state. Pre-emit Java callbacks and downstream boundaries that do
+not yet own an input identifier report `sequence=none`; allocated `EMIT`,
+JNI-ingress, queue and target records retain the same numeric identifier. The
+trace does not prove IME or remote-session acceptance.
+
+Capture only `fesTermInput:I` and `RustStdoutStderr:I` with all other tags
+silenced, for the exact application PID:
+
+```sh
+adb -s <serial> logcat -v brief -c
+adb -s <serial> logcat fesTermInput:I RustStdoutStderr:I '*:S' --pid=<pid>
+```
+
+Keep Java `stage=` records from `fesTermInput` and native records with the
+exact `fesTermInput stage=` prefix. Do not collect unfiltered logcat or retain
+the trace after the investigation: unrelated process logs can contain shell
+output and credentials.
 
 Build the existing focused instrumentation with
 `python3 scripts/smoke-android.py --build-only --keyboard-lifecycle`; after the
