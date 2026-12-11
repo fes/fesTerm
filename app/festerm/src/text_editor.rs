@@ -981,6 +981,11 @@ impl TextEditorTab {
         self.options.outline = outline;
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_origin_label_for_gallery(&mut self, label: impl Into<String>) {
+        self.origin_label = label.into();
+    }
+
     pub(crate) fn renders_markdown(&self) -> bool {
         self.language_label() == "Markdown"
     }

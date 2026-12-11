@@ -70,11 +70,9 @@ impl MobileApp {
     pub(super) fn configure_recording_gallery(&mut self, state: &str) {
         self.recording_ui.gallery_display = Some(GalleryDisplay::default());
         let settings = RecordingSettings {
-            destination: Some(ExportDestination::DesktopPath(
-                std::env::current_dir()
-                    .unwrap()
-                    .join("target/mobile-ui-fixtures/synthetic-export-destination"),
-            )),
+            destination: Some(ExportDestination::DesktopPath(std::path::PathBuf::from(
+                "/review-fixtures/mobile-recordings",
+            ))),
             delete_source_after_export: false,
             ..Default::default()
         };

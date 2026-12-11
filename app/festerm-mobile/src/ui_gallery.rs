@@ -59,7 +59,6 @@ const STATES: &[&str] = &[
     "unlock-failure",
     "unlock-unavailable",
     "unlock-passcode",
-    "settings-lock",
     "signin",
     "taken-over",
     "host-setup",

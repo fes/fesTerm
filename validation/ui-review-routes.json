@@ -95,6 +95,30 @@
       ]
     },
     {
+      "ids": ["sftp-transfer-details", "sftp-transfer-details-narrow"],
+      "production_symbols": ["sftp_file_manager::SftpFileManagerTab::show_transfer_drawer"],
+      "route": "Open an authenticated graphical SFTP surface; choose Transfers to inspect queued, active, collision-paused or completed work",
+      "exit": "Close the drawer or use Clear; an explicit item/batch Cancel is a bounded transfer action, not an exit from the SFTP surface.",
+      "gui_ids": ["SFTPG-02"],
+      "notes": "The narrow scene captures the same production transfer drawer at constrained width; native transfer publication remains separate."
+    },
+    {
+      "ids": ["sftp-new-local-directory", "sftp-new-remote-directory"],
+      "production_symbols": ["sftp_file_manager::SftpFileManagerTab::show_file_operation_dialog"],
+      "route": "In an authenticated graphical SFTP surface, choose New directory on the Local or Remote pane",
+      "exit": "Cancel leaves the parent snapshot unchanged. A valid, current parent may be explicitly submitted with Create; changed scope or full admission keeps the review.",
+      "gui_ids": ["SFTPG-09"],
+      "notes": "The gallery writes to no local directory and submits no remote command."
+    },
+    {
+      "ids": ["sftp-delete-local", "sftp-delete-remote"],
+      "production_symbols": ["sftp_file_manager::SftpFileManagerTab::show_file_operation_dialog"],
+      "route": "In an authenticated graphical SFTP surface, select a file/link/empty folder and choose Delete from the Local or Remote pane",
+      "exit": "Cancel is inert and returns to browsing. Delete permanently is an explicit one-attempt leaf deletion; failure or uncertainty requires refresh and review.",
+      "gui_ids": ["SFTPG-10"],
+      "notes": "The captured selected files are synthetic and no delete command is submitted."
+    },
+    {
       "id_prefixes": [
         "sftp-"
       ],

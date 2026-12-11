@@ -2848,6 +2848,7 @@ fn render_editor_over(
         .open_local(&path)
         .expect("the gallery fixture is an editable file");
     let mut editor = TextEditorTab::new(id, &documents);
+    editor.set_origin_label_for_gallery(format!("review-fixtures/editor/{file_name}"));
     editor.set_mode_for_gallery(mode);
     if let Some(typed) = typed {
         editor.type_for_gallery(&documents, typed);

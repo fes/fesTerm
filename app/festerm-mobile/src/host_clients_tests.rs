@@ -1379,12 +1379,14 @@ impl MobileApp {
             name: "Build Mac".into(),
         });
         let mut inventory = client_inventory(true);
+        let gallery_logical: LogicalSessionId =
+            "11111111-1111-4111-8111-111111111111".parse().unwrap();
         for (index, name) in ["Lab shared"].into_iter().enumerate() {
             inventory
                 .sessions
                 .push(festerm_host_protocol::SessionSummary {
                     target: host_client::Target {
-                        logical: LogicalSessionId::new(),
+                        logical: gallery_logical.clone(),
                         generation: GenerationId::new(index as u128 + 1).unwrap(),
                     },
                     name: name.into(),
@@ -1404,7 +1406,7 @@ impl MobileApp {
         inventory
             .profiles
             .push(festerm_host_protocol::ProfileSummary {
-                logical: LogicalSessionId::new(),
+                logical: "22222222-2222-4222-8222-222222222222".parse().unwrap(),
                 revision: festerm_host_protocol::Epoch::new(1).unwrap(),
                 name: "Shared build profile".into(),
             });
@@ -1428,7 +1430,7 @@ impl MobileApp {
             "hosts-unknown" => {
                 let inventory = fixture.hosts.inventory.as_mut().unwrap();
                 inventory.unknown.push(host_client::Target {
-                    logical: LogicalSessionId::new(),
+                    logical: "33333333-3333-4333-8333-333333333333".parse().unwrap(),
                     generation: GenerationId::new(3).unwrap(),
                 });
             }

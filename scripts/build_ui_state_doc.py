@@ -26,7 +26,6 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFESTS = [
     REPOSITORY_ROOT / "docs" / "images" / "ui-state" / "manifest.json",
-    REPOSITORY_ROOT / "docs" / "images" / "ui-state" / "host-workspace" / "manifest.json",
 ]
 DEFAULT_NARRATIVE = REPOSITORY_ROOT / "docs" / "ui-state-narrative.md"
 DEFAULT_TITLE = "State of the UI"

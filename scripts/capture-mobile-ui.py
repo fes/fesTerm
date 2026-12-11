@@ -27,7 +27,7 @@ SURFACES = [
     ("editor-sftp", "forms.rs", "Profiles + → SFTP; configure remote start folder and authentication. Exit: Cancel or Save.", "SFTPG-01"),
     ("auth-key auth-password auth-key-passphrase", "forms.rs", "Profile Authentication → password or key sheet; encrypted key import asks for passphrase. Exit: Cancel or explicit credential action; all fields empty/synthetic.", "MOB-06"),
     ("host-trust changed-host authentication", "forms.rs, live_ssh.rs", "Explicit SSH connect → first/changed fingerprint review → password request. Exit: Cancel or explicit Trust/authentication decision. Synthetic channel, no SSH worker.", "MOB-06"),
-    ("settings settings-bottom settings-lock settings-lock-bottom", "shell.rs, app_lock.rs", "Settings tab (Terminal, Keyboard, Security, Dev Tunnels, Recording, About); scroll for App lock, trusted hosts, the Diagnostics entry and the offline demo. Lock variants inject an in-memory FakeLocker; the lock-bottom capture scrolls App lock (Security) to the top. Exit: Profiles/Sessions or Back.", "MOB-01, MOB-09"),
+    ("settings settings-bottom settings-lock-bottom", "shell.rs, app_lock.rs", "Settings tab (Terminal, Keyboard, Security, Dev Tunnels, Recording, About); scroll for App lock, trusted hosts, the Diagnostics entry and the offline demo. The lock-bottom variant injects an in-memory FakeLocker and scrolls App lock (Security) to the top. Exit: Profiles/Sessions or Back.", "MOB-01, MOB-09"),
     ("settings-diagnostics settings-diagnostics-details", "shell.rs, lib.rs", "Settings → About → Diagnostics. Counters use consistent rows; exact bounded observations appear only after opening Technical details. Exit: Back to Settings. No diagnostic collection or shell-grace policy changes.", "DIAG-01, MOB-01, MOB-03, MOB-15"),
     ("recording-settings", "shell.rs", "Settings → Recording settings. Edit naming, pacing, appearance or folder defaults; no picker is invoked. Exit: Back to Settings, Save or discard/reload.", "REC-01"),
     ("recording-consent recording-consent-bottom recording-consent-sessions recording-consent-sessions-bottom recording-message recording-library-empty recording-library-error recording-library-options recording-library-confirm recording-library-complete recording-library-incomplete recording-library-source-confirm recording-library-retry recording-export", "recording_ui.rs, recording_library_ui.rs", "Settings → enable recording; terminal More → Record terminal sessions → privacy/session/export choices. Session-selection variants inject a synthetic two-session roster, not connections. Stop → Export recording. Settings → recording library → retained source, incomplete prefix, unused options, retry or delete confirmation. Exit: Close/Keep/Cancel or explicit confirm. Test cfg renders actual native-owner widgets; bounded sources contain only synthetic terminal output in a fresh repository target directory; native encoding/publication always refuses.", "REC-01, REC-02, REC-05"),
@@ -121,14 +121,10 @@ def equivalence_reason(members):
                 "`wide_preview` is true; the toolbar also omits that narrow-layout action. "
                 "The tablet-contents request therefore normalizes to the same rail presentation; "
                 "phone/narrow Contents sheets are captured separately.")
-    if kinds == {"mobile"} and states <= {"settings", "settings-lock"} and sizes == {
-        (390, 844)
-    }:
+    if kinds == {"mobile"} and states == {"settings"} and sizes == {(390, 844)}:
         return ("The split-keyboard gallery repeats the phone Settings control to show the Split "
                 "segment in context; it has identical geometry and counts once as visible content. "
-                "The top-level lock fixture also remains at this same scroll position, so the "
-                "injected lock capability is not visible there; the lock-bottom variants capture "
-                "the Security/App-lock region separately.")
+                "The lock-enabled variant is captured separately after scrolling to Security.")
     if kinds == {"mobile"} and states <= {"keyboard-shell", "keyboard-hinge"}:
         if sizes == {(390, 844)}:
             return ("Same Shell row keyboard at phone geometry, including the repeated gallery control. "
@@ -216,11 +212,17 @@ def write_catalog(output, destination):
     fingerprints = sorted({manifest["source_fingerprint_sha256"] for manifest in manifests})
     if len(fingerprints) != 1:
         raise ValueError("Mixed source fingerprints cannot form one unchanged-source capture set")
+    dirty = any(manifest.get("source_dirty", False) for manifest in manifests)
+    dirty_note = (
+        "At least one capture included working-tree additions; the exact inputs are "
+        "recorded in `source_files_sha256`."
+        if dirty else
+        "Every manifest records `source_dirty: false` for this source revision."
+    )
     text = f"""# State of mobile UI
 
 Fresh synthetic review set: **{len(rows)} PNGs**, source HEAD `{', '.join(commits)}`.
-The working tree contained the test-only gallery additions at capture time;
-each manifest records `source_dirty`. This is a finite production-surface catalog,
+{dirty_note} This is a finite production-surface catalog,
 not every possible content, scroll offset, connection outcome or gesture combination.
 
 Unchanged-source fingerprint (SHA-256 of the canonical sorted per-file SHA-256 map):

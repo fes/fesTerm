@@ -75,14 +75,6 @@ class MobileCaptureCatalogTests(unittest.TestCase):
         self.assertIn("Save as profile", text)
         self.assertIn("nothing is created, saved or connected", text)
 
-    def test_top_level_lock_request_does_not_invent_visible_security_content(self):
-        reason = CAPTURE.equivalence_reason([
-            {"kind": "mobile", "state": "settings", "size": (390, 844)},
-            {"kind": "mobile", "state": "settings-lock", "size": (390, 844)},
-        ])
-        self.assertIn("same scroll position", reason)
-        self.assertIn("lock-bottom", reason)
-
     def test_wide_contents_equivalence_is_explicit_not_a_second_modal(self):
         self.write_manifest()
         documents = self.output / "documents"
