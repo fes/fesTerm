@@ -1,18 +1,18 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "3a4ed3f0ad6b5172de03d054b9e5fdc4265e0f70e94f5969a34b5d5251561ec1"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "16d4aaf7624e19f13ffbdb23fa3f5104da8edfac8640880b16bd75a40bf3b015"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns packaged-update policy, native OS hooks, and resume wake detection for the desktop app.
+Desktop platform integration owns packaged-update gates, native OS hooks, and wake detection for desktop app lifecycle and installation policy.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
 ## Packaging gate
 
-Use for: Which packaged build is allowed to self-update and how install policy is enforced?
+Use for: Which packaged build may self-update and how install policy is enforced?
 
-- [`app/festerm/build.rs`](../../app/festerm/build.rs) — Build script emits app/package markers for packaged installations.
+- [`app/festerm/build.rs`](../../app/festerm/build.rs) — Build script emits package markers used to choose install policy.
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time mode selects developer, package-managed, or self-updating installs.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Constructs the backend and refuses installs outside self-updating builds.
 
@@ -29,8 +29,7 @@ Caveats:
 
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
-- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY and native viewport smoke flow in the app event loop.
-- [`from_environment`](../../app/festerm/src/native_smoke.rs) — Parses the smoke env and validates exactly one active mode and result path.
+- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY plus native viewport smoke flow in the app event loop.
 - [`test_child_path`](../../app/festerm/src/native_smoke.rs) — Locates the child PTY fixture that the live smoke flow must launch.
 
 Evidence:
@@ -42,13 +41,12 @@ Caveats:
 - The child test binary must exist before launch.
 - This exercises the live PTY and window, not mocks.
 
-## macOS open events
+## macOS app hooks
 
 Use for: How do Finder opens and menu actions cross from native OS hooks into the app?
 
 - [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Semantic AppKit menu actions are translated for app policy.
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Finder open-document events are buffered until the app drains them.
-- [`register_ui_wake_callback`](../../crates/festerm-macos-window/src/lib.rs) — Replaces the wake callback without stale reentrancy.
 
 Evidence:
 - [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — Callback replacement avoids stale wake calls and stale reentrancy.
@@ -64,8 +62,7 @@ Caveats:
 Use for: Which resume events wake the app or count as a loss?
 
 - [`WakeMonitor`](../../crates/festerm-linux-power/src/lib.rs) — Listens for logind resume notifications and invokes wake once per resume.
-- [`WakeMonitor`](../../crates/festerm-windows-power/src/lib.rs) — Listens for system resume broadcasts and invokes wake once per resume.
-- [`classify_windows_power_event`](../../crates/festerm-windows-power/src/lib.rs) — Maps WM_POWERBROADCAST resume messages to the wake edge used by the app.
+- [`classify_windows_power_event`](../../crates/festerm-windows-power/src/lib.rs) — Maps WM_POWERBROADCAST resume events to the wake edge used by the app.
 
 Evidence:
 - [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Linux treats resume as the only wake edge and ignores suspend.
