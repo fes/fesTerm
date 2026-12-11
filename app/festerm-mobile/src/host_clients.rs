@@ -1615,7 +1615,6 @@ impl HostUi {
 
 #[derive(Clone, Copy)]
 enum Action {
-    NewReview,
     ReviewOriginal(usize),
     Find,
     Prepare,
@@ -3530,8 +3529,19 @@ impl MobileApp {
             self.hosts.open = false;
             return Ok(());
         }
-        if matches!(action, Action::NewReview) {
-            self.hosts.clear_review();
+        // Returning to discovery is local navigation, including when a saved
+        // profile changed while this host was open. Remote actions below keep
+        // their foreground and current-profile admission checks.
+        if matches!(action, Action::BackHosts) {
+            if !self.host_recipe_current() {
+                // A stale saved selection must not block the next discovery
+                // action or carry its old approval into a different host.
+                self.hosts.clear_review();
+            }
+            self.hosts.cancel();
+            self.hosts.host_collapsed = true;
+            self.hosts.quick_new = false;
+            self.hosts.session_save = None;
             return Ok(());
         }
         if let Action::ReviewOriginal(index) = action {
@@ -3565,13 +3575,6 @@ impl MobileApp {
                 "Unlock and foreground the app, then explicitly review the original host again."
                     .into(),
             );
-        }
-        if matches!(action, Action::BackHosts) {
-            self.hosts.cancel();
-            self.hosts.host_collapsed = true;
-            self.hosts.quick_new = false;
-            self.hosts.session_save = None;
-            return Ok(());
         }
         if matches!(action, Action::CancelSessionSave) {
             self.hosts.session_save = None;
@@ -4373,14 +4376,15 @@ impl MobileApp {
 
     fn show_host_recovery(&mut self, ui: &mut egui::Ui, action: &mut Option<Action>) {
         if (self.hosts.ordinary.is_some() || (self.hosts.resolved.is_some() && self.hosts.enrolled))
-            && ui
-                .button("Explicitly reopen protected original actions (no network retry)")
-                .clicked()
+            && crate::widgets::button(
+                ui,
+                crate::widgets::ButtonKind::Secondary,
+                "Review saved session requests",
+                !self.hosts.busy(),
+            )
+            .clicked()
         {
             *action = Some(Action::RecoverOriginals);
-        }
-        if self.hosts.original_store.is_none() {
-            ui.label("Creating or ending a session requires a protected-original check under the current host/account. A missing, locked or corrupt checkpoint never grants a replacement action.");
         }
         for (index, original) in self.hosts.originals.iter().enumerate() {
             let (review, forget) = display::creation_original(
@@ -4439,7 +4443,6 @@ impl MobileApp {
                 *action = Some(Action::CancelForget);
             }
         }
-        ui.label("Originals are protected in the native vault before a mutation can be sent. After restart connect explicitly to the same host/account, reopen originals, then review and confirm the exact original again. No automatic retry, input replay or background reconnect. Pre-checkpoint-version lost actions cannot be reconstructed.");
     }
 }
 

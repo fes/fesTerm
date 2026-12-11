@@ -2778,6 +2778,8 @@ impl MobileApp {
                 }
                 ShellAction::EditProfile(id) => self.edit_profile(&id),
                 ShellAction::OpenHostSetup => self.host_setup.open(),
+                ShellAction::OpenDiagnostics => self.shell.diagnostics_open = true,
+                ShellAction::CloseDiagnostics => self.shell.diagnostics_open = false,
                 #[cfg(feature = "host-clients")]
                 ShellAction::OpenHosts => self.open_hosts(),
                 #[cfg(feature = "host-clients")]
@@ -5091,13 +5093,14 @@ mod tests {
             );
         harness.run();
         // Terminal · Keyboard (default, split, haptics) · Dev Tunnels ·
-        // About (version, then the demo terminal, which no longer leads).
+        // About (version, Diagnostics, then the demo terminal).
         let order = [
             "Built-in keyboard",
             "Split",
             "Custom keyboard haptics",
             "Legacy tunnel setup",
             "fesTerm",
+            "Diagnostics",
             "Offline demo terminal",
         ];
         let tops: Vec<f32> = order
@@ -5115,6 +5118,112 @@ mod tests {
         harness.get_by_label("Legacy tunnel setup").click();
         harness.run();
         harness.get_by_label("Copy host installer…");
+    }
+
+    #[test]
+    fn settings_diagnostics_open_and_back_hide_runtime_observations() {
+        use egui_kittest::{kittest::Queryable, Harness};
+
+        for width in [320.0, 390.0, 834.0] {
+            let mut app = MobileApp::new(Rc::new(Cell::new(Lifecycle {
+                active: true,
+                ..Default::default()
+            })));
+            app.surface = Surface::Tabs;
+            app.shell.tab = shell::Tab::Settings;
+            let before = app.diagnostics();
+            let mut harness = Harness::builder()
+                .with_size(egui::vec2(width, 3200.0))
+                .build_ui_state(
+                    |ui, app: &mut MobileApp| app.show_with_occlusion(ui, 0.0),
+                    app,
+                );
+            harness.run();
+            for (name, _) in &before {
+                assert!(harness.query_by_label(name).is_none(), "{name}");
+            }
+            harness.get_by_label("Diagnostics").click();
+            harness.run();
+            assert!(harness.state().shell.diagnostics_open);
+            for label in [
+                "Resumes",
+                "Suspensions",
+                "Memory warnings",
+                "Attempted input bytes",
+            ] {
+                harness.get_by_label(label);
+            }
+            #[cfg(all(feature = "live-ssh", feature = "host-clients"))]
+            {
+                let policy = &before
+                    .iter()
+                    .find(|(name, _)| name == "Shell grace policy")
+                    .unwrap()
+                    .1;
+                assert!(harness.query_by_label(policy).is_none());
+                harness.get_by_label("Technical details").click();
+                harness.run();
+                harness.get_by_label(policy);
+            }
+            assert_eq!(harness.state().diagnostics(), before);
+            harness.get_by_label("Back to Settings").click();
+            harness.run();
+            assert!(!harness.state().shell.diagnostics_open);
+            harness.get_by_label("fesTerm");
+            harness.get_by_label("Diagnostics");
+            assert!(harness.query_by_label("Resumes").is_none());
+            assert!(harness.query_by_label("Shell grace policy").is_none());
+            assert_eq!(harness.state().diagnostics(), before);
+        }
+    }
+
+    #[test]
+    fn settings_diagnostics_phone_navigation_restores_each_screen_scroll() {
+        use egui_kittest::{kittest::Queryable, Harness};
+
+        for (width, height) in [(320.0, 568.0), (390.0, 844.0)] {
+            let mut app = MobileApp::new(Rc::new(Cell::new(Lifecycle {
+                active: true,
+                ..Default::default()
+            })));
+            app.surface = Surface::Tabs;
+            app.shell.tab = shell::Tab::Settings;
+            let mut harness = Harness::builder()
+                .with_size(egui::vec2(width, height))
+                .build_ui_state(
+                    |ui, app: &mut MobileApp| app.show_with_occlusion(ui, 0.0),
+                    app,
+                );
+            harness.run_steps(3);
+            harness.event(egui::Event::PointerMoved(egui::pos2(
+                width * 0.5,
+                height * 0.5,
+            )));
+            harness.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -6000.0),
+                modifiers: egui::Modifiers::NONE,
+                phase: egui::TouchPhase::Move,
+            });
+            harness.run_steps(10);
+            let root = harness.ctx.content_rect();
+            assert!(root.contains_rect(harness.get_by_label("Diagnostics").rect()));
+            harness.get_by_label("Diagnostics").click();
+            harness.run_steps(3);
+            let back = harness.get_by_label("Back to Settings").rect();
+            assert!(root.contains_rect(back));
+            assert!(
+                back.top() < height * 0.5,
+                "Diagnostics must start at its own top"
+            );
+            harness.get_by_label("Back to Settings").click();
+            harness.run_steps(3);
+            assert!(!harness.state().shell.diagnostics_open);
+            assert!(
+                root.contains_rect(harness.get_by_label("Diagnostics").rect()),
+                "Settings restores its original About position"
+            );
+        }
     }
 
     #[test]

@@ -34,6 +34,7 @@ pub struct ShellState {
     pub tab: Tab,
     pub search: String,
     pub sessions_sheet: bool,
+    pub diagnostics_open: bool,
     /// A saved profile lifted by touch-and-hold, following the finger.
     pub reorder: Option<ProfileDrag>,
     pub keyboard_haptics_enabled: bool,
@@ -159,6 +160,8 @@ pub enum ShellAction {
     HideSessions,
     OpenProfilesTab,
     OpenDocuments,
+    OpenDiagnostics,
+    CloseDiagnostics,
     Lock(super::app_lock::LockAction),
     SetTextSize(TextSize),
     SetDefaultKeyboard(KeyboardKind),
@@ -534,6 +537,10 @@ fn settings_screen(
     data: &ShellData<'_>,
     actions: &mut Vec<ShellAction>,
 ) {
+    if state.diagnostics_open {
+        diagnostics_screen(ui, data, actions);
+        return;
+    }
     #[cfg(all(feature = "live-ssh", unix))]
     if state.recording_settings_open {
         screen_title(ui, "Recording settings", "Export and playback defaults");
@@ -688,18 +695,11 @@ fn settings_screen(
         let mut row = RowSpec::new("fesTerm");
         row.trailing = Trailing::Text(env!("CARGO_PKG_VERSION"));
         ui.add_enabled_ui(false, |ui| list_row(ui, &row));
-        for (name, value) in data.diagnostics {
-            // These bounded observations need wrapping; ordinary trailing row
-            // text is capped at 120 pixels and would hide the expiry/identity fact.
-            if name.starts_with("Shell grace ") {
-                ui.label(name);
-                footnote(ui, value);
-                continue;
-            }
-            let mut row = RowSpec::new(name);
-            row.trailing = Trailing::Text(value);
-            row.divider = true;
-            ui.add_enabled_ui(false, |ui| list_row(ui, &row));
+        let mut row = RowSpec::new("Diagnostics");
+        row.trailing = Trailing::Chevron;
+        row.divider = true;
+        if list_row(ui, &row).clicked() {
+            actions.push(ShellAction::OpenDiagnostics);
         }
         let mut row = RowSpec::new("Offline demo terminal");
         row.icon = Some(Icon::LocalTerminal);
@@ -710,6 +710,76 @@ fn settings_screen(
             actions.push(ShellAction::OpenDemo);
         }
     });
+}
+
+fn is_runtime_counter(name: &str) -> bool {
+    matches!(
+        name,
+        "Resumes" | "Suspensions" | "Memory warnings" | "Attempted input bytes"
+    )
+}
+
+fn diagnostics_screen(ui: &mut Ui, data: &ShellData<'_>, actions: &mut Vec<ShellAction>) {
+    screen_title(ui, "Diagnostics", "App activity");
+    if button(ui, ButtonKind::Secondary, "Back to Settings", true).clicked() {
+        actions.push(ShellAction::CloseDiagnostics);
+    }
+    section_header(ui, "Since app launch", None, false);
+    card(ui, |ui| {
+        for (index, (name, value)) in data
+            .diagnostics
+            .iter()
+            .filter(|(name, _)| is_runtime_counter(name))
+            .enumerate()
+        {
+            let mut row = RowSpec::new(name);
+            row.trailing = Trailing::Text(value);
+            row.divider = index > 0;
+            ui.add_enabled_ui(false, |ui| list_row(ui, &row));
+        }
+    });
+    if data
+        .diagnostics
+        .iter()
+        .any(|(name, _)| !is_runtime_counter(name))
+    {
+        // Keep exact bounded observations behind an explicit disclosure. These
+        // are observations only; opening this screen never requests authority.
+        egui::CollapsingHeader::new("Technical details")
+            .id_salt("settings-diagnostics-technical-details")
+            .show(ui, |ui| {
+                for (name, value) in data
+                    .diagnostics
+                    .iter()
+                    .filter(|(name, _)| !is_runtime_counter(name))
+                {
+                    let title = match name.as_str() {
+                        "Shell grace latest" => "Latest shell grace episode",
+                        "Shell grace previous" => "Previous shell grace episode",
+                        "HOST connection details" => "Host connection details",
+                        "Current HOST attachment" => "Current host attachment",
+                        _ => name,
+                    };
+                    card(ui, |ui| {
+                        ui.label(egui::RichText::new(title).strong());
+                        egui::Frame::new()
+                            .inner_margin(Margin::same(16))
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(value)
+                                            .monospace()
+                                            .size(type_scale::CAPTION)
+                                            .color(color::TEXT_MUTED),
+                                    )
+                                    .wrap()
+                                    .selectable(true),
+                                );
+                            });
+                    });
+                }
+            });
+    }
 }
 
 #[cfg(feature = "live-ssh")]
@@ -1144,7 +1214,11 @@ pub fn show_tabs(ui: &mut Ui, state: &mut ShellState, data: &ShellData<'_>) -> V
         egui::scroll_area::ScrollSource::default()
     };
     egui::ScrollArea::vertical()
-        .id_salt(("shell-tab", state.tab.index()))
+        .id_salt((
+            "shell-tab",
+            state.tab.index(),
+            state.tab == Tab::Settings && state.diagnostics_open,
+        ))
         .scroll_source(scroll_source)
         .auto_shrink([false, false])
         .show(ui, |ui| {
