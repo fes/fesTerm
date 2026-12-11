@@ -581,6 +581,8 @@ impl FesTermApp {
             document: consequence.document,
             title: consequence.title,
             origin: consequence.origin,
+            #[cfg(test)]
+            gallery_display_origin: None,
             restore_tab: self.state.active(),
             save_focus_requested: false,
             then,
@@ -640,8 +642,15 @@ impl FesTermApp {
                         "This is the last view of this document. Unsaved changes will be lost.",
                     );
                     ui.add_space(14.0);
+                    #[cfg(test)]
+                    let display_origin = pending
+                        .gallery_display_origin
+                        .as_deref()
+                        .unwrap_or(&pending.origin);
+                    #[cfg(not(test))]
+                    let display_origin = &pending.origin;
                     ui.label(
-                        egui::RichText::new(&pending.origin)
+                        egui::RichText::new(display_origin)
                             .monospace()
                             .size(12.0)
                             .color(theme::TEXT_SECONDARY),

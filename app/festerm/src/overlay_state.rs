@@ -141,6 +141,8 @@ pub(crate) struct PendingDocumentCloseConfirmation {
     pub(crate) title: String,
     /// The fully qualified origin, shown under the question in monospace.
     pub(crate) origin: String,
+    #[cfg(test)]
+    pub(crate) gallery_display_origin: Option<String>,
     pub(crate) restore_tab: TabId,
     /// Set once Save has been given focus, so the focus request happens on the
     /// frame the prompt opens and not on every frame after it.
@@ -739,6 +741,8 @@ mod tests {
                 document: DocumentId::from_raw(1),
                 title: "notes.md".to_owned(),
                 origin: "/tmp/notes.md".to_owned(),
+                #[cfg(test)]
+                gallery_display_origin: None,
                 restore_tab,
                 save_focus_requested: false,
                 then: AfterDocumentClose::CloseTab,

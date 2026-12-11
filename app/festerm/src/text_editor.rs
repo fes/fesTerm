@@ -721,6 +721,8 @@ pub(crate) struct TextEditorTab {
     document: DocumentId,
     title: String,
     origin_label: String,
+    #[cfg(test)]
+    gallery_origin_label: Option<String>,
     local_preview_source: Result<Option<SavedLocalPreviewSource>, String>,
     remote: bool,
     untitled: bool,
@@ -928,6 +930,8 @@ impl TextEditorTab {
             document,
             title,
             origin_label: open.origin().qualified_label(),
+            #[cfg(test)]
+            gallery_origin_label: None,
             local_preview_source: saved_local_preview_source(open),
             remote: open.origin().is_remote(),
             untitled: matches!(open.origin(), festerm_document::DocumentOrigin::Untitled(_)),
@@ -983,7 +987,9 @@ impl TextEditorTab {
 
     #[cfg(test)]
     pub(crate) fn set_origin_label_for_gallery(&mut self, label: impl Into<String>) {
-        self.origin_label = label.into();
+        let label = label.into();
+        self.origin_label = label.clone();
+        self.gallery_origin_label = Some(label);
     }
 
     pub(crate) fn renders_markdown(&self) -> bool {
@@ -1009,7 +1015,16 @@ impl TextEditorTab {
         };
         self.document = document;
         self.title = open.origin().file_name().to_owned();
-        self.origin_label = open.origin().qualified_label();
+        #[cfg(test)]
+        if let Some(label) = self.gallery_origin_label.clone() {
+            self.origin_label = label;
+        } else {
+            self.origin_label = open.origin().qualified_label();
+        }
+        #[cfg(not(test))]
+        {
+            self.origin_label = open.origin().qualified_label();
+        }
         self.local_preview_source = saved_local_preview_source(open);
         self.remote = open.origin().is_remote();
         self.untitled = matches!(open.origin(), festerm_document::DocumentOrigin::Untitled(_));

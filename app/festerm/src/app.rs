@@ -9707,7 +9707,23 @@ impl FesTermApp {
             .pending_document_close
             .as_mut()
             .expect("gallery close request")
-            .origin = origin.into();
+            .gallery_display_origin = Some(origin.into());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_active_editor_origin_for_gallery(&mut self, origin: impl Into<String>) {
+        let TabContent::TextEditor(editor) = &mut self.state.active_tab_mut().content else {
+            panic!("gallery document must open in the real editor");
+        };
+        editor.set_origin_label_for_gallery(origin);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sanitize_save_as_for_gallery(&mut self) {
+        self.set_active_editor_origin_for_gallery("review-fixtures/editor/NOTES.md");
+        if let Some(picker) = &mut self.overlays.save_as_picker {
+            picker.set_display_directory_for_gallery("/review-fixtures/save-as/listing".into());
+        }
     }
 
     #[cfg(test)]

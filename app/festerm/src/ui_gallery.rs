@@ -3021,6 +3021,12 @@ fn capture_text_editor_dirty_close() -> image::RgbaImage {
         .state_mut()
         .request_active_tab_close_for_gallery(&context);
     harness.run();
+    harness
+        .state_mut()
+        .set_active_editor_origin_for_gallery("review-fixtures/editor/NOTES.md");
+    harness
+        .state_mut()
+        .set_pending_document_close_origin_for_gallery("review-fixtures/editor/NOTES.md");
 
     let image = finish(&mut harness);
     let _ = fs::remove_dir_all(&directory);
@@ -3092,6 +3098,9 @@ fn capture_text_editor_conflict_chip() -> image::RgbaImage {
         .expect("the gallery can change a fixture underneath the editor");
     harness.state_mut().refresh_documents_for_gallery();
     harness.run();
+    harness
+        .state_mut()
+        .set_active_editor_origin_for_gallery("review-fixtures/editor/CHANGELOG.md");
 
     let image = finish(&mut harness);
     let _ = fs::remove_dir_all(&directory);
@@ -3143,6 +3152,7 @@ fn capture_text_editor_save_as() -> image::RgbaImage {
         harness.query_by_label_contains("README.md").is_some(),
         "Save As capture must reach the real task's ready listing"
     );
+    harness.state_mut().sanitize_save_as_for_gallery();
 
     let image = finish(&mut harness);
     let _ = fs::remove_dir_all(&directory);
@@ -5930,6 +5940,9 @@ fn style_review_harness(
             }
             _ => {}
         }
+        harness
+            .state_mut()
+            .sanitize_gallery_display_paths(kind.base_kind());
     }
     // A short root can legitimately virtualize all listing rows away. Prove
     // the real task at a usable root, then resize without navigation/reload.
