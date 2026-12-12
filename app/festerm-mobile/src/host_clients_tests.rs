@@ -6174,7 +6174,7 @@ fn mobile_occupied_session_requires_cancelable_exact_takeover_review() {
 fn mobile_takeover_modal_keeps_cancel_first_and_phone_bounds() {
     use egui_kittest::kittest::{By, Queryable};
     for width in [280.0, 390.0] {
-        for dismissal in ["cancel", "escape", "outside"] {
+        for dismissal in ["enter", "cancel", "escape", "outside"] {
             let mut app = app();
             app.configure_host_gallery("hosts-takeover");
             // The fixture contains only a reviewed display target. Permit the
@@ -6204,10 +6204,10 @@ fn mobile_takeover_modal_keeps_cancel_first_and_phone_bounds() {
                     .unwrap()
                     .cancel_focused
             );
-            harness.key_press(egui::Key::Enter);
-            harness.run_steps(1);
-            assert!(harness.state().hosts.worker.is_none() && harness.state().tabs.is_empty());
             match dismissal {
+                "enter" => {
+                    harness.key_press(egui::Key::Enter);
+                }
                 "cancel" => harness.get(By::new().label("Cancel")).click(),
                 "escape" => harness.key_press(egui::Key::Escape),
                 _ => {
