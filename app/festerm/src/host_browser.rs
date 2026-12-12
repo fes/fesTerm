@@ -2747,7 +2747,7 @@ impl FesTermApp {
                         ui.add(egui::TextEdit::singleline(&mut browser.fingerprint).char_limit(128));
                         ui.checkbox(&mut browser.consent, "I independently verified this host and account");
                         ui.collapsing("Where to find these details", |ui| {
-                            ui.label("On the host, open Settings → Dev Tunnels → Remote access → Advanced · manually pair an owner device. Copy its host details and fingerprint. Never paste a private key or token.");
+                            ui.label("On the host, open Settings > Dev Tunnels > Remote access > Advanced · manually pair an owner device. Copy its host details and fingerprint. Never paste a private key or token.");
                         });
                         if action_button_enabled(ui, browser.consent && !browser.fingerprint.is_empty(),
                             ActionButtonRole::Accent, "Prepare client key").clicked() {
@@ -2779,7 +2779,7 @@ impl FesTermApp {
                                     ui.collapsing("Approval details", |ui| {
                                         ui.monospace(public_key);
                                         ui.monospace(fingerprint);
-                                        ui.label("On the host, open Settings → Dev Tunnels → Remote access → Approve a client. Paste this public key and fingerprint, then confirm the selected permissions.");
+                                        ui.label("On the host, open Settings > Dev Tunnels > Remote access > Approve a client. Paste this public key and fingerprint, then confirm the selected permissions.");
                                     });
                                 }
                             }
