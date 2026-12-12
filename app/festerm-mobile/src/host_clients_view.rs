@@ -1,8 +1,8 @@
 //! Phone-width client navigation. Only returned actions can start HOST work.
 use super::*;
 use crate::widgets::{
-    button, button_sized, card as surface_card, footnote, labelled, paint_fit, section_header,
-    ButtonKind,
+    button, button_sized, card as surface_card, focusable_button, footnote, labelled, paint_fit,
+    section_header, ButtonKind,
 };
 
 // HOST fields must publish the same native document as ordinary mobile forms.
@@ -436,6 +436,10 @@ impl MobileApp {
                                                 .selected_text(&selected)
                                                 .width(width)
                                                 .show_ui(ui, |ui| {
+                                                    ui.set_style(crate::theme::apply(ui.style()));
+                                                    ui.set_min_width(width);
+                                                    ui.spacing_mut().item_spacing.y = 4.0;
+                                                    ui.spacing_mut().interact_size.y = 44.0;
                                                     for (index, account) in
                                                         accounts.iter().enumerate()
                                                     {
@@ -626,14 +630,21 @@ impl MobileApp {
                 ui.heading("Take over session?");
                 ui.label(format!("{} on {}", review.name, review.host_name));
                 ui.label("Disconnect the current view and continue here.");
-                let cancel = button(ui, ButtonKind::Secondary, "Cancel", true);
+                let cancel = focusable_button(ui, ButtonKind::Secondary, "Cancel", true);
                 if !review.cancel_focused {
                     cancel.request_focus();
                     review.cancel_focused = true;
                 }
-                if cancel.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                let confirm = focusable_button(ui, ButtonKind::Primary, "Take over", true);
+                let cancel_activated = cancel.clicked()
+                    || (cancel.has_focus()
+                        && ui.input(|input| input.key_pressed(egui::Key::Enter)));
+                if cancel_activated || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     action = Some(Action::CancelTakeover);
-                } else if button(ui, ButtonKind::Primary, "Take over", true).clicked() {
+                } else if confirm.clicked()
+                    || (confirm.has_focus()
+                        && ui.input(|input| input.key_pressed(egui::Key::Enter)))
+                {
                     action = Some(Action::ConfirmTakeover);
                 }
             });
@@ -971,10 +982,27 @@ impl MobileApp {
                     .open(requires_launch_review(recipe).then_some(true))
                     .show(ui, |ui| {
                         ui.label(format!("Logical session · {}", recipe.logical_session));
-                        ui.label(format!("Shell · {:?}", recipe.launch.shell));
-                        ui.label(format!("Arguments · {:?}", recipe.launch.args));
-                        ui.label(format!("Directory · {:?}", recipe.launch.cwd));
-                        ui.label(format!("Lifetime · {:?}", recipe.lifetime));
+                        ui.label(format!(
+                            "Shell · {}",
+                            recipe.launch.shell.as_deref().unwrap_or("host default")
+                        ));
+                        ui.label(format!(
+                            "Arguments · {}",
+                            if recipe.launch.args.is_empty() {
+                                "none".to_owned()
+                            } else {
+                                recipe.launch.args.join(" ")
+                            }
+                        ));
+                        ui.label(format!(
+                            "Start folder · {}",
+                            recipe.launch.cwd.as_deref().unwrap_or("host default")
+                        ));
+                        let lifetime = match recipe.lifetime {
+                            festerm_host_protocol::Lifetime::Persistent {} => "Persistent",
+                            festerm_host_protocol::Lifetime::Temporary { .. } => "Temporary",
+                        };
+                        ui.label(format!("Lifetime · {lifetime}"));
                     });
                 ui.checkbox(
                     &mut self.hosts.launch,

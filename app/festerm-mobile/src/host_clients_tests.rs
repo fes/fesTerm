@@ -6002,7 +6002,8 @@ fn mobile_terminate_review_is_named_cancel_default_and_has_safe_phone_targets() 
         }
         assert!(confirm.top() - cancel.bottom() >= 11.9);
         assert!(!harness.state().0);
-        harness.key_press(egui::Key::Escape);
+        assert!(harness.state().1, "Cancel owns initial modal focus");
+        harness.key_press(egui::Key::Enter);
         harness.run_steps(1);
         assert!(harness.state().2 && !harness.state().0);
         harness.get(By::new().label("Terminate")).click();

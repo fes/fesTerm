@@ -609,12 +609,47 @@ not hide a failed or unperformed UI scenario.
 
 ## Updated UI review captures
 
-The follow-up repair includes eight [Desktop captures](images/dev-tunnel-workflow/desktop/manifest.json)
-and twelve [phone/tablet captures](images/dev-tunnel-workflow/mobile/manifest.json).
-Their manifests bind image hashes to an unchanged source fingerprint. These are
-production widgets with synthetic fixtures, not evidence of native sign-in,
-provider access, hosting readiness or physical-device acceptance.
+The UI corpus is published once in the canonical
+[desktop manifest](images/ui-state/manifest.json) and
+[mobile manifest](images/ui-state-mobile/manifest.json). The workflow index
+below links those exact images rather than retaining duplicate PNG copies that
+can drift independently. Every manifest binds image hashes and source
+provenance; the captures use production widgets with synthetic fixtures and
+do not establish native sign-in, provider access, hosting readiness or
+physical-device acceptance.
 
-![Desktop explicit host/session profile](images/dev-tunnel-workflow/desktop/host-profile-session-new.png)
+### Host setup and account authority
 
-![iOS host sessions and opted-in shared profiles](images/dev-tunnel-workflow/mobile/phone-hosts-sessions.png)
+| Phase | Desktop review | iOS/shared mobile review |
+| --- | --- | --- |
+| Host installer and platform command | [macOS setup](images/ui-state/host-setup-macos.png), [Linux setup](images/ui-state/host-setup-linux.png), [Windows setup](images/ui-state/host-setup-windows.png) | [installer command](images/ui-state-mobile/phone-host-setup.png), [legacy setup disclosure](images/ui-state-mobile/phone-settings-legacy-setup.png) |
+| GitHub account management | [account picker](images/ui-state/remote-account-picker.png), [device code](images/ui-state/remote-device-signin.png) | [tunnel accounts](images/ui-state-mobile/phone-settings-tunnel-accounts.png), [sign-in](images/ui-state-mobile/phone-signin.png) |
+| Remote access enablement and permissions | [requested](images/ui-state/remote-enable-requested.png), [listening](images/ui-state/remote-enabled-listening.png), [permissions](images/ui-state/remote-permissions.png) | Hosting is desktop-only; the iOS catalog documents the native gap. |
+| Repair, interruption and failure | [repair checking](images/ui-state/remote-repair-checking.png), [repair blocked](images/ui-state/remote-repair-blocked.png), [error](images/ui-state/remote-error-native-timeout.png) | Protected vault and service state remain native evidence. |
+
+### Client discovery, selection and connection
+
+| Phase | Desktop review | iOS/shared mobile review |
+| --- | --- | --- |
+| Sign-in and account selection | [signed out](images/ui-state/dev-tunnel-hosts-signed-out.png), [accounts](images/ui-state/dev-tunnel-hosts-accounts.png), [reauthentication](images/ui-state/dev-tunnel-hosts-reauth.png) | [signed out](images/ui-state-mobile/hosts/phone-hosts-signed-out.png), [accounts menu](images/ui-state-mobile/hosts/phone-hosts-accounts-menu.png) |
+| Discovery states | [loading](images/ui-state/dev-tunnel-hosts-loading.png), [empty](images/ui-state/dev-tunnel-hosts-empty.png), [retained error](images/ui-state/dev-tunnel-hosts-error.png) | [empty](images/ui-state-mobile/hosts/phone-hosts-empty.png), [loading sessions](images/ui-state-mobile/hosts/phone-hosts-loading-sessions.png), [unavailable](images/ui-state-mobile/hosts/phone-hosts-unavailable.png) |
+| Host/session inventory | [session table](images/ui-state/host-workspace-sessions.png), [empty inventory](images/ui-state/host-workspace-empty.png), [unknown shared state](images/ui-state/host-workspace-unknown.png) | [sessions](images/ui-state-mobile/hosts/phone-hosts-sessions.png), [inventory empty](images/ui-state-mobile/hosts/phone-hosts-inventory-empty.png) |
+| Create, attach and trust review | [new host shell](images/ui-state/host-workspace-new-shell.png), [host verification](images/ui-state/host-workspace-verify.png), [client approval](images/ui-state/host-workspace-approve.png) | [creation off](images/ui-state-mobile/hosts/phone-hosts-creation-off.png), [launch review](images/ui-state-mobile/hosts/phone-hosts-launch-review.png), [legacy host verification](images/ui-state-mobile/phone-tunnel-host-verify.png) |
+| Result and recovery | [connecting](images/ui-state/host-workspace-connecting.png), [attention](images/ui-state/host-workspace-attention.png), [result](images/ui-state/host-workspace-save-result.png) | [connecting profile](images/ui-state-mobile/hosts/phone-hosts-connecting-profile.png), [resumed notice](images/ui-state-mobile/hosts/phone-hosts-result-notice-resumed.png), [recreated notice](images/ui-state-mobile/hosts/phone-hosts-result-notice-recreated.png) |
+| Takeover and termination | [takeover](images/ui-state/host-workspace-takeover.png), [terminate](images/ui-state/host-workspace-terminate.png) | [takeover](images/ui-state-mobile/hosts/phone-hosts-takeover.png), [terminate](images/ui-state-mobile/hosts/phone-hosts-terminate.png), [320 × 568 terminate](images/ui-state-mobile/hosts-narrow/phone-narrow-hosts-terminate.png) |
+
+Legacy single-session Dev Tunnel capture remains separate from the HOST/Find &
+Connect workflow:
+
+- [Desktop legacy disclosure](images/ui-state/dev-tunnel-hosts-legacy.png)
+- [Desktop legacy staged profile](images/ui-state/dev-tunnel-hosts-legacy-save.png)
+- [Desktop device sign-in](images/ui-state/dev-tunnel-device-copied.png)
+- [Desktop host trust](images/ui-state/dev-tunnel-trust.png)
+- [iOS HOST editor](images/ui-state-mobile/phone-editor-devtunnel-new.png)
+- [iOS legacy editor](images/ui-state-mobile/phone-editor-devtunnel.png)
+- [iOS sign-in copy failure](images/ui-state-mobile/phone-signin-copy-failed.png)
+- [iOS legacy connection stages](images/ui-state-mobile/phone-tunnel-attaching.png)
+
+Native GitHub browser delivery, OS credential storage, protected HOST approval,
+service-manager readiness and real relay I/O remain separate campaign evidence;
+no headless image substitutes for them.

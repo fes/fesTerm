@@ -101,19 +101,23 @@ pub(super) fn end_review(
     confirmed: &mut bool,
     cancel_focused: &mut bool,
 ) -> (bool, bool) {
-    use crate::widgets::{button, ButtonKind};
+    use crate::widgets::{focusable_button, ButtonKind};
+    ui.set_style(crate::theme::apply(ui.style()));
     ui.set_max_width((ui.ctx().content_rect().width() - 48.0).clamp(160.0, 400.0));
     ui.spacing_mut().item_spacing.y = 12.0;
     ui.heading(format!("Terminate {} on {}?", display.name, display.host));
     ui.label("This ends the shell and stops programs running in it.");
-    let cancel_response = button(ui, ButtonKind::Secondary, "Cancel", true);
+    let cancel_response = focusable_button(ui, ButtonKind::Secondary, "Cancel", true);
     if !*cancel_focused {
         cancel_response.request_focus();
         *cancel_focused = true;
     }
-    let cancel =
-        cancel_response.clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape));
-    let confirm = button(ui, ButtonKind::Destructive, "Terminate", true).clicked();
+    let confirm_response = focusable_button(ui, ButtonKind::Destructive, "Terminate", true);
+    let cancel = cancel_response.clicked()
+        || (cancel_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)))
+        || ui.input(|input| input.key_pressed(egui::Key::Escape));
+    let confirm = confirm_response.clicked()
+        || (confirm_response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
     *confirmed = confirm && !cancel;
     (confirm && !cancel, cancel)
 }

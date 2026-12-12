@@ -52,8 +52,23 @@ pub fn button_sized(
     enabled: bool,
     size: egui::Vec2,
 ) -> Response {
+    button_sized_with_focus(ui, kind, label, enabled, size, false)
+}
+
+fn button_sized_with_focus(
+    ui: &mut Ui,
+    kind: ButtonKind,
+    label: &str,
+    enabled: bool,
+    size: egui::Vec2,
+    focusable: bool,
+) -> Response {
     let sense = if enabled {
-        Sense::CLICK
+        if focusable {
+            Sense::click()
+        } else {
+            Sense::CLICK
+        }
     } else {
         Sense::hover()
     };
@@ -95,6 +110,14 @@ pub fn button_sized(
     if stroke != Stroke::NONE {
         painter.rect_stroke(rect, corner, stroke, StrokeKind::Inside);
     }
+    if focusable && response.has_focus() {
+        painter.rect_stroke(
+            rect.shrink(2.0),
+            corner,
+            Stroke::new(2.0, color::PRIMARY),
+            StrokeKind::Inside,
+        );
+    }
     paint_fit(
         painter,
         rect.center(),
@@ -110,6 +133,11 @@ pub fn button_sized(
 pub fn button(ui: &mut Ui, kind: ButtonKind, label: &str, enabled: bool) -> Response {
     let size = egui::vec2(ui.available_width(), space::BUTTON_HEIGHT);
     button_sized(ui, kind, label, enabled, size)
+}
+
+pub fn focusable_button(ui: &mut Ui, kind: ButtonKind, label: &str, enabled: bool) -> Response {
+    let size = egui::vec2(ui.available_width(), space::BUTTON_HEIGHT);
+    button_sized_with_focus(ui, kind, label, enabled, size, true)
 }
 
 /// Rounded surface for grouped rows; rows draw their own dividers.
