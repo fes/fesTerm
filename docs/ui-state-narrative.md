@@ -383,17 +383,20 @@ deep ready/error picker paths, `NOTES.md` overwrite, long live-close identity,
 the maximum bounded paste preview, dirty-close actions and applicable overflow
 controls. Optional manifest geometry records root bounds, actions and focus;
 missing/clipped controls remain observations, not successful acceptance.
-Pre-style and candidate captures must retain identical physical fixture identities.
-Owned checkout paths are real display identities and require publication review;
-they are not automatically canonical or free of checkout usernames.
+Published captures use stable `review-fixtures` display identities and
+manifest metadata independent of the physical checkout. Pre-style and
+candidate captures in an opt-in owned comparison still retain identical
+physical fixture identities for provenance; that mode is evidence output, not
+the public synthetic gallery, and its paths require publication review.
 The existing capture test can select only these 23 examples with
 `FESTERM_UI_GALLERY_SCENES=style-review`, or exact comma-delimited scene IDs,
 into a fresh evidence directory. Curated before/after geometry iteration
 does not require full-gallery generation.
-Default fixture paths are rooted in the compiled worktree, so matching scene
-names alone cannot qualify a cross-worktree comparison. An opt-in owned
-physical-root/run/phase mode can bind sequential baseline/candidate captures
-to the same real I/O paths, retaining actual tasks and document freshness.
+Default public fixture paths are canonical and do not disclose the compiled
+worktree. Matching scene names alone still cannot qualify a cross-worktree
+comparison. An opt-in owned physical-root/run/phase mode can bind sequential
+baseline/candidate captures to the same real I/O paths, retaining actual tasks
+and document freshness.
 Its ownership/input/phase/targeted-cleanup tests and the exact 23-state
 `style-pair-20261001-1700` sequential capture completed with production-f0
 widgets before and candidate `daf9796` after, using the same real Q-drive paths,
@@ -403,8 +406,9 @@ acceptance: actual short Save As drawing escapes the sheet, while deep narrow
 Open File breadcrumbs occupy the initial ready/error viewport. Missing or
 clipped actions are still not passes. The completed phase is immutable and its
 inventoried inputs were cleaned only by successful completion; further source
-iterations require a fresh uniformly matched pair. Captions record actual
-paths and mode, not anonymized metadata or sanitized pixels. See the
+iterations require a fresh uniformly matched pair. Public captions and
+metadata use synthetic paths; the retained owned-pair evidence records its
+actual paths and mode separately. See the
 [owned comparison contract](../validation/windows-warp/README.md).
 
 Source follow-up pins Save As filename/notice/actions and enforces inherited

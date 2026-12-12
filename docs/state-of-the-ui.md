@@ -5,10 +5,10 @@
 
 # State of the UI
 
-**Inventory:** 492 captures; 471 distinct PNG hashes.
+**Inventory:** 492 captures; 472 distinct PNG hashes.
 
-**Captured:** 2026-12-11T23:53:35.991259+00:00 (Darwin/arm64); HEAD `df1ea846182bfbaeacc5f74b3dcbd77ae03d43e1`; dirty sources: `False`.<br>
-**Source-tree SHA-256:** `be5efc691b788f04a66510a4340aac27d9509f7b90cdbe82e9af595fe44571db`
+**Captured:** 2026-12-12T00:20:40.018023+00:00 (Darwin/arm64); HEAD `c796cc4fa52393a43432a63008279dfa2cc54bf1`; dirty sources: `False`.<br>
+**Source-tree SHA-256:** `75ee33bd900e9533bb4a495c736b2b1aac2fa27b0f36f49d793ac7f5cde11d8d`
 
 ## How to read this document
 
@@ -45,7 +45,7 @@ Equivalent frames retain separate route metadata; duplicate-image auditing
 also checks that a supposed error, result or lower-region capture has not
 silently remained on its initial screen.
 
-The refreshed desktop batch has three intentional identical-image pairs:
+The desktop batch includes intentional identical-image groups; examples include:
 `host-recipes-edit` / `host-recipes-edit-resume` both show the existing
 ResumeOrCreate default; `save-as-small-ready-narrow` /
 `save-as-large-ready-narrow` show the same initial visible directory rows
@@ -75,8 +75,8 @@ Headless captures use the production blue-graphite dark visuals on the actual
 rendering context, including built-in controls and popup frames. They retain
 each scenario's fonts, viewport and crop; isolated widget pictures are not
 full-window/native-desktop evidence. Editor and picker file contents are
-synthetic; their displayed absolute paths currently name the capture
-worktree's `target/ui-gallery-fixtures/`.
+synthetic, and their displayed absolute paths use canonical `review-fixtures`
+identities that are independent of the isolated physical fixture location.
 
 ## Starting a session
 
@@ -4533,17 +4533,20 @@ deep ready/error picker paths, `NOTES.md` overwrite, long live-close identity,
 the maximum bounded paste preview, dirty-close actions and applicable overflow
 controls. Optional manifest geometry records root bounds, actions and focus;
 missing/clipped controls remain observations, not successful acceptance.
-Pre-style and candidate captures must retain identical physical fixture identities.
-Owned checkout paths are real display identities and require publication review;
-they are not automatically canonical or free of checkout usernames.
+Published captures use stable `review-fixtures` display identities and
+manifest metadata independent of the physical checkout. Pre-style and
+candidate captures in an opt-in owned comparison still retain identical
+physical fixture identities for provenance; that mode is evidence output, not
+the public synthetic gallery, and its paths require publication review.
 The existing capture test can select only these 23 examples with
 `FESTERM_UI_GALLERY_SCENES=style-review`, or exact comma-delimited scene IDs,
 into a fresh evidence directory. Curated before/after geometry iteration
 does not require full-gallery generation.
-Default fixture paths are rooted in the compiled worktree, so matching scene
-names alone cannot qualify a cross-worktree comparison. An opt-in owned
-physical-root/run/phase mode can bind sequential baseline/candidate captures
-to the same real I/O paths, retaining actual tasks and document freshness.
+Default public fixture paths are canonical and do not disclose the compiled
+worktree. Matching scene names alone still cannot qualify a cross-worktree
+comparison. An opt-in owned physical-root/run/phase mode can bind sequential
+baseline/candidate captures to the same real I/O paths, retaining actual tasks
+and document freshness.
 Its ownership/input/phase/targeted-cleanup tests and the exact 23-state
 `style-pair-20261001-1700` sequential capture completed with production-f0
 widgets before and candidate `daf9796` after, using the same real Q-drive paths,
@@ -4553,8 +4556,9 @@ acceptance: actual short Save As drawing escapes the sheet, while deep narrow
 Open File breadcrumbs occupy the initial ready/error viewport. Missing or
 clipped actions are still not passes. The completed phase is immutable and its
 inventoried inputs were cleaned only by successful completion; further source
-iterations require a fresh uniformly matched pair. Captions record actual
-paths and mode, not anonymized metadata or sanitized pixels. See the
+iterations require a fresh uniformly matched pair. Public captions and
+metadata use synthetic paths; the retained owned-pair evidence records its
+actual paths and mode separately. See the
 [owned comparison contract](../validation/windows-warp/README.md).
 
 Source follow-up pins Save As filename/notice/actions and enforces inherited

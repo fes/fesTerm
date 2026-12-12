@@ -3552,7 +3552,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "356da3a32dc70cd30b179a390ce400bd7b44d0572b87d5c6e0f7897abd42cfc7"
+      "sha256": "ff69c9ca855555061b090066d3806fcc5500cc201a0a0ec4b7d2388776f3e076"
     },
     {
       "id": "open-file-error-narrow",
@@ -3563,7 +3563,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "89b6712aed16a7422b409115d396ef5f4b87efd18a3e250f04e7ae0102e38c9b"
+      "sha256": "559f2d84af7e425ac9eb8e53c2b3344fd90de6c83331a93aa25037ac70a67004"
     },
     {
       "id": "open-file-large-ready",
@@ -3640,7 +3640,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "ec1b88aa1b5c946a8f97a4456e18868411b308e2c6e3187785c917ea3368404c"
+      "sha256": "b63505e27fe26015174061b5263ff9753780864140ceba4a257ffdb9f9d959c7"
     },
     {
       "id": "safety-dirty-document-narrow",
@@ -3651,7 +3651,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "fab3c5aca83d06fe04b4f70c6cae78575333d1bd0ef966c993555c765e570303"
+      "sha256": "bd550932444acd3ad4c99e5e254f942a45e5a7a88ad74d2503df626f28c389dc"
     },
     {
       "id": "safety-live-close",
@@ -3706,7 +3706,7 @@
       "width": 1180,
       "height": 760,
       "tier": "headless",
-      "sha256": "d26a153eb4726d8a2d88b6c09b512e6d8b7c1a7bdcabd7e220874258a698ee40"
+      "sha256": "2bee023b1c7062a64815aeaec2995cd30a9ec0b110aea8820a8265cb583d2546"
     },
     {
       "id": "save-as-error-narrow",
@@ -3717,7 +3717,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "4127ecc79fe3454f569ce242b442474fe936d31d0cf3f74f11803a116e926ec9"
+      "sha256": "74b12e52e823c9f36ef47cc7918cc533a60f7a5cb17205ec0914aeb33ff05d09"
     },
     {
       "id": "save-as-large-ready",
@@ -3859,10 +3859,10 @@
         "fixture": "AboutReadyLicenses",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -3953,10 +3953,10 @@
         "fixture": "AboutReadyLicenses",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4041,10 +4041,10 @@
         "fixture": "AboutReadyLicenses",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4123,10 +4123,10 @@
         "fixture": "DirtyClose",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4205,10 +4205,10 @@
         "fixture": "DirtyClose",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4287,10 +4287,10 @@
         "fixture": "DirtyClose",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4406,10 +4406,10 @@
         "fixture": "ExpandedOverflow",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4525,10 +4525,10 @@
         "fixture": "ExpandedOverflow",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4595,10 +4595,10 @@
         "fixture": "LongLiveClose",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4665,10 +4665,10 @@
         "fixture": "LongLiveClose",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4694,7 +4694,7 @@
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "27194c87df2f27a1232689b7a94051ea910e0333bbd3725cddc23a74b97080b3",
+      "sha256": "ef022b72aed2f6997ed160fca7ca338d76e1c524bf55f71fd41f96eccd778530",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4723,10 +4723,10 @@
         "fixture": "DeepOpenError",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4752,7 +4752,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "89b6712aed16a7422b409115d396ef5f4b87efd18a3e250f04e7ae0102e38c9b",
+      "sha256": "0f1665073a3b527a52a6c9819904aefda27aaa8ef3802fc6dcd2dd7c530297d4",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4781,10 +4781,10 @@
         "fixture": "DeepOpenError",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4810,7 +4810,7 @@
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "2e7d0ac730423143f8fecf086388e407fb4f92ad36d4b2d9315de2da4dee7d11",
+      "sha256": "627e49e78e2f0d3aa2a8972d973cb3db54ad0451dc9a4ceeb95790c965c40d5e",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4839,10 +4839,10 @@
         "fixture": "DeepOpenReady",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4868,7 +4868,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "0a235433251a1cfaee06fa95bdecc0f559e1f3a97e6dee7c3a6d26b1f2565b43",
+      "sha256": "06dd9ea544944c1f19ba32827fd6a47d1c3c5de56a9ae20ae1bc2724598b79b1",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4897,10 +4897,10 @@
         "fixture": "DeepOpenReady",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -4926,7 +4926,7 @@
       "width": 360,
       "height": 240,
       "tier": "headless",
-      "sha256": "cee852df460225a8e053ad252f2057820068331097ca94129ecf2c942ca6bff2",
+      "sha256": "b9034d44d102c32063c02a57f121495ae1481b08ce13bf9fd23d2fec57eb2c57",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -4955,10 +4955,10 @@
         "fixture": "DeepOpenReady",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -5009,10 +5009,10 @@
         "fixture": "LongPalette",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -5063,10 +5063,10 @@
         "fixture": "LongPalette",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -5133,10 +5133,10 @@
         "fixture": "MaxPaste",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -5203,10 +5203,10 @@
         "fixture": "MaxPaste",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -5273,10 +5273,10 @@
         "fixture": "MaxPaste",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -5302,7 +5302,7 @@
       "width": 752,
       "height": 516,
       "tier": "headless",
-      "sha256": "5e5c4388bf98e6c2e1d09b6a14966e0802b3da51b5db93af42111d4c09750753",
+      "sha256": "85a3fbe48eea9629a145149abdccbc842d68429b07c93c78734ef20193411f74",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -5355,10 +5355,10 @@
         "fixture": "NotesOverwrite",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -5384,7 +5384,7 @@
       "width": 360,
       "height": 516,
       "tier": "headless",
-      "sha256": "d6364d6b35f0629bf05cbc39ef693d12f1929e3d0ad1217d94738bacec826c26",
+      "sha256": "3fa25f0305dac50f7e2a1c8b9078b4ad3ca11c0acde5e7441335cf12dc274f17",
       "geometry": {
         "accessible_identity": null,
         "actions": [
@@ -5437,10 +5437,10 @@
         "fixture": "NotesOverwrite",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -5519,10 +5519,10 @@
         "fixture": "NotesOverwrite",
         "native_pixels_per_point": 1.0,
         "physical_fixture_directory": "/review-fixtures/ui-state",
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
         "physical_identity_mode": {
-          "cross_worktree_identity": "unqualified",
-          "mode": "compiled-worktree-root"
+          "cross_worktree_identity": "stable",
+          "mode": "synthetic-display-root"
         },
         "pixels_per_point": 1.0,
         "qualification": "observations-only; clipping/missing actions are not passes; not native acceptance",
@@ -6916,15 +6916,15 @@
     }
   ],
   "capture": {
-    "started_utc": "2026-12-11T23:51:05.303863+00:00",
-    "source_revision": "df1ea846182bfbaeacc5f74b3dcbd77ae03d43e1",
+    "started_utc": "2026-12-12T00:16:06.333672+00:00",
+    "source_revision": "c796cc4fa52393a43432a63008279dfa2cc54bf1",
     "source_dirty": false,
-    "source_tree_sha256": "be5efc691b788f04a66510a4340aac27d9509f7b90cdbe82e9af595fe44571db",
+    "source_tree_sha256": "75ee33bd900e9533bb4a495c736b2b1aac2fa27b0f36f49d793ac7f5cde11d8d",
     "system": "Darwin",
     "release": "27.2.0",
     "machine": "arm64",
     "scope": "Production egui widgets, headless wgpu; not native compositor or usability acceptance",
     "isolation": "Fresh repository-owned HOME/XDG directories; synthetic fixtures, no personal profile/credentials/clipboard",
-    "completed_utc": "2026-12-11T23:53:35.991259+00:00"
+    "completed_utc": "2026-12-12T00:20:40.018023+00:00"
   }
 }
