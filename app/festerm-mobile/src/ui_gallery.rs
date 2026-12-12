@@ -1444,6 +1444,7 @@ fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
                 use egui_kittest::kittest::Queryable;
                 harness.run_steps(3);
                 if state == "settings-legacy-setup" {
+                    scroll_gallery_to(&mut harness, "Legacy tunnel setup", width, height);
                     harness.get_by_label("Legacy tunnel setup").click();
                     harness.run_steps(3);
                 }
