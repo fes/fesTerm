@@ -1450,7 +1450,7 @@ fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
                 scroll_gallery_to(
                     &mut harness,
                     if state == "settings-legacy-setup" {
-                        "Sign in with GitHub"
+                        "Copy host installer…"
                     } else {
                         "@sample-dev"
                     },
