@@ -6036,7 +6036,7 @@ fn style_review_geometry(
             K::DirtyClose => Some("Save"),
             _ => None,
         },
-        "physical_fixture_identity": "owned checkout paths; publication review required",
+        "physical_fixture_identity": "synthetic display identity; physical I/O provenance omitted",
     })
 }
 
@@ -6180,10 +6180,10 @@ pub(crate) fn capture_surface_gallery(kind: SurfaceKind, narrow: bool) -> image:
     let context = harness.ctx.clone();
     harness.state_mut().install_context_assets(kind, &context);
     prepare_surface(kind, &mut harness);
+    harness.state_mut().sanitize_gallery_display_paths(kind);
     harness.remove_cursor();
     harness.run_steps(2);
     assert_surface(kind, &harness);
-    harness.state_mut().sanitize_gallery_display_paths(kind);
     let image = harness.render().expect("render production-widget surface");
     drop(harness);
     fs::remove_dir_all(directory).unwrap();
@@ -6362,6 +6362,20 @@ fn capture_ui_state_gallery() {
                         object.insert(
                             "physical_fixture_directory".into(),
                             serde_json::Value::String("/review-fixtures/ui-state".into()),
+                        );
+                        object.insert(
+                            "physical_fixture_identity".into(),
+                            serde_json::Value::String(
+                                "synthetic display identity; physical I/O provenance omitted"
+                                    .into(),
+                            ),
+                        );
+                        object.insert(
+                            "physical_identity_mode".into(),
+                            serde_json::json!({
+                                "mode": "synthetic-display-root",
+                                "cross_worktree_identity": "stable",
+                            }),
                         );
                     }
                 }

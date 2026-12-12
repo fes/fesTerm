@@ -160,30 +160,7 @@ impl SaveAsPicker {
 
     #[cfg(test)]
     pub(crate) fn set_display_directory_for_gallery(&mut self, display_root: PathBuf) {
-        use std::path::Component;
-        let mut display = display_root;
-        if let SftpPath::Local(path) = &self.pane.current_path {
-            let mut found = false;
-            let mut tail = Vec::new();
-            for component in path.components() {
-                if matches!(&component, Component::Normal(name) if *name == "synthetic-project") {
-                    found = true;
-                }
-                if found {
-                    if let Component::Normal(name) = component {
-                        tail.push(name.to_owned());
-                    }
-                }
-            }
-            if tail.is_empty() {
-                display.push(
-                    path.file_name()
-                        .unwrap_or_else(|| std::ffi::OsStr::new("listing")),
-                );
-            } else {
-                display.extend(tail);
-            }
-        }
+        let display = display_root;
         self.pane
             .set_local_display_root_for_gallery(display.clone());
         if self.pane.details.is_some() {

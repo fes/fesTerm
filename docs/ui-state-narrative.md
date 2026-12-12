@@ -75,8 +75,8 @@ Headless captures use the production blue-graphite dark visuals on the actual
 rendering context, including built-in controls and popup frames. They retain
 each scenario's fonts, viewport and crop; isolated widget pictures are not
 full-window/native-desktop evidence. Editor and picker file contents are
-synthetic; their displayed absolute paths currently name the capture
-worktree's `target/ui-gallery-fixtures/`.
+synthetic, and their displayed absolute paths use canonical `review-fixtures`
+identities that are independent of the isolated physical fixture location.
 
 <!-- section: new-session title: Starting a session -->
 

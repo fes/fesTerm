@@ -74,16 +74,14 @@ documentation-reserved ranges in RFC 5737. Capture must run with isolated user
 directories so personal configuration, credentials, host keys and clipboard
 content are not sources.
 
-**Publication limitation:** this tier is not yet PII-free by construction.
-Local editor and picker fixtures perform real I/O under the worktree, and their
-production widgets display those absolute fixture paths. A checkout under
-`C:\Users\<name>` or `/home/<name>` can therefore expose a personal identity;
-an isolated `HOME` does not hide the checkout path. Pictures also vary with
-checkout/worktree location. Until test-only document/picker metadata fixtures
-separate canonical synthetic display identities from isolated physical paths,
-public captures require a controlled, non-personal checkout root and explicit
-review of path-bearing views and any exported metadata. Do not publish captures
-from a personalized checkout root based on the synthetic-content claim alone.
+The public tier separates canonical display identities from physical I/O.
+Local editor and picker fixtures perform real I/O under the worktree, while
+production widgets render repository-owned `review-fixtures` paths in gallery
+mode. Published metadata replaces physical style-fixture roots with that same
+synthetic namespace. Exported captures and geometry therefore do not depend on
+whether the checkout lives under `C:\Users\<name>`, `/home/<name>` or another
+local path; dedicated privacy assertions still reject personal or randomized
+roots in public output.
 
 Every gallery harness seeds its **actual** egui context with the production
 Dark preference and `festerm_ui_egui::theme::default_visuals()` before capture.
@@ -95,7 +93,7 @@ platform-specific snapshot baseline. Fonts, viewport sizes, fixtures, and
 cropping remain owned by the existing scenarios. Editor and picker files are
 created only under the worktree's ignored `target/ui-gallery-fixtures/` and
 removed after capture. This avoids using the personal OS temporary directory
-for those fixtures, but does not make their displayed absolute roots anonymous.
+without coupling their rendered identities to that physical location.
 
 On Windows, invoke the same capture test directly from PowerShell with an
 isolated, worktree-owned `HOME` (and `USERPROFILE`, `APPDATA`, and
