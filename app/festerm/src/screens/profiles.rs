@@ -534,10 +534,12 @@ impl crate::tabs::AppState {
         draft.expose = matches!(scene, "shared" | "saving" | "reauth" | "save-error") || legacy;
         match scene {
             "saving" => draft.pending_save = Some(egui::Id::new("gallery-hosting-save")),
-            "save-error" => draft.error = Some(
-                "Remote access could not be saved. The profile and sharing draft are retained."
-                    .into(),
-            ),
+            "save-error" => {
+                draft.error = Some(
+                    "Remote access could not be saved. The profile and sharing draft are retained."
+                        .into(),
+                )
+            }
             _ => {}
         }
         if legacy {
@@ -559,7 +561,11 @@ impl crate::tabs::AppState {
                 recreate: scene == "legacy-missing",
                 ..Default::default()
             };
-            set_local_host_views(context, std::collections::BTreeMap::from([(name.into(), view)]), Default::default());
+            set_local_host_views(
+                context,
+                std::collections::BTreeMap::from([(name.into(), view)]),
+                Default::default(),
+            );
         }
         let mut host = host;
         if scene == "reauth" {

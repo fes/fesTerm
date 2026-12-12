@@ -808,10 +808,26 @@ fn host_directory(scene: &str, width: f32) -> Harness<'static, Option<AppCommand
     let first_account = configuration.accounts().first().cloned();
     let tab = AppState::for_test().active();
     let mut harness = gallery_harness(
-        egui::vec2(width, if scene.starts_with("legacy") { 850.0 } else { 586.0 }),
+        egui::vec2(
+            width,
+            if scene.starts_with("legacy") {
+                850.0
+            } else {
+                586.0
+            },
+        ),
         move |ui, recorded| {
             if let Some(command) = screens::show_launcher(
-                ui, tab, &configuration, true, None, false, &[], &[], &[], &[],
+                ui,
+                tab,
+                &configuration,
+                true,
+                None,
+                false,
+                &[],
+                &[],
+                &[],
+                &[],
             ) {
                 *recorded = Some(command);
             }
@@ -825,7 +841,9 @@ fn host_directory(scene: &str, width: f32) -> Harness<'static, Option<AppCommand
     harness.run_steps(4);
     fn take_discovery(harness: &mut Harness<'_, Option<AppCommand>>) -> (egui::Id, String) {
         match harness.state_mut().take() {
-            Some(AppCommand::FindDevTunnelHosts { request, account, .. }) => (request, account),
+            Some(AppCommand::FindDevTunnelHosts {
+                request, account, ..
+            }) => (request, account),
             other => panic!("expected a directory request only, got {other:?}"),
         }
     }
@@ -848,7 +866,11 @@ fn host_directory(scene: &str, width: f32) -> Harness<'static, Option<AppCommand
                 .into()
             };
             screens::host_workspace::report_discovery(
-                &harness.ctx, tab, request, &account, Ok(hosts),
+                &harness.ctx,
+                tab,
+                request,
+                &account,
+                Ok(hosts),
             );
             harness.run_steps(4);
         }
@@ -862,7 +884,11 @@ fn host_directory(scene: &str, width: f32) -> Harness<'static, Option<AppCommand
                 "Host discovery timed out. Try again.".into()
             };
             screens::host_workspace::report_typed_discovery(
-                &harness.ctx, tab, request, &first_account, Err(error),
+                &harness.ctx,
+                tab,
+                request,
+                &first_account,
+                Err(error),
             );
         }
         if scene == "accounts" {
@@ -876,11 +902,19 @@ fn host_directory(scene: &str, width: f32) -> Harness<'static, Option<AppCommand
         harness.get_by_label("Legacy single-session tunnel").click();
         harness.run_steps(4);
         if scene == "legacy-save" {
-            harness.get_by_label("Tunnel name or id").type_text("review-build.use");
-            harness.get_by_label("Allow takeover of an attached session").click();
+            harness
+                .get_by_label("Tunnel name or id")
+                .type_text("review-build.use");
+            harness
+                .get_by_label("Allow takeover of an attached session")
+                .click();
             harness.get_by_label("Save as profile").click();
             harness.run_steps(4);
-            harness.get_by_label("Profile name").type_text("Build shortcut");
+            harness.get_by_label("Profile name").click();
+            harness.run_steps(2);
+            harness
+                .get_by_label("Profile name")
+                .type_text("Build shortcut");
         }
     }
     harness.remove_cursor();
@@ -891,9 +925,12 @@ fn host_directory(scene: &str, width: f32) -> Harness<'static, Option<AppCommand
 
 #[cfg(feature = "experimental-dev-tunnels")]
 fn capture_host_directory(scene: &str, width: f32) -> image::RgbaImage {
-    host_directory(scene, width)
-        .render()
-        .expect("render synthetic host directory")
+    trim_to_content(
+        &host_directory(scene, width)
+            .render()
+            .expect("render synthetic host directory"),
+        GALLERY_MARGIN,
+    )
 }
 
 #[cfg(feature = "experimental-dev-tunnels")]
@@ -912,11 +949,24 @@ fn desktop_tunnel_gallery_directory_has_distinct_production_anchors() {
     ] {
         let harness = host_directory(scene, 1060.0);
         harness.get_by_label("Find & Connect");
-        assert_eq!(harness.query_all_by_label(anchor).count(), 1, "{scene}: {anchor}");
+        assert_eq!(
+            harness.query_all_by_label(anchor).count(),
+            1,
+            "{scene}: {anchor}"
+        );
+        if scene == "legacy-save" {
+            assert_eq!(
+                harness.get_by_label("Profile name").value().as_deref(),
+                Some("Build shortcut")
+            );
+        }
         if matches!(scene, "populated" | "error" | "reauth") {
             harness.get_by_label("Build workstation");
         }
-        assert!(harness.query_by_label("Create & Connect").is_none(), "{scene}");
+        assert!(
+            harness.query_by_label("Create & Connect").is_none(),
+            "{scene}"
+        );
     }
     let narrow = host_directory("populated", 360.0);
     assert!(
@@ -939,17 +989,20 @@ fn capture_host_profile(narrow: bool) -> image::RgbaImage {
         None,
     );
     harness.run();
-    harness.render().expect("render synthetic host profile")
+    trim_to_content(
+        &harness.render().expect("render synthetic host profile"),
+        GALLERY_MARGIN,
+    )
 }
 
 #[cfg(feature = "local-host-settings")]
 fn gallery_host_settings_view(requested: bool) -> crate::app::desktop_remote_access::View {
-   use crate::app::desktop_remote_access::{gallery_view, Scope, View};
-   View {
+    use crate::app::desktop_remote_access::{gallery_view, Scope, View};
+    View {
         access_requested: Some(requested),
         scope: Scope::Absent,
-       ..gallery_view()
-   }
+        ..gallery_view()
+    }
 }
 
 #[cfg(feature = "local-host-settings")]
@@ -963,7 +1016,10 @@ fn gallery_host_settings_off_diagnosed() -> crate::app::desktop_remote_access::V
 
 #[cfg(feature = "local-host-settings")]
 fn capture_host_settings(requested: bool) -> image::RgbaImage {
-   capture_host_settings_view(gallery_host_settings_view(requested), egui::vec2(752.0, 516.0))
+    capture_host_settings_view(
+        gallery_host_settings_view(requested),
+        egui::vec2(752.0, 516.0),
+    )
 }
 
 #[cfg(feature = "local-host-settings")]
@@ -971,56 +1027,65 @@ fn capture_host_settings_view(
     view: crate::app::desktop_remote_access::View,
     size: egui::Vec2,
 ) -> image::RgbaImage {
-   remote_settings_harness(view, Vec::new(), size)
-       .render()
-       .expect("render synthetic host settings")
+    trim_to_content(
+        &remote_settings_harness(view, Vec::new(), size)
+            .render()
+            .expect("render synthetic host settings"),
+        GALLERY_MARGIN,
+    )
 }
 
 #[cfg(feature = "local-host-settings")]
 fn remote_settings_harness(
-   view: crate::app::desktop_remote_access::View,
-   targets: Vec<crate::app::desktop_remote_access::ShareTarget>,
-   size: egui::Vec2,
+    view: crate::app::desktop_remote_access::View,
+    targets: Vec<crate::app::desktop_remote_access::ShareTarget>,
+    size: egui::Vec2,
 ) -> Harness<'static, SettingsViewModel> {
-   let model = SettingsViewModel {
-       local_remote_access: view,
-       local_share_targets: targets,
-       ..synthetic_settings_view_model()
-   };
-   let mut harness = gallery_harness(size, |ui, model: &mut SettingsViewModel| {
-       screens::gallery_show_remote_access(ui, model.clone());
-   }, model);
-   harness.run_steps(8);
-   harness
+    let model = SettingsViewModel {
+        local_remote_access: view,
+        local_share_targets: targets,
+        ..synthetic_settings_view_model()
+    };
+    let mut harness = gallery_harness(
+        size,
+        |ui, model: &mut SettingsViewModel| {
+            screens::gallery_show_remote_access(ui, model.clone());
+        },
+        model,
+    );
+    harness.run_steps(8);
+    harness
 }
 
 #[cfg(feature = "local-host-settings")]
 #[test]
 fn desktop_tunnel_gallery_host_settings_only_show_the_synthetic_friendly_name() {
-   use crate::app::desktop_remote_access as remote;
-   let host_name = remote::Draft::default().friendly_name;
-   for (view, width) in [
-       (gallery_host_settings_view(false), 752.0),
-       (gallery_host_settings_view(true), 752.0),
-       (gallery_host_settings_off_diagnosed(), 360.0),
-       (experimental::remote_repair_review(true), 752.0),
-       (experimental::remote_repair_review(true), 360.0),
-   ] {
-       let is_review = view.review.is_some();
-       assert_eq!(view.draft.friendly_name, remote::GALLERY_HOST_NAME);
-       if let remote::Scope::Present(snapshot) = &view.scope {
-           assert_eq!(snapshot.settings.friendly_name, remote::GALLERY_HOST_NAME);
-       }
-       let harness = remote_settings_harness(view, Vec::new(), egui::vec2(width, 850.0));
-       harness.get_by_label(remote::GALLERY_HOST_NAME);
-       if is_review {
-           harness.get_by_label(&format!("Host: {}", remote::GALLERY_HOST_NAME));
-       }
-       if !host_name.is_empty() && host_name != remote::GALLERY_HOST_NAME {
-           assert!(harness.query_by_label(&host_name).is_none());
-           assert!(harness.query_by_label(&format!("Host: {host_name}")).is_none());
-       }
-   }
+    use crate::app::desktop_remote_access as remote;
+    let host_name = remote::Draft::default().friendly_name;
+    for (view, width) in [
+        (gallery_host_settings_view(false), 752.0),
+        (gallery_host_settings_view(true), 752.0),
+        (gallery_host_settings_off_diagnosed(), 360.0),
+        (experimental::remote_repair_review(true), 752.0),
+        (experimental::remote_repair_review(true), 360.0),
+    ] {
+        let is_review = view.review.is_some();
+        assert_eq!(view.draft.friendly_name, remote::GALLERY_HOST_NAME);
+        if let remote::Scope::Present(snapshot) = &view.scope {
+            assert_eq!(snapshot.settings.friendly_name, remote::GALLERY_HOST_NAME);
+        }
+        let harness = remote_settings_harness(view, Vec::new(), egui::vec2(width, 850.0));
+        harness.get_by_label(remote::GALLERY_HOST_NAME);
+        if is_review {
+            harness.get_by_label(&format!("Host: {}", remote::GALLERY_HOST_NAME));
+        }
+        if !host_name.is_empty() && host_name != remote::GALLERY_HOST_NAME {
+            assert!(harness.query_by_label(&host_name).is_none());
+            assert!(harness
+                .query_by_label(&format!("Host: {host_name}"))
+                .is_none());
+        }
+    }
 }
 
 fn selected_gallery_scenarios(selection: Option<&str>) -> Result<Vec<Scenario>, String> {

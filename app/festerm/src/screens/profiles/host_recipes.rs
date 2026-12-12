@@ -54,8 +54,13 @@ impl crate::tabs::AppState {
         let page = match scene {
             "list" | "error" => RecipePage::List,
             "add" => RecipePage::Edit(Box::default()),
-            "edit" | "edit-attach-only" | "edit-always-create" | "edit-resume"
-            | "edit-resume-only" | "edit-choose" | "edit-behavior-picker" => {
+            "edit"
+            | "edit-attach-only"
+            | "edit-always-create"
+            | "edit-resume"
+            | "edit-resume-only"
+            | "edit-choose"
+            | "edit-behavior-picker" => {
                 RecipePage::Edit(Box::new(RecipeDraft::from_recipe(recipe.clone())))
             }
             "duplicate" => RecipePage::Duplicate {
@@ -67,18 +72,19 @@ impl crate::tabs::AppState {
                 focus_cancel: true,
             },
             "import" | "import-review" | "import-invalid" | "import-reviewed"
-            | "import-temporary" => {
-                RecipePage::Import {
-                    text: zeroize::Zeroizing::new(if scene == "import-invalid" {
-                        "{\"unverified\":".into()
-                    } else {
-                        portable.clone()
-                    }),
-                    preview: matches!(scene, "import-review" | "import-reviewed" | "import-temporary")
-                        .then_some(recipe.clone()),
-                    reviewed: scene == "import-reviewed",
-                }
-            }
+            | "import-temporary" => RecipePage::Import {
+                text: zeroize::Zeroizing::new(if scene == "import-invalid" {
+                    "{\"unverified\":".into()
+                } else {
+                    portable.clone()
+                }),
+                preview: matches!(
+                    scene,
+                    "import-review" | "import-reviewed" | "import-temporary"
+                )
+                .then_some(recipe.clone()),
+                reviewed: scene == "import-reviewed",
+            },
             "export" => RecipePage::Export(portable),
             _ => unreachable!("unknown recipe scene"),
         };
@@ -92,7 +98,14 @@ impl crate::tabs::AppState {
             },
             ..HostRecipesState::default()
         };
-        let _ = state.show(ui, Self::for_test().active(), &configuration, &mut None);
+        ui.horizontal(|ui| {
+            ui.add_space(26.0);
+            let width = (ui.available_width() - 26.0).max(0.0);
+            ui.vertical(|ui| {
+                ui.set_max_width(width);
+                let _ = state.show(ui, Self::for_test().active(), &configuration, &mut None);
+            });
+        });
     }
 }
 

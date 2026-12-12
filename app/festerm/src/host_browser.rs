@@ -432,8 +432,8 @@ fn show_session_action_review(
     use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
     let (label, summary, role, confirm, dismiss) = match kind {
         SessionReviewKind::Takeover => (
-            "Take over",
-            "Disconnect the other client and continue this exact running shell here. The shell and its programs keep running.",
+            "Take over session",
+            "Disconnect the current view and continue here.",
             ActionButtonRole::Accent,
             Action::ConfirmTakeover,
             Action::CancelTakeover,
@@ -538,9 +538,15 @@ impl FesTermApp {
             | "attach-only"
             | "workspace-new-shell"
             | "workspace-new-shell-narrow" => "create",
-            "workspace-sessions" | "workspace-narrow" | "workspace-save-profile"
-            | "workspace-save-failed" | "workspace-save-result" | "workspace-takeover"
-            | "workspace-terminate" | "workspace-row-details" | "workspace-shared-profiles" => "sessions",
+            "workspace-sessions"
+            | "workspace-narrow"
+            | "workspace-save-profile"
+            | "workspace-save-failed"
+            | "workspace-save-result"
+            | "workspace-takeover"
+            | "workspace-terminate"
+            | "workspace-row-details"
+            | "workspace-shared-profiles" => "sessions",
             "workspace-connecting" => "working",
             "workspace-empty" => "inventory",
             "workspace-unknown" => "unknown",
@@ -655,9 +661,9 @@ impl FesTermApp {
                     principal: "55555555-5555-4555-8555-555555555555".parse().unwrap(),
                 },
                 [
-                    0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3,
-                    0xc9, 0x64, 0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25,
-                    0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
+                    0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9,
+                    0x64, 0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02,
+                    0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
                 ],
             ));
             browser.host_approved = scene != "owner";
@@ -745,7 +751,10 @@ impl FesTermApp {
                 browser.save_new_profile = true;
                 browser.profile_name = "Project work".into();
             }
-            if matches!(requested_scene, "workspace-save-profile" | "workspace-save-failed") {
+            if matches!(
+                requested_scene,
+                "workspace-save-profile" | "workspace-save-failed"
+            ) {
                 browser.profile_target = browser
                     .inventory
                     .as_ref()
@@ -756,11 +765,14 @@ impl FesTermApp {
             match requested_scene {
                 "workspace-verify" | "workspace-approve" => browser.ordinary_selected = false,
                 "workspace-attention" => {
-                    browser.feedback = Some(concat!(
+                    browser.feedback = Some(
+                        concat!(
                         "The selected host could not complete the connection. ",
                         "Refresh the account directory and retry this exact host after verifying ",
                         "that the host is still available to this GitHub account.",
-                    ).into());
+                    )
+                        .into(),
+                    );
                     browser.needs_sign_in = true;
                 }
                 "workspace-save-failed" => {
@@ -769,17 +781,30 @@ impl FesTermApp {
                 "workspace-save-result" => {
                     let session = &browser.inventory.as_ref().unwrap().sessions[0];
                     let recipe = session_shortcut(
-                        &browser.recipe, &session.target, &session.name, session.lifetime,
+                        &browser.recipe,
+                        &session.target,
+                        &session.name,
+                        session.lifetime,
                         "Build shortcut".into(),
                     );
-                    let (configuration, _) = app.state.configuration().clone()
-                        .with_host_recipe_command(festerm_config::host_recipes::MetadataCommand::Save(recipe))
+                    let (configuration, _) = app
+                        .state
+                        .configuration()
+                        .clone()
+                        .with_host_recipe_command(
+                            festerm_config::host_recipes::MetadataCommand::Save(recipe),
+                        )
                         .unwrap();
                     app.state.replace_configuration(configuration);
                     browser.feedback = Some("Profile saved.".into());
                 }
                 "workspace-terminate" | "workspace-row-details" => {
-                    browser.inventory.as_mut().unwrap().capabilities.explicit_end = true;
+                    browser
+                        .inventory
+                        .as_mut()
+                        .unwrap()
+                        .capabilities
+                        .explicit_end = true;
                 }
                 "workspace-shared-profiles" => {
                     let inventory = browser.inventory.as_mut().unwrap();
@@ -2547,7 +2572,10 @@ impl FesTermApp {
         {
             action = show_session_action_review(
                 context,
-                egui::Id::new(("take_over_remote_session", review.reviewed.scope().request.to_string())),
+                egui::Id::new((
+                    "take_over_remote_session",
+                    review.reviewed.scope().request.to_string(),
+                )),
                 SessionReviewKind::Takeover,
                 &review.name,
                 &review.host_name,
@@ -2562,13 +2590,17 @@ impl FesTermApp {
         {
             action = show_session_action_review(
                 context,
-                egui::Id::new(("terminate_remote_session", review.intent.operation().to_string())),
+                egui::Id::new((
+                    "terminate_remote_session",
+                    review.intent.operation().to_string(),
+                )),
                 SessionReviewKind::Terminate,
                 &review.name,
                 &review.host_name,
                 busy,
                 &mut review.cancel_focused,
-            ).or(action);
+            )
+            .or(action);
         }
         action
     }
@@ -2602,8 +2634,13 @@ impl FesTermApp {
         };
         // Only render the confirmation; no reviewed takeover or end intent is created.
         let _ = show_session_action_review(
-            context, egui::Id::new(("gallery", scene)), kind, name, "Synthetic build host",
-            false, cancel_focused,
+            context,
+            egui::Id::new(("gallery", scene)),
+            kind,
+            name,
+            "Synthetic build host",
+            false,
+            cancel_focused,
         );
     }
 
@@ -2769,7 +2806,7 @@ impl FesTermApp {
                             }
                         });
                         ui.add_space(12.0);
-                        if inventory.sessions.is_empty() { ui.label("No running sessions shared by this host."); }
+                        if inventory.sessions.is_empty() && inventory.unknown.is_empty() { ui.label("No running sessions shared by this host."); }
                         if !inventory.unknown.is_empty() { ui.label("Some session states are unknown. Refresh sessions before starting another shell."); }
                         let stacked = ui.available_width() < 600.0;
                         egui::Grid::new("host_sessions_table").num_columns(if stacked { 1 } else { 3 }).spacing(egui::vec2(18.0, 14.0)).striped(!stacked).show(ui, |ui| {

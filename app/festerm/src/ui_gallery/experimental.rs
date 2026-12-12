@@ -33,7 +33,11 @@ fn host_workspace_scene(
         harness.run_steps(4);
     }
     if matches!(scene, "workspace-save-result" | "workspace-row-details") {
-        harness.query_all_by_label("Details").next().unwrap().click();
+        harness
+            .query_all_by_label("Details")
+            .next()
+            .unwrap()
+            .click();
         harness.run_steps(4);
     }
     harness
@@ -103,17 +107,37 @@ fn remote_view(scene: &str) -> remote::View {
         view.draft.archive = "/review-fixtures/host-bundle/native-host.zip".into();
     }
     let phase = match scene {
-        "disabled" | "review-update" | "error-update-blocked" | "error-update-incomplete"
+        "disabled"
+        | "review-update"
+        | "error-update-blocked"
+        | "error-update-incomplete"
         | "repair-off" => Some("disabled"),
         "enable-requested" => Some("enable-requested"),
-        "provisioned" | "owner-context" | "review-owner" | "review-start" | "review-observe"
-        | "review-inspect" | "review-disable" | "review-uninstall" | "permissions"
-        | "permissions-files" | "permissions-owner-only" | "repair-checking" | "repair-applying"
-        | "repair-restarting" | "repair-ready" | "enabled-starting" | "enabled-listening"
-        | "enabled-stopped" | "enabled-failed" | "share-eligible" => Some("provisioned"),
+        "provisioned"
+        | "owner-context"
+        | "review-owner"
+        | "review-start"
+        | "review-observe"
+        | "review-inspect"
+        | "review-disable"
+        | "review-uninstall"
+        | "permissions"
+        | "permissions-files"
+        | "permissions-owner-only"
+        | "repair-checking"
+        | "repair-applying"
+        | "repair-restarting"
+        | "repair-ready"
+        | "enabled-starting"
+        | "enabled-listening"
+        | "enabled-stopped"
+        | "enabled-failed"
+        | "share-eligible" => Some("provisioned"),
         "reconciling" => Some("reconciling"),
         "stop-requested" => Some("stop-requested"),
-        "cleanup-missing" | "cleanup-unverified" | "cleanup-guidance" | "review-recover" => Some("cleanup-pending"),
+        "cleanup-missing" | "cleanup-unverified" | "cleanup-guidance" | "review-recover" => {
+            Some("cleanup-pending")
+        }
         "removed" => Some("removed"),
         _ => None,
     };
@@ -146,25 +170,58 @@ fn remote_view(scene: &str) -> remote::View {
     if phase.is_none()
         && !matches!(
             scene,
-            "unobserved" | "error-refresh" | "error-private" | "error-observation"
-                | "error-native" | "metadata-review" | "metadata-recovered"
+            "unobserved"
+                | "error-refresh"
+                | "error-private"
+                | "error-observation"
+                | "error-native"
+                | "metadata-review"
+                | "metadata-recovered"
         )
     {
         view.scope = Scope::Absent;
     }
     view.access_requested = match scene {
         "unobserved" | "error-refresh" | "error-private" | "error-observation" => None,
-        "enable-requested" | "provisioned" | "owner-context" | "review-owner"
-        | "review-start" | "review-observe" | "review-inspect" | "review-disable"
+        "enable-requested"
+        | "provisioned"
+        | "owner-context"
+        | "review-owner"
+        | "review-start"
+        | "review-observe"
+        | "review-inspect"
+        | "review-disable"
         | "review-uninstall"
-        | "permissions" | "permissions-files" | "permissions-owner-only" | "repair-checking"
-        | "repair-applying" | "repair-restarting" | "repair-ready" | "enabled-starting"
-        | "enabled-listening" | "enabled-stopped" | "enabled-failed" | "acquiring"
-        | "authenticated" | "qualifying" | "complete" | "device" | "device-copied"
-        | "device-failure" | "account-picker" | "share-eligible"
-        | "error-account" | "error-download" | "error-signature" | "error-unpublished"
-        | "error-vault" | "error-file-access" | "error-file-helper" | "error-mac-helper"
-        | "error-mac-identity" | "error-settings-pending" => Some(true),
+        | "permissions"
+        | "permissions-files"
+        | "permissions-owner-only"
+        | "repair-checking"
+        | "repair-applying"
+        | "repair-restarting"
+        | "repair-ready"
+        | "enabled-starting"
+        | "enabled-listening"
+        | "enabled-stopped"
+        | "enabled-failed"
+        | "acquiring"
+        | "authenticated"
+        | "qualifying"
+        | "complete"
+        | "device"
+        | "device-copied"
+        | "device-failure"
+        | "account-picker"
+        | "share-eligible"
+        | "error-account"
+        | "error-download"
+        | "error-signature"
+        | "error-unpublished"
+        | "error-vault"
+        | "error-file-access"
+        | "error-file-helper"
+        | "error-mac-helper"
+        | "error-mac-identity"
+        | "error-settings-pending" => Some(true),
         _ => Some(false),
     };
     view.review = match scene {
@@ -242,10 +299,21 @@ fn remote_view(scene: &str) -> remote::View {
         "enabled-failed" => Some(RunState::Failed),
         _ => None,
     };
-    view.busy = matches!(scene,
-        "acquiring" | "authenticated" | "qualifying" | "device" | "device-copied"
-        | "device-failure" | "cancelling" | "repair-checking" | "repair-applying"
-        | "repair-restarting" | "stop-requested" | "reconciling");
+    view.busy = matches!(
+        scene,
+        "acquiring"
+            | "authenticated"
+            | "qualifying"
+            | "device"
+            | "device-copied"
+            | "device-failure"
+            | "cancelling"
+            | "repair-checking"
+            | "repair-applying"
+            | "repair-restarting"
+            | "stop-requested"
+            | "reconciling"
+    );
     view.cancelling = scene == "cancelling";
     if matches!(scene, "device" | "device-copied" | "device-failure") {
         view.device_code = Some(remote::gallery_device_code());
@@ -254,9 +322,17 @@ fn remote_view(scene: &str) -> remote::View {
             view.device_opened = Some(scene == "device-copied");
         }
     }
-    if matches!(view.scope, Scope::Present(_)) || matches!(
-        scene, "account-picker" | "review-enable" | "acquiring" | "authenticated" | "qualifying" | "complete"
-    ) {
+    if matches!(view.scope, Scope::Present(_))
+        || matches!(
+            scene,
+            "account-picker"
+                | "review-enable"
+                | "acquiring"
+                | "authenticated"
+                | "qualifying"
+                | "complete"
+        )
+    {
         view.accounts.push(remote::HostAccount {
             account_id: 42,
             login: "reviewer".into(),
@@ -276,7 +352,11 @@ fn remote_view(scene: &str) -> remote::View {
         });
     }
     if matches!(scene, "permissions-files" | "permissions-owner-only") {
-        let root = PathBuf::from(if cfg!(windows) { "C:/review-fixtures" } else { "/review-fixtures" });
+        let root = PathBuf::from(if cfg!(windows) {
+            "C:/review-fixtures"
+        } else {
+            "/review-fixtures"
+        });
         let work = root.join("project");
         view.draft.allow_creation = true;
         view.draft.allow_session_termination = true;
@@ -292,6 +372,14 @@ fn remote_view(scene: &str) -> remote::View {
         if scene == "permissions-owner-only" {
             view.draft.ordinary_access = festerm_host_setup::lifecycle::OrdinaryAccess::OwnerOnly;
         }
+    }
+    if scene == "error-file-access" {
+        view.draft.files.enabled = true;
+        view.draft.files.root = PathBuf::from(if cfg!(windows) {
+            r"C:\review-fixtures\project"
+        } else {
+            "/review-fixtures/project"
+        });
     }
     view.metadata_recovery = match scene {
         "metadata-review" => MetadataRecoveryState::Eligible(2),
@@ -374,12 +462,26 @@ fn remote_scene(scene: &str) -> Harness<'static, SettingsViewModel> {
     } else {
         Vec::new()
     };
-    let details = matches!(scene,
-        "unobserved" | "absent" | "disabled" | "enable-requested" | "provisioned"
-        | "reconciling" | "stop-requested" | "removed" | "owner-context" | "advanced"
-        | "advanced-selected" | "acquiring" | "authenticated" | "qualifying" | "complete"
-        | "cancelling" | "metadata-recovered")
-        || scene.starts_with("error-");
+    let details = matches!(
+        scene,
+        "unobserved"
+            | "absent"
+            | "disabled"
+            | "enable-requested"
+            | "provisioned"
+            | "reconciling"
+            | "stop-requested"
+            | "removed"
+            | "owner-context"
+            | "advanced"
+            | "advanced-selected"
+            | "acquiring"
+            | "authenticated"
+            | "qualifying"
+            | "complete"
+            | "cancelling"
+            | "metadata-recovered"
+    ) || scene.starts_with("error-");
     let busy = view.busy;
     if details {
         view.busy = false;
@@ -387,12 +489,15 @@ fn remote_scene(scene: &str) -> Harness<'static, SettingsViewModel> {
     let mut harness = remote_settings_harness(view, targets, egui::vec2(960.0, 1120.0));
     let expand: &[&str] = match scene {
         "owner-context" => &[
-            "Details", "Advanced · manually pair an owner device",
+            "Details",
+            "Advanced · manually pair an owner device",
             "Public owner binding for independent client review",
         ],
         "advanced" | "advanced-selected" => &["Details", "Advanced · explicit signed local bundle"],
         "permissions" | "permissions-files" | "permissions-owner-only" => &["Remote permissions"],
-        "cleanup-missing" | "cleanup-unverified" | "cleanup-guidance" => &["Cloud cleanup / Recovery"],
+        "cleanup-missing" | "cleanup-unverified" | "cleanup-guidance" => {
+            &["Cloud cleanup / Recovery"]
+        }
         "metadata-recovered" => &["Details", "Advanced · saved profile recovery"],
         "share-eligible" => &["Choose a running session"],
         "share-recovery" => &["Reviewed session / Recovery"],
@@ -631,7 +736,9 @@ fn host_recipe_scene(scene: &'static str) -> Harness<'static, ()> {
         if scene == "edit-behavior-picker" {
             harness
                 .query_all_by_role(accesskit::Role::ComboBox)
-                .find(|node| node.value().as_deref() == Some("Resume logical session or create if absent"))
+                .find(|node| {
+                    node.value().as_deref() == Some("Resume logical session or create if absent")
+                })
                 .expect("recipe behavior chooser")
                 .click();
             harness.run_steps(4);
@@ -648,7 +755,11 @@ fn hosting_profile_scene(scene: &'static str) -> Harness<'static, ()> {
         egui::vec2(900.0, 1000.0),
         move |ui, ()| {
             let configuration = configuration.get_or_insert_with(|| {
-                let view = remote_view(if scene == "off" { "absent" } else { "provisioned" });
+                let view = remote_view(if scene == "off" {
+                    "absent"
+                } else {
+                    "provisioned"
+                });
                 AppState::gallery_install_hosting_profile(ui.ctx(), tab, view, scene)
             });
             AppState::gallery_show_remote_profile(ui, tab, configuration);
@@ -657,7 +768,10 @@ fn hosting_profile_scene(scene: &'static str) -> Harness<'static, ()> {
     );
     harness.run_steps(4);
     let labels: &[&str] = if scene.starts_with("legacy-") {
-        &["Legacy per-profile tunnel", "Legacy per-profile tunnel status and cleanup"]
+        &[
+            "Legacy per-profile tunnel",
+            "Legacy per-profile tunnel status and cleanup",
+        ]
     } else if scene == "running-review" {
         &["Advanced · running session access"]
     } else {
@@ -715,10 +829,20 @@ fn desktop_tunnel_gallery_remote_access_exposes_distinguishing_production_detail
     for scene in ["error-refresh", "error-changed"] {
         let harness = remote_scene(scene);
         for (other, anchor) in [
-            ("error-refresh", "Refresh this installation before reviewing an action."),
-            ("error-changed", "Installation or consent changed. Refresh and review again."),
+            (
+                "error-refresh",
+                "Refresh this installation before reviewing an action.",
+            ),
+            (
+                "error-changed",
+                "Installation or consent changed. Refresh and review again.",
+            ),
         ] {
-            assert_eq!(harness.query_all_by_label(anchor).count(), usize::from(scene == other), "{scene}");
+            assert_eq!(
+                harness.query_all_by_label(anchor).count(),
+                usize::from(scene == other),
+                "{scene}"
+            );
         }
     }
 }
@@ -727,22 +851,44 @@ fn desktop_tunnel_gallery_remote_access_exposes_distinguishing_production_detail
 #[test]
 fn desktop_tunnel_gallery_selected_host_reviews_are_distinct() {
     for (scene, anchor) in [
-        ("workspace-save-profile", "Adds a shortcut for this exact session in this device’s Profiles."),
-        ("workspace-save-failed", "Profile could not be saved. Try again."),
+        (
+            "workspace-save-profile",
+            "Adds a shortcut for this exact session in this device’s Profiles.",
+        ),
+        (
+            "workspace-save-failed",
+            "Profile could not be saved. Try again.",
+        ),
         ("workspace-save-result", "Profile saved."),
         ("workspace-row-details", "Terminate…"),
         ("workspace-shared-profiles", "Synthetic project shell"),
-        ("workspace-takeover", "Disconnect the other client and continue this exact running shell here. The shell and its programs keep running."),
-        ("workspace-terminate", "This ends the shell and stops programs running in it."),
+        (
+            "workspace-takeover",
+            "Disconnect the current view and continue here.",
+        ),
+        (
+            "workspace-terminate",
+            "This ends the shell and stops programs running in it.",
+        ),
         ("workspace-connecting", "Connecting…"),
         ("workspace-attention", "The connection needs attention."),
         ("workspace-verify", "Verify this host"),
         ("workspace-approve", "Approve this client on the host"),
-        ("workspace-empty", "No running sessions shared by this host."),
-        ("workspace-unknown", "Some session states are unknown. Refresh sessions before starting another shell."),
+        (
+            "workspace-empty",
+            "No running sessions shared by this host.",
+        ),
+        (
+            "workspace-unknown",
+            "Some session states are unknown. Refresh sessions before starting another shell.",
+        ),
     ] {
         let harness = host_workspace_scene(scene, 1120.0);
-        assert_eq!(harness.query_all_by_label(anchor).count(), 1, "{scene}: {anchor}");
+        assert_eq!(
+            harness.query_all_by_label(anchor).count(),
+            1,
+            "{scene}: {anchor}"
+        );
         if matches!(scene, "workspace-takeover" | "workspace-terminate") {
             assert!(harness.get_by_label("Cancel").is_focused(), "{scene}");
         }
@@ -757,17 +903,28 @@ fn desktop_tunnel_gallery_selected_host_reviews_are_distinct() {
 fn desktop_tunnel_gallery_recipes_reveal_the_real_variant() {
     for (scene, anchor) in [
         ("edit-resume", "Resume logical session or create if absent"),
-        ("edit-resume-only", "Resume logical session without creating"),
+        (
+            "edit-resume-only",
+            "Resume logical session without creating",
+        ),
         ("edit-always-create", "Always create a new shell"),
         ("edit-choose", "Choose a session on this host"),
         ("edit-attach-only", "Exact generation (positive decimal)"),
-        ("edit-behavior-picker", "Attach only to exact running generation"),
-        ("import-temporary", "Lifetime: temporary; intentional disconnect ends shell, loss has 60-second grace"),
+        (
+            "edit-behavior-picker",
+            "Attach only to exact running generation",
+        ),
+        (
+            "import-temporary",
+            "Lifetime: temporary; intentional disconnect ends shell, loss has 60-second grace",
+        ),
     ] {
         let harness = host_recipe_scene(scene);
         let matches = harness.query_all_by_label(anchor).count()
-            + harness.query_all_by_role(accesskit::Role::ComboBox)
-                .filter(|node| node.value().as_deref() == Some(anchor)).count();
+            + harness
+                .query_all_by_role(accesskit::Role::ComboBox)
+                .filter(|node| node.value().as_deref() == Some(anchor))
+                .count();
         assert_eq!(matches, 1, "{scene}: {anchor}");
     }
     assert!(host_recipe_scene("edit")
@@ -780,17 +937,33 @@ fn desktop_tunnel_gallery_recipes_reveal_the_real_variant() {
 fn desktop_tunnel_gallery_hosting_profiles_show_recovery_without_grants() {
     use accesskit::Toggled;
     for (scene, anchor) in [
-        ("off", "Enable remote access in Settings to share this session."),
-        ("reauth", "GitHub sign-in required. Sign in again in Settings."),
-        ("save-error", "Remote access could not be saved. The profile and sharing draft are retained."),
-        ("running-review", "This running shell does not support HOST sharing."),
+        (
+            "off",
+            "Enable remote access in Settings to share this session.",
+        ),
+        (
+            "reauth",
+            "GitHub sign-in required. Sign in again in Settings.",
+        ),
+        (
+            "save-error",
+            "Remote access could not be saved. The profile and sharing draft are retained.",
+        ),
+        (
+            "running-review",
+            "This running shell does not support HOST sharing.",
+        ),
         ("legacy-exposed", "Copy legacy connection details"),
         ("legacy-signin", "Sign in in browser"),
         ("legacy-signin-working", "Cancel sign-in"),
         ("legacy-missing", "Recreate missing tunnel"),
     ] {
         let harness = hosting_profile_scene(scene);
-        assert_eq!(harness.query_all_by_label(anchor).count(), 1, "{scene}: {anchor}");
+        assert_eq!(
+            harness.query_all_by_label(anchor).count(),
+            1,
+            "{scene}: {anchor}"
+        );
     }
     for (scene, checked, pending) in [
         ("private", Toggled::False, false),
@@ -798,8 +971,17 @@ fn desktop_tunnel_gallery_hosting_profiles_show_recovery_without_grants() {
         ("saving", Toggled::True, true),
     ] {
         let harness = hosting_profile_scene(scene);
-        assert_eq!(harness.get_by_label("Allow remote access to this session").accesskit_node().toggled(), Some(checked));
-        assert_eq!(harness.get_by_label("Save").accesskit_node().is_disabled(), pending);
+        assert_eq!(
+            harness
+                .get_by_label("Allow remote access to this session")
+                .accesskit_node()
+                .toggled(),
+            Some(checked)
+        );
+        assert_eq!(
+            harness.get_by_label("Save").accesskit_node().is_disabled(),
+            pending
+        );
     }
 }
 
@@ -844,50 +1026,197 @@ pub(super) fn scenarios() -> Vec<Scenario> {
             hosting_profile!("private", "Local Profile · durable shell is private"),
             hosting_profile!("shared", "Local Profile · sharing opted in"),
             hosting_profile!("reauth", "Local Profile · sign in again in Settings"),
-            hosting_profile!("saving", "Local Profile · sharing change awaiting save result"),
-            hosting_profile!("save-error", "Local Profile · save refused, sharing draft retained"),
-            hosting_profile!("running-review", "Local Profile · review exact running shell without sharing capability"),
-            hosting_profile!("legacy-exposed", "Local Profile · legacy connection details"),
+            hosting_profile!(
+                "saving",
+                "Local Profile · sharing change awaiting save result"
+            ),
+            hosting_profile!(
+                "save-error",
+                "Local Profile · save refused, sharing draft retained"
+            ),
+            hosting_profile!(
+                "running-review",
+                "Local Profile · review exact running shell without sharing capability"
+            ),
+            hosting_profile!(
+                "legacy-exposed",
+                "Local Profile · legacy connection details"
+            ),
             hosting_profile!("legacy-signin", "Local Profile · legacy sign-in required"),
-            hosting_profile!("legacy-signin-working", "Local Profile · legacy sign-in in progress"),
+            hosting_profile!(
+                "legacy-signin-working",
+                "Local Profile · legacy sign-in in progress"
+            ),
             hosting_profile!("legacy-missing", "Local Profile · legacy tunnel missing"),
         ]);
     }
     #[cfg(feature = "local-host-settings")]
     catalog.extend([
-        remote!("remote-review-update", "Remote access · update while disabled", "review-update"),
-        remote!("remote-repair-checking", "Remote access · checking repair prerequisites", "repair-checking"),
-        remote!("remote-repair-applying", "Remote access · applying reviewed repair", "repair-applying"),
-        remote!("remote-repair-restarting", "Remote access · checking restarted host", "repair-restarting"),
-        remote!("remote-repair-ready", "Remote access · checks complete, last reported listening", "repair-ready"),
-        remote!("remote-repair-off", "Remote access · checks complete, access off", "repair-off"),
-        remote!("remote-repair-review-off", "Remote access · repair review with access kept off", "repair-review-off"),
-        remote!("remote-repair-review-permissions", "Remote access · repair with reviewed permission changes", "repair-review-permissions"),
-        remote!("remote-repair-blocked", "Remote access · repair blocked", "repair-blocked"),
-        remote!("remote-repair-cancelled", "Remote access · repair cancelled", "repair-cancelled"),
-        remote!("remote-enabled-starting", "Remote access enabled · last reported starting", "enabled-starting"),
-        remote!("remote-enabled-listening", "Remote access enabled · last reported listening", "enabled-listening"),
-        remote!("remote-enabled-stopped", "Remote access enabled · last reported stopped", "enabled-stopped"),
-        remote!("remote-enabled-failed", "Remote access enabled · last reported failed", "enabled-failed"),
-        remote!("remote-permissions", "Remote permissions · default account access", "permissions"),
-        remote!("remote-permissions-files", "Remote permissions · file locations and start folder", "permissions-files"),
-        remote!("remote-permissions-owner-only", "Remote permissions · file access requires account access", "permissions-owner-only"),
-        remote!("remote-account-picker", "Remote access · choose a GitHub account", "account-picker"),
-        remote!("remote-device-copied", "Remote access · device code copied", "device-copied"),
-        remote!("remote-device-delivery-failed", "Remote access · device copy and browser recovery", "device-failure"),
-        remote!("remote-metadata-review", "Remote access · saved-profile recovery review", "metadata-review"),
-        remote!("remote-metadata-recovered", "Remote access · saved profiles recovered, access off", "metadata-recovered"),
-        remote!("remote-error-timeout", "Remote access · operation outcome uncertain", "error-timeout"),
-        remote!("remote-error-native-timeout", "Remote access · native deadline exceeded", "error-native-timeout"),
-        remote!("remote-error-native-unqualified", "Remote access · unconfirmed native status", "error-native-unqualified"),
-        remote!("remote-error-settings-pending", "Remote access · saved settings not applied", "error-settings-pending"),
-        remote!("remote-error-file-access", "Remote access · review file access while off", "error-file-access"),
-        remote!("remote-error-file-helper", "Remote access · file helper unsupported", "error-file-helper"),
-        remote!("remote-error-mac-helper", "Remote access · macOS startup helper unsupported", "error-mac-helper"),
-        remote!("remote-error-mac-identity", "Remote access · mismatching macOS signing identity", "error-mac-identity"),
-        remote!("remote-error-update-blocked", "Remote access · update blocked", "error-update-blocked"),
-        remote!("remote-error-update-incomplete", "Remote access · retain interrupted update", "error-update-incomplete"),
-        remote!("remote-error-observation", "Remote access · protected status observation failed", "error-observation"),
+        remote!(
+            "remote-review-update",
+            "Remote access · update while disabled",
+            "review-update"
+        ),
+        remote!(
+            "remote-repair-checking",
+            "Remote access · checking repair prerequisites",
+            "repair-checking"
+        ),
+        remote!(
+            "remote-repair-applying",
+            "Remote access · applying reviewed repair",
+            "repair-applying"
+        ),
+        remote!(
+            "remote-repair-restarting",
+            "Remote access · checking restarted host",
+            "repair-restarting"
+        ),
+        remote!(
+            "remote-repair-ready",
+            "Remote access · checks complete, last reported listening",
+            "repair-ready"
+        ),
+        remote!(
+            "remote-repair-off",
+            "Remote access · checks complete, access off",
+            "repair-off"
+        ),
+        remote!(
+            "remote-repair-review-off",
+            "Remote access · repair review with access kept off",
+            "repair-review-off"
+        ),
+        remote!(
+            "remote-repair-review-permissions",
+            "Remote access · repair with reviewed permission changes",
+            "repair-review-permissions"
+        ),
+        remote!(
+            "remote-repair-blocked",
+            "Remote access · repair blocked",
+            "repair-blocked"
+        ),
+        remote!(
+            "remote-repair-cancelled",
+            "Remote access · repair cancelled",
+            "repair-cancelled"
+        ),
+        remote!(
+            "remote-enabled-starting",
+            "Remote access enabled · last reported starting",
+            "enabled-starting"
+        ),
+        remote!(
+            "remote-enabled-listening",
+            "Remote access enabled · last reported listening",
+            "enabled-listening"
+        ),
+        remote!(
+            "remote-enabled-stopped",
+            "Remote access enabled · last reported stopped",
+            "enabled-stopped"
+        ),
+        remote!(
+            "remote-enabled-failed",
+            "Remote access enabled · last reported failed",
+            "enabled-failed"
+        ),
+        remote!(
+            "remote-permissions",
+            "Remote permissions · default account access",
+            "permissions"
+        ),
+        remote!(
+            "remote-permissions-files",
+            "Remote permissions · file locations and start folder",
+            "permissions-files"
+        ),
+        remote!(
+            "remote-permissions-owner-only",
+            "Remote permissions · file access requires account access",
+            "permissions-owner-only"
+        ),
+        remote!(
+            "remote-account-picker",
+            "Remote access · choose a GitHub account",
+            "account-picker"
+        ),
+        remote!(
+            "remote-device-copied",
+            "Remote access · device code copied",
+            "device-copied"
+        ),
+        remote!(
+            "remote-device-delivery-failed",
+            "Remote access · device copy and browser recovery",
+            "device-failure"
+        ),
+        remote!(
+            "remote-metadata-review",
+            "Remote access · saved-profile recovery review",
+            "metadata-review"
+        ),
+        remote!(
+            "remote-metadata-recovered",
+            "Remote access · saved profiles recovered, access off",
+            "metadata-recovered"
+        ),
+        remote!(
+            "remote-error-timeout",
+            "Remote access · operation outcome uncertain",
+            "error-timeout"
+        ),
+        remote!(
+            "remote-error-native-timeout",
+            "Remote access · native deadline exceeded",
+            "error-native-timeout"
+        ),
+        remote!(
+            "remote-error-native-unqualified",
+            "Remote access · unconfirmed native status",
+            "error-native-unqualified"
+        ),
+        remote!(
+            "remote-error-settings-pending",
+            "Remote access · saved settings not applied",
+            "error-settings-pending"
+        ),
+        remote!(
+            "remote-error-file-access",
+            "Remote access · review configured file access",
+            "error-file-access"
+        ),
+        remote!(
+            "remote-error-file-helper",
+            "Remote access · file helper unsupported",
+            "error-file-helper"
+        ),
+        remote!(
+            "remote-error-mac-helper",
+            "Remote access · macOS startup helper unsupported",
+            "error-mac-helper"
+        ),
+        remote!(
+            "remote-error-mac-identity",
+            "Remote access · mismatching macOS signing identity",
+            "error-mac-identity"
+        ),
+        remote!(
+            "remote-error-update-blocked",
+            "Remote access · update blocked",
+            "error-update-blocked"
+        ),
+        remote!(
+            "remote-error-update-incomplete",
+            "Remote access · retain interrupted update",
+            "error-update-incomplete"
+        ),
+        remote!(
+            "remote-error-observation",
+            "Remote access · protected status observation failed",
+            "error-observation"
+        ),
         remote!(
             "remote-unobserved",
             "Remote access · not observed",
@@ -1583,12 +1912,16 @@ pub(super) fn scenarios() -> Vec<Scenario> {
         }
         macro_rules! recipe {
             ($id:literal, $title:literal, $state:literal) => {
-                scene!($id, $title, || finish_experimental(&mut host_recipe_scene($state)))
+                scene!($id, $title, || finish_experimental(&mut host_recipe_scene(
+                    $state
+                )))
             };
         }
         macro_rules! workspace {
             ($id:literal, $title:literal) => {
-                scene!(concat!("host-", $id), $title, || capture_host_workspace($id, 1120.0))
+                scene!(concat!("host-", $id), $title, || capture_host_workspace(
+                    $id, 1120.0
+                ))
             };
         }
         macro_rules! account {
@@ -1641,19 +1974,58 @@ pub(super) fn scenarios() -> Vec<Scenario> {
             ),
         ]);
         catalog.extend([
-            workspace!("workspace-save-profile", "Find & Connect · save an exact session shortcut"),
-            workspace!("workspace-save-failed", "Find & Connect · profile save failed, draft retained"),
-            workspace!("workspace-save-result", "Find & Connect · local profile saved"),
-            workspace!("workspace-row-details", "Find & Connect · exact running-session details"),
-            workspace!("workspace-shared-profiles", "Find & Connect · unstarted shared shells alongside running sessions"),
-            workspace!("workspace-takeover", "Find & Connect · review takeover of attached shell"),
-            workspace!("workspace-terminate", "Find & Connect · review termination of a running shell"),
-            workspace!("workspace-connecting", "Find & Connect · connecting to the selected host"),
-            workspace!("workspace-attention", "Find & Connect · host connection needs attention"),
-            workspace!("workspace-verify", "Find & Connect · independently verify the host"),
-            workspace!("workspace-approve", "Find & Connect · approve the client on the host"),
-            workspace!("workspace-empty", "Find & Connect · host has no shared running sessions"),
-            workspace!("workspace-unknown", "Find & Connect · unknown session state"),
+            workspace!(
+                "workspace-save-profile",
+                "Find & Connect · save an exact session shortcut"
+            ),
+            workspace!(
+                "workspace-save-failed",
+                "Find & Connect · profile save failed, draft retained"
+            ),
+            workspace!(
+                "workspace-save-result",
+                "Find & Connect · local profile saved"
+            ),
+            workspace!(
+                "workspace-row-details",
+                "Find & Connect · exact running-session details"
+            ),
+            workspace!(
+                "workspace-shared-profiles",
+                "Find & Connect · unstarted shared shells alongside running sessions"
+            ),
+            workspace!(
+                "workspace-takeover",
+                "Find & Connect · review takeover of attached shell"
+            ),
+            workspace!(
+                "workspace-terminate",
+                "Find & Connect · review termination of a running shell"
+            ),
+            workspace!(
+                "workspace-connecting",
+                "Find & Connect · connecting to the selected host"
+            ),
+            workspace!(
+                "workspace-attention",
+                "Find & Connect · host connection needs attention"
+            ),
+            workspace!(
+                "workspace-verify",
+                "Find & Connect · independently verify the host"
+            ),
+            workspace!(
+                "workspace-approve",
+                "Find & Connect · approve the client on the host"
+            ),
+            workspace!(
+                "workspace-empty",
+                "Find & Connect · host has no shared running sessions"
+            ),
+            workspace!(
+                "workspace-unknown",
+                "Find & Connect · unknown session state"
+            ),
             scene!(
                 "host-workspace-sessions",
                 "Find & Connect · host session table",
