@@ -366,7 +366,7 @@ def main(argv=None):
     # The Rust generator only constructs controlled in-memory MobileApp fixtures.
     # It never constructs the native host or connects a session.
     command = ["cargo", "test", "--locked", "-p", "festerm-mobile",
-               "--features", "host-clients", "--lib"]
+               "--features", "host-clients,live-ssh", "--lib"]
     for test, variable, destination in [
         ("ui_gallery::capture_mobile_ui_gallery", "FESTERM_MOBILE_UI_OUT", output),
         ("documents::tests::capture_document_ui", "FESTERM_DOCUMENT_UI_OUT", output / "documents"),
@@ -395,7 +395,7 @@ def main(argv=None):
         manifest.update({
             "captured_at_utc": datetime.now(timezone.utc).isoformat(),
             "native_android": False,
-            "features": ["host-clients"],
+            "features": ["host-clients", "live-ssh"],
             "source_files_sha256": sources,
             "source_fingerprint_sha256": source_fingerprint(sources),
         })
