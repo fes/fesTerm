@@ -320,12 +320,13 @@
   "native_validation": "not-run",
   "presentation": "Dark preference; nonblinking cursor; no system keyboard pixels",
   "schema_version": 1,
-  "source_commit": "b55b66dc2e76707df4480ae3dda73c630060f977",
+  "source_commit": "0927fe9b4d170ab4cce26f97a7198fc97a6835df",
   "source_dirty": false,
-  "captured_at_utc": "2026-12-11T23:44:28.085254+00:00",
+  "captured_at_utc": "2026-12-12T06:56:47.600698+00:00",
   "native_android": false,
   "features": [
-    "host-clients"
+    "host-clients",
+    "live-ssh"
   ],
   "source_files_sha256": {
     "Cargo.lock": "e999a261c07062c5575622b053ee1a1a479702e111b5c1cff3e8f5809e05aa08",
@@ -347,9 +348,9 @@
     "app/festerm-mobile/src/host_clients/files_reopen.rs": "2808e0d0834b7e700411d3a9758ab52488575945246569d04bf18701c390f9de",
     "app/festerm-mobile/src/host_clients/reconnect.rs": "913b4743701abacbcb6537827a6e9260934efc27d7022276973751e69225e6f5",
     "app/festerm-mobile/src/host_clients/shell_grace.rs": "bd2977307504c1ff851ec3a2a05399208ea745d549534a0c6d86840715c88581",
-    "app/festerm-mobile/src/host_clients_display.rs": "c1ce14e993629c6cd6d20ba6110c3bb10acedf959a27d14e3179d8875268d809",
-    "app/festerm-mobile/src/host_clients_tests.rs": "468d00e2a2fe7220b0d6c41dfed252371dc8367b1e517e1a77f2fd1e82d7e00f",
-    "app/festerm-mobile/src/host_clients_view.rs": "3b4bf40cf496d57f1730a39750371570f3022435eded2661b1e76d281dfcef0e",
+    "app/festerm-mobile/src/host_clients_display.rs": "48b37cfd23445ad1148bc4e41ce891a7be50d3f60263cabe0831cd92b1b803e4",
+    "app/festerm-mobile/src/host_clients_tests.rs": "aec63ade4e35dbd73c258d5dab3230199861c2658ff685ff7ef4c8dc590f4c4d",
+    "app/festerm-mobile/src/host_clients_view.rs": "ca7c233cb9ee483cef4df1c3568cbfab26b7b8bcae5fb1e4bda09b550fe17a68",
     "app/festerm-mobile/src/host_files.rs": "b81a8a99a4e73a800313c7953906fd763135259c4d4246afb469b59c6eba2a48",
     "app/festerm-mobile/src/host_files/background.rs": "ea841b4d0d1e2d442273f5f0ca32d465fa0d22631ae78ef986e1b642b70b5d98",
     "app/festerm-mobile/src/host_files/deletion.rs": "5f8000087bb0255a98c7182e07fb8128ded5c8eeee85ea22b35b61b62d1a6693",
@@ -396,11 +397,11 @@
     "app/festerm-mobile/src/transfer_queue.rs": "35e7ead4d89372047a913a5fec6cc35fc98c32e02480e7361685647211b66007",
     "app/festerm-mobile/src/transfer_sftp.rs": "4ec13c5dddcd552a0cd10ff24032fb428f883a1784164bcb989e0d99603284e7",
     "app/festerm-mobile/src/transfer_time.rs": "21ca5dadd286e03926e04756e880503231a0a697c42d6049973d0c9948cb2a9a",
-    "app/festerm-mobile/src/tunnel_link.rs": "7dedec30bcad63fe407fb45c017a6bce3ec2b4d9a9367aaa82493d1f6c7caa6c",
-    "app/festerm-mobile/src/tunnel_shell.rs": "9c893945ffa07827495a8e209470c7c4c6cd9bd3aa460b4042664663edd92087",
+    "app/festerm-mobile/src/tunnel_link.rs": "6ccea02dd269d7e5c31b047d511f2ea47fc8f0de4872ff29a723e513250354ef",
+    "app/festerm-mobile/src/tunnel_shell.rs": "f8937a5080995313804a311fa2f0b0e251ab695fa2ad8511efc90b9fd045e060",
     "app/festerm-mobile/src/tunnel_tests.rs": "f3085d0461b7fe421c59af88b39806e74229bc15808e60565fda03ae9e1e294a",
-    "app/festerm-mobile/src/ui_gallery.rs": "35dd4e773597f68141fd4fa445710693384346910413428b4d4afaf6c580e874",
-    "app/festerm-mobile/src/widgets.rs": "b91287b349e2cdc6d1bec45acf77679b40fd49aa3b53fbb9e31836e8d5f20305",
+    "app/festerm-mobile/src/ui_gallery.rs": "546770c8e97babfd731b7b97c9959d50d3b26222680d565ac18a4940c151b41d",
+    "app/festerm-mobile/src/widgets.rs": "604d83ad2a26354d1b8298121704cc4ca0dc4269ed0011bc7841367faf13ebcc",
     "app/festerm-mobile/src/workspaces.rs": "249337d9f65872d6d1834c10122b8a60631f9813293725d082770d37b9deee53",
     "assets/app-icon/README.md": "78cdd193619802aea1ebcfc4fc9ef27467f97c002096ba254f25f4bc7a962086",
     "assets/app-icon/app-icon-1024.png": "d245bd09377b9b70d4b82514a2b4b2f547cf9b45624ac85e34a42346e4dd0e28",
@@ -1055,7 +1056,7 @@
     "crates/festerm-windows-security/tests/support/stdout_probe_control.rs": "61dd8a334c1987361f8c2e6968700323d59f8c8baf6e4dc75708c436594b029a",
     "crates/festerm-windows-security/tests/windows_stdout_probe.rs": "8ba9ac907873b1a902e8847271f59dbf884c04725d123a927588873471cfff93",
     "crates/festerm-windows-security/tests/windows_stdout_probe_control.rs": "5539c667c7a72a9e439dc77649cdc3566039ed3f611b824097e497322ddf6104",
-    "scripts/capture-mobile-ui.py": "12631d51c87f073207d3229b7c94fc581516023d42ac97ddcd7848c7f7da8b0a",
+    "scripts/capture-mobile-ui.py": "d887a934473770f0349c3961d5be03c766b44ea6358bcc6d522e8e18f0c3014d",
     "vendor/accesskit_android/Cargo.toml": "0ffe8004d9c8fd43dbfcf0e4773b268338b4384e3066bf817974d2665ee02115",
     "vendor/accesskit_android/src/action.rs": "8c75bce1af9da5814edf07db304e94fc0c7e6ad0de682851928fc7977e217942",
     "vendor/accesskit_android/src/adapter.rs": "0ef282b832afb3ca97e81337a0a00babdc72043c77675ee676b7a70b21447cfe",
@@ -1689,5 +1690,5 @@
     "vendor/winrm-rs/tests/proptest_wire_format.rs": "f09a12f08863af6244e0161a0ea5d2ac360cb9b1c42039c4c177fba2eafbf1ed",
     "vendor/winrm-rs/tests/security_regression.rs": "17b7725dc66e0944ce3a4eae624c83018be1ad4b87924339bdab24f800f11d6c"
   },
-  "source_fingerprint_sha256": "a73c72cf417a35fcafbd513b2c232c67c506450433803ef94d20b3288559d589"
+  "source_fingerprint_sha256": "165be39fdaea2627a9064c46e0733ffe300dd20d542f038c396ace04fac57da1"
 }

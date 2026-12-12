@@ -165,7 +165,7 @@
         390,
         844
       ],
-      "sha256": "3a459c87bd8a76e5a5901372124afd6cc7741e7e12ff3ab0924f488d345975ac",
+      "sha256": "4489231d7a35b3b3b9c019e76df308edb4ca8659bf53a5fb041a81abc4cd5cdb",
       "simulated_keyboard_occlusion_fraction": 0.0,
       "state": "hosts-takeover",
       "viewport_class": "phone"
@@ -327,7 +327,7 @@
         390,
         844
       ],
-      "sha256": "7fb3e923e09f75f2ca3836548877bf1625cfa665f8fabc285ce2040cf0e1a5f9",
+      "sha256": "ed733c23324bf2cda3627221092c90881322c81482e08bfa96e8049ac19c1d1b",
       "simulated_keyboard_occlusion_fraction": 0.0,
       "state": "hosts-owner",
       "viewport_class": "phone"
@@ -344,7 +344,7 @@
         390,
         844
       ],
-      "sha256": "bde5aa3dbacbf812da6e877b61b8ba7b461c96aa4f4cbeef86ea348bca927cd8",
+      "sha256": "1d2a65571cb5ea80201278cf499f3611dfa45b15bf059e7f318413ee893ccc42",
       "simulated_keyboard_occlusion_fraction": 0.0,
       "state": "hosts-receipt",
       "viewport_class": "phone"
@@ -485,7 +485,7 @@
         390,
         844
       ],
-      "sha256": "d845601d84ecdd6d45654b36fce9b525241b70aaaaafc0c8244a1cf34be97b09",
+      "sha256": "88e3cfa42f5a5980b2d988222227bd8802c6b0f880eb3a69012eab105c9d7971",
       "simulated_keyboard_occlusion_fraction": 0.0,
       "state": "hosts-end",
       "viewport_class": "phone"
@@ -535,6 +535,345 @@
       "sha256": "071211debfe6f706c0036bf044e0b70992df2004febf0462ae6bd315cb8bbebb",
       "simulated_keyboard_occlusion_fraction": 0.0,
       "state": "hosts-working",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-signed-out.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "597352aaaa7061524bd3ab813335fce29f3c38683a269643c0b1748f74a4a922",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-signed-out",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-accounts-menu.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          31.0,
+          219.0,
+          328.0,
+          62.0
+        ],
+        [
+          31.0,
+          305.0,
+          328.0,
+          62.0
+        ]
+      ],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "943abf411be0fe75fc80663f6de2b63c2fb710d6b331d3b7f86152b178d057b9",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-accounts-menu",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-empty.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "8b764585f59e972ec99e46419830377f8b39098c1f98b952824ca03e386fa0ac",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-empty",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-duplicate-names.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          31.0,
+          219.0,
+          328.0,
+          88.0
+        ],
+        [
+          31.0,
+          331.0,
+          328.0,
+          88.0
+        ],
+        [
+          31.0,
+          443.0,
+          328.0,
+          62.0
+        ]
+      ],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "6eeb371cb5524c46c98a1532547f47ec8e3a157e5a889850925b9395287de287",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-duplicate-names",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-loading-sessions.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "c0c3fa75d1f8b33f6248222cdad75c476b9a57b047b3116b639ae84d3e9f7585",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-loading-sessions",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-connecting-profile.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "b930c1f0383bddddbf2d02678c489d77ab4b955931d13608a151d6eb0784d12c",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-connecting-profile",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-inventory-empty.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "ae3fb97a51ef35eddc2cc11a785e909abb45f3990e44f230094e3111dc9ff166",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-inventory-empty",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-creation-off.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          31.0,
+          245.0,
+          328.0,
+          106.0
+        ],
+        [
+          31.0,
+          375.0,
+          328.0,
+          106.0
+        ]
+      ],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "73040438473a4cdb62b1dfd512c4ba4adb3ab88105918fc66de6abc1cefdbb47",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-creation-off",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-launch-review.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          31.0,
+          94.0,
+          328.0,
+          106.0
+        ],
+        [
+          31.0,
+          224.0,
+          328.0,
+          106.0
+        ]
+      ],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "b69bd0dcd82a54f247ad574e4ff62b1adc03136951b3048250fa33d6e2a1e549",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-launch-review",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-profile-host-choice.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          31.0,
+          441.0,
+          328.0,
+          62.0
+        ],
+        [
+          31.0,
+          527.0,
+          328.0,
+          62.0
+        ]
+      ],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "edb355ad9de15c8e79ec60b8a3e3cf4b5fbb4e286276f6a7b5552e3d87bb6fee",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-profile-host-choice",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-use-host.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "7d22f7f7016bf8c911c224202be91994b37f199645f34881f65951eeda1e541f",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-use-host",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-terminate.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          31.0,
+          219.0,
+          328.0,
+          106.0
+        ],
+        [
+          31.0,
+          349.0,
+          328.0,
+          106.0
+        ]
+      ],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "1e45fa29798fd967b28de86099e77e9fff99c3295afbcc01f875b90aeadbdf09",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-terminate",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-result-notice.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "36360026fd4b6ec865dac20fab2ec807b495733e6b6288606b3b976567e6370e",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-result-notice",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-result-notice-resumed.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "d695dadacbee643e0a40a2ba72e18a167ed0678ede09f3a32c464d6fc3ea4b7f",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-result-notice-resumed",
+      "viewport_class": "phone"
+    },
+    {
+      "image": "phone-hosts-result-notice-recreated.png",
+      "logical_size": [
+        390.0,
+        844.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        390,
+        844
+      ],
+      "sha256": "38e27e814b3270863a97afd025059f9f06df8dc814b22a90e97792147d1e17fd",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-result-notice-recreated",
       "viewport_class": "phone"
     },
     {
@@ -699,7 +1038,7 @@
         834,
         1194
       ],
-      "sha256": "262db58455e48c5687155d2438779a0beaeb281401cff35d2bcb2ce8fa651686",
+      "sha256": "4b99b4bd22f4da392fed95d4b2fe9fbaf6bb8e32a880964143a7e75463c608cf",
       "simulated_keyboard_occlusion_fraction": 0.0,
       "state": "hosts-takeover",
       "viewport_class": "tablet"
@@ -861,7 +1200,7 @@
         834,
         1194
       ],
-      "sha256": "4af78ade69f952a1f823ea3340365f1b8e9a63c4d61936d333eea4f7fc5a7c02",
+      "sha256": "e152eacf6cfb067a79815637e010f218b95faef099b9962247c56f59820789b2",
       "simulated_keyboard_occlusion_fraction": 0.0,
       "state": "hosts-owner",
       "viewport_class": "tablet"
@@ -878,7 +1217,7 @@
         834,
         1194
       ],
-      "sha256": "6c6ed8f2d11ba38e3c2540e4fdf37fa9a94714aa19bc357069b272a89b2679b4",
+      "sha256": "f111540c3ae34325b67c5bacf0483fc5fbf8f98fd0616c4ebf7c43319550b071",
       "simulated_keyboard_occlusion_fraction": 0.0,
       "state": "hosts-receipt",
       "viewport_class": "tablet"
@@ -1046,7 +1385,7 @@
         834,
         1194
       ],
-      "sha256": "d84f23c720bded3b66e486278deeb2b63288bdbff0ca4b45d458e9b9afcd41af",
+      "sha256": "66c4048fd5cf035fa193f6a1c2415736ded47d970ade35f75f5f98b763f58fd7",
       "simulated_keyboard_occlusion_fraction": 0.0,
       "state": "hosts-end",
       "viewport_class": "tablet"
@@ -1097,18 +1436,358 @@
       "simulated_keyboard_occlusion_fraction": 0.0,
       "state": "hosts-working",
       "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-signed-out.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "8679ccb634b4ce15b60b3f14a10dba3154036ae8620f0ff92b1f876ca95759d0",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-signed-out",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-accounts-menu.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          145.0,
+          219.0,
+          544.0,
+          62.0
+        ],
+        [
+          145.0,
+          305.0,
+          544.0,
+          62.0
+        ]
+      ],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "0ca03af89d8a5c504e1579948de4e3610ad1ed15be5f62b274a23dc49652f523",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-accounts-menu",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-empty.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "39bf081439bbf094837a825d79559d824fbde9a260ed29dc756abe775a31d0b9",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-empty",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-duplicate-names.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          145.0,
+          219.0,
+          544.0,
+          88.0
+        ],
+        [
+          145.0,
+          331.0,
+          544.0,
+          88.0
+        ],
+        [
+          145.0,
+          443.0,
+          544.0,
+          62.0
+        ]
+      ],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "1edeedc3c86eeb588a8d329f94e019ae0ef47ced9e1ee62d48876dbf05789bed",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-duplicate-names",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-loading-sessions.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "81fce13b74f9e62b5a0c69b4122e66c47246e8d2164a90a3d8281afcc0f57d6a",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-loading-sessions",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-connecting-profile.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "5ca9c2165e1bf396a8383229973715045a808c08213a6bdec9655d2c201a3d92",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-connecting-profile",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-inventory-empty.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "d8ff8d6da9026c822e3db367c24980dcc199800227c716d243e5a131c265c2f6",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-inventory-empty",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-creation-off.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          145.0,
+          245.0,
+          544.0,
+          106.0
+        ],
+        [
+          145.0,
+          375.0,
+          544.0,
+          106.0
+        ]
+      ],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "00fd463350d376b164b7d558a46e4d406b089e4f5a69da9afd65952c6f14478e",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-creation-off",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-launch-review.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          145.0,
+          219.0,
+          544.0,
+          106.0
+        ],
+        [
+          145.0,
+          349.0,
+          544.0,
+          106.0
+        ]
+      ],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "f765995c78db783f5c8679773575b7af6d13a3054a28f0f481dba73e7734359f",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-launch-review",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-profile-host-choice.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          145.0,
+          441.0,
+          544.0,
+          62.0
+        ],
+        [
+          145.0,
+          527.0,
+          544.0,
+          62.0
+        ]
+      ],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "a588cd1b2cf79620ec08fa22d992aab15b46611b62be9a0697e74e28a1997de0",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-profile-host-choice",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-use-host.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "68603ded2300e81937f3c76d32f32c022e77775bab3b1bd1b71b6a5d02dd44e0",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-use-host",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-terminate.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [
+        [
+          145.0,
+          219.0,
+          544.0,
+          106.0
+        ],
+        [
+          145.0,
+          349.0,
+          544.0,
+          106.0
+        ]
+      ],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "5d304bcaceae6a1c02f89777344952fe7a295b036aad81428f60915d0fe02c43",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-terminate",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-result-notice.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "394f7fb1c2f79d937d7f96d3c43402a172880c7a6b9024be58fd65728865e7d4",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-result-notice",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-result-notice-resumed.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "07cf3f7d12a97425de240ccea507cc7870ce35079aa3ddc74a841c15815831da",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-result-notice-resumed",
+      "viewport_class": "tablet"
+    },
+    {
+      "image": "tablet-hosts-result-notice-recreated.png",
+      "logical_size": [
+        834.0,
+        1194.0
+      ],
+      "native_keyboard_rendered": false,
+      "painted_card_rects_xywh": [],
+      "pixel_size": [
+        834,
+        1194
+      ],
+      "sha256": "7b88a5e5fe4095175cb1caa170388f385a710a7cb62a5cca14a562adae89f4b8",
+      "simulated_keyboard_occlusion_fraction": 0.0,
+      "state": "hosts-result-notice-recreated",
+      "viewport_class": "tablet"
     }
   ],
   "native_ios": false,
   "native_validation": "not-run",
   "presentation": "Dark preference; nonblinking cursor; no system keyboard pixels",
   "schema_version": 1,
-  "source_commit": "b55b66dc2e76707df4480ae3dda73c630060f977",
+  "source_commit": "0927fe9b4d170ab4cce26f97a7198fc97a6835df",
   "source_dirty": false,
-  "captured_at_utc": "2026-12-11T23:44:28.082935+00:00",
+  "captured_at_utc": "2026-12-12T06:56:47.597513+00:00",
   "native_android": false,
   "features": [
-    "host-clients"
+    "host-clients",
+    "live-ssh"
   ],
   "source_files_sha256": {
     "Cargo.lock": "e999a261c07062c5575622b053ee1a1a479702e111b5c1cff3e8f5809e05aa08",
@@ -1130,9 +1809,9 @@
     "app/festerm-mobile/src/host_clients/files_reopen.rs": "2808e0d0834b7e700411d3a9758ab52488575945246569d04bf18701c390f9de",
     "app/festerm-mobile/src/host_clients/reconnect.rs": "913b4743701abacbcb6537827a6e9260934efc27d7022276973751e69225e6f5",
     "app/festerm-mobile/src/host_clients/shell_grace.rs": "bd2977307504c1ff851ec3a2a05399208ea745d549534a0c6d86840715c88581",
-    "app/festerm-mobile/src/host_clients_display.rs": "c1ce14e993629c6cd6d20ba6110c3bb10acedf959a27d14e3179d8875268d809",
-    "app/festerm-mobile/src/host_clients_tests.rs": "468d00e2a2fe7220b0d6c41dfed252371dc8367b1e517e1a77f2fd1e82d7e00f",
-    "app/festerm-mobile/src/host_clients_view.rs": "3b4bf40cf496d57f1730a39750371570f3022435eded2661b1e76d281dfcef0e",
+    "app/festerm-mobile/src/host_clients_display.rs": "48b37cfd23445ad1148bc4e41ce891a7be50d3f60263cabe0831cd92b1b803e4",
+    "app/festerm-mobile/src/host_clients_tests.rs": "aec63ade4e35dbd73c258d5dab3230199861c2658ff685ff7ef4c8dc590f4c4d",
+    "app/festerm-mobile/src/host_clients_view.rs": "ca7c233cb9ee483cef4df1c3568cbfab26b7b8bcae5fb1e4bda09b550fe17a68",
     "app/festerm-mobile/src/host_files.rs": "b81a8a99a4e73a800313c7953906fd763135259c4d4246afb469b59c6eba2a48",
     "app/festerm-mobile/src/host_files/background.rs": "ea841b4d0d1e2d442273f5f0ca32d465fa0d22631ae78ef986e1b642b70b5d98",
     "app/festerm-mobile/src/host_files/deletion.rs": "5f8000087bb0255a98c7182e07fb8128ded5c8eeee85ea22b35b61b62d1a6693",
@@ -1179,11 +1858,11 @@
     "app/festerm-mobile/src/transfer_queue.rs": "35e7ead4d89372047a913a5fec6cc35fc98c32e02480e7361685647211b66007",
     "app/festerm-mobile/src/transfer_sftp.rs": "4ec13c5dddcd552a0cd10ff24032fb428f883a1784164bcb989e0d99603284e7",
     "app/festerm-mobile/src/transfer_time.rs": "21ca5dadd286e03926e04756e880503231a0a697c42d6049973d0c9948cb2a9a",
-    "app/festerm-mobile/src/tunnel_link.rs": "7dedec30bcad63fe407fb45c017a6bce3ec2b4d9a9367aaa82493d1f6c7caa6c",
-    "app/festerm-mobile/src/tunnel_shell.rs": "9c893945ffa07827495a8e209470c7c4c6cd9bd3aa460b4042664663edd92087",
+    "app/festerm-mobile/src/tunnel_link.rs": "6ccea02dd269d7e5c31b047d511f2ea47fc8f0de4872ff29a723e513250354ef",
+    "app/festerm-mobile/src/tunnel_shell.rs": "f8937a5080995313804a311fa2f0b0e251ab695fa2ad8511efc90b9fd045e060",
     "app/festerm-mobile/src/tunnel_tests.rs": "f3085d0461b7fe421c59af88b39806e74229bc15808e60565fda03ae9e1e294a",
-    "app/festerm-mobile/src/ui_gallery.rs": "35dd4e773597f68141fd4fa445710693384346910413428b4d4afaf6c580e874",
-    "app/festerm-mobile/src/widgets.rs": "b91287b349e2cdc6d1bec45acf77679b40fd49aa3b53fbb9e31836e8d5f20305",
+    "app/festerm-mobile/src/ui_gallery.rs": "546770c8e97babfd731b7b97c9959d50d3b26222680d565ac18a4940c151b41d",
+    "app/festerm-mobile/src/widgets.rs": "604d83ad2a26354d1b8298121704cc4ca0dc4269ed0011bc7841367faf13ebcc",
     "app/festerm-mobile/src/workspaces.rs": "249337d9f65872d6d1834c10122b8a60631f9813293725d082770d37b9deee53",
     "assets/app-icon/README.md": "78cdd193619802aea1ebcfc4fc9ef27467f97c002096ba254f25f4bc7a962086",
     "assets/app-icon/app-icon-1024.png": "d245bd09377b9b70d4b82514a2b4b2f547cf9b45624ac85e34a42346e4dd0e28",
@@ -1838,7 +2517,7 @@
     "crates/festerm-windows-security/tests/support/stdout_probe_control.rs": "61dd8a334c1987361f8c2e6968700323d59f8c8baf6e4dc75708c436594b029a",
     "crates/festerm-windows-security/tests/windows_stdout_probe.rs": "8ba9ac907873b1a902e8847271f59dbf884c04725d123a927588873471cfff93",
     "crates/festerm-windows-security/tests/windows_stdout_probe_control.rs": "5539c667c7a72a9e439dc77649cdc3566039ed3f611b824097e497322ddf6104",
-    "scripts/capture-mobile-ui.py": "12631d51c87f073207d3229b7c94fc581516023d42ac97ddcd7848c7f7da8b0a",
+    "scripts/capture-mobile-ui.py": "d887a934473770f0349c3961d5be03c766b44ea6358bcc6d522e8e18f0c3014d",
     "vendor/accesskit_android/Cargo.toml": "0ffe8004d9c8fd43dbfcf0e4773b268338b4384e3066bf817974d2665ee02115",
     "vendor/accesskit_android/src/action.rs": "8c75bce1af9da5814edf07db304e94fc0c7e6ad0de682851928fc7977e217942",
     "vendor/accesskit_android/src/adapter.rs": "0ef282b832afb3ca97e81337a0a00babdc72043c77675ee676b7a70b21447cfe",
@@ -2472,5 +3151,5 @@
     "vendor/winrm-rs/tests/proptest_wire_format.rs": "f09a12f08863af6244e0161a0ea5d2ac360cb9b1c42039c4c177fba2eafbf1ed",
     "vendor/winrm-rs/tests/security_regression.rs": "17b7725dc66e0944ce3a4eae624c83018be1ad4b87924339bdab24f800f11d6c"
   },
-  "source_fingerprint_sha256": "a73c72cf417a35fcafbd513b2c232c67c506450433803ef94d20b3288559d589"
+  "source_fingerprint_sha256": "165be39fdaea2627a9064c46e0733ffe300dd20d542f038c396ace04fac57da1"
 }

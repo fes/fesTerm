@@ -238,10 +238,10 @@
       "title": "Host access off",
       "caption": "Production hosting controls with an absent synthetic host. Identity and creation controls remain hidden.",
       "image": "dev-tunnel-host-settings-off.png",
-      "width": 752,
-      "height": 516,
+      "width": 726,
+      "height": 270,
       "tier": "headless",
-      "sha256": "abcc6b384e3b34e71de815f6067740e9e0ea923da86b0185e05f0bcad91c61ef"
+      "sha256": "5ab8d099e1a4eed37cb0dbb511babdce9634c05908a196ddcb4b029155099b51"
     },
     {
       "id": "dev-tunnel-host-settings-repair-off-narrow",
@@ -249,10 +249,10 @@
       "title": "Narrow completed off diagnosis",
       "caption": "An absent host remains off; diagnosis never grants setup authority.",
       "image": "dev-tunnel-host-settings-repair-off-narrow.png",
-      "width": 360,
-      "height": 516,
+      "width": 334,
+      "height": 327,
       "tier": "headless",
-      "sha256": "5d87d2864ec798f27019a5564678cdf45f77d3ca4e6452007f1b4d875dc4c322"
+      "sha256": "1e6f55e8c3a74b53a513da418fcc218a6e2703ffb1551025245e62d8e281fbb7"
     },
     {
       "id": "dev-tunnel-host-settings-repair-review",
@@ -260,10 +260,10 @@
       "title": "Reviewed host repair",
       "caption": "Production Cancel-default consent for maintenance and permissions, outside collapsed Details.",
       "image": "dev-tunnel-host-settings-repair-review.png",
-      "width": 752,
-      "height": 516,
+      "width": 726,
+      "height": 586,
       "tier": "headless",
-      "sha256": "f02b6ecb8d12e8b8da35e9f4d8935313b2078d6b4a06c1f5fb58958bfc48dbf7"
+      "sha256": "557824e68805b6f2f80d8288f71dc049148c59dc0c8cd4aac4a16991b463341f"
     },
     {
       "id": "dev-tunnel-host-settings-repair-review-narrow",
@@ -271,10 +271,10 @@
       "title": "Narrow reviewed host repair",
       "caption": "Production repair confirmation at 360 logical points; native focus/assistive-technology qualification remains separate.",
       "image": "dev-tunnel-host-settings-repair-review-narrow.png",
-      "width": 360,
-      "height": 516,
+      "width": 334,
+      "height": 586,
       "tier": "headless",
-      "sha256": "ebd48f1efbe7049d24b51c4968422aacc8d47dcd07b326ba9af28f59cbc9a5fe"
+      "sha256": "b2758e263bdd3e7bda1bbf8188581358d2f4ddf17eed97bbddcc58e8c5db8841"
     },
     {
       "id": "dev-tunnel-host-settings-requested",
@@ -282,10 +282,10 @@
       "title": "Host access requested",
       "caption": "Requested intent is not readiness. Synthetic account selection grants no host credentials or authority.",
       "image": "dev-tunnel-host-settings-requested.png",
-      "width": 752,
-      "height": 516,
+      "width": 726,
+      "height": 347,
       "tier": "headless",
-      "sha256": "400680fbdb0e7306f2757d9e19239b0a7584926ba3ba7b077077e63559561217"
+      "sha256": "9645dcfa023eb1aff1076b1fddaaca06b7373f68663a0b9c5fb39053a3fdac67"
     },
     {
       "id": "dev-tunnel-hosts",
@@ -293,10 +293,32 @@
       "title": "Find & Connect account-scoped directory",
       "caption": "First-entry split workspace with synthetic account and last-listed hosts; no real service or online-availability claim.",
       "image": "dev-tunnel-hosts.png",
-      "width": 752,
-      "height": 516,
+      "width": 1034,
+      "height": 417,
       "tier": "headless",
-      "sha256": "cc00ea167d8db1d3af805e6b6fed098d74451b9f96b50f898ea30bb2c9273ec0"
+      "sha256": "66665c3277e55a9545db831788e7610aa44c2274acf1f06554a8562a1f408ffc"
+    },
+    {
+      "id": "dev-tunnel-hosts-accounts",
+      "section": "dev-tunnels",
+      "title": "Find & Connect account chooser",
+      "caption": "The open production chooser shows two synthetic accounts without selecting a different account.",
+      "image": "dev-tunnel-hosts-accounts.png",
+      "width": 1034,
+      "height": 417,
+      "tier": "headless",
+      "sha256": "20b57090e419576bf3a3c54d7b3b82848b260ce959b4dc9d1eb06b931dfbd87d"
+    },
+    {
+      "id": "dev-tunnel-hosts-empty",
+      "section": "dev-tunnels",
+      "title": "Find & Connect with no shared hosts",
+      "caption": "A successful empty result offers guidance to enable access on the host and refresh.",
+      "image": "dev-tunnel-hosts-empty.png",
+      "width": 1034,
+      "height": 349,
+      "tier": "headless",
+      "sha256": "ed7c541adc99782c4b8e45e266597c18794a0ba6aefe6c6f12443d69dd0fbcf4"
     },
     {
       "id": "dev-tunnel-hosts-error",
@@ -304,10 +326,43 @@
       "title": "Host discovery with retained results",
       "caption": "A synthetic explicit-discovery failure retains useful previous metadata; no native or real-service acceptance.",
       "image": "dev-tunnel-hosts-error.png",
-      "width": 752,
-      "height": 516,
+      "width": 1034,
+      "height": 417,
       "tier": "headless",
-      "sha256": "74dc82dd6f95ef26bb417040d99e79d4a64f2d778ecacf04f3c6af89cd009f5c"
+      "sha256": "4097225d82d38a53daa5e5499382d74adcc99fb3bb368648672f25792aaadf0a"
+    },
+    {
+      "id": "dev-tunnel-hosts-legacy",
+      "section": "dev-tunnels",
+      "title": "Find & Connect with the legacy single-session form",
+      "caption": "The Advanced disclosure opens the existing single-session form instead of the selected-host workflow.",
+      "image": "dev-tunnel-hosts-legacy.png",
+      "width": 1034,
+      "height": 848,
+      "tier": "headless",
+      "sha256": "1624b65b6e89fef10dc90826cbdcda8b1fea6ea5a4c9664cef4014d01ae5da8f"
+    },
+    {
+      "id": "dev-tunnel-hosts-legacy-save",
+      "section": "dev-tunnels",
+      "title": "Legacy single-session tunnel with a staged profile",
+      "caption": "An inert synthetic locator with takeover declined and a named local shortcut staged; Connect is never pressed.",
+      "image": "dev-tunnel-hosts-legacy-save.png",
+      "width": 1034,
+      "height": 850,
+      "tier": "headless",
+      "sha256": "8876171055dabd9098bd70367dd35ee49651f774aace51d47ca4f0c38eef941e"
+    },
+    {
+      "id": "dev-tunnel-hosts-loading",
+      "section": "dev-tunnels",
+      "title": "Find & Connect loading the account directory",
+      "caption": "First-entry discovery is pending; the request is observed but never dispatched.",
+      "image": "dev-tunnel-hosts-loading.png",
+      "width": 1034,
+      "height": 349,
+      "tier": "headless",
+      "sha256": "ae0cea2313cd741482e51b27aee5cbc2d06b0b0fdd1702f7fcd0ba6245bc9918"
     },
     {
       "id": "dev-tunnel-hosts-narrow",
@@ -315,21 +370,43 @@
       "title": "Narrow host discovery",
       "caption": "The same production host choices at 360 logical points, with synthetic account identity only.",
       "image": "dev-tunnel-hosts-narrow.png",
-      "width": 360,
-      "height": 516,
+      "width": 334,
+      "height": 489,
       "tier": "headless",
-      "sha256": "eb04da49a3ed68afb2bef8332c480af89d7941347dd6bab6d841efc0b55bcc62"
+      "sha256": "ed4c40168b04986011c9aed2805a1e6a2ddcb14ef27bc29588e9de2de587e0fb"
+    },
+    {
+      "id": "dev-tunnel-hosts-reauth",
+      "section": "dev-tunnels",
+      "title": "Find & Connect with expired sign-in",
+      "caption": "The account-scoped discovery failure offers explicit sign-in again; no browser opens.",
+      "image": "dev-tunnel-hosts-reauth.png",
+      "width": 1034,
+      "height": 417,
+      "tier": "headless",
+      "sha256": "f8ad367770c02fcecfedec2954b888b761ff56a0721f3528def80a5812cf8967"
+    },
+    {
+      "id": "dev-tunnel-hosts-signed-out",
+      "section": "dev-tunnels",
+      "title": "Find & Connect before sign-in",
+      "caption": "The launcher offers Settings instead of attempting discovery without a GitHub account.",
+      "image": "dev-tunnel-hosts-signed-out.png",
+      "width": 1034,
+      "height": 337,
+      "tier": "headless",
+      "sha256": "cf1138bc62d989c6a170c03a5cbcfd49346182e860808b04eafa5f4ef7870961"
     },
     {
       "id": "dev-tunnel-profile",
       "section": "dev-tunnels",
       "title": "Offline host profile editor",
-      "caption": "Production editor with synthetic saved public host hints; no discovery or authentication.",
+      "caption": "Production editor with a synthetic saved host and session; no discovery or authentication.",
       "image": "dev-tunnel-profile.png",
-      "width": 752,
-      "height": 516,
+      "width": 416,
+      "height": 382,
       "tier": "headless",
-      "sha256": "a64f96b15e6e7981c27553fb830a08af3459b9526454c7eae07ee33bb65190ec"
+      "sha256": "bd3c683dd71889f576da5f9981d8237dc95e41346af44efc0683b1106b126c02"
     },
     {
       "id": "dev-tunnel-profile-narrow",
@@ -337,10 +414,10 @@
       "title": "Narrow offline host profile editor",
       "caption": "The production editor at 360 logical points; no native keyboard qualification.",
       "image": "dev-tunnel-profile-narrow.png",
-      "width": 360,
-      "height": 516,
+      "width": 308,
+      "height": 382,
       "tier": "headless",
-      "sha256": "49bad16e40e0799aaa25cffff58e740688fede3dc42b10fd5620cf05cead2192"
+      "sha256": "76fb2b997312ad299e591cd2034a6a4576934041c168f3a60d46cfb23c9f064f"
     },
     {
       "id": "diagnostics-durable-session",
@@ -574,6 +651,28 @@
       "sha256": "820ec110541b804134cf3c9c59f347299b3d8a56113c1e33013e283783a3cf6b"
     },
     {
+      "id": "dev-tunnel-device-copied",
+      "section": "experimental-surfaces",
+      "title": "Dev Tunnel connection \u00b7 device code copied and browser opened",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "dev-tunnel-device-copied.png",
+      "width": 560,
+      "height": 227,
+      "tier": "headless",
+      "sha256": "5fcfa1bd74dcae8e082f5e790c23f190e3db52d4b1c3cd0fd4f747843ca1cb07"
+    },
+    {
+      "id": "dev-tunnel-device-failed",
+      "section": "experimental-surfaces",
+      "title": "Dev Tunnel connection \u00b7 retry code copy and browser launch",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "dev-tunnel-device-failed.png",
+      "width": 560,
+      "height": 227,
+      "tier": "headless",
+      "sha256": "34fe2ede000df559b307ff8dfae47d2109c661618690dac30a79daad969750d2"
+    },
+    {
       "id": "dev-tunnel-save-account",
       "section": "experimental-surfaces",
       "title": "Dev Tunnel \u00b7 account-save-only host trust",
@@ -660,6 +759,28 @@
       "height": 227,
       "tier": "headless",
       "sha256": "9e0a14da31fbb99f4e2a02e6c0558af70da8aeb10ce78d04a968fa505f5b433a"
+    },
+    {
+      "id": "dev-tunnels-signin-copied",
+      "section": "experimental-surfaces",
+      "title": "Dev Tunnels \u00b7 device code copied and browser opened",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "dev-tunnels-signin-copied.png",
+      "width": 560,
+      "height": 227,
+      "tier": "headless",
+      "sha256": "55b8ea80fc9bde810aecec696a80c78c8c830736ce2f7bd559b5a10b055827e6"
+    },
+    {
+      "id": "dev-tunnels-signin-failed",
+      "section": "experimental-surfaces",
+      "title": "Dev Tunnels \u00b7 retry code copy and browser launch",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "dev-tunnels-signin-failed.png",
+      "width": 560,
+      "height": 227,
+      "tier": "headless",
+      "sha256": "09b7b5598fa614f83fe79f7ac6142fb26f0e970eee3df1b3d3f388117dc6eeb8"
     },
     {
       "id": "dev-tunnels-working",
@@ -789,9 +910,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-always-create.png",
       "width": 660,
-      "height": 769,
+      "height": 818,
       "tier": "headless",
-      "sha256": "9aeb9ee96c89fcd785c00d8302c7b4d761b35657b78a68037f26e6684127fc15"
+      "sha256": "4f0af6cc339720414fac3fa28c62518880870890b89387a51ac8f0468753ce3b"
     },
     {
       "id": "host-attach-exact-generation",
@@ -800,9 +921,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-attach-exact-generation.png",
       "width": 660,
-      "height": 596,
+      "height": 645,
       "tier": "headless",
-      "sha256": "f0684e0c9cc4061d953a902198f83c66081981aceee4f4f7a1323d0a85aeb12d"
+      "sha256": "fe0a5f942fbc83533de357f803b3c31cf82340f640d17bc8684e16efd69d1c85"
     },
     {
       "id": "host-create-review",
@@ -811,9 +932,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-create-review.png",
       "width": 660,
-      "height": 769,
+      "height": 818,
       "tier": "headless",
-      "sha256": "41799040423b29bd677ed0076b56aa2813980686260cf88fb0cb14be0a10aca0"
+      "sha256": "30a3621a2459340fd5710bdc458f80a31ee3f3130ba085b3ce514ca275ec4540"
     },
     {
       "id": "host-inventory-empty",
@@ -822,9 +943,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-inventory-empty.png",
       "width": 660,
-      "height": 702,
+      "height": 751,
       "tier": "headless",
-      "sha256": "c01a659f208d258ec5705a91444e921de856736e927efe556b0f02832d4fd1e9"
+      "sha256": "d5fc3574e4824d599f567d8d1286bfe3e85d1ba0853f9358c5ef79377b032fa7"
     },
     {
       "id": "host-inventory-sessions",
@@ -833,9 +954,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-inventory-sessions.png",
       "width": 660,
-      "height": 802,
+      "height": 851,
       "tier": "headless",
-      "sha256": "8227f8aa4786e8b9a621f6e7a1f61859d024180580853a8a403721ecaddbefd0"
+      "sha256": "b3e004ca61efc05dd65e9ee593ecfbf036fa2199afae230c46bfc7e7fc767cf8"
     },
     {
       "id": "host-inventory-unknown",
@@ -844,9 +965,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-inventory-unknown.png",
       "width": 660,
-      "height": 720,
+      "height": 769,
       "tier": "headless",
-      "sha256": "2b0e983b4a1f49b4b6c1377a0559fbcfc046166b640f5ed6ec2e8e34b334c9ba"
+      "sha256": "8da6480693c212d189e69fdade5ae701dea15a361a8c675474bf3c759312696f"
     },
     {
       "id": "host-owner-key",
@@ -855,9 +976,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-owner-key.png",
       "width": 660,
-      "height": 415,
+      "height": 464,
       "tier": "headless",
-      "sha256": "e330996cd09c2b8dcc128fe81b79d418ae6c21dd0314b0dac6bca4d33d3ce8cf"
+      "sha256": "27ab998fbc701e1f8f626b7161a392d1693c4c11574a91d8305ea8964e946f2f"
     },
     {
       "id": "host-profile-picker-open",
@@ -942,10 +1063,10 @@
       "title": "HOST recipes \u00b7 add public launch metadata",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-add.png",
-      "width": 390,
+      "width": 416,
       "height": 333,
       "tier": "headless",
-      "sha256": "f19ed1c8ca0a7c617ecdc01ed7404d81829bd9ddb7b7a406b5fa3826f070992c"
+      "sha256": "2569efaf18d9378bf74f84ce30c01c8aa4e012bedda388fd41b495cd243973c3"
     },
     {
       "id": "host-recipes-copy",
@@ -953,10 +1074,10 @@
       "title": "HOST recipes \u00b7 duplicate with fresh identity",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-copy.png",
-      "width": 1074,
+      "width": 848,
       "height": 226,
       "tier": "headless",
-      "sha256": "399c61054966511e74686fa244281566b162311712012f819ef0bd6a9ad91f0a"
+      "sha256": "01190060a6d6198bd8948a2c15d3f95b6a4a870f558384c3cd79f761428d8f77"
     },
     {
       "id": "host-recipes-delete",
@@ -964,10 +1085,10 @@
       "title": "HOST recipes \u00b7 delete metadata, keep shell",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-delete.png",
-      "width": 623,
+      "width": 649,
       "height": 196,
       "tier": "headless",
-      "sha256": "917c0c6490ebef3731310f76bafc11f27114bbe5de6a9ab2b89b90dfd55e6f57"
+      "sha256": "6da4a096cb6afe8c71bac6093807f316b361c700190456323a99c0b697d38597"
     },
     {
       "id": "host-recipes-edit",
@@ -975,10 +1096,10 @@
       "title": "HOST recipes \u00b7 edit future launch metadata",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-edit.png",
-      "width": 390,
+      "width": 416,
       "height": 328,
       "tier": "headless",
-      "sha256": "15b85d8fe3e725c15b3f85f9a53801ef76c1301f414c82d22b3b63f929de1874"
+      "sha256": "b24b897646310eb02b30691c57641dc8cb1fc4c9e2e4f51514acba470a2e29fe"
     },
     {
       "id": "host-recipes-edit-always-create",
@@ -986,10 +1107,10 @@
       "title": "HOST recipes \u00b7 always create behavior",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-edit-always-create.png",
-      "width": 390,
-      "height": 333,
+      "width": 416,
+      "height": 651,
       "tier": "headless",
-      "sha256": "f48a2eb967f5ce03e2a3f07aaf10d98b74d1289b19ba3b98c34f82c5a2d7848c"
+      "sha256": "53981b2d1e469b261826fcd118ea9f8cab622b1dc5cbd652ff686d8f4e8ad762"
     },
     {
       "id": "host-recipes-edit-attach-only",
@@ -997,32 +1118,54 @@
       "title": "HOST recipes \u00b7 exact running generation",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-edit-attach-only.png",
-      "width": 390,
-      "height": 333,
+      "width": 416,
+      "height": 702,
       "tier": "headless",
-      "sha256": "f48a2eb967f5ce03e2a3f07aaf10d98b74d1289b19ba3b98c34f82c5a2d7848c"
+      "sha256": "2c74526edcd57e54564913ccc4da81b773343267bd43720687f3db35aabe787d"
+    },
+    {
+      "id": "host-recipes-edit-behavior-picker",
+      "section": "experimental-surfaces",
+      "title": "HOST recipes \u00b7 available connection behaviors",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-recipes-edit-behavior-picker.png",
+      "width": 416,
+      "height": 705,
+      "tier": "headless",
+      "sha256": "36bd310859b9a12f62a84825c2a34ab45c42d1e3acf3d9aa8ee288d821242ca4"
+    },
+    {
+      "id": "host-recipes-edit-choose",
+      "section": "experimental-surfaces",
+      "title": "HOST recipes \u00b7 choose a session on the host",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-recipes-edit-choose.png",
+      "width": 416,
+      "height": 651,
+      "tier": "headless",
+      "sha256": "7a1315184afd59dab066dd9e4df9918bc9530ce28f4fa533db9bf0c1d219e845"
     },
     {
       "id": "host-recipes-edit-resume",
       "section": "experimental-surfaces",
-      "title": "HOST recipes \u00b7 resume-or-create (persistent default; same editor)",
+      "title": "HOST recipes \u00b7 Advanced resume-or-create behavior",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-edit-resume.png",
-      "width": 390,
-      "height": 328,
+      "width": 416,
+      "height": 646,
       "tier": "headless",
-      "sha256": "15b85d8fe3e725c15b3f85f9a53801ef76c1301f414c82d22b3b63f929de1874"
+      "sha256": "2322207c0e650ee92b9b181b094ca4e2030c892576824394dabc6d0777b26cac"
     },
     {
-      "id": "host-recipes-edit-temporary",
+      "id": "host-recipes-edit-resume-only",
       "section": "experimental-surfaces",
-      "title": "HOST recipes \u00b7 bounded temporary lifetime",
+      "title": "HOST recipes \u00b7 resume without creating",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
-      "image": "host-recipes-edit-temporary.png",
-      "width": 390,
-      "height": 328,
+      "image": "host-recipes-edit-resume-only.png",
+      "width": 416,
+      "height": 651,
       "tier": "headless",
-      "sha256": "15b85d8fe3e725c15b3f85f9a53801ef76c1301f414c82d22b3b63f929de1874"
+      "sha256": "c503da7ac7da4fd62261f8555f0a230b127b784d7d4edc2c9709edd130d93ee2"
     },
     {
       "id": "host-recipes-error",
@@ -1030,10 +1173,10 @@
       "title": "HOST recipes \u00b7 failed metadata persistence",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-error.png",
-      "width": 468,
+      "width": 494,
       "height": 213,
       "tier": "headless",
-      "sha256": "4f61910659f0e08ffde4b26cb12d3aa94463c8cfb8e09ccb4175fd987f3e2260"
+      "sha256": "8765bc17ba4c88e32e6344f2973743076814c99da6081257328af05611d744f7"
     },
     {
       "id": "host-recipes-export",
@@ -1041,10 +1184,10 @@
       "title": "HOST recipes \u00b7 portable public metadata export",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-export.png",
-      "width": 1074,
+      "width": 848,
       "height": 560,
       "tier": "headless",
-      "sha256": "7bc4065e8c249d0ceb5853b05b3cfa943d88d21adac63404d537fde84482454d"
+      "sha256": "1bb6a414bde01e3c2d741ed28a39ba6d65549b7cca590578a52a10d57c57642a"
     },
     {
       "id": "host-recipes-import",
@@ -1052,10 +1195,10 @@
       "title": "HOST recipes \u00b7 paste portable JSON",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-import.png",
-      "width": 1074,
+      "width": 848,
       "height": 536,
       "tier": "headless",
-      "sha256": "1a804dd44bf0b89c54e7e5b79b2956dd969f0514b446d2014cfc7118ca87d535"
+      "sha256": "48420939004840de3446184ddb6a7680fe2eab13f2e4faf8009e248f20c71910"
     },
     {
       "id": "host-recipes-import-invalid",
@@ -1063,10 +1206,10 @@
       "title": "HOST recipes \u00b7 invalid portable JSON refusal",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-import-invalid.png",
-      "width": 1074,
+      "width": 848,
       "height": 254,
       "tier": "headless",
-      "sha256": "1920a2c1a808b99e125af06d3e7776d281827dc81407e8d272831080e19ae2f4"
+      "sha256": "d45775770c4e786e9fe3cfc5e6108c8ee0d219d51862abf11aefbe0b8f967cca"
     },
     {
       "id": "host-recipes-import-review",
@@ -1074,10 +1217,10 @@
       "title": "HOST recipes \u00b7 review unverified import",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-import-review.png",
-      "width": 396,
+      "width": 422,
       "height": 277,
       "tier": "headless",
-      "sha256": "b1b42d9261eaa7039b0c34f9f4070cb8f3b99a7152dc559544810056f38c0846"
+      "sha256": "573a2144eaa4367e7f80553ae58348ea10fae786b9ebb2181dd1291a02de472a"
     },
     {
       "id": "host-recipes-import-reviewed",
@@ -1085,10 +1228,21 @@
       "title": "HOST recipes \u00b7 explicitly reviewed unverified import",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-import-reviewed.png",
-      "width": 396,
+      "width": 422,
       "height": 277,
       "tier": "headless",
-      "sha256": "9184812950518dc7fb6812bb4e6f38312efe34032f47c93923f0def0053e011a"
+      "sha256": "0bb6ce77cda94d029793d6b21b8f4918e5c616532af6a49d0b0912bdb980c3e0"
+    },
+    {
+      "id": "host-recipes-import-temporary",
+      "section": "experimental-surfaces",
+      "title": "HOST recipes \u00b7 review imported temporary lifetime",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-recipes-import-temporary.png",
+      "width": 501,
+      "height": 277,
+      "tier": "headless",
+      "sha256": "dde55e3a2309991926d8b2b8a509a5caacb76899974f0cf6bbf9c575a46ff727"
     },
     {
       "id": "host-recipes-list",
@@ -1096,10 +1250,10 @@
       "title": "HOST recipes \u00b7 offline metadata list",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-recipes-list.png",
-      "width": 468,
+      "width": 494,
       "height": 195,
       "tier": "headless",
-      "sha256": "52d5b7e0a1b561960511d0e501f262707dfb04835d10f5ecb35270f5e65c591a"
+      "sha256": "1c4a447729d98a2d4bd173eab045a766ca420d144881923a7a1c0f0eec939f76"
     },
     {
       "id": "host-resolved-unpresented",
@@ -1108,9 +1262,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-resolved-unpresented.png",
       "width": 660,
-      "height": 835,
+      "height": 884,
       "tier": "headless",
-      "sha256": "d6f5e557e086a5f7fd54f52877c5cb8c0decd766d9c6743bd23923d4aaa6ed3c"
+      "sha256": "4cc62a695486482040cc8fbc02aad55efaae1cf2603b2a7e2f081d6c9adbe208"
     },
     {
       "id": "host-retry-original",
@@ -1119,9 +1273,9 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-retry-original.png",
       "width": 660,
-      "height": 802,
+      "height": 851,
       "tier": "headless",
-      "sha256": "dc1f4f3561ddec807c89d96809c3bca0c7e7c336fd8955c31c77137af1e1a873"
+      "sha256": "7ff32e4d337a277d7c892a8a5b9087c12409ad8c19bfbcc2a8bfb1eab0c6d46b"
     },
     {
       "id": "host-review",
@@ -1207,9 +1361,53 @@
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "host-temporary-review.png",
       "width": 660,
-      "height": 769,
+      "height": 818,
       "tier": "headless",
-      "sha256": "67f6711b73ccbcd448f21ee4ff6e2cee949f796464eb90b3c048083517a75795"
+      "sha256": "5a5e49267dd0f2cae8b639ef3159867018b092f8113ef5f64981f4456b7157f7"
+    },
+    {
+      "id": "host-workspace-approve",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 approve the client on the host",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-approve.png",
+      "width": 1092,
+      "height": 485,
+      "tier": "headless",
+      "sha256": "7984c61fc3e55ec8868b92b5fad979cd294dedfc500db476ee7ff6c816398187"
+    },
+    {
+      "id": "host-workspace-attention",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 host connection needs attention",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-attention.png",
+      "width": 1082,
+      "height": 401,
+      "tier": "headless",
+      "sha256": "4326d8e5429ac3e5c5be6076de59e841bd51abbf1c6b81b98ec2469cc9bf536f"
+    },
+    {
+      "id": "host-workspace-connecting",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 connecting to the selected host",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-connecting.png",
+      "width": 443,
+      "height": 320,
+      "tier": "headless",
+      "sha256": "2994fafa30842a72b5a9e12aea23f6a79ef04431ff696714f8abefef550efee0"
+    },
+    {
+      "id": "host-workspace-empty",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 host has no shared running sessions",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-empty.png",
+      "width": 488,
+      "height": 337,
+      "tier": "headless",
+      "sha256": "57991edbe365ac28f928d746831e75524c3220623650cb9e99783cf401143712"
     },
     {
       "id": "host-workspace-narrow",
@@ -1245,6 +1443,50 @@
       "sha256": "2881c9f67ea02886044891a41d7592df0586a010f0569e8eadb62536e263e7e8"
     },
     {
+      "id": "host-workspace-row-details",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 exact running-session details",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-row-details.png",
+      "width": 794,
+      "height": 578,
+      "tier": "headless",
+      "sha256": "5ac1a588bafddcd2ab10b1bd57e3210d418fc3a5200d14f3b5ded9edc673ed66"
+    },
+    {
+      "id": "host-workspace-save-failed",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 profile save failed, draft retained",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-save-failed.png",
+      "width": 1094,
+      "height": 325,
+      "tier": "headless",
+      "sha256": "934f0ef54a257058847c53d72da8920b2fb55139f856862076645a71acbe1be1"
+    },
+    {
+      "id": "host-workspace-save-profile",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 save an exact session shortcut",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-save-profile.png",
+      "width": 1094,
+      "height": 300,
+      "tier": "headless",
+      "sha256": "7132da46d2ce8982ae20084e89a75902312dc0b00365c04d3925d8c8063a9cb4"
+    },
+    {
+      "id": "host-workspace-save-result",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 local profile saved",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-save-result.png",
+      "width": 794,
+      "height": 580,
+      "tier": "headless",
+      "sha256": "93223f76255a933cb25b9b2d88259381a2b36af9bb5961af2b439462e5badc96"
+    },
+    {
       "id": "host-workspace-sessions",
       "section": "experimental-surfaces",
       "title": "Find & Connect \u00b7 host session table",
@@ -1254,6 +1496,61 @@
       "height": 490,
       "tier": "headless",
       "sha256": "29ffe05b59207015fbc56bd50b8b140d92e31ebde589650eba83368862341607"
+    },
+    {
+      "id": "host-workspace-shared-profiles",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 unstarted shared shells alongside running sessions",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-shared-profiles.png",
+      "width": 621,
+      "height": 529,
+      "tier": "headless",
+      "sha256": "889c4eb08cc5b64a22c220f9cc0fd04d375d01908fa7f902451d0afbb791b274"
+    },
+    {
+      "id": "host-workspace-takeover",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 review takeover of attached shell",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-takeover.png",
+      "width": 785,
+      "height": 590,
+      "tier": "headless",
+      "sha256": "0cab1c75d88b58326b21cea2e3ec913e4fbb12ebb85dc31af5da2f6c6881552c"
+    },
+    {
+      "id": "host-workspace-terminate",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 review termination of a running shell",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-terminate.png",
+      "width": 785,
+      "height": 580,
+      "tier": "headless",
+      "sha256": "33b66064ebdf651d5fbcd5d13b49dc8bf82cc072cb5a58e175bffbb163e2a1ab"
+    },
+    {
+      "id": "host-workspace-unknown",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 unknown session state",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-unknown.png",
+      "width": 725,
+      "height": 337,
+      "tier": "headless",
+      "sha256": "8c317cfc95e828bf463bb871b549a3596cdeb056e3a23eab09e3f3fc21ce6fce"
+    },
+    {
+      "id": "host-workspace-verify",
+      "section": "experimental-surfaces",
+      "title": "Find & Connect \u00b7 independently verify the host",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "host-workspace-verify.png",
+      "width": 1085,
+      "height": 539,
+      "tier": "headless",
+      "sha256": "289ac232f9ef955f44dd7757b00f64edc69d7882fde6b18424c2304649b9c458"
     },
     {
       "id": "hosting-account",
@@ -1331,6 +1628,127 @@
       "height": 129,
       "tier": "headless",
       "sha256": "f791aacbb1ab33ef9229752469e9eb4def7faef676c9eba93d31f6d64ab6e311"
+    },
+    {
+      "id": "hosting-profile-legacy-exposed",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 legacy connection details",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-legacy-exposed.png",
+      "width": 416,
+      "height": 594,
+      "tier": "headless",
+      "sha256": "3046d2f9f9d3c4bde99cb89679535c61f8aa9ed86f17e07923981bf74e7034c9"
+    },
+    {
+      "id": "hosting-profile-legacy-missing",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 legacy tunnel missing",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-legacy-missing.png",
+      "width": 416,
+      "height": 573,
+      "tier": "headless",
+      "sha256": "ab279da47fa351f3e15d372053bccca86e12a8ec28450cb17dae5d60b751e9a1"
+    },
+    {
+      "id": "hosting-profile-legacy-signin",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 legacy sign-in required",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-legacy-signin.png",
+      "width": 416,
+      "height": 559,
+      "tier": "headless",
+      "sha256": "381281b1690d5424f6d1740eadeaa67e9bda0dca51c347b13ad15f55a575f920"
+    },
+    {
+      "id": "hosting-profile-legacy-signin-working",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 legacy sign-in in progress",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-legacy-signin-working.png",
+      "width": 416,
+      "height": 559,
+      "tier": "headless",
+      "sha256": "eedc7ca0ca7c9804614037f572a3acecbe29f1d9157eb0fb622060aa4a750e7d"
+    },
+    {
+      "id": "hosting-profile-off",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 computer-level remote access off",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-off.png",
+      "width": 416,
+      "height": 513,
+      "tier": "headless",
+      "sha256": "80661db87606b391fc3d289051afb8c088323d80105efcaa61385d2150f46ac3"
+    },
+    {
+      "id": "hosting-profile-private",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 durable shell is private",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-private.png",
+      "width": 416,
+      "height": 525,
+      "tier": "headless",
+      "sha256": "c9110085f94a2c12313e0cabe418c41cebc6384f8930932ea2af10f4cbe5833a"
+    },
+    {
+      "id": "hosting-profile-reauth",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 sign in again in Settings",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-reauth.png",
+      "width": 416,
+      "height": 570,
+      "tier": "headless",
+      "sha256": "354652a4ea56292dee02e2d10cf606a88a1328050973776cbda8dd9c04cbc1c4"
+    },
+    {
+      "id": "hosting-profile-running-review",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 review exact running shell without sharing capability",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-running-review.png",
+      "width": 416,
+      "height": 659,
+      "tier": "headless",
+      "sha256": "c828a8c2dab4497bd927ea05f41b6ed6d764e485ddf164a760d140fe84ea081a"
+    },
+    {
+      "id": "hosting-profile-save-error",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 save refused, sharing draft retained",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-save-error.png",
+      "width": 416,
+      "height": 564,
+      "tier": "headless",
+      "sha256": "462f8d1f7eabfde531480c8b3eaf5cceafeb015773b610be54dbdba96a71c4ef"
+    },
+    {
+      "id": "hosting-profile-saving",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 sharing change awaiting save result",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-saving.png",
+      "width": 416,
+      "height": 525,
+      "tier": "headless",
+      "sha256": "adf9a3b261986bad7a0c5088093898c9f569bef22185af2cc8a94eba164b8450"
+    },
+    {
+      "id": "hosting-profile-shared",
+      "section": "experimental-surfaces",
+      "title": "Local Profile \u00b7 sharing opted in",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "hosting-profile-shared.png",
+      "width": 416,
+      "height": 525,
+      "tier": "headless",
+      "sha256": "71e20e805a2eab4768ba151c5c1944bf7ee3ebb136bfc6367d173937c67d8bc3"
     },
     {
       "id": "hosting-recreate",
@@ -2284,10 +2702,21 @@
       "title": "Remote access \u00b7 no local installation",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-absent.png",
-      "width": 1100,
-      "height": 160,
+      "width": 934,
+      "height": 691,
       "tier": "headless",
-      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
+      "sha256": "84e536347038383606b4d5a85671879f77676f95d3cdcc00ae9deafd4aa8f7fc"
+    },
+    {
+      "id": "remote-account-picker",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 choose a GitHub account",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-account-picker.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "47a4234624c08fcb7320de669a318fcf792a4ec6c640b926b4efb515099f64a6"
     },
     {
       "id": "remote-acquiring",
@@ -2295,10 +2724,10 @@
       "title": "Remote access \u00b7 authenticating exact bundle",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-acquiring.png",
-      "width": 1100,
-      "height": 197,
+      "width": 934,
+      "height": 813,
       "tier": "headless",
-      "sha256": "9bd0ae0b27b66f5c2856f9821ade6ecf43d410222d27da21e699abd1fe1b821e"
+      "sha256": "9a383c488e164208e030e479183e03ae52cd91d156334ba3f507159aa1a79579"
     },
     {
       "id": "remote-advanced-bundle",
@@ -2306,10 +2735,10 @@
       "title": "Remote access \u00b7 explicit advanced signed local bundle",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-advanced-bundle.png",
-      "width": 1100,
-      "height": 764,
+      "width": 934,
+      "height": 855,
       "tier": "headless",
-      "sha256": "15e9279097a15d4ae69f3adabacac1e33ebd09279b07789c8804ce37ebfc512a"
+      "sha256": "41236c89434f4f6452578f02298c8f5bfe5d033326698ffb73e7f3967b7461af"
     },
     {
       "id": "remote-advanced-selected",
@@ -2317,10 +2746,10 @@
       "title": "Remote access \u00b7 reviewed manual signed file selection",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-advanced-selected.png",
-      "width": 1100,
-      "height": 764,
+      "width": 934,
+      "height": 855,
       "tier": "headless",
-      "sha256": "04f7c2075e2744226fea1be23d9a5f77fce89721da7d91eb6787424ab19771cd"
+      "sha256": "f0544ec1477b65a30a4b405ec8d2a34f9f5c8f98dcab2f07266865ae424e8fa2"
     },
     {
       "id": "remote-authenticated",
@@ -2328,10 +2757,10 @@
       "title": "Remote access \u00b7 authenticated bytes",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-authenticated.png",
-      "width": 1100,
-      "height": 197,
+      "width": 934,
+      "height": 813,
       "tier": "headless",
-      "sha256": "9bd0ae0b27b66f5c2856f9821ade6ecf43d410222d27da21e699abd1fe1b821e"
+      "sha256": "c5e41ec1f7800c2e241e2bcb7674af321a0f147fe99fd447a3e7117741bc0d3f"
     },
     {
       "id": "remote-cancelling",
@@ -2339,10 +2768,10 @@
       "title": "Remote access \u00b7 cancelling and fencing",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-cancelling.png",
-      "width": 1100,
-      "height": 206,
+      "width": 934,
+      "height": 737,
       "tier": "headless",
-      "sha256": "422460c023472bdf9320ee87ae778af81cea2fcd3e3c5b066e50e13c450e146b"
+      "sha256": "2a17fab9fa11c226cf6aa0c6fb3aa35c68b02feb70aedd84e2b6432e77ff4265"
     },
     {
       "id": "remote-cleanup-guidance",
@@ -2350,10 +2779,10 @@
       "title": "Remote access \u00b7 authenticated manual provider guidance",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-cleanup-guidance.png",
-      "width": 1100,
-      "height": 187,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "e770f383ed5096b2c5898352065b418380d09fb965a254ad2421b612b5b90632"
+      "sha256": "e63569707534a37d475c8e87eac4ffda293cd30dd2fbee8f112312ef2186fa57"
     },
     {
       "id": "remote-cleanup-missing",
@@ -2361,10 +2790,10 @@
       "title": "Remote access \u00b7 missing cleanup receipt",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-cleanup-missing.png",
-      "width": 1100,
-      "height": 187,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "e770f383ed5096b2c5898352065b418380d09fb965a254ad2421b612b5b90632"
+      "sha256": "9ffcb4589a686b16c32370d49c4fb63796339edba6ba0fa6df85354180cf77cb"
     },
     {
       "id": "remote-cleanup-unverified",
@@ -2372,10 +2801,10 @@
       "title": "Remote access \u00b7 unverified stored cleanup context",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-cleanup-unverified.png",
-      "width": 1100,
-      "height": 187,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "e770f383ed5096b2c5898352065b418380d09fb965a254ad2421b612b5b90632"
+      "sha256": "67c66cc8e9e3f4de6f5e12048feca4b6874e120884ebec842ec948dddbacaf1e"
     },
     {
       "id": "remote-complete",
@@ -2383,10 +2812,32 @@
       "title": "Remote access \u00b7 setup returned, not ready",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-complete.png",
-      "width": 1100,
-      "height": 160,
+      "width": 934,
+      "height": 777,
       "tier": "headless",
-      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
+      "sha256": "561224001f7fb07268794b3204ed41f444bcac12b14583abbb6aa387003976cc"
+    },
+    {
+      "id": "remote-device-copied",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 device code copied",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-device-copied.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "b8d2495efb0c2a7d6ed58b923ac0c4b1bde97c8784c9d5bf4ce1aad4f78a2d2d"
+    },
+    {
+      "id": "remote-device-delivery-failed",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 device copy and browser recovery",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-device-delivery-failed.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "03897d3dd69a05a69a5699336af0afbffaf4d9478e483eb9132d05b3ea0fdb81"
     },
     {
       "id": "remote-device-signin",
@@ -2394,10 +2845,10 @@
       "title": "Remote access \u00b7 foreground device sign-in",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-device-signin.png",
-      "width": 1100,
-      "height": 260,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "8edd26ad39e6e140cc88f61a7106953021e9eaf6852eb672dc2102c4be63b135"
+      "sha256": "fd83d3d1bc29bf5bedd1d4720e6c221cd97b7c7dde5de8cae2deb4cff19551b3"
     },
     {
       "id": "remote-disabled",
@@ -2405,10 +2856,10 @@
       "title": "Remote access \u00b7 disabled",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-disabled.png",
-      "width": 1100,
-      "height": 160,
+      "width": 934,
+      "height": 753,
       "tier": "headless",
-      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
+      "sha256": "64e23420b3e553f54e941d491e39b2b34f20fa806b00249fab8bada2696dad07"
     },
     {
       "id": "remote-enable-requested",
@@ -2416,10 +2867,54 @@
       "title": "Remote access \u00b7 enable requested",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-enable-requested.png",
-      "width": 1100,
-      "height": 256,
+      "width": 934,
+      "height": 795,
       "tier": "headless",
-      "sha256": "08a6d316b5ea439571fd9fcc6254a3cd43abdf2294852b4eafd89b864518be39"
+      "sha256": "3b1859dc4df1075a0e8ce9a777e69d4e07b1428d130ee7f7095622f18377eca2"
+    },
+    {
+      "id": "remote-enabled-failed",
+      "section": "experimental-surfaces",
+      "title": "Remote access enabled \u00b7 last reported failed",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-enabled-failed.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "f738be1c9669bb80d40f30dbe22998944625a9b557c00a51522951f0c4522e24"
+    },
+    {
+      "id": "remote-enabled-listening",
+      "section": "experimental-surfaces",
+      "title": "Remote access enabled \u00b7 last reported listening",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-enabled-listening.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "bfd9cd32e923b605d566c78160c7c6c1d0282c25dc2d02766daec706735a44c1"
+    },
+    {
+      "id": "remote-enabled-starting",
+      "section": "experimental-surfaces",
+      "title": "Remote access enabled \u00b7 last reported starting",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-enabled-starting.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "c8a0785c317b5fe61c72e46ac0fdf91bd80d13eae9e15773f616515d2c25d6ba"
+    },
+    {
+      "id": "remote-enabled-stopped",
+      "section": "experimental-surfaces",
+      "title": "Remote access enabled \u00b7 last reported stopped",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-enabled-stopped.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "994fcd50c001cb78657ed3d215387cc17e6cb113822ed9c1c56a456394fae21c"
     },
     {
       "id": "remote-error-account",
@@ -2427,10 +2922,10 @@
       "title": "Remote access \u00b7 account verification required",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-account.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 831,
       "tier": "headless",
-      "sha256": "3aa75cdcde6cc183d520f584a8b6a2d0f91b79900509c7507356ae21b95b644c"
+      "sha256": "9800c12ece553c818f1e2df8f5e72016d23c1ac356ee96ddbad61e99a09b5607"
     },
     {
       "id": "remote-error-busy",
@@ -2438,10 +2933,10 @@
       "title": "Remote access \u00b7 admission draining",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-busy.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 736,
       "tier": "headless",
-      "sha256": "30cc2f67da737e972016bb5f6a253d901d22e5015b4674af14191821c36eb9a1"
+      "sha256": "786f95b410f9981ac473b210d1fcb94ca5e3bcdab6469bbad2c7e7b430be0e67"
     },
     {
       "id": "remote-error-cancelled",
@@ -2449,10 +2944,10 @@
       "title": "Remote access \u00b7 cancelled operation",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-cancelled.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 736,
       "tier": "headless",
-      "sha256": "a00629fb031bb1a15efdcdded5dce6a6e953f2e4afda7e209f7a71688277601e"
+      "sha256": "ce445baa86dd2224c3fa7bd9ad8123d3e55063bc81ddb6f9af5bf2946e8fb4dc"
     },
     {
       "id": "remote-error-changed",
@@ -2460,10 +2955,10 @@
       "title": "Remote access \u00b7 stale scope refusal",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-changed.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 736,
       "tier": "headless",
-      "sha256": "ae14db5862546ccd5fe09f3f29e0094e8c7c99afedc8cef22ea319440b32dcbf"
+      "sha256": "c9d4f5653316a743dfa9ddfddc1f2f3a46fca4753a21c37dc650dba64400e4f3"
     },
     {
       "id": "remote-error-cloud",
@@ -2471,10 +2966,10 @@
       "title": "Remote access \u00b7 cloud outcome uncertain",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-cloud.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 750,
       "tier": "headless",
-      "sha256": "71795fc86513d4334dd15ef5cec4a6dadd02e53f20644e3b1ef1b4b9d8c068ae"
+      "sha256": "e7d6c48c9f0d96418f173469c92e2886f5858fb76e67bf172b9bddc2c3523bfc"
     },
     {
       "id": "remote-error-download",
@@ -2482,10 +2977,10 @@
       "title": "Remote access \u00b7 bounded acquisition failed",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-download.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 845,
       "tier": "headless",
-      "sha256": "0c29c30e6fdfecca2de0f1161aa11e5f39c9a1dc8b88e88bcad0872dce7f468f"
+      "sha256": "f07e5b1b5b33edb5cff822692998adc3492116849c9779d0a9bf8f2378c913f3"
     },
     {
       "id": "remote-error-draft",
@@ -2493,10 +2988,54 @@
       "title": "Remote access \u00b7 bounded draft validation",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-draft.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 736,
       "tier": "headless",
-      "sha256": "809db3a228a13926193c9edcb8ef3553fe5579b78f7922632f019809c4eeba70"
+      "sha256": "3056f9aa12bca99ac0c014c9fe75cb2c49bd13bc8494e8fdaa1888c09a800341"
+    },
+    {
+      "id": "remote-error-file-access",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 review configured file access",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-file-access.png",
+      "width": 934,
+      "height": 845,
+      "tier": "headless",
+      "sha256": "33cdca817440fa4c45b04e5acc9d7103c1be36c9c17db2be68a432015f985d01"
+    },
+    {
+      "id": "remote-error-file-helper",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 file helper unsupported",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-file-helper.png",
+      "width": 934,
+      "height": 845,
+      "tier": "headless",
+      "sha256": "d1f4e4d0b820ec2c14a90cf5d8dd60f4e6d34ca2501dee78a62c280a5f37f4e4"
+    },
+    {
+      "id": "remote-error-mac-helper",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 macOS startup helper unsupported",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-mac-helper.png",
+      "width": 934,
+      "height": 845,
+      "tier": "headless",
+      "sha256": "c37f9eb67e46ee8f3307a83679cef49399d70b0b239ae809265ea94b45fbbec4"
+    },
+    {
+      "id": "remote-error-mac-identity",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 mismatching macOS signing identity",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-mac-identity.png",
+      "width": 934,
+      "height": 845,
+      "tier": "headless",
+      "sha256": "df4ce54a5029526992cf93de9dbd4155c4b236eccf1801a614ddc7b5d7fa4277"
     },
     {
       "id": "remote-error-native",
@@ -2504,10 +3043,43 @@
       "title": "Remote access \u00b7 no native observation",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-native.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 736,
       "tier": "headless",
-      "sha256": "3b092e1bd651c21a08dad7fcd9385b8650e2f8e54240efcad51d2de8344a96ae"
+      "sha256": "4fa4a98455d128da705a82d45d3c58058d8096c1f08329309314a79b22a400fa"
+    },
+    {
+      "id": "remote-error-native-timeout",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 native deadline exceeded",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-native-timeout.png",
+      "width": 934,
+      "height": 750,
+      "tier": "headless",
+      "sha256": "c9645727dd29b3466eb5e9e71e76e65301996c0d022594ec5ef50b9ed2f65357"
+    },
+    {
+      "id": "remote-error-native-unqualified",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 unconfirmed native status",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-native-unqualified.png",
+      "width": 934,
+      "height": 736,
+      "tier": "headless",
+      "sha256": "9fbe25fac071df7ba2280fac854d3cc3cbdeb92aa57b041b2e6a1ddf2de0ed87"
+    },
+    {
+      "id": "remote-error-observation",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 protected status observation failed",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-observation.png",
+      "width": 934,
+      "height": 790,
+      "tier": "headless",
+      "sha256": "ea22a71046d0add33987f2c9e67210c254ecd0e13d1a1dc36db27ec4d5e604da"
     },
     {
       "id": "remote-error-owner",
@@ -2515,10 +3087,10 @@
       "title": "Remote access \u00b7 owner approval refused",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-owner.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 736,
       "tier": "headless",
-      "sha256": "353d5f8ec6e31bf22da5ca4d999056aa89bf4a92aefe179651db6923c206e923"
+      "sha256": "a0e0601ca398ce076761097affceeb660a8aa6483e91d73410bcbd031d824a9c"
     },
     {
       "id": "remote-error-platform",
@@ -2526,10 +3098,10 @@
       "title": "Remote access \u00b7 native policy unqualified",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-platform.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 736,
       "tier": "headless",
-      "sha256": "a482ad9bc9267db9c50bf8d02c4b36950a8f45daa33620f96d49be8a90d26f5b"
+      "sha256": "348ba8e834c7f3087d2ae112da516fc2978f53a0fd2e574b6461f42ff20d5112"
     },
     {
       "id": "remote-error-private",
@@ -2537,10 +3109,10 @@
       "title": "Remote access \u00b7 protected storage refusal",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-private.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 763,
       "tier": "headless",
-      "sha256": "7e736d9c6f8ae4759eced0452d231df7fa2a664f3183ffd5bf91bdbc920d95d3"
+      "sha256": "7f9e2f8d0104993f8a488887b75b434e7fa7f07c0338e6716ed4e09935ebb6c3"
     },
     {
       "id": "remote-error-recovery",
@@ -2548,10 +3120,10 @@
       "title": "Remote access \u00b7 incomplete reconciliation",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-recovery.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 736,
       "tier": "headless",
-      "sha256": "1fa6117b82bc90f728caeae08536139f4c32e96666075c95b16158bfc70c6ef0"
+      "sha256": "ab0d07f6e4850397b8c9797a7252cd31bc5346675f040354c160ff6203b2b3b2"
     },
     {
       "id": "remote-error-refresh",
@@ -2559,10 +3131,10 @@
       "title": "Remote access \u00b7 refresh required",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-refresh.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 736,
       "tier": "headless",
-      "sha256": "ae14db5862546ccd5fe09f3f29e0094e8c7c99afedc8cef22ea319440b32dcbf"
+      "sha256": "5664981c6a70da0b88e96166883b8d7d6a3a0463b60900ce2075fa8fa6ce7ec2"
     },
     {
       "id": "remote-error-session",
@@ -2570,10 +3142,21 @@
       "title": "Remote access \u00b7 session generation changed",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-session.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 736,
       "tier": "headless",
-      "sha256": "e94e40f9c4f1cf98fece6eed5dac09824914cd2e7fcecf9806343b10088fb57f"
+      "sha256": "9cf48545646280653a08ca2ba9a3bd76c24d452bfe5da8aec262ef6aa83d2b71"
+    },
+    {
+      "id": "remote-error-settings-pending",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 saved settings not applied",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-settings-pending.png",
+      "width": 934,
+      "height": 845,
+      "tier": "headless",
+      "sha256": "8ce6b0d5eb5e457c43acf169a4700da2573297c82fbc2cbc1c767eb66f55b571"
     },
     {
       "id": "remote-error-share",
@@ -2581,10 +3164,10 @@
       "title": "Remote access \u00b7 source capability refused",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-share.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 750,
       "tier": "headless",
-      "sha256": "3cbebfb17bef14f18984c033bfef7732b9e3950701f8e30de495fa2bc953c649"
+      "sha256": "26f4f8f3b66fdb4689bdc70264f0766dfaafd7872e53a41440144a05e1a7dc58"
     },
     {
       "id": "remote-error-signature",
@@ -2592,10 +3175,21 @@
       "title": "Remote access \u00b7 signed bundle refused",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-signature.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 845,
       "tier": "headless",
-      "sha256": "0fa5cfbcc4baeac50d8be2af5546ae53690392c7aaad6afb85a8c29fb4d73ed0"
+      "sha256": "0e66d122f2d188e4532460021769449ab86904227ddb56c700852e49b65bed99"
+    },
+    {
+      "id": "remote-error-timeout",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 operation outcome uncertain",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-timeout.png",
+      "width": 934,
+      "height": 750,
+      "tier": "headless",
+      "sha256": "178ca5247e77d43326ec884afab6718d2de5ab1a4964ef96dfffd16d264f64b3"
     },
     {
       "id": "remote-error-unpublished",
@@ -2603,10 +3197,32 @@
       "title": "Remote access \u00b7 exact release not published",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-unpublished.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 845,
       "tier": "headless",
-      "sha256": "7b8a43a97c1ad86a648ecced18f2cb832b9f430914dd6c983590a7265f518490"
+      "sha256": "9ff51c5a2a80a2776ab6188e0007d7bb8cb69af2e15c9e61867853609db4af7d"
+    },
+    {
+      "id": "remote-error-update-blocked",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 update blocked",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-update-blocked.png",
+      "width": 934,
+      "height": 870,
+      "tier": "headless",
+      "sha256": "8eb8948d2f02e33147ef0897b8887a423ab6328668999fb7e15fc207a29e39fd"
+    },
+    {
+      "id": "remote-error-update-incomplete",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 retain interrupted update",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-error-update-incomplete.png",
+      "width": 934,
+      "height": 870,
+      "tier": "headless",
+      "sha256": "14bdfb40f790cfd5625b40e5440243e729631ea16f1a847252e5726c7aee5dcc"
     },
     {
       "id": "remote-error-vault",
@@ -2614,10 +3230,32 @@
       "title": "Remote access \u00b7 native vault unavailable",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-error-vault.png",
-      "width": 1100,
-      "height": 188,
+      "width": 934,
+      "height": 831,
       "tier": "headless",
-      "sha256": "185023cf8fa3e06b3bcd222af7d6204e738747445fa051d0b25e3503e5a33d2a"
+      "sha256": "c8e3239f8445205da27929fa4f274185d2e9677b4eea528b84531052316aa917"
+    },
+    {
+      "id": "remote-metadata-recovered",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 saved profiles recovered, access off",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-metadata-recovered.png",
+      "width": 934,
+      "height": 780,
+      "tier": "headless",
+      "sha256": "06cc40f5cd47b02376b3d237214c7cd839b6649a20a42cf65d75c937ab7dd424"
+    },
+    {
+      "id": "remote-metadata-review",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 saved-profile recovery review",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-metadata-review.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "d46049790164414be47ed1a7e8099faf885b9271a599b5a57fb837e556ceadd3"
     },
     {
       "id": "remote-owner-context",
@@ -2625,10 +3263,43 @@
       "title": "Remote access \u00b7 public owner context",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-owner-context.png",
-      "width": 1100,
-      "height": 1031,
+      "width": 934,
+      "height": 1120,
       "tier": "headless",
-      "sha256": "5cb25a3c765cd0411f85fcb52fd84cb433557f86bd02c881921a3a92d22cfc14"
+      "sha256": "18fbcb34b3991c108656846c1c3fd79cf9b1b007b17633ae8fe7e8bbf330bc28"
+    },
+    {
+      "id": "remote-permissions",
+      "section": "experimental-surfaces",
+      "title": "Remote permissions \u00b7 default account access",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-permissions.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "aa03a5f27b97ed4bb54bf5c5d9a2a58582b0f3c474d9052bfb87c02bbeb2e1a1"
+    },
+    {
+      "id": "remote-permissions-files",
+      "section": "experimental-surfaces",
+      "title": "Remote permissions \u00b7 file locations and start folder",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-permissions-files.png",
+      "width": 934,
+      "height": 782,
+      "tier": "headless",
+      "sha256": "49dda1b107287002e01d62603afde5e739118d1d8bc43fa64489206d42952a31"
+    },
+    {
+      "id": "remote-permissions-owner-only",
+      "section": "experimental-surfaces",
+      "title": "Remote permissions \u00b7 file access requires account access",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-permissions-owner-only.png",
+      "width": 934,
+      "height": 799,
+      "tier": "headless",
+      "sha256": "239b5638e93cba388b7e4ed37406ff34c90d393e604f9d10190a7192626ca0f1"
     },
     {
       "id": "remote-provisioned",
@@ -2636,10 +3307,10 @@
       "title": "Remote access \u00b7 provisioned is not ready",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-provisioned.png",
-      "width": 1100,
-      "height": 246,
+      "width": 934,
+      "height": 849,
       "tier": "headless",
-      "sha256": "9671131fc375b4aa6bbcaf0d97b5062725d1ba8f3cd65ca594cc9190ae6e4d4a"
+      "sha256": "04a12c751e7f3a6fa0f968818c5b240eed776880693582940ffac4fbbbab221a"
     },
     {
       "id": "remote-qualifying",
@@ -2647,10 +3318,10 @@
       "title": "Remote access \u00b7 native qualification",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-qualifying.png",
-      "width": 1100,
-      "height": 197,
+      "width": 934,
+      "height": 813,
       "tier": "headless",
-      "sha256": "9bd0ae0b27b66f5c2856f9821ade6ecf43d410222d27da21e699abd1fe1b821e"
+      "sha256": "83284957cc7b64181314aaef75cb02f0bf0383ecf6d2f2d96e08e9a1df2dbd7c"
     },
     {
       "id": "remote-reconciling",
@@ -2658,10 +3329,10 @@
       "title": "Remote access \u00b7 reconciling",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-reconciling.png",
-      "width": 1100,
-      "height": 256,
+      "width": 934,
+      "height": 773,
       "tier": "headless",
-      "sha256": "08a6d316b5ea439571fd9fcc6254a3cd43abdf2294852b4eafd89b864518be39"
+      "sha256": "e5930cbae1838ecac2f89c14a58b08bde73224ac267570388df84a3bd839a42c"
     },
     {
       "id": "remote-removed",
@@ -2669,10 +3340,109 @@
       "title": "Remote access \u00b7 recorded removal",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-removed.png",
-      "width": 1100,
-      "height": 160,
+      "width": 934,
+      "height": 709,
       "tier": "headless",
-      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
+      "sha256": "39ef63db73dd9062d185198cb62e564cf2260e632d36389acd9a7fddfd4113b2"
+    },
+    {
+      "id": "remote-repair-applying",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 applying reviewed repair",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-repair-applying.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "c570d4077c3cbc1b602d2996c3a0fd00eb6fab7ede2d5c4ea1d68159bac02faf"
+    },
+    {
+      "id": "remote-repair-blocked",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 repair blocked",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-repair-blocked.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "fab5028dc8dace8435e5532a56b72eb815fd8fc0b07f671cd649c2c1a49756f8"
+    },
+    {
+      "id": "remote-repair-cancelled",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 repair cancelled",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-repair-cancelled.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "389fce0d26a1d21f3f9b3934726276e16f918f2b1b019e760ddcb9ae82757acf"
+    },
+    {
+      "id": "remote-repair-checking",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 checking repair prerequisites",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-repair-checking.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "6b62cc8631f3ff7c6ee1094819111f0efa4e1c433ea7e13a040b55d79ffbb899"
+    },
+    {
+      "id": "remote-repair-off",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 checks complete, access off",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-repair-off.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "fac753379f7ccf0fb4c1776d3d920d8bc77ec9fd3673e3b8d60999890e8ec717"
+    },
+    {
+      "id": "remote-repair-ready",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 checks complete, last reported listening",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-repair-ready.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "e48e470b9b04f4bc1401275461895db1eff2eb8981b9c1729bc75e47300c3162"
+    },
+    {
+      "id": "remote-repair-restarting",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 checking restarted host",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-repair-restarting.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "757a475a35394f1227f8459718961071c4dd5db9c17a7b4cf60831ccec2df1f1"
+    },
+    {
+      "id": "remote-repair-review-off",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 repair review with access kept off",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-repair-review-off.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "075171ab8ccf7e7529ce36729ea2a227f0ec1c0b2d1a071c88628286d1e75f08"
+    },
+    {
+      "id": "remote-repair-review-permissions",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 repair with reviewed permission changes",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-repair-review-permissions.png",
+      "width": 934,
+      "height": 772,
+      "tier": "headless",
+      "sha256": "d6fcf51976d0728d6ca7ce102d73b9aa671e2be5b959e8254ff40dca1e4bf7fd"
     },
     {
       "id": "remote-review-disable",
@@ -2680,10 +3450,10 @@
       "title": "Remote access \u00b7 revoke and drain",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-disable.png",
-      "width": 1100,
-      "height": 237,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "2e2062f5b9a39033cdace65282384fdb360fef2d0add211b450cd65ee32ee6c1"
+      "sha256": "27719f65165af15a6e99e01ac997db08225fc2ec8b6646e1ca187c14e236514c"
     },
     {
       "id": "remote-review-enable",
@@ -2691,10 +3461,10 @@
       "title": "Remote access \u00b7 explicit enable consent",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-enable.png",
-      "width": 1100,
-      "height": 432,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "ef16656da0390527c86af3900ce143ca7f95523d68f5305111d650f0acc390c1"
+      "sha256": "4f8df936821da1d05ea2ae3943db6fdf6cb04ead15fb12ed9c295eddf6eaa0c9"
     },
     {
       "id": "remote-review-inspect",
@@ -2702,10 +3472,10 @@
       "title": "Remote access \u00b7 owner-context review",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-inspect.png",
-      "width": 1100,
-      "height": 237,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "ebe088d3f3257f75a497ed2fc9bf1cfd1b3f698fb7436eba32ceb85fbad78e2e"
+      "sha256": "26cc0775278b625f8012f146fd5e53cf1ccb028f75a16376eec7122b1ab6f94f"
     },
     {
       "id": "remote-review-observe",
@@ -2713,10 +3483,10 @@
       "title": "Remote access \u00b7 native observation confirmation",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-observe.png",
-      "width": 1100,
-      "height": 254,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "2573dabd69b42cc2752881ac998ca57722b7e979da7219dbf01ab608583026cc"
+      "sha256": "5f518b39b6ac5d4776a45dccb09fe400b5783f08eac49552fb0088703a058a26"
     },
     {
       "id": "remote-review-owner",
@@ -2724,10 +3494,10 @@
       "title": "Remote access \u00b7 exact owner-key approval",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-owner.png",
-      "width": 1100,
-      "height": 825,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "f3c4c519b0a3341462a455577cd505bfc782711230fe1964bd9bd033577c389b"
+      "sha256": "187208e6a5f31ad1c1d1f24b3bce279f0db268e340b715fe61c0ea3e77442dce"
     },
     {
       "id": "remote-review-recover",
@@ -2735,10 +3505,10 @@
       "title": "Remote access \u00b7 interrupted setup recovery",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-recover.png",
-      "width": 1100,
-      "height": 254,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "83092eaea1d73f8e28ee72ac1da7d4655394fb2cd5016a4e1bd0060564974843"
+      "sha256": "b74cad800e4ac07913815c472f939fb385a7a3c7a7f735b0dab1ed4c5254a7f4"
     },
     {
       "id": "remote-review-start",
@@ -2746,10 +3516,10 @@
       "title": "Remote access \u00b7 start confirmation",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-start.png",
-      "width": 1100,
-      "height": 237,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "022d978f233f2eb3268050648447502ee98dac4aa9fc71c72477ae47f3ccd4f3"
+      "sha256": "59828e5c7507ce7cc155862c71db817f705f03aed950df310c8d39389e4f478b"
     },
     {
       "id": "remote-review-uninstall",
@@ -2757,10 +3527,21 @@
       "title": "Remote access \u00b7 uninstall confirmation",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-review-uninstall.png",
-      "width": 1100,
-      "height": 237,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "065539f3fdb07aa3de091b62cbaf058a0b25549f3023ce41a9be92b557830a0c"
+      "sha256": "06150b097cd16dd77489d7320846bc2f2a2bf046c3525d658b0d780194f46dfb"
+    },
+    {
+      "id": "remote-review-update",
+      "section": "experimental-surfaces",
+      "title": "Remote access \u00b7 update while disabled",
+      "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
+      "image": "remote-review-update.png",
+      "width": 934,
+      "height": 572,
+      "tier": "headless",
+      "sha256": "aad3cc568d0d86793df49c4016573d743409b881234f0cfb6c102d987825c941"
     },
     {
       "id": "remote-share-active",
@@ -2768,10 +3549,10 @@
       "title": "Share exact local shell \u00b7 active response",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-active.png",
-      "width": 1100,
-      "height": 296,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "e22ac84190802fcfa01e43d1e777c834e64ace5e5f437b59d09867d9d8203ba0"
+      "sha256": "6d663bcbf43c0f9a74b30fb51a719facb63a681e2e2aed2925cfbb5c2c6b7c36"
     },
     {
       "id": "remote-share-eligible",
@@ -2779,10 +3560,10 @@
       "title": "Share exact local shell \u00b7 eligible-session selection",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-eligible.png",
-      "width": 1100,
-      "height": 160,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
+      "sha256": "9733ed072b2af6cc4e71140610826255ac78fd46ea59b0f84dfa6300a19e48c6"
     },
     {
       "id": "remote-share-prepared",
@@ -2790,10 +3571,10 @@
       "title": "Share exact local shell \u00b7 private prepared status",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-prepared.png",
-      "width": 1100,
-      "height": 340,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "f3bb613fa2db6fa928fef987d800a4a0a9156f6a9f5d60e62a71fa29ab847b6e"
+      "sha256": "fb281459b5abbd376a784884f455111d844a96b24abdf7598a363123c17de02a"
     },
     {
       "id": "remote-share-recovery",
@@ -2801,10 +3582,10 @@
       "title": "Share exact local shell \u00b7 original-operation recovery",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-recovery.png",
-      "width": 1100,
-      "height": 237,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "abf8c0f9ff538033e9762a9c199c0ed5dfad8bd938df3503c90ae39a36dd28ec"
+      "sha256": "55961561e21fef39162f14d17404380f29ed7e5deac9020d832edd4c67139547"
     },
     {
       "id": "remote-share-released",
@@ -2812,10 +3593,10 @@
       "title": "Share exact local shell \u00b7 released response",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-released.png",
-      "width": 1100,
-      "height": 296,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "a2dd61692bd7feb3bb4eadb1858cb3464d476830eba3196fc3ceacb3bd2278c2"
+      "sha256": "20a7702382af079bfde186395974ec162f11df1be814cd62668f73b46f253821"
     },
     {
       "id": "remote-share-revoked",
@@ -2823,10 +3604,10 @@
       "title": "Share exact local shell \u00b7 revoked response",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-revoked.png",
-      "width": 1100,
-      "height": 296,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "729589ad242ea6cfdfd35d340c1e6bf363fa5278847f5e24c4598f0fa4e48088"
+      "sha256": "78fb8fcce92603cca586183f97b0c3a715447a50453564852d15f1979ab074f8"
     },
     {
       "id": "remote-share-uncertain",
@@ -2834,10 +3615,10 @@
       "title": "Share exact local shell \u00b7 uncertain original operation",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-uncertain.png",
-      "width": 1100,
-      "height": 313,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "8f2f4c47fd4428cf34e2bb3ea57f27978539070165217badc4f2cb3cfceaadb5"
+      "sha256": "bb1aea18545c7dc8e109a53ad5ec52e9ebc4db6aec860f0806d04add54a862df"
     },
     {
       "id": "remote-share-unsupported",
@@ -2845,10 +3626,10 @@
       "title": "Share exact local shell \u00b7 unsupported source",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-share-unsupported.png",
-      "width": 1100,
-      "height": 237,
+      "width": 934,
+      "height": 572,
       "tier": "headless",
-      "sha256": "abf8c0f9ff538033e9762a9c199c0ed5dfad8bd938df3503c90ae39a36dd28ec"
+      "sha256": "25f32f17c88cc85ffe85b34f710f6da2e13f550ae274cbe5e30b548c9105b71e"
     },
     {
       "id": "remote-stop-requested",
@@ -2856,10 +3637,10 @@
       "title": "Remote access \u00b7 stopping",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-stop-requested.png",
-      "width": 1100,
-      "height": 160,
+      "width": 934,
+      "height": 773,
       "tier": "headless",
-      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
+      "sha256": "cb937de880e923e973bcbcd0566f2befed4bb00e530c82713ffc6b1e32c9ef94"
     },
     {
       "id": "remote-unobserved",
@@ -2867,10 +3648,10 @@
       "title": "Remote access \u00b7 not observed",
       "caption": "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
       "image": "remote-unobserved.png",
-      "width": 1100,
-      "height": 160,
+      "width": 934,
+      "height": 691,
       "tier": "headless",
-      "sha256": "c6cd441d8ef8d1eac9560ce42c695423ab35e0f8cd16c64823e6d57c2a39b29c"
+      "sha256": "73cc3fd513cdfdbb48cf1d3c1d53450cfc8a39e8fb5624fa5ebd00603e4b9b18"
     },
     {
       "id": "workflow-cancelling",
@@ -6916,15 +7697,15 @@
     }
   ],
   "capture": {
-    "started_utc": "2026-12-12T00:16:06.333672+00:00",
-    "source_revision": "c796cc4fa52393a43432a63008279dfa2cc54bf1",
+    "started_utc": "2026-12-12T06:59:19.415530+00:00",
+    "source_revision": "35f1526806449820b71a6bb24f815d89e69078e2",
     "source_dirty": false,
-    "source_tree_sha256": "75ee33bd900e9533bb4a495c736b2b1aac2fa27b0f36f49d793ac7f5cde11d8d",
+    "source_tree_sha256": "5a43d29f8cb35996f6034991d7d8360d8c29c055d66a09ba7f773e3c725ca436",
     "system": "Darwin",
     "release": "27.2.0",
     "machine": "arm64",
     "scope": "Production egui widgets, headless wgpu; not native compositor or usability acceptance",
     "isolation": "Fresh repository-owned HOME/XDG directories; synthetic fixtures, no personal profile/credentials/clipboard",
-    "completed_utc": "2026-12-12T00:20:40.018023+00:00"
+    "completed_utc": "2026-12-12T07:02:36.840591+00:00"
   }
 }

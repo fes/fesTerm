@@ -5,10 +5,10 @@
 
 # State of the UI
 
-**Inventory:** 492 captures; 472 distinct PNG hashes.
+**Inventory:** 563 captures; 558 distinct PNG hashes.
 
-**Captured:** 2026-12-12T00:20:40.018023+00:00 (Darwin/arm64); HEAD `c796cc4fa52393a43432a63008279dfa2cc54bf1`; dirty sources: `False`.<br>
-**Source-tree SHA-256:** `75ee33bd900e9533bb4a495c736b2b1aac2fa27b0f36f49d793ac7f5cde11d8d`
+**Captured:** 2026-12-12T07:02:36.840591+00:00 (Darwin/arm64); HEAD `35f1526806449820b71a6bb24f815d89e69078e2`; dirty sources: `False`.<br>
+**Source-tree SHA-256:** `5a43d29f8cb35996f6034991d7d8360d8c29c055d66a09ba7f773e3c725ca436`
 
 ## How to read this document
 
@@ -807,13 +807,13 @@ Editing an existing SSH profile's connection metadata and durable- session setti
 
 ## Dev Tunnel hosts
 
-The host-based Dev Tunnel workflow starts from an explicit, account-scoped
-host search rather than a background scan, so every listed host names the
-GitHub account that discovered it. A failed refresh keeps the last results
-visible and marks them stale instead of clearing the list. The profile editor
-pairs a host with a session name that can pick an existing session or name a
-new one, created on first connect. Host access on this computer is a separate
-opt-in in Remote access settings; requesting it does not enable it.
+Opening Dev Tunnel from New Session enters Find & Connect and starts discovery
+for the selected GitHub account when signed in. An explicit refresh can fail
+while leaving the last-listed hosts available; an expired sign-in offers a
+separate recovery action. The legacy single-session form remains under
+Advanced. The profile editor pairs a host with an existing session or a name
+to create on first connect. Computer-level Remote access remains a separate
+opt-in; requesting access is not a readiness claim.
 
 The captures use synthetic accounts and hosts and render offline. They do not
 sign in, contact the tunnel service or advertise anything.
@@ -822,8 +822,8 @@ sign in, contact the tunnel service or advertise anything.
 
 Production hosting controls with an absent synthetic host. Identity and creation controls remain hidden.
 
-**Enter:** Settings → Remote access → Allow remote access through Dev Tunnels (computer-level master switch)<br>
-**Exit:** Leave Settings; turning the switch off tears down advertised shared profiles, and nothing is enabled without the typed review/confirm.<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch or Diagnose & repair<br>
+**Exit:** Back returns to Settings. Not now dismisses the repair review; checking does not grant setup or permission changes.<br>
 **Production:** `app::desktop_remote_access::show`, `screens::settings`
 
 ![Host access off](images/ui-state/dev-tunnel-host-settings-off.png)
@@ -832,8 +832,8 @@ Production hosting controls with an absent synthetic host. Identity and creation
 
 An absent host remains off; diagnosis never grants setup authority.
 
-**Enter:** Settings → Remote access → Allow remote access through Dev Tunnels (computer-level master switch)<br>
-**Exit:** Leave Settings; turning the switch off tears down advertised shared profiles, and nothing is enabled without the typed review/confirm.<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch or Diagnose & repair<br>
+**Exit:** Back returns to Settings. Not now dismisses the repair review; checking does not grant setup or permission changes.<br>
 **Production:** `app::desktop_remote_access::show`, `screens::settings`
 
 ![Narrow completed off diagnosis](images/ui-state/dev-tunnel-host-settings-repair-off-narrow.png)
@@ -842,8 +842,8 @@ An absent host remains off; diagnosis never grants setup authority.
 
 Production Cancel-default consent for maintenance and permissions, outside collapsed Details.
 
-**Enter:** Settings → Remote access → Allow remote access through Dev Tunnels (computer-level master switch)<br>
-**Exit:** Leave Settings; turning the switch off tears down advertised shared profiles, and nothing is enabled without the typed review/confirm.<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch or Diagnose & repair<br>
+**Exit:** Back returns to Settings. Not now dismisses the repair review; checking does not grant setup or permission changes.<br>
 **Production:** `app::desktop_remote_access::show`, `screens::settings`
 
 ![Reviewed host repair](images/ui-state/dev-tunnel-host-settings-repair-review.png)
@@ -852,8 +852,8 @@ Production Cancel-default consent for maintenance and permissions, outside colla
 
 Production repair confirmation at 360 logical points; native focus/assistive-technology qualification remains separate.
 
-**Enter:** Settings → Remote access → Allow remote access through Dev Tunnels (computer-level master switch)<br>
-**Exit:** Leave Settings; turning the switch off tears down advertised shared profiles, and nothing is enabled without the typed review/confirm.<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch or Diagnose & repair<br>
+**Exit:** Back returns to Settings. Not now dismisses the repair review; checking does not grant setup or permission changes.<br>
 **Production:** `app::desktop_remote_access::show`, `screens::settings`
 
 ![Narrow reviewed host repair](images/ui-state/dev-tunnel-host-settings-repair-review-narrow.png)
@@ -862,8 +862,8 @@ Production repair confirmation at 360 logical points; native focus/assistive-tec
 
 Requested intent is not readiness. Synthetic account selection grants no host credentials or authority.
 
-**Enter:** Settings → Remote access → Allow remote access through Dev Tunnels (computer-level master switch)<br>
-**Exit:** Leave Settings; turning the switch off tears down advertised shared profiles, and nothing is enabled without the typed review/confirm.<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch or Diagnose & repair<br>
+**Exit:** Back returns to Settings. Not now dismisses the repair review; checking does not grant setup or permission changes.<br>
 **Production:** `app::desktop_remote_access::show`, `screens::settings`
 
 ![Host access requested](images/ui-state/dev-tunnel-host-settings-requested.png)
@@ -872,39 +872,109 @@ Requested intent is not readiness. Synthetic account selection grants no host cr
 
 First-entry split workspace with synthetic account and last-listed hosts; no real service or online-availability claim.
 
-**Enter:** New Session (launcher) → Dev Tunnel host card → Select a host / Find hosts (per signed-in GitHub account) → optional Refresh<br>
-**Exit:** Close the launcher tab or choose another launcher card; selecting a host only stages local metadata and never connects until Connect/Create is pressed.<br>
-**Production:** `screens::host_workspace::show`
+**Enter:** New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel<br>
+**Exit:** Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.<br>
+**Production:** `screens::show_launcher`, `screens::host_workspace::show`
 
 ![Find & Connect account-scoped directory](images/ui-state/dev-tunnel-hosts.png)
+
+### Find & Connect account chooser
+
+The open production chooser shows two synthetic accounts without selecting a different account.
+
+**Enter:** New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel<br>
+**Exit:** Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.<br>
+**Production:** `screens::show_launcher`, `screens::host_workspace::show`
+
+![Find & Connect account chooser](images/ui-state/dev-tunnel-hosts-accounts.png)
+
+### Find & Connect with no shared hosts
+
+A successful empty result offers guidance to enable access on the host and refresh.
+
+**Enter:** New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel<br>
+**Exit:** Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.<br>
+**Production:** `screens::show_launcher`, `screens::host_workspace::show`
+
+![Find & Connect with no shared hosts](images/ui-state/dev-tunnel-hosts-empty.png)
 
 ### Host discovery with retained results
 
 A synthetic explicit-discovery failure retains useful previous metadata; no native or real-service acceptance.
 
-**Enter:** New Session (launcher) → Dev Tunnel host card → Select a host / Find hosts (per signed-in GitHub account) → optional Refresh<br>
-**Exit:** Close the launcher tab or choose another launcher card; selecting a host only stages local metadata and never connects until Connect/Create is pressed.<br>
-**Production:** `screens::host_workspace::show`
+**Enter:** New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel<br>
+**Exit:** Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.<br>
+**Production:** `screens::show_launcher`, `screens::host_workspace::show`
 
 ![Host discovery with retained results](images/ui-state/dev-tunnel-hosts-error.png)
+
+### Find & Connect with the legacy single-session form
+
+The Advanced disclosure opens the existing single-session form instead of the selected-host workflow.
+
+**Enter:** New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel<br>
+**Exit:** Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.<br>
+**Production:** `screens::show_launcher`, `screens::host_workspace::show`
+
+![Find & Connect with the legacy single-session form](images/ui-state/dev-tunnel-hosts-legacy.png)
+
+### Legacy single-session tunnel with a staged profile
+
+An inert synthetic locator with takeover declined and a named local shortcut staged; Connect is never pressed.
+
+**Enter:** New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel<br>
+**Exit:** Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.<br>
+**Production:** `screens::show_launcher`, `screens::host_workspace::show`
+
+![Legacy single-session tunnel with a staged profile](images/ui-state/dev-tunnel-hosts-legacy-save.png)
+
+### Find & Connect loading the account directory
+
+First-entry discovery is pending; the request is observed but never dispatched.
+
+**Enter:** New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel<br>
+**Exit:** Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.<br>
+**Production:** `screens::show_launcher`, `screens::host_workspace::show`
+
+![Find & Connect loading the account directory](images/ui-state/dev-tunnel-hosts-loading.png)
 
 ### Narrow host discovery
 
 The same production host choices at 360 logical points, with synthetic account identity only.
 
-**Enter:** New Session (launcher) → Dev Tunnel host card → Select a host / Find hosts (per signed-in GitHub account) → optional Refresh<br>
-**Exit:** Close the launcher tab or choose another launcher card; selecting a host only stages local metadata and never connects until Connect/Create is pressed.<br>
-**Production:** `screens::host_workspace::show`
+**Enter:** New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel<br>
+**Exit:** Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.<br>
+**Production:** `screens::show_launcher`, `screens::host_workspace::show`
 
 ![Narrow host discovery](images/ui-state/dev-tunnel-hosts-narrow.png)
 
+### Find & Connect with expired sign-in
+
+The account-scoped discovery failure offers explicit sign-in again; no browser opens.
+
+**Enter:** New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel<br>
+**Exit:** Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.<br>
+**Production:** `screens::show_launcher`, `screens::host_workspace::show`
+
+![Find & Connect with expired sign-in](images/ui-state/dev-tunnel-hosts-reauth.png)
+
+### Find & Connect before sign-in
+
+The launcher offers Settings instead of attempting discovery without a GitHub account.
+
+**Enter:** New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel<br>
+**Exit:** Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.<br>
+**Production:** `screens::show_launcher`, `screens::host_workspace::show`
+
+![Find & Connect before sign-in](images/ui-state/dev-tunnel-hosts-signed-out.png)
+
 ### Offline host profile editor
 
-Production editor with synthetic saved public host hints; no discovery or authentication.
+Production editor with a synthetic saved host and session; no discovery or authentication.
 
-**Enter:** New Session → Dev Tunnel host card → saved host shortcut → Edit (offline host profile editor)<br>
+**Enter:** Profiles → saved Dev Tunnel profile → Edit metadata<br>
 **Exit:** Cancel/Back discards staged edits; Save writes public metadata only and never connects.<br>
-**Production:** `screens::host_workspace::show`
+**Production:** `screens::profiles::host_recipes::HostRecipesState::show`
 
 ![Offline host profile editor](images/ui-state/dev-tunnel-profile.png)
 
@@ -912,9 +982,9 @@ Production editor with synthetic saved public host hints; no discovery or authen
 
 The production editor at 360 logical points; no native keyboard qualification.
 
-**Enter:** New Session → Dev Tunnel host card → saved host shortcut → Edit (offline host profile editor)<br>
+**Enter:** Profiles → saved Dev Tunnel profile → Edit metadata<br>
 **Exit:** Cancel/Back discards staged edits; Save writes public metadata only and never connects.<br>
-**Production:** `screens::host_workspace::show`
+**Production:** `screens::profiles::host_recipes::HostRecipesState::show`
 
 ![Narrow offline host profile editor](images/ui-state/dev-tunnel-profile-narrow.png)
 
@@ -2161,7 +2231,10 @@ workflow.
 No vault approval, cloud account, device sign-in, persistent host, protected
 original or privileged grant is implied by a screenshot. The experimental
 route catalog lists genuine capability/native prerequisites separately from
-rendered states. Actions are never dispatched during capture.
+rendered states. Takeover and termination examples show the real confirmation
+widgets without creating a reviewed operation; successful native takeover,
+terminal adoption, exact-session sharing and provider cleanup still require
+the corresponding native evidence. Capture never dispatches these actions.
 
 ### Dev Tunnel · previous and proposed host identity
 
@@ -2202,6 +2275,26 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 **Production:** `FesTermApp::show_native_tunnel`, `tunnel_workflow::Stage`
 
 ![Dev Tunnel connection · explicit device sign-in](images/ui-state/dev-tunnel-device.png)
+
+### Dev Tunnel connection · device code copied and browser opened
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Launcher or Profiles → legacy Dev Tunnel profile → Connect → explicit GitHub device sign-in → host trust<br>
+**Exit:** Cancel or Escape cancels pending connection or refuses host trust; an error offers Close. Return to the profile and reconnect explicitly after correcting the account, storage or host identity. Do not approve a changed fingerprint merely to clear the error.<br>
+**Production:** `FesTermApp::show_native_tunnel`, `tunnel_workflow::Stage`
+
+![Dev Tunnel connection · device code copied and browser opened](images/ui-state/dev-tunnel-device-copied.png)
+
+### Dev Tunnel connection · retry code copy and browser launch
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Launcher or Profiles → legacy Dev Tunnel profile → Connect → explicit GitHub device sign-in → host trust<br>
+**Exit:** Cancel or Escape cancels pending connection or refuses host trust; an error offers Close. Return to the profile and reconnect explicitly after correcting the account, storage or host identity. Do not approve a changed fingerprint merely to clear the error.<br>
+**Production:** `FesTermApp::show_native_tunnel`, `tunnel_workflow::Stage`
+
+![Dev Tunnel connection · retry code copy and browser launch](images/ui-state/dev-tunnel-device-failed.png)
 
 ### Dev Tunnel · account-save-only host trust
 
@@ -2282,6 +2375,26 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 **Production:** `FesTermApp::show_tunnel_browser`, `tunnel_browser::Stage`
 
 ![Dev Tunnels · device sign-in](images/ui-state/dev-tunnels-signin.png)
+
+### Dev Tunnels · device code copied and browser opened
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → Add Dev Tunnel / account browser → Browse my tunnels → optional Rename / Delete<br>
+**Exit:** Cancel or Escape cancels working/device-flow browsing; Close exits a completed list or error. Rename Cancel returns to the list; deletion Keep refuses deletion. Closing never grants host trust or connects a shell.<br>
+**Production:** `FesTermApp::show_tunnel_browser`, `tunnel_browser::Stage`
+
+![Dev Tunnels · device code copied and browser opened](images/ui-state/dev-tunnels-signin-copied.png)
+
+### Dev Tunnels · retry code copy and browser launch
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → Add Dev Tunnel / account browser → Browse my tunnels → optional Rename / Delete<br>
+**Exit:** Cancel or Escape cancels working/device-flow browsing; Close exits a completed list or error. Rename Cancel returns to the list; deletion Keep refuses deletion. Closing never grants host trust or connects a shell.<br>
+**Production:** `FesTermApp::show_tunnel_browser`, `tunnel_browser::Stage`
+
+![Dev Tunnels · retry code copy and browser launch](images/ui-state/dev-tunnels-signin-failed.png)
 
 ### Dev Tunnels · discovery in progress
 
@@ -2577,7 +2690,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → Host/session recipes → Import malformed/reviewed public JSON or edit Temporary/AttachOnly/AlwaysCreate/ResumeOrCreate metadata<br>
+**Enter:** Profiles → Dev Tunnel profiles → Import recipe / Preview metadata, or Edit metadata → Advanced → connection behavior<br>
 **Exit:** Cancel abandons the staged import/editor and returns to recipes. Correct malformed JSON or generation fields and review again. Metadata save/import never executes a recipe or ends a shell.<br>
 **Production:** `screens::profiles::host_recipes::HostRecipesState::show`
 
@@ -2587,31 +2700,51 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → Host/session recipes → Import malformed/reviewed public JSON or edit Temporary/AttachOnly/AlwaysCreate/ResumeOrCreate metadata<br>
+**Enter:** Profiles → Dev Tunnel profiles → Import recipe / Preview metadata, or Edit metadata → Advanced → connection behavior<br>
 **Exit:** Cancel abandons the staged import/editor and returns to recipes. Correct malformed JSON or generation fields and review again. Metadata save/import never executes a recipe or ends a shell.<br>
 **Production:** `screens::profiles::host_recipes::HostRecipesState::show`
 
 ![HOST recipes · exact running generation](images/ui-state/host-recipes-edit-attach-only.png)
 
-### HOST recipes · resume-or-create (persistent default; same editor)
+### HOST recipes · available connection behaviors
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → Host/session recipes → Import malformed/reviewed public JSON or edit Temporary/AttachOnly/AlwaysCreate/ResumeOrCreate metadata<br>
+**Enter:** Profiles → Dev Tunnel profiles → Import recipe / Preview metadata, or Edit metadata → Advanced → connection behavior<br>
 **Exit:** Cancel abandons the staged import/editor and returns to recipes. Correct malformed JSON or generation fields and review again. Metadata save/import never executes a recipe or ends a shell.<br>
 **Production:** `screens::profiles::host_recipes::HostRecipesState::show`
 
-![HOST recipes · resume-or-create (persistent default; same editor)](images/ui-state/host-recipes-edit-resume.png)
+![HOST recipes · available connection behaviors](images/ui-state/host-recipes-edit-behavior-picker.png)
 
-### HOST recipes · bounded temporary lifetime
+### HOST recipes · choose a session on the host
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → Host/session recipes → Import malformed/reviewed public JSON or edit Temporary/AttachOnly/AlwaysCreate/ResumeOrCreate metadata<br>
+**Enter:** Profiles → Dev Tunnel profiles → Import recipe / Preview metadata, or Edit metadata → Advanced → connection behavior<br>
 **Exit:** Cancel abandons the staged import/editor and returns to recipes. Correct malformed JSON or generation fields and review again. Metadata save/import never executes a recipe or ends a shell.<br>
 **Production:** `screens::profiles::host_recipes::HostRecipesState::show`
 
-![HOST recipes · bounded temporary lifetime](images/ui-state/host-recipes-edit-temporary.png)
+![HOST recipes · choose a session on the host](images/ui-state/host-recipes-edit-choose.png)
+
+### HOST recipes · Advanced resume-or-create behavior
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → Dev Tunnel profiles → Import recipe / Preview metadata, or Edit metadata → Advanced → connection behavior<br>
+**Exit:** Cancel abandons the staged import/editor and returns to recipes. Correct malformed JSON or generation fields and review again. Metadata save/import never executes a recipe or ends a shell.<br>
+**Production:** `screens::profiles::host_recipes::HostRecipesState::show`
+
+![HOST recipes · Advanced resume-or-create behavior](images/ui-state/host-recipes-edit-resume.png)
+
+### HOST recipes · resume without creating
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → Dev Tunnel profiles → Import recipe / Preview metadata, or Edit metadata → Advanced → connection behavior<br>
+**Exit:** Cancel abandons the staged import/editor and returns to recipes. Correct malformed JSON or generation fields and review again. Metadata save/import never executes a recipe or ends a shell.<br>
+**Production:** `screens::profiles::host_recipes::HostRecipesState::show`
+
+![HOST recipes · resume without creating](images/ui-state/host-recipes-edit-resume-only.png)
 
 ### HOST recipes · failed metadata persistence
 
@@ -2647,7 +2780,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → Host/session recipes → Import malformed/reviewed public JSON or edit Temporary/AttachOnly/AlwaysCreate/ResumeOrCreate metadata<br>
+**Enter:** Profiles → Dev Tunnel profiles → Import recipe / Preview metadata, or Edit metadata → Advanced → connection behavior<br>
 **Exit:** Cancel abandons the staged import/editor and returns to recipes. Correct malformed JSON or generation fields and review again. Metadata save/import never executes a recipe or ends a shell.<br>
 **Production:** `screens::profiles::host_recipes::HostRecipesState::show`
 
@@ -2667,11 +2800,21 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Profiles → Host/session recipes → Import malformed/reviewed public JSON or edit Temporary/AttachOnly/AlwaysCreate/ResumeOrCreate metadata<br>
+**Enter:** Profiles → Dev Tunnel profiles → Import recipe / Preview metadata, or Edit metadata → Advanced → connection behavior<br>
 **Exit:** Cancel abandons the staged import/editor and returns to recipes. Correct malformed JSON or generation fields and review again. Metadata save/import never executes a recipe or ends a shell.<br>
 **Production:** `screens::profiles::host_recipes::HostRecipesState::show`
 
 ![HOST recipes · explicitly reviewed unverified import](images/ui-state/host-recipes-import-reviewed.png)
+
+### HOST recipes · review imported temporary lifetime
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → Dev Tunnel profiles → Import recipe / Preview metadata, or Edit metadata → Advanced → connection behavior<br>
+**Exit:** Cancel abandons the staged import/editor and returns to recipes. Correct malformed JSON or generation fields and review again. Metadata save/import never executes a recipe or ends a shell.<br>
+**Production:** `screens::profiles::host_recipes::HostRecipesState::show`
+
+![HOST recipes · review imported temporary lifetime](images/ui-state/host-recipes-import-temporary.png)
 
 ### HOST recipes · offline metadata list
 
@@ -2783,6 +2926,46 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 ![Selected HOST · temporary lifetime creation consent](images/ui-state/host-temporary-review.png)
 
+### Find & Connect · approve the client on the host
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → choose host → connect, review failure, inspect authorized sessions, or open Advanced owner connection<br>
+**Exit:** Done or Escape leaves without granting access. Retry or Sign in again is explicit; verify the exact host and complete any separate host-side owner approval first.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`
+
+![Find & Connect · approve the client on the host](images/ui-state/host-workspace-approve.png)
+
+### Find & Connect · host connection needs attention
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → choose host → connect, review failure, inspect authorized sessions, or open Advanced owner connection<br>
+**Exit:** Done or Escape leaves without granting access. Retry or Sign in again is explicit; verify the exact host and complete any separate host-side owner approval first.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`
+
+![Find & Connect · host connection needs attention](images/ui-state/host-workspace-attention.png)
+
+### Find & Connect · connecting to the selected host
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → choose host → connect, review failure, inspect authorized sessions, or open Advanced owner connection<br>
+**Exit:** Done or Escape leaves without granting access. Retry or Sign in again is explicit; verify the exact host and complete any separate host-side owner approval first.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`
+
+![Find & Connect · connecting to the selected host](images/ui-state/host-workspace-connecting.png)
+
+### Find & Connect · host has no shared running sessions
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → choose host → connect, review failure, inspect authorized sessions, or open Advanced owner connection<br>
+**Exit:** Done or Escape leaves without granting access. Retry or Sign in again is explicit; verify the exact host and complete any separate host-side owner approval first.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`
+
+![Find & Connect · host has no shared running sessions](images/ui-state/host-workspace-empty.png)
+
 ### Find & Connect · narrow host session list
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
@@ -2813,6 +2996,46 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 ![Find & Connect · narrow new shell form](images/ui-state/host-workspace-new-shell-narrow.png)
 
+### Find & Connect · exact running-session details
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New session → Dev Tunnel → selected host → Sessions<br>
+**Exit:** Done, Escape or Back closes the host browser or returns to the selected host. No session action is submitted by capture.<br>
+**Production:** `FesTermApp::show_host_browser`, `host_browser::Browser`
+
+![Find & Connect · exact running-session details](images/ui-state/host-workspace-row-details.png)
+
+### Find & Connect · profile save failed, draft retained
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → host → running session → Details → Save as profile<br>
+**Exit:** Cancel profile abandons the staged shortcut; Done leaves the result. Saving is local and never connects or terminates a shell.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`
+
+![Find & Connect · profile save failed, draft retained](images/ui-state/host-workspace-save-failed.png)
+
+### Find & Connect · save an exact session shortcut
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → host → running session → Details → Save as profile<br>
+**Exit:** Cancel profile abandons the staged shortcut; Done leaves the result. Saving is local and never connects or terminates a shell.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`
+
+![Find & Connect · save an exact session shortcut](images/ui-state/host-workspace-save-profile.png)
+
+### Find & Connect · local profile saved
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → host → running session → Details → Save as profile<br>
+**Exit:** Cancel profile abandons the staged shortcut; Done leaves the result. Saving is local and never connects or terminates a shell.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`
+
+![Find & Connect · local profile saved](images/ui-state/host-workspace-save-result.png)
+
 ### Find & Connect · host session table
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
@@ -2822,6 +3045,56 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 **Production:** `FesTermApp::show_host_browser`, `host_browser::Browser`
 
 ![Find & Connect · host session table](images/ui-state/host-workspace-sessions.png)
+
+### Find & Connect · unstarted shared shells alongside running sessions
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New session → Dev Tunnel → selected host → Sessions<br>
+**Exit:** Done, Escape or Back closes the host browser or returns to the selected host. No session action is submitted by capture.<br>
+**Production:** `FesTermApp::show_host_browser`, `host_browser::Browser`
+
+![Find & Connect · unstarted shared shells alongside running sessions](images/ui-state/host-workspace-shared-profiles.png)
+
+### Find & Connect · review takeover of attached shell
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → host → attached session → Take over…, or running session → Details → Terminate…<br>
+**Exit:** Cancel or Escape declines. Takeover disconnects the other client without ending the shell; termination explicitly ends the selected shell and its programs.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`, `host_browser::show_session_action_review`
+
+![Find & Connect · review takeover of attached shell](images/ui-state/host-workspace-takeover.png)
+
+### Find & Connect · review termination of a running shell
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → host → attached session → Take over…, or running session → Details → Terminate…<br>
+**Exit:** Cancel or Escape declines. Takeover disconnects the other client without ending the shell; termination explicitly ends the selected shell and its programs.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`, `host_browser::show_session_action_review`
+
+![Find & Connect · review termination of a running shell](images/ui-state/host-workspace-terminate.png)
+
+### Find & Connect · unknown session state
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → choose host → connect, review failure, inspect authorized sessions, or open Advanced owner connection<br>
+**Exit:** Done or Escape leaves without granting access. Retry or Sign in again is explicit; verify the exact host and complete any separate host-side owner approval first.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`
+
+![Find & Connect · unknown session state](images/ui-state/host-workspace-unknown.png)
+
+### Find & Connect · independently verify the host
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** New Session → Dev Tunnel → choose host → connect, review failure, inspect authorized sessions, or open Advanced owner connection<br>
+**Exit:** Done or Escape leaves without granting access. Retry or Sign in again is explicit; verify the exact host and complete any separate host-side owner approval first.<br>
+**Production:** `FesTermApp::show_workspace_host_surface`
+
+![Find & Connect · independently verify the host](images/ui-state/host-workspace-verify.png)
 
 ### Profile hosting · explicit GitHub account choice
 
@@ -2892,6 +3165,116 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 **Production:** `FesTermApp::poll_local_hosts`, `profile_hosting::Controller`
 
 ![Profile hosting · new persistent shell confirmation](images/ui-state/hosting-new-shell.png)
+
+### Local Profile · legacy connection details
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · legacy connection details](images/ui-state/hosting-profile-legacy-exposed.png)
+
+### Local Profile · legacy tunnel missing
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · legacy tunnel missing](images/ui-state/hosting-profile-legacy-missing.png)
+
+### Local Profile · legacy sign-in required
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · legacy sign-in required](images/ui-state/hosting-profile-legacy-signin.png)
+
+### Local Profile · legacy sign-in in progress
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · legacy sign-in in progress](images/ui-state/hosting-profile-legacy-signin-working.png)
+
+### Local Profile · computer-level remote access off
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · computer-level remote access off](images/ui-state/hosting-profile-off.png)
+
+### Local Profile · durable shell is private
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · durable shell is private](images/ui-state/hosting-profile-private.png)
+
+### Local Profile · sign in again in Settings
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · sign in again in Settings](images/ui-state/hosting-profile-reauth.png)
+
+### Local Profile · review exact running shell without sharing capability
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · review exact running shell without sharing capability](images/ui-state/hosting-profile-running-review.png)
+
+### Local Profile · save refused, sharing draft retained
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · save refused, sharing draft retained](images/ui-state/hosting-profile-save-error.png)
+
+### Local Profile · sharing change awaiting save result
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · sharing change awaiting save result](images/ui-state/hosting-profile-saving.png)
+
+### Local Profile · sharing opted in
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup<br>
+**Exit:** Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.<br>
+**Production:** `screens::profiles::show_profiles`, `screens::profiles::local_remote_access_controls`
+
+![Local Profile · sharing opted in](images/ui-state/hosting-profile-shared.png)
 
 ### Profile hosting · recreate missing exposure confirmation
 
@@ -3757,17 +4140,27 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · no local installation](images/ui-state/remote-absent.png)
 
+### Remote access · choose a GitHub account
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · choose a GitHub account](images/ui-state/remote-account-picker.png)
+
 ### Remote access · authenticating exact bundle
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3777,7 +4170,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3787,7 +4180,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → Advanced · explicit signed local bundle → Use manually selected signed files<br>
+**Enter:** Settings → Dev Tunnels → Remote access → Details → Advanced · explicit signed local bundle → Use manually selected signed files<br>
 **Exit:** Uncheck the explicit manual-bundle choice or leave Settings without confirming Enable. Collapse Advanced to hide its fields. Neither leaving nor collapsing installs, approves or cleans up anything.<br>
 **Production:** `desktop_remote_access::show`
 
@@ -3797,7 +4190,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3807,7 +4200,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3817,7 +4210,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3827,7 +4220,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3837,7 +4230,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3847,17 +4240,37 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · setup returned, not ready](images/ui-state/remote-complete.png)
 
+### Remote access · device code copied
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · device code copied](images/ui-state/remote-device-copied.png)
+
+### Remote access · device copy and browser recovery
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · device copy and browser recovery](images/ui-state/remote-device-delivery-failed.png)
+
 ### Remote access · foreground device sign-in
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3867,7 +4280,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3877,17 +4290,57 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · enable requested](images/ui-state/remote-enable-requested.png)
 
+### Remote access enabled · last reported failed
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access enabled · last reported failed](images/ui-state/remote-enabled-failed.png)
+
+### Remote access enabled · last reported listening
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access enabled · last reported listening](images/ui-state/remote-enabled-listening.png)
+
+### Remote access enabled · last reported starting
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access enabled · last reported starting](images/ui-state/remote-enabled-starting.png)
+
+### Remote access enabled · last reported stopped
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access enabled · last reported stopped](images/ui-state/remote-enabled-stopped.png)
+
 ### Remote access · account verification required
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3897,7 +4350,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3907,7 +4360,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3917,7 +4370,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3927,7 +4380,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3937,7 +4390,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3947,27 +4400,97 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · bounded draft validation](images/ui-state/remote-error-draft.png)
 
+### Remote access · review configured file access
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · review configured file access](images/ui-state/remote-error-file-access.png)
+
+### Remote access · file helper unsupported
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · file helper unsupported](images/ui-state/remote-error-file-helper.png)
+
+### Remote access · macOS startup helper unsupported
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · macOS startup helper unsupported](images/ui-state/remote-error-mac-helper.png)
+
+### Remote access · mismatching macOS signing identity
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · mismatching macOS signing identity](images/ui-state/remote-error-mac-identity.png)
+
 ### Remote access · no native observation
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · no native observation](images/ui-state/remote-error-native.png)
 
+### Remote access · native deadline exceeded
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · native deadline exceeded](images/ui-state/remote-error-native-timeout.png)
+
+### Remote access · unconfirmed native status
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · unconfirmed native status](images/ui-state/remote-error-native-unqualified.png)
+
+### Remote access · protected status observation failed
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · protected status observation failed](images/ui-state/remote-error-observation.png)
+
 ### Remote access · owner approval refused
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3977,7 +4500,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3987,7 +4510,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -3997,7 +4520,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4007,7 +4530,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4017,17 +4540,27 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · session generation changed](images/ui-state/remote-error-session.png)
 
+### Remote access · saved settings not applied
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · saved settings not applied](images/ui-state/remote-error-settings-pending.png)
+
 ### Remote access · source capability refused
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4037,47 +4570,127 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · signed bundle refused](images/ui-state/remote-error-signature.png)
 
+### Remote access · operation outcome uncertain
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · operation outcome uncertain](images/ui-state/remote-error-timeout.png)
+
 ### Remote access · exact release not published
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · exact release not published](images/ui-state/remote-error-unpublished.png)
 
+### Remote access · update blocked
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · update blocked](images/ui-state/remote-error-update-blocked.png)
+
+### Remote access · retain interrupted update
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · retain interrupted update](images/ui-state/remote-error-update-incomplete.png)
+
 ### Remote access · native vault unavailable
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · native vault unavailable](images/ui-state/remote-error-vault.png)
 
+### Remote access · saved profiles recovered, access off
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · saved profiles recovered, access off](images/ui-state/remote-metadata-recovered.png)
+
+### Remote access · saved-profile recovery review
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · saved-profile recovery review](images/ui-state/remote-metadata-review.png)
+
 ### Remote access · public owner context
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · public owner context](images/ui-state/remote-owner-context.png)
 
+### Remote permissions · default account access
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote permissions · default account access](images/ui-state/remote-permissions.png)
+
+### Remote permissions · file locations and start folder
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote permissions · file locations and start folder](images/ui-state/remote-permissions-files.png)
+
+### Remote permissions · file access requires account access
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote permissions · file access requires account access](images/ui-state/remote-permissions-owner-only.png)
+
 ### Remote access · provisioned is not ready
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4087,7 +4700,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4097,7 +4710,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4107,17 +4720,107 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · recorded removal](images/ui-state/remote-removed.png)
 
+### Remote access · applying reviewed repair
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · applying reviewed repair](images/ui-state/remote-repair-applying.png)
+
+### Remote access · repair blocked
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · repair blocked](images/ui-state/remote-repair-blocked.png)
+
+### Remote access · repair cancelled
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · repair cancelled](images/ui-state/remote-repair-cancelled.png)
+
+### Remote access · checking repair prerequisites
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · checking repair prerequisites](images/ui-state/remote-repair-checking.png)
+
+### Remote access · checks complete, access off
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · checks complete, access off](images/ui-state/remote-repair-off.png)
+
+### Remote access · checks complete, last reported listening
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · checks complete, last reported listening](images/ui-state/remote-repair-ready.png)
+
+### Remote access · checking restarted host
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · checking restarted host](images/ui-state/remote-repair-restarting.png)
+
+### Remote access · repair review with access kept off
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · repair review with access kept off](images/ui-state/remote-repair-review-off.png)
+
+### Remote access · repair with reviewed permission changes
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · repair with reviewed permission changes](images/ui-state/remote-repair-review-permissions.png)
+
 ### Remote access · revoke and drain
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4127,7 +4830,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4137,7 +4840,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4147,7 +4850,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4157,7 +4860,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4167,7 +4870,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4177,7 +4880,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4187,17 +4890,27 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
 ![Remote access · uninstall confirmation](images/ui-state/remote-review-uninstall.png)
 
+### Remote access · update while disabled
+
+Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
+
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
+**Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
+**Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
+
+![Remote access · update while disabled](images/ui-state/remote-review-update.png)
+
 ### Share exact local shell · active response
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4217,7 +4930,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4227,7 +4940,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4237,7 +4950,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4247,7 +4960,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4257,7 +4970,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4267,7 +4980,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4277,7 +4990,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
@@ -4287,7 +5000,7 @@ Production UI with synthetic, inert fixture state. No network, native vault, ser
 
 Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.
 
-**Enter:** Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm<br>
+**Enter:** Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details<br>
 **Exit:** Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.<br>
 **Production:** `desktop_remote_access::show`, `desktop_remote_access::View`, `desktop_remote_access::Operation`, `desktop_remote_access::Failure`
 
