@@ -1355,7 +1355,26 @@ impl MobileApp {
         }
     }
 
+    pub(crate) fn configure_host_notice_gallery(&mut self, state: &str) {
+        use host_client::EnsureDisposition;
+        let disposition = match state {
+            "hosts-result-notice-resumed" => EnsureDisposition::Resumed,
+            "hosts-result-notice-recreated" => EnsureDisposition::Recreated,
+            _ => EnsureDisposition::Created,
+        };
+        self.hosts.connection_notice = Some((disposition, std::time::Instant::now()));
+    }
+
     pub(crate) fn configure_host_gallery(&mut self, state: &str) {
+        if state == "hosts-signed-out" {
+            let mut signed_out = app().with_profiles(crate::profiles::testing::profiles());
+            signed_out.surface = Surface::Tabs;
+            signed_out.shell.tab = crate::shell::Tab::Profiles;
+            signed_out.open_hosts();
+            signed_out.hosts.gallery_display = Some(GalleryDisplay::default());
+            *self = signed_out;
+            return;
+        }
         let (_root, mut fixture, account, _) = recovery_fixture_with_login("sample-dev");
         fixture.hosts.locator = "fixture.test".into();
         fixture.hosts.hosts = vec![
@@ -1415,6 +1434,26 @@ impl MobileApp {
         fixture.shell.tab = crate::shell::Tab::Profiles;
         fixture.hosts.selected.as_mut().unwrap().behavior = ConnectionBehavior::ChooseSession;
         let mut gallery = GalleryDisplay::default();
+        let saved_profile =
+            |fixture: &MobileApp, name: &str, host: HostReference, hint: HostHint| {
+                let mut recipe = PublicRecipe::persistent(name, host, Recipe::default()).unwrap();
+                recipe.session_name = Some("work".into());
+                recipe.host_hint = Some(hint);
+                fixture
+                    .profiles
+                    .as_ref()
+                    .unwrap()
+                    .store_handle()
+                    .lock()
+                    .unwrap()
+                    .apply_host_recipe_command(MetadataCommand::Save(recipe.clone()))
+                    .unwrap();
+                recipe
+            };
+        let build_mac = HostHint {
+            locator: "fixture.test".into(),
+            name: "Build Mac".into(),
+        };
         match state {
             "hosts-before-discovery" => {
                 fixture.hosts.clear_review();
@@ -1451,7 +1490,10 @@ impl MobileApp {
                 fixture.hosts.quick_save = true;
                 fixture.hosts.quick_profile_name = "Release shortcut".into();
             }
-            "hosts-session-polish" | "hosts-session-menu" | "hosts-takeover" => {
+            "hosts-session-polish"
+            | "hosts-session-menu"
+            | "hosts-takeover"
+            | "hosts-terminate" => {
                 let inventory = fixture.hosts.inventory.as_mut().unwrap();
                 inventory.sessions[0].name =
                     "Copilot Default — a long development session name".into();
@@ -1462,6 +1504,109 @@ impl MobileApp {
                     fixture
                         .host_action(&egui::Context::default(), Action::ReviewTakeover(0))
                         .unwrap();
+                }
+                if state == "hosts-terminate" {
+                    let context = fixture.hosts.context().unwrap();
+                    let target = fixture.hosts.inventory.as_ref().unwrap().sessions[0]
+                        .target
+                        .clone();
+                    let intent = fixture
+                        .hosts
+                        .end_intent(&context, target, &account)
+                        .unwrap();
+                    fixture.review_end(account.clone(), intent);
+                }
+            }
+            "hosts-empty" => {
+                fixture.hosts.clear_review();
+                fixture.hosts.hosts.clear();
+            }
+            "hosts-duplicate-names" => {
+                fixture.hosts.clear_review();
+                fixture.hosts.hosts = [
+                    ("festerm-build-mac-7f3a91c2.use", "Build Mac"),
+                    ("festerm-build-mac-2b8d40e6.euw", "Build Mac"),
+                    ("second.test", "Linux workstation"),
+                ]
+                .into_iter()
+                .map(|(locator, name)| TunnelSummary {
+                    locator: locator.into(),
+                    name: Some(name.into()),
+                    description: None,
+                    active: true,
+                })
+                .collect();
+            }
+            "hosts-accounts-menu" => {
+                fixture.hosts.clear_review();
+                let store = fixture.profiles.as_ref().unwrap().store_handle();
+                festerm_mobile_tunnels::testing::seed_account(&store, 8, "sample-ops", false);
+            }
+            "hosts-loading-sessions" => {
+                fixture.hosts.clear_approval();
+                fixture.hosts.selected = None;
+                fixture.hosts.ordinary_selected = true;
+                gallery.busy = true;
+            }
+            "hosts-connecting-profile" => {
+                let host = fixture.hosts.selected.as_ref().unwrap().host.clone();
+                let recipe = saved_profile(&fixture, "Daily development", host, build_mac);
+                fixture.hosts.clear_review();
+                fixture.hosts.hosts.clear();
+                fixture.hosts.discovered = false;
+                fixture.select_host_recipe(recipe);
+                fixture.hosts.saved_connect = Some(SavedConnect::Receipt);
+                fixture.hosts.ordinary_selected = true;
+                gallery.busy = true;
+            }
+            "hosts-inventory-empty" | "hosts-creation-off" => {
+                let inventory = fixture.hosts.inventory.as_mut().unwrap();
+                inventory.sessions.clear();
+                if state == "hosts-inventory-empty" {
+                    inventory.profiles.clear();
+                    inventory.capabilities.profiles = false;
+                    inventory.capabilities.ensure_profile = false;
+                } else {
+                    inventory.capabilities.creation_allowed = false;
+                }
+            }
+            "hosts-launch-review" => {
+                let recipe = fixture.hosts.selected.as_mut().unwrap();
+                recipe.name = "Daily development".into();
+                recipe.session_name = Some("work".into());
+                recipe.launch = Recipe {
+                    shell: Some("/bin/zsh".into()),
+                    args: vec!["-l".into()],
+                    cwd: Some("~/projects/app".into()),
+                };
+                recipe.behavior = ConnectionBehavior::ResumeOrCreate;
+                fixture.hosts.launch = false;
+            }
+            "hosts-profile-host-choice" | "hosts-use-host" => {
+                let host = fixture.hosts.selected.as_ref().unwrap().host.clone();
+                let current = saved_profile(&fixture, "Daily development", host, build_mac);
+                saved_profile(
+                    &fixture,
+                    "Linux shell",
+                    HostReference {
+                        id: HostId::new(),
+                        account: AccountReference::Github { account_id: 7 },
+                    },
+                    HostHint {
+                        locator: "second.test".into(),
+                        name: "Linux workstation".into(),
+                    },
+                );
+                let inventory = fixture.hosts.inventory.take();
+                fixture.hosts.clear_review();
+                fixture.hosts.profile_host_review = Some(ProfileHostReview {
+                    recipe: current,
+                    saved: true,
+                });
+                if state == "hosts-use-host" {
+                    fixture.hosts.locator = "second.test".into();
+                    fixture.hosts.ordinary_selected = true;
+                    fixture.hosts.inventory = inventory;
                 }
             }
             "hosts-save-session" => {
@@ -1563,6 +1708,62 @@ fn mobile_host_gallery_recovery_displays_cannot_dispatch() {
             );
         }
         assert!(app.hosts.pending.is_none() && app.hosts.worker.is_none());
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn mobile_host_gallery_find_and_connect_states_cannot_dispatch() {
+    for state in [
+        "hosts-signed-out",
+        "hosts-accounts-menu",
+        "hosts-empty",
+        "hosts-duplicate-names",
+        "hosts-loading-sessions",
+        "hosts-connecting-profile",
+        "hosts-inventory-empty",
+        "hosts-creation-off",
+        "hosts-launch-review",
+        "hosts-profile-host-choice",
+        "hosts-use-host",
+        "hosts-terminate",
+    ] {
+        let mut app = app().with_profiles(crate::profiles::testing::profiles());
+        app.configure_host_gallery(state);
+        assert!(app.hosts.original_store.is_none(), "{state}");
+        assert!(app.hosts.originals.is_empty() && app.hosts.ends.is_empty());
+        assert!(app.hosts.pending.is_none() && app.hosts.worker.is_none());
+        if state == "hosts-terminate" {
+            let review = app.hosts.end_review.as_ref().unwrap();
+            assert!(!review.confirmed && !review.intent.is_issued());
+        }
+        for action in [
+            Action::Find,
+            Action::SignIn,
+            Action::Settings,
+            Action::SelectHost(0),
+            Action::FindAccount(0),
+            Action::Ordinary,
+            Action::Resolve,
+            Action::ChooseProfileHost,
+            Action::SelectSavedProfileHost(0),
+            Action::UseProfileHost,
+            Action::CancelProfileHost,
+            Action::ReviewEnd(0),
+            Action::ConfirmEnd,
+            Action::CancelEnd,
+            Action::ConfirmTakeover,
+            Action::Create,
+        ] {
+            assert_eq!(
+                app.host_action(&egui::Context::default(), action)
+                    .unwrap_err(),
+                "Synthetic HOST gallery actions are disabled.",
+                "{state}"
+            );
+        }
+        assert!(app.hosts.pending.is_none() && app.hosts.worker.is_none());
+        assert!(app.tunnel.sign_in.is_none() && app.tabs.is_empty());
     }
 }
 

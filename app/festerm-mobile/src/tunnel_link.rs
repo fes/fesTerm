@@ -83,6 +83,20 @@ impl<T> Drop for Job<T> {
     }
 }
 
+#[cfg(test)]
+impl<T: Send + 'static> Job<T> {
+    /// An in-flight request that never reaches a service; dropping it ends the
+    /// worker with `cancelled`.
+    pub(super) fn parked(ctx: &egui::Context, cancelled: T) -> Self {
+        Self::spawn(ctx, move |cancel| {
+            while !cancel.is_cancelled() {
+                std::thread::park_timeout(std::time::Duration::from_millis(10));
+            }
+            cancelled
+        })
+    }
+}
+
 /// What to do once a sign-in finishes.
 pub(super) enum Resume {
     Nothing,
@@ -116,6 +130,17 @@ pub(super) struct SignInEffects {
 }
 
 impl SignInEffects {
+    /// Outcomes a preview shows without touching the clipboard or a browser.
+    #[cfg(test)]
+    pub(super) fn preview(copied: bool, opened: bool) -> Self {
+        Self {
+            attempted: true,
+            copied: Some(copied),
+            opened: Some(opened),
+            browser: None,
+        }
+    }
+
     fn initial_with(
         &mut self,
         copy: impl FnOnce() -> bool,
@@ -230,6 +255,12 @@ pub(super) struct TunnelUi {
     /// A fixed prompt for deterministic previews.
     #[cfg(test)]
     pub(super) preview_prompt: Option<SignInPrompt>,
+    /// The copy/browser outcomes a preview prompt reports.
+    #[cfg(test)]
+    pub(super) preview_effects: Option<SignInEffects>,
+    /// Renders connect-flow sheets without accepting their decisions.
+    #[cfg(test)]
+    pub(super) preview_inert: bool,
     /// Keeps a fixture's editor choices instead of the live backend's.
     #[cfg(test)]
     pub(super) preview_editor: bool,

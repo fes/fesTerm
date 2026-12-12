@@ -58,6 +58,23 @@ SURFACES = [
     ("recording-library-staging recording-library-staging-confirm", "recording_library_ui.rs", "Settings → Recording library → interrupted private video staging → Delete private staging. Actual bounded empty private staging is created under repository target, with no videos or native encoder. Exit: Close or Cancel/Confirm deletion; gallery dispatch is disabled.", "REC-05"),
     ("recording-library-journal recording-library-journal-published recording-library-journal-confirm", "recording_library_ui.rs", "Android Settings → Recording library → interrupted/unacknowledged export notice → Acknowledge export notice. Actual Android row/confirmation renderer receives public synthetic display values, no ProviderJournal, provider grant or publication receipt. Exit: Close or Cancel/Confirm acknowledgment; gallery dispatch is disabled.", "REC-05"),
     ("recording-library-retry-recovered", "recording_library_ui.rs", "Settings → Recording library → incomplete source with validated prefix → Export recovered prefix. Test-only draft invokes the actual recovered-prefix retry sheet; no native task is created. Exit: Cancel or explicit export in a real session.", "REC-05"),
+    ("hosts-signed-out", "host_clients.rs, host_clients_view.rs", "Profiles → Dev Tunnel hosts with no GitHub account → Find & Connect offers Sign in to GitHub and Manage accounts. Exit: Done, or explicitly sign in/open Settings; no discovery, sign-in or browser starts in the fixture.", "HOST-01, MOB-06"),
+    ("hosts-accounts-menu", "host_clients_view.rs", "Find & Connect → account chooser opens two synthetic accounts and Manage accounts…. Exit: dismiss the menu, choose an account (new discovery) or Manage accounts…; capture only opens the menu.", "HOST-01"),
+    ("hosts-empty", "host_clients_view.rs", "Find & Connect → completed account directory with no hosts. Exit: Refresh hosts, switch account or Done; saved profiles are unchanged and nothing is refreshed here.", "HOST-01"),
+    ("hosts-duplicate-names", "host_clients_view.rs", "Find & Connect → discovery returns two hosts with one display name; each complete public locator is shown wrapped, unique names stay unchanged. Exit: choose a host or Done; locator metadata is not online status or trust.", "HOST-01"),
+    ("hosts-loading-sessions", "host_clients.rs, host_clients_view.rs", "Find & Connect → choose a host → authorized sessions are loading (Working…). Exit: Back; the inert display flag has no worker, request or completion.", "HOST-01, HOST-02"),
+    ("hosts-connecting-profile", "host_clients.rs, host_clients_view.rs", "Profiles → saved Dev Tunnel host profile → Connecting saved profile… status. Exit: Back; the inert display flag has no worker, request or attachment.", "HOST-02"),
+    ("hosts-inventory-empty", "host_clients_view.rs", "Selected host → authorized inventory has no running sessions and no shared profiles, creation allowed. Exit: Refresh sessions, New host shell or Back; nothing is refreshed or created here.", "HOST-02, HOST-03"),
+    ("hosts-creation-off", "host_clients_view.rs", "Selected host → no running sessions; advertised shared profiles cannot start and the host disables new shells. Exit: Refresh sessions or Back; disabled actions grant no permission.", "HOST-02, HOST-03"),
+    ("hosts-launch-review", "host_clients.rs, host_clients_view.rs", "Profiles → saved host profile with a custom shell/arguments/directory → selected host opens Launch details and an unchecked confirmation. Exit: confirm and Connect saved session in a real session, or Back; capture never confirms or connects.", "HOST-02"),
+    ("hosts-profile-host-choice", "host_clients.rs, host_clients_view.rs", "Dev Tunnel profile editor → Choose another host… → Choose profile host lists saved hosts beside account discovery. Exit: Use saved host, choose a discovered host or Cancel host selection; nothing is retargeted by capture.", "HOST-02"),
+    ("hosts-use-host", "host_clients.rs, host_clients_view.rs", "Choose profile host → select a discovered host whose authorized sessions loaded → Use this host. Exit: Use this host or Back; the fixture retargets nothing.", "HOST-02"),
+    ("hosts-terminate", "host_clients.rs, host_clients_view.rs, host_clients_display.rs", "Selected host → Session options → Terminate… → Cancel-first named modal for the exact session and host. Exit: Cancel/Escape/outside, or explicit Terminate in a real session; the gallery has an unissued in-memory End intent and cannot dispatch.", "HOST-03"),
+    ("hosts-result-notice hosts-result-notice-resumed hosts-result-notice-recreated", "host_clients.rs, host_clients_view.rs", "Find & Connect → Connect or Start & Connect completes → terminal shows a transient notice (new, resumed or recreated shell). Exit: the notice expires after eight seconds or the person continues in the terminal; fixture tab has no transport.", "HOST-02, HOST-03"),
+    ("editor-devtunnel-new", "forms.rs", "Profiles + → Dev Tunnel → choose a saved host or Find & Connect. Exit: Choose host & session opens Find & Connect, or Cancel; capture invokes neither.", "HOST-01, MOB-06"),
+    ("settings-tunnel-accounts settings-legacy-setup", "shell.rs", "Settings → Dev Tunnels lists signed-in accounts (Sign in again, Sign out, Add account) or Sign in with GitHub, with Legacy tunnel setup collapsed or expanded to Copy host installer…. Exit: Profiles/Sessions or Back; capture never signs in, signs out or opens the installer.", "MOB-06"),
+    ("tunnel-checking tunnel-attaching tunnel-host-verify tunnel-host-changed", "tunnel_link.rs, tunnel_shell.rs, forms.rs", "Profiles → saved legacy Dev Tunnel profile → Checking host… → first-time Verify this host or Host key changed → Attaching…. Exit: Cancel, or an explicit trust decision in a real session; the preview has no worker, trust write or attachment.", "MOB-03, MOB-06"),
+    ("signin-copied signin-copy-failed signin-browser-failed", "tunnel_link.rs", "Profiles → saved Dev Tunnel profile without its account, or Settings → Add account → Sign in with GitHub code sheet after the copy/browser attempt. Exit: Cancel, Open browser or Copy again; capture reports synthetic outcomes and uses no clipboard or browser.", "MOB-06"),
 ]
 
 DOCUMENT_SURFACES = [
@@ -250,7 +267,7 @@ use an ephemeral memory-backed test owner receipt, created under trusted private
 storage, to arrange several states; one original-review fixture also constructs
 an unissued in-memory Create intent. The original, Forget and End review widgets
 receive synthetic public display data, not a protected checkpoint, reviewed
-Forget or End intent; confirmation is unchecked and HOST dispatch is disabled.
+Forget or End intent (the Terminate modal alone uses an unissued in-memory End intent); confirmation is unchecked and HOST dispatch is disabled.
 No native vault or real owner approval is used. Recording task-only pictures use inert
 display flags/progress/duration, never task handles or native workers. Android
 export-notice pictures exercise the actual Android presentation helper without
@@ -292,7 +309,7 @@ From the repository root, use a **new** directory (existing paths are refused):
 CARGO_BUILD_JOBS=2 python3 scripts/capture-mobile-ui.py --output docs/images/ui-state-mobile-fresh --index-output docs/state-of-mobile-ui-fresh.md
 ```
 
-The script runs the five ignored actual-widget generators with `--features
+The script runs the six ignored actual-widget generators with `--features
 host-clients`, requires a manifest from each generator, verifies all PNG hashes,
 and requires a catalog route for each image. The HOST generator requires Unix;
 an unavailable generator fails the capture instead of silently omitting images.
@@ -356,6 +373,7 @@ def main(argv=None):
         ("ui_gallery::capture_split_keyboard_ui_gallery", "FESTERM_MOBILE_UI_OUT", output / "split-keyboard"),
         ("ui_gallery::capture_close_ui_gallery", "FESTERM_MOBILE_UI_OUT", output / "close-session"),
         ("ui_gallery::capture_host_client_ui_gallery", "FESTERM_MOBILE_UI_OUT", output / "hosts"),
+        ("ui_gallery::capture_host_narrow_ui_gallery", "FESTERM_MOBILE_UI_OUT", output / "hosts-narrow"),
     ]:
         subprocess.run(
             command + [test, "--", "--ignored", "--exact"],

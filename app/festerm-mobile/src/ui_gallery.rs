@@ -102,6 +102,16 @@ const STATES: &[&str] = &[
     "recording-library-source-confirm",
     "recording-library-retry",
     "editor-field-menu",
+    "editor-devtunnel-new",
+    "settings-tunnel-accounts",
+    "settings-legacy-setup",
+    "tunnel-checking",
+    "tunnel-attaching",
+    "tunnel-host-verify",
+    "tunnel-host-changed",
+    "signin-copied",
+    "signin-copy-failed",
+    "signin-browser-failed",
 ];
 const EXTRA_STATES: &[&str] = &[
     "terminal-close",
@@ -152,6 +162,35 @@ const HOST_STATES: &[&str] = &[
     "hosts-end",
     "hosts-original-review",
     "hosts-working",
+    "hosts-signed-out",
+    "hosts-accounts-menu",
+    "hosts-empty",
+    "hosts-duplicate-names",
+    "hosts-loading-sessions",
+    "hosts-connecting-profile",
+    "hosts-inventory-empty",
+    "hosts-creation-off",
+    "hosts-launch-review",
+    "hosts-profile-host-choice",
+    "hosts-use-host",
+    "hosts-terminate",
+];
+
+/// Terminal screens with the transient Find & Connect result notice.
+#[cfg(all(feature = "host-clients", unix))]
+const HOST_NOTICE_STATES: &[&str] = &[
+    "hosts-result-notice",
+    "hosts-result-notice-resumed",
+    "hosts-result-notice-recreated",
+];
+
+/// Host states also captured at the 320 × 568 small-phone viewport.
+#[cfg(all(feature = "host-clients", unix))]
+const HOST_NARROW_STATES: &[&str] = &[
+    "hosts-sessions",
+    "hosts-session-menu",
+    "hosts-takeover",
+    "hosts-terminate",
 ];
 
 fn fixture_rows() -> Vec<model::Profile> {
@@ -357,6 +396,21 @@ fn configure(app: &mut MobileApp, state: &str) {
     ]);
     match state {
         #[cfg(all(feature = "host-clients", unix))]
+        state if HOST_NOTICE_STATES.contains(&state) => {
+            app.fixture_ssh_tab(fixture_spec());
+            app.tabs.last_mut().unwrap().host = true;
+            app.chrome_override = Some(ChromeModel {
+                title: "Lab shared".to_owned(),
+                subtitle: "Dev Tunnel · Build Mac".to_owned(),
+                line: ConnectionLine {
+                    state: SurfaceState::Connected,
+                    label: "Connected".to_owned(),
+                    context: Some("persistent session".to_owned()),
+                },
+            });
+            app.configure_host_notice_gallery(state);
+        }
+        #[cfg(all(feature = "host-clients", unix))]
         state if HOST_STATES.contains(&state) => app.configure_host_gallery(state),
         "keyboard-hold" | "keyboard-shell" | "keyboard-symbols" | "keyboard-preview"
         | "keyboard-hinge" => {
@@ -541,6 +595,86 @@ fn configure(app: &mut MobileApp, state: &str) {
                 effects: tunnel_link::SignInEffects::default(),
             });
         }
+        "signin-copied" | "signin-copy-failed" | "signin-browser-failed" => {
+            app.surface = Surface::Tabs;
+            app.tunnel.preview_prompt = Some(festerm_mobile_tunnels::SignInPrompt {
+                user_code: "ABCD-1234".to_owned(),
+                verification_url: "https://github.com/login/device".to_owned(),
+                expires_in: Duration::from_secs(900),
+            });
+            app.tunnel.preview_effects = Some(tunnel_link::SignInEffects::preview(
+                state != "signin-copy-failed",
+                state != "signin-browser-failed",
+            ));
+        }
+        "tunnel-checking" | "tunnel-attaching" | "tunnel-host-verify" | "tunnel-host-changed" => {
+            use festerm_mobile_tunnels::{testing, HostTrust, TunnelDescription, TunnelError};
+            let ctx = egui::Context::default();
+            let directory = testing::FixedDirectory::new();
+            let approved = festerm_tunnel_bridge::relay::host_fingerprint(testing::HOST_KEY)
+                .expect("synthetic public host key");
+            if state == "tunnel-host-changed" {
+                *directory.host_key.lock().unwrap() = testing::OTHER_HOST_KEY.to_owned();
+            }
+            let host = directory.trusted_host();
+            let description = |trust| TunnelDescription {
+                locator: "build-tunnel.usa".to_owned(),
+                fingerprint: festerm_tunnel_bridge::relay::host_fingerprint(&host.public_key)
+                    .expect("synthetic public host key"),
+                host: host.clone(),
+                trust,
+                sessions: Vec::new(),
+            };
+            let stage = match state {
+                "tunnel-checking" => tunnel_link::ConnectStage::Describing(
+                    tunnel_link::Job::parked(&ctx, Err(TunnelError::Cancelled)),
+                ),
+                "tunnel-attaching" => tunnel_link::ConnectStage::Attaching(
+                    tunnel_link::Job::parked(&ctx, Err(TunnelError::Cancelled)),
+                ),
+                "tunnel-host-verify" => {
+                    tunnel_link::ConnectStage::Verify(description(HostTrust::New))
+                }
+                _ => tunnel_link::ConnectStage::Verify(description(HostTrust::Changed {
+                    approved_fingerprint: approved,
+                })),
+            };
+            app.surface = Surface::Tabs;
+            app.tunnel.preview_inert = true;
+            app.tunnel.connect = Some(tunnel_link::ConnectFlow {
+                spec: profiles::TunnelSpec {
+                    profile: festerm_mobile_profiles::ProfileId::generate(),
+                    name: "build-box".to_owned(),
+                    account: None,
+                    tunnel: "build-tunnel.usa".to_owned(),
+                    session: None,
+                    take_over: true,
+                    auto_reconnect: true,
+                },
+                tab: None,
+                client: festerm_mobile_tunnels::ClientId::default(),
+                automatic: false,
+                stage,
+            });
+        }
+        "settings-tunnel-accounts" | "settings-legacy-setup" => {
+            app.surface = Surface::Tabs;
+            app.shell.tab = shell::Tab::Settings;
+            if state == "settings-tunnel-accounts" {
+                let store = app
+                    .profiles
+                    .as_ref()
+                    .expect("fixture profiles")
+                    .store_handle();
+                for (user, login) in [(7, "sample-dev"), (8, "sample-ops")] {
+                    festerm_mobile_tunnels::testing::seed_account(&store, user, login, false);
+                }
+            }
+        }
+        "editor-devtunnel-new" => {
+            app.editor.open_new();
+            app.editor.kind_index = 1;
+        }
         "taken-over" => {
             app.fixture_ssh_tab(fixture_spec());
             if let Some(tab) = app.tabs.last_mut() {
@@ -720,10 +854,22 @@ fn capture_files_viewport_review() {
 #[test]
 #[ignore = "explicit screenshot generation requires a working headless wgpu adapter"]
 fn capture_host_client_ui_gallery() {
+    let states: Vec<&str> = HOST_STATES
+        .iter()
+        .chain(HOST_NOTICE_STATES)
+        .copied()
+        .collect();
     capture_gallery(
-        HOST_STATES,
+        &states,
         &[("phone", 390.0, 844.0, 0.0), ("tablet", 834.0, 1194.0, 0.0)],
     );
+}
+
+#[cfg(all(feature = "host-clients", unix))]
+#[test]
+#[ignore = "explicit screenshot generation requires a working headless wgpu adapter"]
+fn capture_host_narrow_ui_gallery() {
+    capture_gallery(HOST_NARROW_STATES, &[("phone-narrow", 320.0, 568.0, 0.0)]);
 }
 
 #[cfg(all(feature = "host-clients", unix))]
@@ -789,7 +935,7 @@ fn prepare_host_gallery(
         harness.get_by_label("Details & recovery").click();
         harness.run_steps(3);
         if state == "hosts-import" {
-            scroll_host_gallery_to(harness, "Import public profiles", width, height);
+            scroll_gallery_to(harness, "Import public profiles", width, height);
             harness.get_by_label("Import public profiles").click();
             harness.run_steps(3);
         }
@@ -800,7 +946,12 @@ fn prepare_host_gallery(
             .click();
         harness.run_steps(3);
     }
+    if state == "hosts-accounts-menu" {
+        harness.get_by_role(egui::accesskit::Role::ComboBox).click();
+        harness.run_steps(3);
+    }
     let anchor = match state {
+        "hosts-launch-review" => Some("Launch details"),
         "hosts-owner" => Some("Independent host fingerprint"),
         "hosts-receipt" => Some("Owner public key"),
         "hosts-import" => Some("I reviewed this public metadata"),
@@ -816,17 +967,11 @@ fn prepare_host_gallery(
         _ => None,
     };
     if let Some(label) = anchor {
-        scroll_host_gallery_to(harness, label, width, height);
+        scroll_gallery_to(harness, label, width, height);
     }
 }
 
-#[cfg(all(feature = "host-clients", unix))]
-fn scroll_host_gallery_to(
-    harness: &mut Harness<'_, MobileApp>,
-    label: &str,
-    width: f32,
-    height: f32,
-) {
+fn scroll_gallery_to(harness: &mut Harness<'_, MobileApp>, label: &str, width: f32, height: f32) {
     use egui_kittest::kittest::{By, Queryable};
 
     let top = if label == "Independent host fingerprint" {
@@ -859,8 +1004,11 @@ fn scroll_host_gallery_to(
 fn gallery_host_review_states_render_current_widgets_without_dispatch() {
     use egui_kittest::kittest::{By, NodeT, Queryable};
 
-    for (width, height) in [(390.0, 844.0), (834.0, 1194.0)] {
+    for (width, height) in [(390.0, 844.0), (834.0, 1194.0), (320.0, 568.0)] {
         for &state in HOST_STATES {
+            if height == 568.0 && !HOST_NARROW_STATES.contains(&state) {
+                continue;
+            }
             let mut app = MobileApp::new(Rc::new(Cell::new(Lifecycle {
                 active: true,
                 ..Default::default()
@@ -927,9 +1075,88 @@ fn gallery_host_review_states_render_current_widgets_without_dispatch() {
                 "hosts-working" => {
                     harness.get_by_label("Working…");
                 }
+                "hosts-signed-out" => {
+                    harness.get_by_label("Sign in to GitHub").click();
+                    harness.run_steps(2);
+                    assert!(harness.state().tunnel.sign_in.is_none(), "{state}");
+                }
+                "hosts-accounts-menu" => {
+                    harness.get_by_label("Manage accounts…");
+                }
+                "hosts-empty" => {
+                    harness.get_by_label("No hosts found. Your saved profiles are unchanged.");
+                }
+                "hosts-duplicate-names" => {
+                    harness.get_by_label("Expand Build Mac · festerm-build-mac-7f3a91c2.use");
+                    harness.get_by_label("Expand Build Mac · festerm-build-mac-2b8d40e6.euw");
+                }
+                "hosts-loading-sessions" => {
+                    harness.get_by_label("Loading authorized sessions…");
+                }
+                "hosts-connecting-profile" => {
+                    harness.get_by_label("Connecting saved profile…");
+                }
+                "hosts-inventory-empty" => {
+                    harness.get_by_label("No running sessions shared by this host.");
+                    harness.get_by_label("New host shell");
+                    assert!(harness
+                        .query_by_label("New shell creation is disabled by this host.")
+                        .is_none());
+                }
+                "hosts-creation-off" => {
+                    harness.get_by_label("New shell creation is disabled by this host.");
+                    assert!(harness
+                        .get_by_label("Start & Connect · Lab shared")
+                        .accesskit_node()
+                        .is_disabled());
+                    assert!(harness.query_by_label("New host shell").is_none());
+                }
+                "hosts-launch-review" => {
+                    harness.get_by_label("Launch details");
+                    harness.get_by_label("Confirm this session and saved launch settings");
+                }
+                "hosts-profile-host-choice" => {
+                    harness.get_by_label("Use saved host · Build Mac");
+                    harness.get_by_label("Cancel host selection");
+                }
+                "hosts-use-host" => {
+                    harness.get_by_label("Use this host");
+                }
+                "hosts-terminate" => {
+                    harness.get_by_label(
+                        "Terminate Copilot Default — a long development session name on Build Mac?",
+                    );
+                    harness.get_by_label("Cancel");
+                    harness.get_by_label("Terminate");
+                }
                 _ => {}
             }
             assert!(!harness.output().shapes.is_empty(), "{state}");
+            assert_eq!(harness.state().sink.diagnostics.byte_count, 0, "{state}");
+            assert!(harness.state().tabs.is_empty(), "{state}");
+        }
+    }
+    for (width, height) in [(390.0, 844.0), (834.0, 1194.0)] {
+        for (&state, text) in HOST_NOTICE_STATES.iter().zip([
+            "Started a new shell.",
+            "Resumed the existing session.",
+            "Previous session ended. Started a new shell.",
+        ]) {
+            let mut app = MobileApp::new(Rc::new(Cell::new(Lifecycle {
+                active: true,
+                ..Default::default()
+            })));
+            configure(&mut app, state);
+            let mut harness = Harness::builder()
+                .with_size(egui::vec2(width, height))
+                .build_ui_state(
+                    |ui, app: &mut MobileApp| app.show_with_occlusion(ui, 0.0),
+                    app,
+                );
+            harness.run_steps(3);
+            harness.get_by_label(text);
+            assert_eq!(harness.state().tabs.len(), 1, "{state}");
+            assert!(harness.state().tunnel.sign_in.is_none(), "{state}");
             assert_eq!(harness.state().sink.diagnostics.byte_count, 0, "{state}");
         }
     }
@@ -993,7 +1220,61 @@ fn gallery_surface_catalog_renders_without_native_services() {
                 "recording-library-confirm" | "recording-library-source-confirm" => {
                     harness.get_by_label("Confirm recording action");
                 }
+                "signin-copied" => {
+                    harness.get_by_label("Code copied. Paste it into GitHub.");
+                    harness.get_by_label("Browser opened.");
+                }
+                "signin-copy-failed" => {
+                    harness.get_by_label("Could not copy. Enter the code above.");
+                }
+                "signin-browser-failed" => {
+                    harness.get_by_label("Could not open browser. Try again.");
+                }
+                "tunnel-checking" | "tunnel-attaching" => {
+                    harness.get_by_label(if state == "tunnel-checking" {
+                        "Checking host…"
+                    } else {
+                        "Attaching…"
+                    });
+                    harness.get_all_by_label("Cancel").last().unwrap().click();
+                    harness.run_steps(2);
+                }
+                "tunnel-host-verify" => {
+                    harness.get_by_label("Verify this host");
+                }
+                "tunnel-host-changed" => {
+                    harness.get_by_label("Host key changed");
+                }
+                #[cfg(feature = "host-clients")]
+                "editor-devtunnel-new" => {
+                    harness.get_by_label("Choose host & session");
+                }
                 _ => {}
+            }
+            if matches!(
+                state,
+                "signin-copied"
+                    | "signin-copy-failed"
+                    | "signin-browser-failed"
+                    | "tunnel-checking"
+                    | "tunnel-attaching"
+                    | "tunnel-host-verify"
+                    | "tunnel-host-changed"
+                    | "settings-tunnel-accounts"
+                    | "settings-legacy-setup"
+            ) {
+                // Previews never start sign-in, listing, attach or trust work.
+                let app = harness.state();
+                assert!(
+                    app.tunnel.sign_in.is_none() && app.tunnel.list.is_none(),
+                    "{state}"
+                );
+                assert!(app.notice.is_none() && app.tabs.is_empty(), "{state}");
+                assert_eq!(
+                    app.tunnel.connect.is_some(),
+                    state.starts_with("tunnel-"),
+                    "{state}"
+                );
             }
         }
     }
@@ -1047,6 +1328,18 @@ fn capture_unlock_ui_gallery() {
     );
 }
 
+/// States whose spinner or progress clock never lets the frame loop go idle.
+fn animated(state: &str) -> bool {
+    state.starts_with("files-")
+        || matches!(
+            state,
+            "recording-export-calculating"
+                | "hosts-working"
+                | "hosts-loading-sessions"
+                | "hosts-connecting-profile"
+        )
+}
+
 fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
     let output = PathBuf::from(
         std::env::var_os("FESTERM_MOBILE_UI_OUT")
@@ -1073,7 +1366,10 @@ fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
                 )
                 || matches!(
                     state,
-                    "disconnected"
+                    "signin-copied"
+                        | "signin-copy-failed"
+                        | "signin-browser-failed"
+                        | "disconnected"
                         | "profiles"
                         | "profiles-empty"
                         | "settings"
@@ -1144,7 +1440,24 @@ fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
                 harness.get_by_label("Technical details").click();
                 harness.run_steps(3);
             }
-            if state == "settings-lock-bottom" {
+            if matches!(state, "settings-tunnel-accounts" | "settings-legacy-setup") {
+                use egui_kittest::kittest::Queryable;
+                harness.run_steps(3);
+                if state == "settings-legacy-setup" {
+                    harness.get_by_label("Legacy tunnel setup").click();
+                    harness.run_steps(3);
+                }
+                scroll_gallery_to(
+                    &mut harness,
+                    if state == "settings-legacy-setup" {
+                        "Sign in with GitHub"
+                    } else {
+                        "@sample-dev"
+                    },
+                    width,
+                    height,
+                );
+            } else if state == "settings-lock-bottom" {
                 // App lock sits mid-page in Security, so scroll its first
                 // row to the top instead of past it to About.
                 use egui_kittest::kittest::Queryable;
@@ -1184,11 +1497,9 @@ fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
                 harness.run_steps(10);
             }
             // Live transfer rows request repaints for their progress clock.
-            if state.starts_with("files-")
-                || state.starts_with("settings-diagnostics")
+            if state.starts_with("settings-diagnostics")
                 || state.starts_with("host-setup")
-                || state == "recording-export-calculating"
-                || state == "hosts-working"
+                || animated(state)
             {
                 harness.run_steps(3);
             } else {
@@ -1276,10 +1587,7 @@ fn capture_gallery(states: &[&str], viewports: &[(&str, f32, f32, f32)]) {
                 harness.step();
             } else {
                 harness.remove_cursor();
-                if state.starts_with("files-")
-                    || state == "recording-export-calculating"
-                    || state == "hosts-working"
-                {
+                if animated(state) {
                     harness.run_steps(3);
                 } else {
                     harness.run();

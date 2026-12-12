@@ -550,7 +550,7 @@ impl MobileApp {
             let view = SignInView {
                 prompt: Some(prompt),
                 error: None,
-                effects: None,
+                effects: self.tunnel.preview_effects.as_ref(),
             };
             tunnel_link::sign_in_sheet(ctx, bounds, &view);
             return;
@@ -601,6 +601,10 @@ impl MobileApp {
                     )
                 };
                 if tunnel_link::progress_sheet(ctx, bounds, title, detail) {
+                    #[cfg(test)]
+                    if self.tunnel.preview_inert {
+                        return;
+                    }
                     self.tunnel.connect = None;
                 }
             }
@@ -621,6 +625,10 @@ impl MobileApp {
                 let Some(decision) = forms::host_verification_sheet(ctx, bounds, &model) else {
                     return;
                 };
+                #[cfg(test)]
+                if self.tunnel.preview_inert {
+                    return;
+                }
                 let Some(ConnectFlow {
                     spec,
                     tab,
