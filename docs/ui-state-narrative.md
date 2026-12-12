@@ -45,7 +45,7 @@ Equivalent frames retain separate route metadata; duplicate-image auditing
 also checks that a supposed error, result or lower-region capture has not
 silently remained on its initial screen.
 
-The refreshed desktop batch has three intentional identical-image pairs:
+The desktop batch includes intentional identical-image groups; examples include:
 `host-recipes-edit` / `host-recipes-edit-resume` both show the existing
 ResumeOrCreate default; `save-as-small-ready-narrow` /
 `save-as-large-ready-narrow` show the same initial visible directory rows

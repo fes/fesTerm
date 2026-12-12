@@ -9593,6 +9593,36 @@ impl FesTermApp {
     }
 
     #[cfg(test)]
+    fn gallery_picker_display_path(directory: &std::path::Path, kind: &str) -> std::path::PathBuf {
+        let mut display = std::path::PathBuf::from(format!("/review-fixtures/{kind}"));
+        let deep = directory
+            .ancestors()
+            .any(|ancestor| ancestor.ends_with("release-review"));
+        if deep {
+            display.extend([
+                "synthetic-project",
+                "documentation",
+                "architecture",
+                "decisions",
+                "release-review",
+            ]);
+            if directory
+                .file_name()
+                .is_some_and(|name| name == "missing-fixture-directory")
+            {
+                display.push("missing-fixture-directory");
+            }
+        } else {
+            display.push(
+                directory
+                    .file_name()
+                    .unwrap_or_else(|| std::ffi::OsStr::new("listing")),
+            );
+        }
+        display
+    }
+
+    #[cfg(test)]
     pub(crate) fn open_file_picker_for_gallery(
         &mut self,
         directory: std::path::PathBuf,
@@ -9600,9 +9630,10 @@ impl FesTermApp {
     ) {
         // A missing fixture directory intentionally exercises the real loader's
         // error path, rather than falling back to the user's home directory.
+        let display_directory = Self::gallery_picker_display_path(&directory, "open-file");
         let mut picker = MarkdownFilePicker::new_for_test(directory, context.clone());
         picker.complete_pending_for_test();
-        picker.set_display_directory_for_gallery("/review-fixtures/open-file/listing".into());
+        picker.set_display_directory_for_gallery(display_directory);
         self.overlays.markdown_file_picker = Some(picker);
     }
 
@@ -9621,10 +9652,11 @@ impl FesTermApp {
             panic!("gallery save-as source must open in the real editor");
         };
         editor.set_origin_label_for_gallery("review-fixtures/editor/SOURCE.md");
+        let display_directory = Self::gallery_picker_display_path(&directory, "save-as");
         let mut picker =
             crate::save_as::SaveAsPicker::new_for_test(directory, name, context.clone());
         picker.complete_pending_for_test();
-        picker.set_display_directory_for_gallery("/review-fixtures/save-as/listing".into());
+        picker.set_display_directory_for_gallery(display_directory);
         self.overlays.save_as_picker = Some(picker);
     }
 
