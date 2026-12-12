@@ -4,7 +4,8 @@
 # `ui_gallery::capture_ui_state_gallery` test in the `festerm` crate. Every
 # scenario renders the real product UI against repository-owned fixture
 # data via `egui_kittest`'s headless harness -- no network access, no real
-# user configuration. Actual owned checkout paths still need publication review.
+# user configuration. Public images and geometry use synthetic display
+# identities rather than the physical fixture paths used for isolated I/O.
 #
 # Safe to re-run repeatedly: the test itself prunes stale PNGs left over
 # from removed or renamed scenarios, so the output directory always matches
@@ -34,8 +35,8 @@ export FESTERM_UI_GALLERY_OUT="$output_directory"
 # only repository-owned fixtures, but a surface that reads configuration or
 # lists a directory could start doing so through an innocuous change, and the
 # result could include real user data in a PNG. An isolated HOME removes
-# ordinary profiles, history and key material from that lookup, but does not
-# canonicalize physical fixture labels or replace publication review.
+# ordinary profiles, history and key material from that lookup. Gallery-only
+# display identities separately canonicalize public physical fixture labels.
 #
 # Cargo and rustup resolve their own homes from HOME, so those are pinned to
 # the real ones first -- otherwise the override would trigger a full toolchain
