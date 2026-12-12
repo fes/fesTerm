@@ -317,13 +317,13 @@ do before it is launched.
 
 <!-- section: dev-tunnels title: Dev Tunnel hosts -->
 
-The host-based Dev Tunnel workflow starts from an explicit, account-scoped
-host search rather than a background scan, so every listed host names the
-GitHub account that discovered it. A failed refresh keeps the last results
-visible and marks them stale instead of clearing the list. The profile editor
-pairs a host with a session name that can pick an existing session or name a
-new one, created on first connect. Host access on this computer is a separate
-opt-in in Remote access settings; requesting it does not enable it.
+Opening Dev Tunnel from New Session enters Find & Connect and starts discovery
+for the selected GitHub account when signed in. An explicit refresh can fail
+while leaving the last-listed hosts available; an expired sign-in offers a
+separate recovery action. The legacy single-session form remains under
+Advanced. The profile editor pairs a host with an existing session or a name
+to create on first connect. Computer-level Remote access remains a separate
+opt-in; requesting access is not a readiness claim.
 
 The captures use synthetic accounts and hosts and render offline. They do not
 sign in, contact the tunnel service or advertise anything.
@@ -361,7 +361,10 @@ workflow.
 No vault approval, cloud account, device sign-in, persistent host, protected
 original or privileged grant is implied by a screenshot. The experimental
 route catalog lists genuine capability/native prerequisites separately from
-rendered states. Actions are never dispatched during capture.
+rendered states. Takeover and termination examples show the real confirmation
+widgets without creating a reviewed operation; successful native takeover,
+terminal adoption, exact-session sharing and provider cleanup still require
+the corresponding native evidence. Capture never dispatches these actions.
 
 <!-- section: surface-probes title: Menus, safety and file-dialog states -->
 

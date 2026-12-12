@@ -421,17 +421,25 @@
       "ids": [
         "dev-tunnel-hosts",
         "dev-tunnel-hosts-narrow",
-        "dev-tunnel-hosts-error"
+        "dev-tunnel-hosts-error",
+        "dev-tunnel-hosts-signed-out",
+        "dev-tunnel-hosts-loading",
+        "dev-tunnel-hosts-empty",
+        "dev-tunnel-hosts-reauth",
+        "dev-tunnel-hosts-accounts",
+        "dev-tunnel-hosts-legacy",
+        "dev-tunnel-hosts-legacy-save"
       ],
       "production_symbols": [
+        "screens::show_launcher",
         "screens::host_workspace::show"
       ],
-      "route": "New Session (launcher) → Dev Tunnel host card → Select a host / Find hosts (per signed-in GitHub account) → optional Refresh",
-      "exit": "Close the launcher tab or choose another launcher card; selecting a host only stages local metadata and never connects until Connect/Create is pressed.",
+      "route": "New Session → Dev Tunnel → Find & Connect → optional GitHub account chooser, Refresh hosts, or Advanced → Legacy single-session tunnel",
+      "exit": "Back or Escape returns to New Session; clicking outside the account chooser dismisses it. A selected host can load its inventory; attaching or creating a shell is separate. The legacy form is never submitted.",
       "gui_ids": [
         "HOST-01"
       ],
-      "notes": "Default and 360-point layouts plus explicit-discovery failure with retained last-listed results; synthetic account identity only."
+      "notes": "Production launcher composition, including Back, first-entry discovery with no account/in flight/empty/results, explicit refresh failure with retained results, expired account with Sign in again, the account list, and the legacy form with or without a staged local profile. The 360-point variant documents genuine reflow. Only replies to synthetic directory requests enter the fixture; no commands are dispatched."
     },
     {
       "ids": [
@@ -439,14 +447,14 @@
         "dev-tunnel-profile-narrow"
       ],
       "production_symbols": [
-        "screens::host_workspace::show"
+        "screens::profiles::host_recipes::HostRecipesState::show"
       ],
-      "route": "New Session → Dev Tunnel host card → saved host shortcut → Edit (offline host profile editor)",
+      "route": "Profiles → saved Dev Tunnel profile → Edit metadata",
       "exit": "Cancel/Back discards staged edits; Save writes public metadata only and never connects.",
       "gui_ids": [
         "HOST-02"
       ],
-      "notes": "Offline editor with synthetic saved host hint and session name; no discovery or authentication."
+      "notes": "Offline editor with a synthetic saved host and session, using the same draft as host-profile-session-locked at its original desktop and 360-point gallery viewports. No discovery or authentication."
     },
     {
       "ids": [
@@ -460,12 +468,12 @@
         "app::desktop_remote_access::show",
         "screens::settings"
       ],
-      "route": "Settings → Remote access → Allow remote access through Dev Tunnels (computer-level master switch)",
-      "exit": "Leave Settings; turning the switch off tears down advertised shared profiles, and nothing is enabled without the typed review/confirm.",
+      "route": "Settings → Dev Tunnels → Remote access → computer-level switch or Diagnose & repair",
+      "exit": "Back returns to Settings. Not now dismisses the repair review; checking does not grant setup or permission changes.",
       "gui_ids": [
         "HOST-04"
       ],
-      "notes": "Requires local-host-settings; access off and access requested with an absent synthetic host."
+      "notes": "Requires local-host-settings. Absent-host Off and requested-but-not-ready, completed Off diagnosis at 360 points, and the same review reflowed at desktop and narrow widths. All five use one publication-safe host display name, including the protected snapshot shown by the review."
     }
   ]
 }

@@ -935,27 +935,13 @@ pub(crate) fn gallery_device_code() -> DeviceCode {
 }
 
 #[cfg(test)]
-pub(crate) fn gallery_repair_view() -> View {
-    let mut scope = tests::provisioned_scope();
-    let Scope::Present(snapshot) = &mut scope else {
-        unreachable!()
-    };
-    Arc::make_mut(snapshot).settings = Draft::default().settings().unwrap();
-    View {
-        scope,
-        release: Some(festerm_host_setup::services::ReleaseMetadata {
-            recorded_version: "0.0.1".into(),
-            replacement: None,
-        }),
-        access_requested: Some(true),
-        review: Some(Operation::ApplyAccess(true)),
-        repair_status: Some(RepairStatus::ReviewRequired),
-        draft: Draft {
-            account: "42".into(),
-            ..Draft::default()
-        },
-        ..View::default()
-    }
+pub(crate) const GALLERY_HOST_NAME: &str = "Synthetic review workstation";
+
+#[cfg(test)]
+pub(crate) fn gallery_view() -> View {
+    let mut view = View::default();
+    view.draft.friendly_name = GALLERY_HOST_NAME.into();
+    view
 }
 
 impl std::fmt::Debug for DeviceCode {

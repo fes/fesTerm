@@ -229,7 +229,7 @@ impl FesTermApp {
         let (_, receiver) = mpsc::channel();
         let stage = match scene {
             "working" => Stage::Working,
-            "device" => Stage::Device(DevicePrompt {
+            "device" | "device-copied" | "device-failed" => Stage::Device(DevicePrompt {
                 user_code: "DEMO-CODE".into(),
             }),
             "host" | "changed-host" | "save-account" => Stage::Host {
@@ -277,7 +277,7 @@ impl FesTermApp {
             ephemeral: false,
             takeover: false,
             focus_cancel: true,
-            device: super::tunnel_browser::DeviceActions::default(),
+            device: super::tunnel_browser::DeviceActions::for_gallery(scene),
             ready: None,
             reconnect: None,
             automatic: None,

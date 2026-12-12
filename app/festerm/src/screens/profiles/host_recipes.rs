@@ -31,7 +31,7 @@ impl crate::tabs::AppState {
         recipe.id = RecipeId::parse("22222222-2222-4222-8222-222222222222").unwrap();
         recipe.logical_session = "33333333-3333-4333-8333-333333333333".parse().unwrap();
         match scene {
-            "edit-temporary" => {
+            "import-temporary" => {
                 recipe.lifetime = Lifetime::Temporary {
                     reconnect_grace_seconds: 60,
                 }
@@ -43,6 +43,8 @@ impl crate::tabs::AppState {
             }
             "edit-always-create" => recipe.behavior = ConnectionBehavior::AlwaysCreate,
             "edit-resume" => recipe.behavior = ConnectionBehavior::ResumeOrCreate,
+            "edit-resume-only" => recipe.behavior = ConnectionBehavior::ResumeOnly {},
+            "edit-choose" => recipe.behavior = ConnectionBehavior::ChooseSession,
             _ => {}
         }
         let (configuration, _) = festerm_config::Configuration::empty()
@@ -52,8 +54,10 @@ impl crate::tabs::AppState {
         let page = match scene {
             "list" | "error" => RecipePage::List,
             "add" => RecipePage::Edit(Box::default()),
-            "edit" | "edit-temporary" | "edit-attach-only" | "edit-always-create"
-            | "edit-resume" => RecipePage::Edit(Box::new(RecipeDraft::from_recipe(recipe.clone()))),
+            "edit" | "edit-attach-only" | "edit-always-create" | "edit-resume"
+            | "edit-resume-only" | "edit-choose" | "edit-behavior-picker" => {
+                RecipePage::Edit(Box::new(RecipeDraft::from_recipe(recipe.clone())))
+            }
             "duplicate" => RecipePage::Duplicate {
                 source: recipe.clone(),
                 name: "Synthetic build recipe copy".into(),
@@ -62,14 +66,15 @@ impl crate::tabs::AppState {
                 recipe: recipe.clone(),
                 focus_cancel: true,
             },
-            "import" | "import-review" | "import-invalid" | "import-reviewed" => {
+            "import" | "import-review" | "import-invalid" | "import-reviewed"
+            | "import-temporary" => {
                 RecipePage::Import {
                     text: zeroize::Zeroizing::new(if scene == "import-invalid" {
                         "{\"unverified\":".into()
                     } else {
                         portable.clone()
                     }),
-                    preview: matches!(scene, "import-review" | "import-reviewed")
+                    preview: matches!(scene, "import-review" | "import-reviewed" | "import-temporary")
                         .then_some(recipe.clone()),
                     reviewed: scene == "import-reviewed",
                 }

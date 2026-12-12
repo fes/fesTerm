@@ -116,17 +116,17 @@
       "notes": "Previous/proposed synthetic public fingerprints and Save account-only action; no credential lookup, device sign-in or connection."
     },
     {
-      "ids": ["host-recipes-import-invalid", "host-recipes-import-reviewed", "host-recipes-edit-temporary", "host-recipes-edit-attach-only", "host-recipes-edit-always-create", "host-recipes-edit-resume"],
+      "ids": ["host-recipes-import-invalid", "host-recipes-import-reviewed", "host-recipes-import-temporary", "host-recipes-edit-attach-only", "host-recipes-edit-always-create", "host-recipes-edit-resume", "host-recipes-edit-resume-only", "host-recipes-edit-choose", "host-recipes-edit-behavior-picker"],
       "production_symbols": ["screens::profiles::host_recipes::HostRecipesState::show"],
-      "route": "Profiles → Host/session recipes → Import malformed/reviewed public JSON or edit Temporary/AttachOnly/AlwaysCreate/ResumeOrCreate metadata",
+      "route": "Profiles → Dev Tunnel profiles → Import recipe / Preview metadata, or Edit metadata → Advanced → connection behavior",
       "exit": "Cancel abandons the staged import/editor and returns to recipes. Correct malformed JSON or generation fields and review again. Metadata save/import never executes a recipe or ends a shell.",
       "gui_ids": ["HOST-02"],
-      "notes": "All conditional metadata field sets and explicit reviewed-import state, using the existing production editor. Intentional visual equivalence: host-recipes-edit-resume is pixel-identical to host-recipes-edit because PublicRecipe::persistent already defaults to ConnectionBehavior::ResumeOrCreate. The explicit behavior scene documents that default rather than pretending it is a separate widget surface."
+      "notes": "Advanced is expanded to distinguish the default ResumeOrCreate selection, ResumeOnly, AlwaysCreate, ChooseSession, and AttachOnly with an exact generation; the chooser itself is also shown. The base editor stays collapsed. Temporary lifetime is visible in production import review, not in the current editor, so host-recipes-import-temporary replaces the formerly indistinguishable edit scene."
     },
     {
       "ids": ["remote-advanced-selected"],
       "production_symbols": ["desktop_remote_access::show"],
-      "route": "Settings → Remote access · this device → Advanced · explicit signed local bundle → Use manually selected signed files",
+      "route": "Settings → Dev Tunnels → Remote access → Details → Advanced · explicit signed local bundle → Use manually selected signed files",
       "exit": "Uncheck the explicit manual-bundle choice or leave Settings without confirming Enable. Collapse Advanced to hide its fields. Neither leaving nor collapsing installs, approves or cleans up anything.",
       "gui_ids": ["HOST-04"],
       "notes": "Explicit manual alternative with synthetic inert paths; selecting it is never an acquisition or verification failure fallback."
@@ -134,19 +134,42 @@
     {
       "id_prefix": "remote-",
       "production_symbols": ["desktop_remote_access::show", "desktop_remote_access::View", "desktop_remote_access::Operation", "desktop_remote_access::Failure"],
-      "route": "Settings → Remote access · this device → explicit status refresh / Review action / separate Confirm",
+      "route": "Settings → Dev Tunnels → Remote access → computer-level switch / Diagnose & repair / Remote permissions / Details",
       "exit": "Not now dismisses an installation review. During work use Cancel and fence mutating work and wait for actual revocation/drain. Leaving Settings only hides the surface; it does not disable access or prove cleanup. Preserve uncertain original sharing operations; Refresh and explicitly review recovery or authenticated cleanup again. Release keeps the shell; rollback is an explicit irreversible unshare.",
       "gui_ids": ["HOST-04", "HOST-03"],
-      "states": ["unobserved", "absent", "disabled", "enable-requested", "provisioned", "reconciling", "stop-requested", "removed", "review-enable", "review-owner", "review-start", "review-observe", "review-inspect", "review-recover", "review-disable", "review-uninstall", "owner-context", "advanced-bundle", "acquiring", "authenticated", "qualifying", "complete", "device-signin", "cancelling", "cleanup-missing", "cleanup-unverified", "cleanup-guidance", "share-unsupported", "share-recovery", "share-prepared", "share-active", "share-revoked", "share-released", "share-uncertain", "error-busy", "error-cancelled", "error-refresh", "error-changed", "error-private", "error-signature", "error-unpublished", "error-download", "error-vault", "error-account", "error-owner", "error-platform", "error-recovery", "error-share", "error-session", "error-native", "error-draft", "error-cloud"],
-      "notes": "All lifecycle phases, installation confirmations, acquisition stages, typed refusals and original-operation share status controls. Separate eligible-row scene captures exact-session selection. Sharing fixtures deliberately have no authenticated connected-local source and therefore show capability refusal; a real native source remains required for successful Bind."
+      "notes": "Recorded lifecycle and last-run values are not live endpoint verification. Disclosures expose acquisition stages, typed error distinctions, cleanup receipt status, permission dependencies and retained sharing state. Synthetic public accounts, device-delivery status, profile recovery counts and eligible-row selection do not authorize anything. Native-only: actual signed bundle/vault qualification, collected native process and endpoint evidence, verified interrupted-setup discard review, actual profile recovery, connected-local Bind/Switch, and authenticated provider cleanup completion require their protected witnesses or native environment."
     },
     {
-      "ids": ["host-workspace-sessions", "host-workspace-narrow"],
+      "ids": ["host-workspace-save-profile", "host-workspace-save-failed", "host-workspace-save-result"],
+      "production_symbols": ["FesTermApp::show_workspace_host_surface"],
+      "route": "New Session → Dev Tunnel → host → running session → Details → Save as profile",
+      "exit": "Cancel profile abandons the staged shortcut; Done leaves the result. Saving is local and never connects or terminates a shell.",
+      "gui_ids": ["HOST-01", "HOST-02"],
+      "notes": "Exact-generation shortcut form and synthetic success/failure feedback. A failed save retains the draft; capture does not write a profile."
+    },
+    {
+      "ids": ["host-workspace-takeover", "host-workspace-terminate"],
+      "production_symbols": ["FesTermApp::show_workspace_host_surface", "host_browser::show_session_action_review"],
+      "route": "New Session → Dev Tunnel → host → attached session → Take over…, or running session → Details → Terminate…",
+      "exit": "Cancel or Escape declines. Takeover disconnects the other client without ending the shell; termination explicitly ends the selected shell and its programs.",
+      "gui_ids": ["HOST-01"],
+      "notes": "The production confirmation widgets receive only synthetic display names; the fixture cannot submit any action and contains no reviewed takeover witness or protected End intent. Confirmed takeover, termination, reconciliation and actual terminal adoption are native-only evidence."
+    },
+    {
+      "ids": ["host-workspace-connecting", "host-workspace-attention", "host-workspace-verify", "host-workspace-approve", "host-workspace-empty", "host-workspace-unknown"],
+      "production_symbols": ["FesTermApp::show_workspace_host_surface"],
+      "route": "New Session → Dev Tunnel → choose host → connect, review failure, inspect authorized sessions, or open Advanced owner connection",
+      "exit": "Done or Escape leaves without granting access. Retry or Sign in again is explicit; verify the exact host and complete any separate host-side owner approval first.",
+      "gui_ids": ["HOST-01", "HOST-02"],
+      "notes": "Current inline selected-host workspace, including public-key presentation only. No protected owner receipt, identity proof, live inventory or terminal transport is obtained."
+    },
+    {
+      "ids": ["host-workspace-sessions", "host-workspace-narrow", "host-workspace-row-details", "host-workspace-shared-profiles"],
       "production_symbols": ["FesTermApp::show_host_browser", "host_browser::Browser"],
       "route": "New session → Dev Tunnel → selected host → Sessions",
       "exit": "Done, Escape or Back closes the host browser or returns to the selected host. No session action is submitted by capture.",
       "gui_ids": ["HOST-01", "HOST-02"],
-      "notes": "Offline synthetic rendering of the account/host sidebar, deduplicated session table and narrow list. Captures do not execute a remote action."
+      "notes": "Offline synthetic rendering of the account/host sidebar, deduplicated session and shared-shell rows, narrow list and expanded exact-generation Details. Captures do not execute a remote action."
     },
     {
       "ids": ["host-workspace-new-shell", "host-workspace-new-shell-narrow"],
@@ -165,20 +188,28 @@
       "notes": "First-connect binding entry, explicit attestation, bounded worker, vault refusal, public owner-key disclosure, empty/Unknown inventory, available/busy session rows and exact persistent/temporary creation consent. Test-only public owner display data feeds the same production renderer, without manufacturing a protected receipt, private key or runnable client context."
     },
     {
-      "ids": ["dev-tunnels-working", "dev-tunnels-signin", "dev-tunnels-list", "dev-tunnels-empty", "dev-tunnels-rename", "dev-tunnels-delete", "dev-tunnels-error"],
+      "ids": ["dev-tunnels-working", "dev-tunnels-signin", "dev-tunnels-signin-copied", "dev-tunnels-signin-failed", "dev-tunnels-list", "dev-tunnels-empty", "dev-tunnels-rename", "dev-tunnels-delete", "dev-tunnels-error"],
       "production_symbols": ["FesTermApp::show_tunnel_browser", "tunnel_browser::Stage"],
       "route": "Profiles → Add Dev Tunnel / account browser → Browse my tunnels → optional Rename / Delete",
       "exit": "Cancel or Escape cancels working/device-flow browsing; Close exits a completed list or error. Rename Cancel returns to the list; deletion Keep refuses deletion. Closing never grants host trust or connects a shell.",
       "gui_ids": ["TUNNEL-07", "TUNNEL-11"],
-      "notes": "Legacy bridge discovery only; device code is synthetic DEMO-CODE. Delete defaults to Cancel."
+      "notes": "Legacy bridge discovery only; device code is synthetic DEMO-CODE. Clipboard/browser delivery success or failure is inert presentation data. Delete defaults to Cancel."
     },
     {
-      "ids": ["dev-tunnel-connect", "dev-tunnel-device", "dev-tunnel-trust", "dev-tunnel-connect-error"],
+      "ids": ["dev-tunnel-connect", "dev-tunnel-device", "dev-tunnel-device-copied", "dev-tunnel-device-failed", "dev-tunnel-trust", "dev-tunnel-connect-error"],
       "production_symbols": ["FesTermApp::show_native_tunnel", "tunnel_workflow::Stage"],
       "route": "Launcher or Profiles → legacy Dev Tunnel profile → Connect → explicit GitHub device sign-in → host trust",
       "exit": "Cancel or Escape cancels pending connection or refuses host trust; an error offers Close. Return to the profile and reconnect explicitly after correcting the account, storage or host identity. Do not approve a changed fingerprint merely to clear the error.",
       "gui_ids": ["TUNNEL-07", "TUNNEL-08"],
-      "notes": "No sign-in or bridge launch; synthetic public host key and device code only."
+      "notes": "No sign-in or bridge launch; synthetic public host key, device code and clipboard/browser delivery status only."
+    },
+    {
+      "id_prefix": "hosting-profile-",
+      "production_symbols": ["screens::profiles::show_profiles", "screens::profiles::local_remote_access_controls"],
+      "route": "Profiles → durable Local profile → Edit → Remote access, Advanced running session access, or Legacy per-profile tunnel status and cleanup",
+      "exit": "Cancel abandons staged profile edits. Follow the Settings link to review computer-level access. Legacy sign-in/cancel/recreate and exact running-session actions are separate from saving metadata.",
+      "gui_ids": ["HOST-03", "HOST-04", "TUNNEL-15", "TUNNEL-16"],
+      "notes": "Public drafts and presentation state cover access off/private/shared, sign-in recovery, pending and failed save, unsupported exact-session review, and legacy ready/sign-in/missing displays. Native-only: real profile publication and exact-session authorization, CLI/browser account switching, owned exposure recreation and authenticated cleanup."
     },
     {
       "ids": ["hosting-new-shell", "hosting-recreate", "hosting-cleanup"],

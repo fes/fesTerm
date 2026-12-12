@@ -186,6 +186,23 @@ fn settings_drill_in_id(navigation_id: egui::Id, page: SettingsPage) -> egui::Id
     navigation_id.with(("drill_in", page))
 }
 
+#[cfg(all(test, feature = "local-host-settings"))]
+pub(crate) fn gallery_show_remote_access(ui: &mut Ui, settings: SettingsViewModel) {
+    let id = settings_navigation_id(ui);
+    ui.data_mut(|data| {
+        if data.get_temp::<SettingsNavigation>(id).is_none() {
+            data.insert_temp(
+                id,
+                SettingsNavigation {
+                    page: SettingsPage::RemoteAccess,
+                    ..Default::default()
+                },
+            );
+        }
+    });
+    let _ = show_settings(ui, settings);
+}
+
 fn settings_row_separator(ui: &mut Ui) {
     ui.add_space(SETTINGS_ROW_GAP);
     ui.separator();

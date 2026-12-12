@@ -503,6 +503,99 @@ pub(crate) fn report_local_host_account(
 
 #[cfg(test)]
 impl crate::tabs::AppState {
+    #[cfg(feature = "local-host-settings")]
+    pub(crate) fn gallery_install_hosting_profile(
+        context: &egui::Context,
+        tab: TabId,
+        host: crate::app::desktop_remote_access::View,
+        scene: &str,
+    ) -> Configuration {
+        use crate::app::desktop_remote_access::{Failure, ShareTarget};
+        let name = "Synthetic durable shell";
+        let mut profile = Profile::local(name, "sh", Vec::new(), None)
+            .unwrap()
+            .with_persistence(PersistenceProviderKind::FestermSessiond, "synthetic-build")
+            .unwrap();
+        let legacy = scene.starts_with("legacy-");
+        if legacy {
+            profile = profile
+                .with_local_tunnel_hosting(Some(
+                    festerm_config::LocalTunnelHosting::new(
+                        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                        true,
+                    )
+                    .unwrap(),
+                ))
+                .unwrap();
+        }
+        let mut draft = LocalProfileDraft::from_profile(profile.as_local().unwrap());
+        draft.hosting_initialized = true;
+        draft.expose = matches!(scene, "shared" | "saving" | "reauth" | "save-error") || legacy;
+        match scene {
+            "saving" => draft.pending_save = Some(egui::Id::new("gallery-hosting-save")),
+            "save-error" => draft.error = Some(
+                "Remote access could not be saved. The profile and sharing draft are retained."
+                    .into(),
+            ),
+            _ => {}
+        }
+        if legacy {
+            let view = LocalHostView {
+                enabled: true,
+                legacy: true,
+                message: match scene {
+                    "legacy-exposed" => "Exposed. Closing the tab or app does not disable this service.",
+                    "legacy-signin" => "Sign in with the recorded GitHub account before retrying.",
+                    "legacy-signin-working" => "Checking sign-in for the recorded GitHub account.",
+                    "legacy-missing" => "The recorded cloud tunnel is missing. Recreate requires separate approval and never starts another shell.",
+                    _ => unreachable!("unknown legacy hosting scene"),
+                }
+                .into(),
+                share: (scene == "legacy-exposed").then(|| "review-build.use".into()),
+                sign_in: scene == "legacy-signin",
+                login_busy: scene == "legacy-signin-working",
+                busy: scene == "legacy-signin-working",
+                recreate: scene == "legacy-missing",
+                ..Default::default()
+            };
+            set_local_host_views(context, std::collections::BTreeMap::from([(name.into(), view)]), Default::default());
+        }
+        let mut host = host;
+        if scene == "reauth" {
+            host.failure = Some(Failure::SignIn);
+        }
+        let targets = if scene == "running-review" {
+            let target = ShareTarget {
+                source: None,
+                tab,
+                profile: Some(name.into()),
+                lifecycle_generation: 7,
+                identity: festerm_sessiond::NativeSessionIdentity {
+                    name: "synthetic-build".into(),
+                    pid: 4200,
+                    created_at_unix_ms: 1_700_000_000_000,
+                    endpoint: "synthetic-connected-local-endpoint".into(),
+                },
+            };
+            host.share_review = Some(target.clone());
+            vec![target]
+        } else {
+            Vec::new()
+        };
+        set_local_remote_access_view(context, LocalRemoteAccessView { host, targets });
+        context.data_mut(|data| {
+            data.insert_temp(
+                profiles_state_id(tab),
+                ProfilesScreenState {
+                    mode: ProfilesScreenMode::EditLocal(draft),
+                    ..Default::default()
+                },
+            );
+        });
+        Configuration::new(vec![profile]).unwrap()
+    }
+
     pub(crate) fn gallery_install_remote_profile(
         context: &egui::Context,
         tab: TabId,

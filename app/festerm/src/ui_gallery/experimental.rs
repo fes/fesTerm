@@ -4,15 +4,39 @@
 use super::*;
 #[cfg(feature = "experimental-dev-tunnels")]
 fn capture_host_workspace(scene: &'static str, width: f32) -> image::RgbaImage {
+    finish_experimental(&mut host_workspace_scene(scene, width))
+}
+
+#[cfg(feature = "experimental-dev-tunnels")]
+fn host_workspace_scene(
+    scene: &'static str,
+    width: f32,
+) -> Harness<'static, crate::app::FesTermApp> {
     let app = crate::app::FesTermApp::gallery_host_browser(scene);
+    let mut focus_cancel = false;
     let mut harness = gallery_harness(
         egui::vec2(width, 1000.0),
-        |ui, app| {
+        move |ui, app| {
             crate::app::experimental_gallery::show_in_ui(app, ui, "host");
+            crate::app::FesTermApp::show_gallery_session_review(ui.ctx(), scene, &mut focus_cancel);
         },
         app,
     );
-    finish_experimental(&mut harness)
+    harness.run_steps(4);
+    if let Some(label) = match scene {
+        "workspace-attention" => Some("Details"),
+        "workspace-verify" => Some("Where to find these details"),
+        "workspace-approve" => Some("Approval details"),
+        _ => None,
+    } {
+        harness.get_by_label(label).click();
+        harness.run_steps(4);
+    }
+    if matches!(scene, "workspace-save-result" | "workspace-row-details") {
+        harness.query_all_by_label("Details").next().unwrap().click();
+        harness.run_steps(4);
+    }
+    harness
 }
 
 #[cfg(feature = "local-host-settings")]
@@ -43,10 +67,34 @@ fn app_surface(mut app: crate::app::FesTermApp, surface: &'static str) -> image:
 }
 
 #[cfg(feature = "local-host-settings")]
+pub(super) fn remote_repair_review(desired: bool) -> remote::View {
+    remote::View {
+        release: Some(festerm_host_setup::services::ReleaseMetadata {
+            recorded_version: "0.0.1".into(),
+            replacement: None,
+        }),
+        access_requested: Some(desired),
+        review: Some(remote::Operation::ApplyAccess(desired)),
+        repair_status: Some(remote::RepairStatus::ReviewRequired),
+        ..remote_view("provisioned")
+    }
+}
+
+#[cfg(feature = "local-host-settings")]
 fn remote_view(scene: &str) -> remote::View {
-    use remote::{BundleStatus, Failure, Operation, Scope};
-    let mut view = remote::View::default();
-    view.draft.friendly_name = "Synthetic review workstation".into();
+    use festerm_host_setup::controller::RunState;
+    use remote::{BundleStatus, Failure, MetadataRecoveryState, Operation, RepairStatus, Scope};
+    if scene == "repair-review-off" {
+        return remote_repair_review(false);
+    }
+    if scene == "repair-review-permissions" {
+        return remote::View {
+            draft: remote_view("permissions-files").draft,
+            release: None,
+            ..remote_repair_review(true)
+        };
+    }
+    let mut view = remote::gallery_view();
     view.draft.account = "42".into();
     if scene == "advanced-selected" {
         view.draft.manual_bundle = true;
@@ -55,12 +103,17 @@ fn remote_view(scene: &str) -> remote::View {
         view.draft.archive = "/review-fixtures/host-bundle/native-host.zip".into();
     }
     let phase = match scene {
-        "disabled" => Some("disabled"),
+        "disabled" | "review-update" | "error-update-blocked" | "error-update-incomplete"
+        | "repair-off" => Some("disabled"),
         "enable-requested" => Some("enable-requested"),
-        "provisioned" | "owner-context" | "review-owner" => Some("provisioned"),
+        "provisioned" | "owner-context" | "review-owner" | "review-start" | "review-observe"
+        | "review-inspect" | "review-disable" | "review-uninstall" | "permissions"
+        | "permissions-files" | "permissions-owner-only" | "repair-checking" | "repair-applying"
+        | "repair-restarting" | "repair-ready" | "enabled-starting" | "enabled-listening"
+        | "enabled-stopped" | "enabled-failed" | "share-eligible" => Some("provisioned"),
         "reconciling" => Some("reconciling"),
         "stop-requested" => Some("stop-requested"),
-        "cleanup-missing" | "cleanup-unverified" | "cleanup-guidance" => Some("cleanup-pending"),
+        "cleanup-missing" | "cleanup-unverified" | "cleanup-guidance" | "review-recover" => Some("cleanup-pending"),
         "removed" => Some("removed"),
         _ => None,
     };
@@ -71,18 +124,49 @@ fn remote_view(scene: &str) -> remote::View {
                 "installation": "11111111-1111-4111-8111-111111111111",
                 "origin": "desktop",
                 "settings": {
-                    "friendly_name": "Synthetic review workstation",
+                    "friendly_name": remote::GALLERY_HOST_NAME,
                     "allow_creation": false,
+                    "ordinary_access": "provider-owner",
                     "startup": "manual"
                 },
-                "epoch": 7, "phase": phase, "binding": null, "pending": null
+                "epoch": 7,
+                "phase": phase,
+                "binding": (phase != "enable-requested" && phase != "removed").then(|| serde_json::json!({
+                    "host_id": "22222222-2222-4222-8222-222222222222",
+                    "account": "github:42",
+                    "qualified_tunnel": "review-build.use",
+                    "cloud_incarnation": "synthetic-incarnation-7",
+                    "host_key_fingerprint": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                })),
+                "pending": null
             }))
             .expect("synthetic lifecycle snapshot"),
         ));
     }
-    if scene == "absent" {
+    if phase.is_none()
+        && !matches!(
+            scene,
+            "unobserved" | "error-refresh" | "error-private" | "error-observation"
+                | "error-native" | "metadata-review" | "metadata-recovered"
+        )
+    {
         view.scope = Scope::Absent;
     }
+    view.access_requested = match scene {
+        "unobserved" | "error-refresh" | "error-private" | "error-observation" => None,
+        "enable-requested" | "provisioned" | "owner-context" | "review-owner"
+        | "review-start" | "review-observe" | "review-inspect" | "review-disable"
+        | "review-uninstall"
+        | "permissions" | "permissions-files" | "permissions-owner-only" | "repair-checking"
+        | "repair-applying" | "repair-restarting" | "repair-ready" | "enabled-starting"
+        | "enabled-listening" | "enabled-stopped" | "enabled-failed" | "acquiring"
+        | "authenticated" | "qualifying" | "complete" | "device" | "device-copied"
+        | "device-failure" | "account-picker" | "share-eligible"
+        | "error-account" | "error-download" | "error-signature" | "error-unpublished"
+        | "error-vault" | "error-file-access" | "error-file-helper" | "error-mac-helper"
+        | "error-mac-identity" | "error-settings-pending" => Some(true),
+        _ => Some(false),
+    };
     view.review = match scene {
         "review-enable" => Some(Operation::Enable),
         "review-owner" => Some(Operation::ApproveOwner),
@@ -92,6 +176,8 @@ fn remote_view(scene: &str) -> remote::View {
         "review-recover" => Some(Operation::Reconcile),
         "review-disable" => Some(Operation::Disable),
         "review-uninstall" => Some(Operation::Uninstall),
+        "review-update" => Some(Operation::Update),
+        "metadata-review" => Some(Operation::RecoverProfileMetadata),
         _ => None,
     };
     view.failure = match scene {
@@ -113,6 +199,21 @@ fn remote_view(scene: &str) -> remote::View {
         "error-native" => Some(Failure::NoNativeObservation),
         "error-draft" => Some(Failure::InvalidDraft),
         "error-cloud" => Some(Failure::CloudUncertain),
+        "error-timeout" => Some(Failure::Timeout),
+        "error-native-timeout" => Some(Failure::NativeTimeout),
+        "error-native-unqualified" => Some(Failure::NativeObservationUnqualified),
+        "error-settings-pending" => Some(Failure::SettingsPending),
+        "error-file-access" => Some(Failure::FileAccessReview),
+        "error-file-helper" => Some(Failure::FileHelperUnsupported),
+        "error-mac-helper" => Some(Failure::MacHostHelperUnsupported),
+        "error-mac-identity" => Some(Failure::MacHostIdentityUnsupported),
+        "error-update-blocked" => Some(Failure::UpdateBlocked),
+        "error-update-incomplete" => Some(Failure::UpdateIncomplete),
+        "error-observation" => Some(Failure::Observation {
+            boundary: remote::ObservationBoundary::Scope,
+            kind: std::io::ErrorKind::PermissionDenied,
+        }),
+        "account-picker" => Some(Failure::SignIn),
         _ => None,
     };
     view.bundle_status = match scene {
@@ -124,20 +225,79 @@ fn remote_view(scene: &str) -> remote::View {
         "cancelling" => BundleStatus::Cancelled,
         _ => BundleStatus::Idle,
     };
-    view.busy = matches!(
-        scene,
-        "acquiring" | "authenticated" | "qualifying" | "device" | "cancelling"
-    );
+    view.repair_status = match scene {
+        "repair-checking" => Some(RepairStatus::Checking),
+        "repair-applying" => Some(RepairStatus::Applying),
+        "repair-restarting" => Some(RepairStatus::Restarting),
+        "repair-ready" => Some(RepairStatus::Ready),
+        "repair-off" => Some(RepairStatus::Off),
+        "repair-blocked" => Some(RepairStatus::Blocked),
+        "repair-cancelled" => Some(RepairStatus::Cancelled),
+        _ => None,
+    };
+    view.last_run = match scene {
+        "enabled-starting" | "repair-restarting" => Some(RunState::Starting),
+        "enabled-listening" | "repair-ready" => Some(RunState::Listening),
+        "enabled-stopped" => Some(RunState::Stopped),
+        "enabled-failed" => Some(RunState::Failed),
+        _ => None,
+    };
+    view.busy = matches!(scene,
+        "acquiring" | "authenticated" | "qualifying" | "device" | "device-copied"
+        | "device-failure" | "cancelling" | "repair-checking" | "repair-applying"
+        | "repair-restarting" | "stop-requested" | "reconciling");
     view.cancelling = scene == "cancelling";
-    if scene == "device" {
+    if matches!(scene, "device" | "device-copied" | "device-failure") {
         view.device_code = Some(remote::gallery_device_code());
+        if scene != "device" {
+            view.device_copied = Some(scene == "device-copied");
+            view.device_opened = Some(scene == "device-copied");
+        }
     }
-    if matches!(scene, "provisioned" | "owner-context" | "review-owner") {
+    if matches!(view.scope, Scope::Present(_)) || matches!(
+        scene, "account-picker" | "review-enable" | "acquiring" | "authenticated" | "qualifying" | "complete"
+    ) {
         view.accounts.push(remote::HostAccount {
             account_id: 42,
             login: "reviewer".into(),
         });
     }
+    if scene == "account-picker" {
+        view.draft.account.clear();
+        view.accounts.push(remote::HostAccount {
+            account_id: 43,
+            login: "release-engineer".into(),
+        });
+    }
+    if scene == "review-update" {
+        view.release = Some(festerm_host_setup::services::ReleaseMetadata {
+            recorded_version: "0.0.1".into(),
+            replacement: None,
+        });
+    }
+    if matches!(scene, "permissions-files" | "permissions-owner-only") {
+        let root = PathBuf::from(if cfg!(windows) { "C:/review-fixtures" } else { "/review-fixtures" });
+        let work = root.join("project");
+        view.draft.allow_creation = true;
+        view.draft.allow_session_termination = true;
+        view.draft.files = remote::FileAccessDraft {
+            enabled: true,
+            root: work.clone(),
+            locations: Some(vec![work.clone(), root.join("exports")]),
+            start_in: work.join("logs").to_string_lossy().into_owned(),
+            start_root: Some(0),
+            write: true,
+            delete: true,
+        };
+        if scene == "permissions-owner-only" {
+            view.draft.ordinary_access = festerm_host_setup::lifecycle::OrdinaryAccess::OwnerOnly;
+        }
+    }
+    view.metadata_recovery = match scene {
+        "metadata-review" => MetadataRecoveryState::Eligible(2),
+        "metadata-recovered" => MetadataRecoveryState::Recovered,
+        _ => MetadataRecoveryState::Hidden,
+    };
     if matches!(scene, "owner-context" | "review-owner") {
         view.owner_binding = Some(
             serde_json::json!({
@@ -203,44 +363,57 @@ fn remote_view(scene: &str) -> remote::View {
 
 #[cfg(feature = "local-host-settings")]
 fn capture_remote(scene: &'static str) -> image::RgbaImage {
+    finish_experimental(&mut remote_scene(scene))
+}
+
+#[cfg(feature = "local-host-settings")]
+fn remote_scene(scene: &str) -> Harness<'static, SettingsViewModel> {
     let mut view = remote_view(scene);
     let targets: Vec<_> = if scene == "share-eligible" {
         view.share_review.take().into_iter().collect()
     } else {
         Vec::new()
     };
-    let mut harness = gallery_harness(
-        egui::vec2(1100.0, 1100.0),
-        move |ui, ()| {
-            ui.heading("Remote access · this device");
-            let _ = remote::show(ui, &view, &targets);
-        },
-        (),
-    );
-    harness.run_steps(4);
-    let expand = match scene {
-        "owner-context" => Some("Public owner binding for independent client review"),
-        "review-owner" => Some("Approve this device?"),
-        "advanced" | "advanced-selected" => Some("Advanced · explicit signed local bundle"),
-        _ => None,
+    let details = matches!(scene,
+        "unobserved" | "absent" | "disabled" | "enable-requested" | "provisioned"
+        | "reconciling" | "stop-requested" | "removed" | "owner-context" | "advanced"
+        | "advanced-selected" | "acquiring" | "authenticated" | "qualifying" | "complete"
+        | "cancelling" | "metadata-recovered")
+        || scene.starts_with("error-");
+    let busy = view.busy;
+    if details {
+        view.busy = false;
+    }
+    let mut harness = remote_settings_harness(view, targets, egui::vec2(960.0, 1120.0));
+    let expand: &[&str] = match scene {
+        "owner-context" => &[
+            "Details", "Advanced · manually pair an owner device",
+            "Public owner binding for independent client review",
+        ],
+        "advanced" | "advanced-selected" => &["Details", "Advanced · explicit signed local bundle"],
+        "permissions" | "permissions-files" | "permissions-owner-only" => &["Remote permissions"],
+        "cleanup-missing" | "cleanup-unverified" | "cleanup-guidance" => &["Cloud cleanup / Recovery"],
+        "metadata-recovered" => &["Details", "Advanced · saved profile recovery"],
+        "share-eligible" => &["Choose a running session"],
+        "share-recovery" => &["Reviewed session / Recovery"],
+        "account-picker" => &[],
+        _ if details => &["Details"],
+        _ => &[],
     };
-    if let Some(label) = expand {
-        harness.get_by_label("Details").click();
-        harness.run_steps(4);
-        match scene {
-            "owner-context" => {
-                harness
-                    .get_by_label("Advanced · manually pair an owner device")
-                    .click();
-            }
-            "review-owner" => {}
-            _ => {}
-        }
-        harness.run_steps(4);
-        harness.get_by_label(label).click();
+    for label in expand {
+        harness.get_by_label(*label).click();
         harness.run_steps(4);
     }
-    finish_experimental(&mut harness)
+    if scene == "account-picker" {
+        harness
+            .query_all_by_role(accesskit::Role::ComboBox)
+            .find(|node| node.value().as_deref() == Some("Choose an account"))
+            .expect("Remote access account chooser")
+            .click();
+    }
+    harness.state_mut().local_remote_access.busy = busy;
+    harness.run_steps(4);
+    harness
 }
 
 fn capture_automation(scene: &'static str) -> image::RgbaImage {
@@ -444,9 +617,195 @@ fn capture_host_picker(scene: &'static str) -> image::RgbaImage {
     finish_experimental(&mut harness)
 }
 
+#[cfg(feature = "experimental-dev-tunnels")]
+fn host_recipe_scene(scene: &'static str) -> Harness<'static, ()> {
+    let mut harness = gallery_harness(
+        egui::vec2(900.0, 1000.0),
+        move |ui, ()| AppState::gallery_host_recipes(ui, scene),
+        (),
+    );
+    harness.run_steps(4);
+    if scene.starts_with("edit-") {
+        harness.get_by_label("Advanced").click();
+        harness.run_steps(4);
+        if scene == "edit-behavior-picker" {
+            harness
+                .query_all_by_role(accesskit::Role::ComboBox)
+                .find(|node| node.value().as_deref() == Some("Resume logical session or create if absent"))
+                .expect("recipe behavior chooser")
+                .click();
+            harness.run_steps(4);
+        }
+    }
+    harness
+}
+
+#[cfg(feature = "local-host-settings")]
+fn hosting_profile_scene(scene: &'static str) -> Harness<'static, ()> {
+    let tab = AppState::for_test().active();
+    let mut configuration = None;
+    let mut harness = gallery_harness(
+        egui::vec2(900.0, 1000.0),
+        move |ui, ()| {
+            let configuration = configuration.get_or_insert_with(|| {
+                let view = remote_view(if scene == "off" { "absent" } else { "provisioned" });
+                AppState::gallery_install_hosting_profile(ui.ctx(), tab, view, scene)
+            });
+            AppState::gallery_show_remote_profile(ui, tab, configuration);
+        },
+        (),
+    );
+    harness.run_steps(4);
+    let labels: &[&str] = if scene.starts_with("legacy-") {
+        &["Legacy per-profile tunnel", "Legacy per-profile tunnel status and cleanup"]
+    } else if scene == "running-review" {
+        &["Advanced · running session access"]
+    } else {
+        &[]
+    };
+    for label in labels {
+        harness.get_by_label(*label).click();
+        harness.run_steps(4);
+    }
+    harness
+}
+
+#[cfg(feature = "local-host-settings")]
+#[test]
+fn desktop_tunnel_gallery_remote_access_exposes_distinguishing_production_details() {
+    for (scene, anchor) in [
+        ("unobserved", "Not observed. No readiness assertion."),
+        ("absent", "Last observation: no desktop installation."),
+        ("disabled", "Last recorded Disabled. Persistent shells are not stop targets."),
+        ("removed", "Recorded Removed; not a fresh provider observation."),
+        ("provisioned", "Remote access is enabled. No current host report is available."),
+        ("enabled-listening", "Remote access is enabled. Last reported: listening."),
+        ("repair-checking", "Checking the existing host and its protected settings…"),
+        ("repair-applying", "Applying the reviewed repairs and checking the host…"),
+        ("repair-restarting", "Restarting the approved host and checking its reported state…"),
+        ("repair-ready", "Checks complete. Last reported: listening; endpoint reachability is not verified."),
+        ("repair-off", "Checks complete. Access is off; no installation or permissions were changed."),
+        ("repair-blocked", "Repair could not continue safely. The reported problem still needs attention."),
+        ("repair-cancelled", "Repair cancelled. No further repair steps will run."),
+        ("repair-review-off", "Turn access off and update existing signed components if needed. Access stays off; host identity and existing shells are preserved. Edited permissions are not applied."),
+        ("review-owner", "Approve this device?"),
+        ("review-update", "Update host components?"),
+        ("permissions", "Off by default. Each termination requires confirmation. Closing a tab only disconnects it."),
+        ("permissions-files", "Allowed locations"),
+        ("permissions-owner-only", "Folder access requires account-based connections. Turn folder access off or enable account-based connections explicitly."),
+        ("repair-review-permissions", "Requested changes: shell creation, session termination, file access"),
+        ("account-picker", "@release-engineer"),
+        ("device-copied", "Code copied. Paste it into GitHub."),
+        ("device-failure", "Could not open browser. Try again."),
+        ("metadata-review", "Keep 2 saved profile records."),
+        ("metadata-recovered", "Profile records recovered. Remote access is off."),
+        ("acquiring", "Acquiring / verifying exact current host bundle on the bounded worker…"),
+        ("authenticated", "Owned bundle bytes authenticated; rechecking current consent."),
+        ("qualifying", "Qualifying the native publisher and protected installation."),
+        ("complete", "Authenticated bundle setup returned. This is NOT endpoint readiness."),
+        ("cleanup-missing", "The cleanup receipt is missing, foreign, unreadable or uncertain. There is no verified removal target. Do not remove anything from journal metadata; retry authenticated cleanup or review the protected evidence locally."),
+        ("cleanup-unverified", "Stored receipt ONLY — unverified. Do NOT remove a resource from this context. Retry authenticated Uninstall / cleanup to obtain current owner-bound guidance."),
+        ("cleanup-guidance", "Last authenticated receipt-bound guidance, NOT continuous verification. Independently verify the CURRENT account, cluster, tunnel ID, ownership label and incarnation below before deciding to remove it in the provider's own UI. Stop on any mismatch or ambiguity."),
+        ("share-recovery", "Resume original protected status · no switch"),
+        ("share-eligible", "Synthetic persistent build shell"),
+    ] {
+        let harness = remote_scene(scene);
+        assert_eq!(harness.query_all_by_label(anchor).count(), 1, "{scene}: {anchor}");
+    }
+    for scene in ["error-refresh", "error-changed"] {
+        let harness = remote_scene(scene);
+        for (other, anchor) in [
+            ("error-refresh", "Refresh this installation before reviewing an action."),
+            ("error-changed", "Installation or consent changed. Refresh and review again."),
+        ] {
+            assert_eq!(harness.query_all_by_label(anchor).count(), usize::from(scene == other), "{scene}");
+        }
+    }
+}
+
+#[cfg(feature = "experimental-dev-tunnels")]
+#[test]
+fn desktop_tunnel_gallery_selected_host_reviews_are_distinct() {
+    for (scene, anchor) in [
+        ("workspace-save-profile", "Adds a shortcut for this exact session in this device’s Profiles."),
+        ("workspace-save-failed", "Profile could not be saved. Try again."),
+        ("workspace-save-result", "Profile saved."),
+        ("workspace-row-details", "Terminate…"),
+        ("workspace-shared-profiles", "Synthetic project shell"),
+        ("workspace-takeover", "Disconnect the other client and continue this exact running shell here. The shell and its programs keep running."),
+        ("workspace-terminate", "This ends the shell and stops programs running in it."),
+        ("workspace-connecting", "Connecting…"),
+        ("workspace-attention", "The connection needs attention."),
+        ("workspace-verify", "Verify this host"),
+        ("workspace-approve", "Approve this client on the host"),
+        ("workspace-empty", "No running sessions shared by this host."),
+        ("workspace-unknown", "Some session states are unknown. Refresh sessions before starting another shell."),
+    ] {
+        let harness = host_workspace_scene(scene, 1120.0);
+        assert_eq!(harness.query_all_by_label(anchor).count(), 1, "{scene}: {anchor}");
+        if matches!(scene, "workspace-takeover" | "workspace-terminate") {
+            assert!(harness.get_by_label("Cancel").is_focused(), "{scene}");
+        }
+        if scene == "workspace-save-result" {
+            harness.get_by_label("Saved locally · Build shortcut");
+        }
+    }
+}
+
+#[cfg(feature = "experimental-dev-tunnels")]
+#[test]
+fn desktop_tunnel_gallery_recipes_reveal_the_real_variant() {
+    for (scene, anchor) in [
+        ("edit-resume", "Resume logical session or create if absent"),
+        ("edit-resume-only", "Resume logical session without creating"),
+        ("edit-always-create", "Always create a new shell"),
+        ("edit-choose", "Choose a session on this host"),
+        ("edit-attach-only", "Exact generation (positive decimal)"),
+        ("edit-behavior-picker", "Attach only to exact running generation"),
+        ("import-temporary", "Lifetime: temporary; intentional disconnect ends shell, loss has 60-second grace"),
+    ] {
+        let harness = host_recipe_scene(scene);
+        let matches = harness.query_all_by_label(anchor).count()
+            + harness.query_all_by_role(accesskit::Role::ComboBox)
+                .filter(|node| node.value().as_deref() == Some(anchor)).count();
+        assert_eq!(matches, 1, "{scene}: {anchor}");
+    }
+    assert!(host_recipe_scene("edit")
+        .query_by_label("Resume logical session or create if absent")
+        .is_none());
+}
+
+#[cfg(feature = "local-host-settings")]
+#[test]
+fn desktop_tunnel_gallery_hosting_profiles_show_recovery_without_grants() {
+    use accesskit::Toggled;
+    for (scene, anchor) in [
+        ("off", "Enable remote access in Settings to share this session."),
+        ("reauth", "GitHub sign-in required. Sign in again in Settings."),
+        ("save-error", "Remote access could not be saved. The profile and sharing draft are retained."),
+        ("running-review", "This running shell does not support HOST sharing."),
+        ("legacy-exposed", "Copy legacy connection details"),
+        ("legacy-signin", "Sign in in browser"),
+        ("legacy-signin-working", "Cancel sign-in"),
+        ("legacy-missing", "Recreate missing tunnel"),
+    ] {
+        let harness = hosting_profile_scene(scene);
+        assert_eq!(harness.query_all_by_label(anchor).count(), 1, "{scene}: {anchor}");
+    }
+    for (scene, checked, pending) in [
+        ("private", Toggled::False, false),
+        ("shared", Toggled::True, false),
+        ("saving", Toggled::True, true),
+    ] {
+        let harness = hosting_profile_scene(scene);
+        assert_eq!(harness.get_by_label("Allow remote access to this session").accesskit_node().toggled(), Some(checked));
+        assert_eq!(harness.get_by_label("Save").accesskit_node().is_disabled(), pending);
+    }
+}
+
 pub(super) fn scenarios() -> Vec<Scenario> {
     macro_rules! scene {
-        ($id:literal, $title:literal, $capture:expr) => {
+        ($id:expr, $title:literal, $capture:expr) => {
             Scenario {
                 id: $id, section: "experimental-surfaces", title: $title,
                 caption: "Production UI with synthetic, inert fixture state. No network, native vault, service, tunnel, remote execution or recording is started. See the route catalog for reachability and native-only limitations.",
@@ -472,7 +831,63 @@ pub(super) fn scenarios() -> Vec<Scenario> {
     }
     let mut catalog = Vec::new();
     #[cfg(feature = "local-host-settings")]
+    {
+        macro_rules! hosting_profile {
+            ($state:literal, $title:literal) => {
+                scene!(concat!("hosting-profile-", $state), $title, || {
+                    finish_experimental(&mut hosting_profile_scene($state))
+                })
+            };
+        }
+        catalog.extend([
+            hosting_profile!("off", "Local Profile · computer-level remote access off"),
+            hosting_profile!("private", "Local Profile · durable shell is private"),
+            hosting_profile!("shared", "Local Profile · sharing opted in"),
+            hosting_profile!("reauth", "Local Profile · sign in again in Settings"),
+            hosting_profile!("saving", "Local Profile · sharing change awaiting save result"),
+            hosting_profile!("save-error", "Local Profile · save refused, sharing draft retained"),
+            hosting_profile!("running-review", "Local Profile · review exact running shell without sharing capability"),
+            hosting_profile!("legacy-exposed", "Local Profile · legacy connection details"),
+            hosting_profile!("legacy-signin", "Local Profile · legacy sign-in required"),
+            hosting_profile!("legacy-signin-working", "Local Profile · legacy sign-in in progress"),
+            hosting_profile!("legacy-missing", "Local Profile · legacy tunnel missing"),
+        ]);
+    }
+    #[cfg(feature = "local-host-settings")]
     catalog.extend([
+        remote!("remote-review-update", "Remote access · update while disabled", "review-update"),
+        remote!("remote-repair-checking", "Remote access · checking repair prerequisites", "repair-checking"),
+        remote!("remote-repair-applying", "Remote access · applying reviewed repair", "repair-applying"),
+        remote!("remote-repair-restarting", "Remote access · checking restarted host", "repair-restarting"),
+        remote!("remote-repair-ready", "Remote access · checks complete, last reported listening", "repair-ready"),
+        remote!("remote-repair-off", "Remote access · checks complete, access off", "repair-off"),
+        remote!("remote-repair-review-off", "Remote access · repair review with access kept off", "repair-review-off"),
+        remote!("remote-repair-review-permissions", "Remote access · repair with reviewed permission changes", "repair-review-permissions"),
+        remote!("remote-repair-blocked", "Remote access · repair blocked", "repair-blocked"),
+        remote!("remote-repair-cancelled", "Remote access · repair cancelled", "repair-cancelled"),
+        remote!("remote-enabled-starting", "Remote access enabled · last reported starting", "enabled-starting"),
+        remote!("remote-enabled-listening", "Remote access enabled · last reported listening", "enabled-listening"),
+        remote!("remote-enabled-stopped", "Remote access enabled · last reported stopped", "enabled-stopped"),
+        remote!("remote-enabled-failed", "Remote access enabled · last reported failed", "enabled-failed"),
+        remote!("remote-permissions", "Remote permissions · default account access", "permissions"),
+        remote!("remote-permissions-files", "Remote permissions · file locations and start folder", "permissions-files"),
+        remote!("remote-permissions-owner-only", "Remote permissions · file access requires account access", "permissions-owner-only"),
+        remote!("remote-account-picker", "Remote access · choose a GitHub account", "account-picker"),
+        remote!("remote-device-copied", "Remote access · device code copied", "device-copied"),
+        remote!("remote-device-delivery-failed", "Remote access · device copy and browser recovery", "device-failure"),
+        remote!("remote-metadata-review", "Remote access · saved-profile recovery review", "metadata-review"),
+        remote!("remote-metadata-recovered", "Remote access · saved profiles recovered, access off", "metadata-recovered"),
+        remote!("remote-error-timeout", "Remote access · operation outcome uncertain", "error-timeout"),
+        remote!("remote-error-native-timeout", "Remote access · native deadline exceeded", "error-native-timeout"),
+        remote!("remote-error-native-unqualified", "Remote access · unconfirmed native status", "error-native-unqualified"),
+        remote!("remote-error-settings-pending", "Remote access · saved settings not applied", "error-settings-pending"),
+        remote!("remote-error-file-access", "Remote access · review file access while off", "error-file-access"),
+        remote!("remote-error-file-helper", "Remote access · file helper unsupported", "error-file-helper"),
+        remote!("remote-error-mac-helper", "Remote access · macOS startup helper unsupported", "error-mac-helper"),
+        remote!("remote-error-mac-identity", "Remote access · mismatching macOS signing identity", "error-mac-identity"),
+        remote!("remote-error-update-blocked", "Remote access · update blocked", "error-update-blocked"),
+        remote!("remote-error-update-incomplete", "Remote access · retain interrupted update", "error-update-incomplete"),
+        remote!("remote-error-observation", "Remote access · protected status observation failed", "error-observation"),
         remote!(
             "remote-unobserved",
             "Remote access · not observed",
@@ -1168,9 +1583,12 @@ pub(super) fn scenarios() -> Vec<Scenario> {
         }
         macro_rules! recipe {
             ($id:literal, $title:literal, $state:literal) => {
-                scene!($id, $title, || render(|ui| AppState::gallery_host_recipes(
-                    ui, $state
-                )))
+                scene!($id, $title, || finish_experimental(&mut host_recipe_scene($state)))
+            };
+        }
+        macro_rules! workspace {
+            ($id:literal, $title:literal) => {
+                scene!(concat!("host-", $id), $title, || capture_host_workspace($id, 1120.0))
             };
         }
         macro_rules! account {
@@ -1223,6 +1641,19 @@ pub(super) fn scenarios() -> Vec<Scenario> {
             ),
         ]);
         catalog.extend([
+            workspace!("workspace-save-profile", "Find & Connect · save an exact session shortcut"),
+            workspace!("workspace-save-failed", "Find & Connect · profile save failed, draft retained"),
+            workspace!("workspace-save-result", "Find & Connect · local profile saved"),
+            workspace!("workspace-row-details", "Find & Connect · exact running-session details"),
+            workspace!("workspace-shared-profiles", "Find & Connect · unstarted shared shells alongside running sessions"),
+            workspace!("workspace-takeover", "Find & Connect · review takeover of attached shell"),
+            workspace!("workspace-terminate", "Find & Connect · review termination of a running shell"),
+            workspace!("workspace-connecting", "Find & Connect · connecting to the selected host"),
+            workspace!("workspace-attention", "Find & Connect · host connection needs attention"),
+            workspace!("workspace-verify", "Find & Connect · independently verify the host"),
+            workspace!("workspace-approve", "Find & Connect · approve the client on the host"),
+            workspace!("workspace-empty", "Find & Connect · host has no shared running sessions"),
+            workspace!("workspace-unknown", "Find & Connect · unknown session state"),
             scene!(
                 "host-workspace-sessions",
                 "Find & Connect · host session table",
@@ -1321,6 +1752,20 @@ pub(super) fn scenarios() -> Vec<Scenario> {
                 "device"
             ),
             browser!(
+                "dev-tunnels-signin-copied",
+                "Dev Tunnels · device code copied and browser opened",
+                "tunnels",
+                gallery_tunnel_browser,
+                "device-copied"
+            ),
+            browser!(
+                "dev-tunnels-signin-failed",
+                "Dev Tunnels · retry code copy and browser launch",
+                "tunnels",
+                gallery_tunnel_browser,
+                "device-failed"
+            ),
+            browser!(
                 "dev-tunnels-list",
                 "Dev Tunnels · account browser",
                 "tunnels",
@@ -1368,6 +1813,20 @@ pub(super) fn scenarios() -> Vec<Scenario> {
                 "connect",
                 gallery_tunnel_connect,
                 "device"
+            ),
+            browser!(
+                "dev-tunnel-device-copied",
+                "Dev Tunnel connection · device code copied and browser opened",
+                "connect",
+                gallery_tunnel_connect,
+                "device-copied"
+            ),
+            browser!(
+                "dev-tunnel-device-failed",
+                "Dev Tunnel connection · retry code copy and browser launch",
+                "connect",
+                gallery_tunnel_connect,
+                "device-failed"
             ),
             browser!(
                 "dev-tunnel-trust",
@@ -1527,9 +1986,9 @@ pub(super) fn scenarios() -> Vec<Scenario> {
                 "import-reviewed"
             ),
             recipe!(
-                "host-recipes-edit-temporary",
-                "HOST recipes · bounded temporary lifetime",
-                "edit-temporary"
+                "host-recipes-import-temporary",
+                "HOST recipes · review imported temporary lifetime",
+                "import-temporary"
             ),
             recipe!(
                 "host-recipes-edit-attach-only",
@@ -1543,8 +2002,23 @@ pub(super) fn scenarios() -> Vec<Scenario> {
             ),
             recipe!(
                 "host-recipes-edit-resume",
-                "HOST recipes · resume-or-create (persistent default; same editor)",
+                "HOST recipes · Advanced resume-or-create behavior",
                 "edit-resume"
+            ),
+            recipe!(
+                "host-recipes-edit-resume-only",
+                "HOST recipes · resume without creating",
+                "edit-resume-only"
+            ),
+            recipe!(
+                "host-recipes-edit-choose",
+                "HOST recipes · choose a session on the host",
+                "edit-choose"
+            ),
+            recipe!(
+                "host-recipes-edit-behavior-picker",
+                "HOST recipes · available connection behaviors",
+                "edit-behavior-picker"
             ),
         ]);
     }

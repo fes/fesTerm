@@ -312,36 +312,6 @@ pub(crate) fn install_profile_request_for_test(
 }
 
 #[cfg(test)]
-pub(crate) fn install_gallery_state(context: &egui::Context, tab: TabId, unavailable: bool) {
-    let account = "github-fixture".to_owned();
-    context.data_mut(|data| {
-        data.insert_temp(
-            state_id(tab),
-            State {
-                accounts: vec![AccountResults {
-                    account: account.clone(),
-                    verified_account: None,
-                    automatic_discovery_started: true,
-                    request: None,
-                    hosts: Some(vec![HostChoice {
-                        account,
-                        name: "Build workstation".into(),
-                        locator: "fixture.use".into(),
-                        reference: None,
-                    }]),
-                    reauthentication: None,
-                    error: unavailable.then(|| "Host unavailable. Try again.".to_owned()),
-                    queued: false,
-                }],
-                ..Default::default()
-            },
-        )
-    });
-}
-
-/// Synthetic two-account picker results for the screenshot gallery; no
-/// discovery request is issued and spinners never resolve.
-#[cfg(test)]
 pub(crate) fn install_profile_picker_gallery(context: &egui::Context, tab: TabId, scene: &str) {
     let row = |account: &str, hosts: &[(&str, &str)], refreshing: bool, error: Option<&str>| {
         AccountResults {

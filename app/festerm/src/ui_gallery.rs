@@ -92,7 +92,7 @@ fn scenarios() -> Vec<Scenario> {
             section: "dev-tunnels",
             title: "Find & Connect account-scoped directory",
             caption: "First-entry split workspace with synthetic account and last-listed hosts; no real service or online-availability claim.",
-            capture: || capture_host_workspace(false, false),
+            capture: || capture_host_directory("populated", 1060.0),
         },
         #[cfg(feature = "experimental-dev-tunnels")]
         Scenario {
@@ -100,7 +100,7 @@ fn scenarios() -> Vec<Scenario> {
             section: "dev-tunnels",
             title: "Narrow host discovery",
             caption: "The same production host choices at 360 logical points, with synthetic account identity only.",
-            capture: || capture_host_workspace(true, false),
+            capture: || capture_host_directory("populated", 360.0),
         },
         #[cfg(feature = "experimental-dev-tunnels")]
         Scenario {
@@ -108,14 +108,70 @@ fn scenarios() -> Vec<Scenario> {
             section: "dev-tunnels",
             title: "Host discovery with retained results",
             caption: "A synthetic explicit-discovery failure retains useful previous metadata; no native or real-service acceptance.",
-            capture: || capture_host_workspace(false, true),
+            capture: || capture_host_directory("error", 1060.0),
+        },
+        #[cfg(feature = "experimental-dev-tunnels")]
+        Scenario {
+            id: "dev-tunnel-hosts-signed-out",
+            section: "dev-tunnels",
+            title: "Find & Connect before sign-in",
+            caption: "The launcher offers Settings instead of attempting discovery without a GitHub account.",
+            capture: || capture_host_directory("signed-out", 1060.0),
+        },
+        #[cfg(feature = "experimental-dev-tunnels")]
+        Scenario {
+            id: "dev-tunnel-hosts-loading",
+            section: "dev-tunnels",
+            title: "Find & Connect loading the account directory",
+            caption: "First-entry discovery is pending; the request is observed but never dispatched.",
+            capture: || capture_host_directory("loading", 1060.0),
+        },
+        #[cfg(feature = "experimental-dev-tunnels")]
+        Scenario {
+            id: "dev-tunnel-hosts-empty",
+            section: "dev-tunnels",
+            title: "Find & Connect with no shared hosts",
+            caption: "A successful empty result offers guidance to enable access on the host and refresh.",
+            capture: || capture_host_directory("empty", 1060.0),
+        },
+        #[cfg(feature = "experimental-dev-tunnels")]
+        Scenario {
+            id: "dev-tunnel-hosts-reauth",
+            section: "dev-tunnels",
+            title: "Find & Connect with expired sign-in",
+            caption: "The account-scoped discovery failure offers explicit sign-in again; no browser opens.",
+            capture: || capture_host_directory("reauth", 1060.0),
+        },
+        #[cfg(feature = "experimental-dev-tunnels")]
+        Scenario {
+            id: "dev-tunnel-hosts-accounts",
+            section: "dev-tunnels",
+            title: "Find & Connect account chooser",
+            caption: "The open production chooser shows two synthetic accounts without selecting a different account.",
+            capture: || capture_host_directory("accounts", 1060.0),
+        },
+        #[cfg(feature = "experimental-dev-tunnels")]
+        Scenario {
+            id: "dev-tunnel-hosts-legacy",
+            section: "dev-tunnels",
+            title: "Find & Connect with the legacy single-session form",
+            caption: "The Advanced disclosure opens the existing single-session form instead of the selected-host workflow.",
+            capture: || capture_host_directory("legacy", 1060.0),
+        },
+        #[cfg(feature = "experimental-dev-tunnels")]
+        Scenario {
+            id: "dev-tunnel-hosts-legacy-save",
+            section: "dev-tunnels",
+            title: "Legacy single-session tunnel with a staged profile",
+            caption: "An inert synthetic locator with takeover declined and a named local shortcut staged; Connect is never pressed.",
+            capture: || capture_host_directory("legacy-save", 1060.0),
         },
         #[cfg(feature = "experimental-dev-tunnels")]
         Scenario {
             id: "dev-tunnel-profile",
             section: "dev-tunnels",
             title: "Offline host profile editor",
-            caption: "Production editor with synthetic saved public host hints; no discovery or authentication.",
+            caption: "Production editor with a synthetic saved host and session; no discovery or authentication.",
             capture: || capture_host_profile(false),
         },
         #[cfg(feature = "experimental-dev-tunnels")]
@@ -148,11 +204,7 @@ fn scenarios() -> Vec<Scenario> {
             section: "dev-tunnels",
             title: "Narrow completed off diagnosis",
             caption: "An absent host remains off; diagnosis never grants setup authority.",
-            capture: || capture_host_settings_view(crate::app::desktop_remote_access::View {
-                scope: crate::app::desktop_remote_access::Scope::Absent,
-                repair_status: Some(crate::app::desktop_remote_access::RepairStatus::Off),
-                ..Default::default()
-            }, egui::vec2(360.0, 516.0)),
+            capture: || capture_host_settings_view(gallery_host_settings_off_diagnosed(), egui::vec2(360.0, 516.0)),
         },
         #[cfg(feature = "local-host-settings")]
         Scenario {
@@ -160,7 +212,7 @@ fn scenarios() -> Vec<Scenario> {
             section: "dev-tunnels",
             title: "Reviewed host repair",
             caption: "Production Cancel-default consent for maintenance and permissions, outside collapsed Details.",
-            capture: || capture_host_settings_view(crate::app::desktop_remote_access::gallery_repair_view(), egui::vec2(752.0, 516.0)),
+            capture: || capture_host_settings_view(experimental::remote_repair_review(true), egui::vec2(752.0, 586.0)),
         },
         #[cfg(feature = "local-host-settings")]
         Scenario {
@@ -168,7 +220,7 @@ fn scenarios() -> Vec<Scenario> {
             section: "dev-tunnels",
             title: "Narrow reviewed host repair",
             caption: "Production repair confirmation at 360 logical points; native focus/assistive-technology qualification remains separate.",
-            capture: || capture_host_settings_view(crate::app::desktop_remote_access::gallery_repair_view(), egui::vec2(360.0, 516.0)),
+            capture: || capture_host_settings_view(experimental::remote_repair_review(true), egui::vec2(360.0, 586.0)),
         },
         Scenario {
             id:"desktop-panes-four",
@@ -728,99 +780,190 @@ fn scenarios() -> Vec<Scenario> {
 }
 
 #[cfg(feature = "experimental-dev-tunnels")]
-fn capture_host_workspace(narrow: bool, unavailable: bool) -> image::RgbaImage {
-    let account = festerm_config::DevTunnelAccount::new(
-        "github-fixture",
-        festerm_config::AccountProvider::Github,
-        424242,
-        "developer",
-        festerm_secret_store::SecretReference::generate(),
-    )
-    .expect("synthetic account");
-    let (configuration, _) = Configuration::empty()
-        .with_account(account)
-        .expect("fixture account");
+fn host_directory(scene: &str, width: f32) -> Harness<'static, Option<AppCommand>> {
+    use festerm_tunnel_client::service::TunnelSummary;
+    let account = |key, id, login| {
+        festerm_config::DevTunnelAccount::new(
+            key,
+            festerm_config::AccountProvider::Github,
+            id,
+            login,
+            festerm_secret_store::SecretReference::generate(),
+        )
+        .expect("synthetic account")
+    };
+    let mut configuration = Configuration::empty();
+    if scene != "signed-out" && !scene.starts_with("legacy") {
+        configuration = configuration
+            .with_account(account("github-fixture", 424242, "developer"))
+            .unwrap()
+            .0;
+    }
+    if scene == "accounts" {
+        configuration = configuration
+            .with_account(account("github-second", 424243, "release-engineer"))
+            .unwrap()
+            .0;
+    }
+    let first_account = configuration.accounts().first().cloned();
     let tab = AppState::for_test().active();
     let mut harness = gallery_harness(
-        egui::vec2(if narrow { 360.0 } else { 752.0 }, 516.0),
-        move |ui, initialized: &mut bool| {
-            if !*initialized {
-                screens::host_workspace::install_gallery_state(ui.ctx(), tab, unavailable);
-                *initialized = true;
+        egui::vec2(width, if scene.starts_with("legacy") { 850.0 } else { 586.0 }),
+        move |ui, recorded| {
+            if let Some(command) = screens::show_launcher(
+                ui, tab, &configuration, true, None, false, &[], &[], &[], &[],
+            ) {
+                *recorded = Some(command);
             }
-            ui.heading("Find & Connect");
-            let _ = screens::host_workspace::show(ui, tab, &configuration);
         },
-        false,
+        None,
     );
-    harness.run();
-    harness.render().expect("render synthetic host workspace")
+    harness.run_steps(4);
+    harness
+        .get_by_label("Dev Tunnel — Connect to a remote host")
+        .click();
+    harness.run_steps(4);
+    fn take_discovery(harness: &mut Harness<'_, Option<AppCommand>>) -> (egui::Id, String) {
+        match harness.state_mut().take() {
+            Some(AppCommand::FindDevTunnelHosts { request, account, .. }) => (request, account),
+            other => panic!("expected a directory request only, got {other:?}"),
+        }
+    }
+    if let Some(first_account) = first_account {
+        let (request, account) = take_discovery(&mut harness);
+        if scene != "loading" {
+            let hosts = if scene == "empty" {
+                Vec::new()
+            } else {
+                [
+                    ("review-build.use", "Build workstation"),
+                    ("review-lab.use", "Lab workstation"),
+                ]
+                .map(|(locator, label)| TunnelSummary {
+                    locator: locator.into(),
+                    name: Some(label.into()),
+                    description: None,
+                    active: false,
+                })
+                .into()
+            };
+            screens::host_workspace::report_discovery(
+                &harness.ctx, tab, request, &account, Ok(hosts),
+            );
+            harness.run_steps(4);
+        }
+        if matches!(scene, "error" | "reauth") {
+            harness.get_by_label("Refresh hosts").click();
+            harness.run_steps(4);
+            let (request, _) = take_discovery(&mut harness);
+            let error = if scene == "reauth" {
+                festerm_tunnel_client::Error::Expired.into()
+            } else {
+                "Host discovery timed out. Try again.".into()
+            };
+            screens::host_workspace::report_typed_discovery(
+                &harness.ctx, tab, request, &first_account, Err(error),
+            );
+        }
+        if scene == "accounts" {
+            harness
+                .query_all_by_role(accesskit::Role::ComboBox)
+                .find(|node| node.value().as_deref() == Some("@developer"))
+                .expect("directory account chooser")
+                .click();
+        }
+    } else if scene.starts_with("legacy") {
+        harness.get_by_label("Legacy single-session tunnel").click();
+        harness.run_steps(4);
+        if scene == "legacy-save" {
+            harness.get_by_label("Tunnel name or id").type_text("review-build.use");
+            harness.get_by_label("Allow takeover of an attached session").click();
+            harness.get_by_label("Save as profile").click();
+            harness.run_steps(4);
+            harness.get_by_label("Profile name").type_text("Build shortcut");
+        }
+    }
+    harness.remove_cursor();
+    harness.run_steps(4);
+    assert!(harness.state().is_none(), "capture never submits an action");
+    harness
+}
+
+#[cfg(feature = "experimental-dev-tunnels")]
+fn capture_host_directory(scene: &str, width: f32) -> image::RgbaImage {
+    host_directory(scene, width)
+        .render()
+        .expect("render synthetic host directory")
+}
+
+#[cfg(feature = "experimental-dev-tunnels")]
+#[test]
+fn desktop_tunnel_gallery_directory_has_distinct_production_anchors() {
+    for (scene, anchor) in [
+        ("signed-out", "Sign in to GitHub to find your hosts."),
+        ("loading", "Finding hosts…"),
+        ("empty", "No hosts found for this account."),
+        ("populated", "Select a host to see its sessions."),
+        ("error", "Host discovery timed out. Try again."),
+        ("reauth", "Sign in again"),
+        ("accounts", "@release-engineer"),
+        ("legacy", "Tunnel name or id"),
+        ("legacy-save", "Profile name"),
+    ] {
+        let harness = host_directory(scene, 1060.0);
+        harness.get_by_label("Find & Connect");
+        assert_eq!(harness.query_all_by_label(anchor).count(), 1, "{scene}: {anchor}");
+        if matches!(scene, "populated" | "error" | "reauth") {
+            harness.get_by_label("Build workstation");
+        }
+        assert!(harness.query_by_label("Create & Connect").is_none(), "{scene}");
+    }
+    let narrow = host_directory("populated", 360.0);
+    assert!(
+        narrow.get_by_label("GitHub account").rect().bottom()
+            < narrow.get_by_label("Choose a host").rect().top()
+    );
 }
 
 #[cfg(feature = "experimental-dev-tunnels")]
 fn capture_host_profile(narrow: bool) -> image::RgbaImage {
-    use festerm_config::host_recipes::{
-        AccountReference, HostHint, HostReference, MetadataCommand, PublicRecipe, Recipe,
-    };
-    let mut recipe = PublicRecipe::persistent(
-        "Build shortcut",
-        HostReference {
-            id: "11111111-1111-4111-8111-111111111111".parse().unwrap(),
-            account: AccountReference::Github { account_id: 424242 },
-        },
-        Recipe {
-            shell: None,
-            args: Vec::new(),
-            cwd: None,
-        },
-    )
-    .unwrap();
-    recipe.host_hint = Some(HostHint {
-        locator: "fixture.use".into(),
-        name: "Build workstation".into(),
-    });
-    recipe.session_name = Some("build".into());
-    let (configuration, _) = Configuration::empty()
-        .with_host_recipe_command(MetadataCommand::Save(recipe))
-        .unwrap();
     let tab = AppState::for_test().active();
     let mut harness = gallery_harness(
         egui::vec2(if narrow { 360.0 } else { 752.0 }, 516.0),
-        move |ui, initialized: &mut bool| {
-            let pending = (!*initialized).then_some(NewProfileKind::DevTunnel);
-            *initialized = true;
-            let _ = screens::show_profiles(
-                ui,
-                tab,
-                &configuration,
-                None,
-                pending,
-                festerm_config::PersistenceProviderKind::FestermSessiond,
-            );
+        move |ui, configuration: &mut Option<_>| {
+            let configuration = configuration.get_or_insert_with(|| {
+                AppState::gallery_host_picker(ui.ctx(), tab, "session-locked")
+            });
+            AppState::gallery_show_remote_profile(ui, tab, configuration);
         },
-        false,
+        None,
     );
     harness.run();
     harness.render().expect("render synthetic host profile")
 }
 
 #[cfg(feature = "local-host-settings")]
-fn capture_host_settings(requested: bool) -> image::RgbaImage {
-    use crate::app::desktop_remote_access::{Draft, HostAccount, Scope, View};
-    let view = View {
-        accounts: vec![HostAccount {
-            account_id: 424242,
-            login: "developer".into(),
-        }],
+fn gallery_host_settings_view(requested: bool) -> crate::app::desktop_remote_access::View {
+   use crate::app::desktop_remote_access::{gallery_view, Scope, View};
+   View {
         access_requested: Some(requested),
         scope: Scope::Absent,
-        draft: Draft {
-            account: "424242".into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    capture_host_settings_view(view, egui::vec2(752.0, 516.0))
+       ..gallery_view()
+   }
+}
+
+#[cfg(feature = "local-host-settings")]
+fn gallery_host_settings_off_diagnosed() -> crate::app::desktop_remote_access::View {
+    use crate::app::desktop_remote_access::{RepairStatus, View};
+    View {
+        repair_status: Some(RepairStatus::Off),
+        ..gallery_host_settings_view(false)
+    }
+}
+
+#[cfg(feature = "local-host-settings")]
+fn capture_host_settings(requested: bool) -> image::RgbaImage {
+   capture_host_settings_view(gallery_host_settings_view(requested), egui::vec2(752.0, 516.0))
 }
 
 #[cfg(feature = "local-host-settings")]
@@ -828,18 +971,56 @@ fn capture_host_settings_view(
     view: crate::app::desktop_remote_access::View,
     size: egui::Vec2,
 ) -> image::RgbaImage {
-    let mut harness = gallery_harness(
-        size,
-        move |ui, ()| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.heading("Remote access");
-                let _ = crate::app::desktop_remote_access::show(ui, &view, &[]);
-            });
-        },
-        (),
-    );
-    harness.run();
-    harness.render().expect("render synthetic host settings")
+   remote_settings_harness(view, Vec::new(), size)
+       .render()
+       .expect("render synthetic host settings")
+}
+
+#[cfg(feature = "local-host-settings")]
+fn remote_settings_harness(
+   view: crate::app::desktop_remote_access::View,
+   targets: Vec<crate::app::desktop_remote_access::ShareTarget>,
+   size: egui::Vec2,
+) -> Harness<'static, SettingsViewModel> {
+   let model = SettingsViewModel {
+       local_remote_access: view,
+       local_share_targets: targets,
+       ..synthetic_settings_view_model()
+   };
+   let mut harness = gallery_harness(size, |ui, model: &mut SettingsViewModel| {
+       screens::gallery_show_remote_access(ui, model.clone());
+   }, model);
+   harness.run_steps(8);
+   harness
+}
+
+#[cfg(feature = "local-host-settings")]
+#[test]
+fn desktop_tunnel_gallery_host_settings_only_show_the_synthetic_friendly_name() {
+   use crate::app::desktop_remote_access as remote;
+   let host_name = remote::Draft::default().friendly_name;
+   for (view, width) in [
+       (gallery_host_settings_view(false), 752.0),
+       (gallery_host_settings_view(true), 752.0),
+       (gallery_host_settings_off_diagnosed(), 360.0),
+       (experimental::remote_repair_review(true), 752.0),
+       (experimental::remote_repair_review(true), 360.0),
+   ] {
+       let is_review = view.review.is_some();
+       assert_eq!(view.draft.friendly_name, remote::GALLERY_HOST_NAME);
+       if let remote::Scope::Present(snapshot) = &view.scope {
+           assert_eq!(snapshot.settings.friendly_name, remote::GALLERY_HOST_NAME);
+       }
+       let harness = remote_settings_harness(view, Vec::new(), egui::vec2(width, 850.0));
+       harness.get_by_label(remote::GALLERY_HOST_NAME);
+       if is_review {
+           harness.get_by_label(&format!("Host: {}", remote::GALLERY_HOST_NAME));
+       }
+       if !host_name.is_empty() && host_name != remote::GALLERY_HOST_NAME {
+           assert!(harness.query_by_label(&host_name).is_none());
+           assert!(harness.query_by_label(&format!("Host: {host_name}")).is_none());
+       }
+   }
 }
 
 fn selected_gallery_scenarios(selection: Option<&str>) -> Result<Vec<Scenario>, String> {

@@ -113,6 +113,15 @@ pub(super) struct DeviceActions {
 }
 
 impl DeviceActions {
+    #[cfg(test)]
+    pub(super) fn for_gallery(scene: &str) -> Self {
+        let mut device = Self::default();
+        if matches!(scene, "device-copied" | "device-failed") {
+            device.initial_with(|| scene == "device-copied", || scene == "device-copied");
+        }
+        device
+    }
+
     #[cfg(feature = "local-host-settings")]
     pub(super) fn delivery(&self) -> (Option<bool>, Option<bool>) {
         (self.copied, self.opened)
@@ -253,7 +262,7 @@ impl FesTermApp {
         };
         let stage = match scene {
             "working" => Stage::Working,
-            "device" => Stage::Device(DevicePrompt {
+            "device" | "device-copied" | "device-failed" => Stage::Device(DevicePrompt {
                 user_code: "DEMO-CODE".into(),
             }),
             "error" => Stage::Error(Error::Store),
@@ -285,7 +294,7 @@ impl FesTermApp {
             receiver,
             stage,
             focus_cancel: true,
-            device: DeviceActions::default(),
+            device: DeviceActions::for_gallery(scene),
             store: Arc::new(festerm_secret_store::MemorySecretStore::new()),
             account: None,
             _lease: None,

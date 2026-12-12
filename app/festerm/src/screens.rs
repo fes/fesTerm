@@ -86,6 +86,8 @@ pub(crate) use profiles::{set_local_host_views, LocalHostView};
 #[cfg(feature = "local-host-settings")]
 pub(crate) use profiles::{set_local_remote_access_view, LocalRemoteAccessView};
 mod settings;
+#[cfg(all(test, feature = "local-host-settings"))]
+pub(crate) use settings::gallery_show_remote_access;
 use settings::toggle_switch;
 #[cfg(test)]
 pub(crate) use settings::RESET_ALL_SETTINGS_LABEL;

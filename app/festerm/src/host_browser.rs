@@ -414,6 +414,61 @@ struct EndReview {
     cancel_focused: bool,
 }
 
+#[derive(Clone, Copy)]
+enum SessionReviewKind {
+    Takeover,
+    Terminate,
+}
+
+fn show_session_action_review(
+    context: &egui::Context,
+    id: egui::Id,
+    kind: SessionReviewKind,
+    name: &str,
+    host_name: &str,
+    busy: bool,
+    cancel_focused: &mut bool,
+) -> Option<Action> {
+    use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
+    let (label, summary, role, confirm, dismiss) = match kind {
+        SessionReviewKind::Takeover => (
+            "Take over",
+            "Disconnect the other client and continue this exact running shell here. The shell and its programs keep running.",
+            ActionButtonRole::Accent,
+            Action::ConfirmTakeover,
+            Action::CancelTakeover,
+        ),
+        SessionReviewKind::Terminate => (
+            "Terminate",
+            "This ends the shell and stops programs running in it.",
+            ActionButtonRole::DangerOutline,
+            Action::ConfirmEnd,
+            Action::CancelEnd,
+        ),
+    };
+    let mut action = None;
+    let modal = egui::Modal::new(id).show(context, |ui| {
+        super::confirmations::prepare_confirmation(ui, context, 400.0);
+        ui.heading(format!("{label} {name} on {host_name}?"));
+        ui.label(summary);
+        let cancel = action_button(ui, ActionButtonRole::Secondary, "Cancel");
+        if !*cancel_focused {
+            cancel.request_focus();
+            *cancel_focused = true;
+        }
+        if cancel.clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            action = Some(false);
+        } else if action_button_enabled(ui, !busy, role, label).clicked() {
+            action = Some(true);
+        }
+    });
+    if modal.should_close() || action == Some(false) {
+        Some(dismiss)
+    } else {
+        action.map(|_| confirm)
+    }
+}
+
 pub(super) struct Browser {
     tab: TabId,
     request: egui::Id,
@@ -483,7 +538,13 @@ impl FesTermApp {
             | "attach-only"
             | "workspace-new-shell"
             | "workspace-new-shell-narrow" => "create",
-            "workspace-sessions" | "workspace-narrow" | "workspace-save-profile" => "sessions",
+            "workspace-sessions" | "workspace-narrow" | "workspace-save-profile"
+            | "workspace-save-failed" | "workspace-save-result" | "workspace-takeover"
+            | "workspace-terminate" | "workspace-row-details" | "workspace-shared-profiles" => "sessions",
+            "workspace-connecting" => "working",
+            "workspace-empty" => "inventory",
+            "workspace-unknown" => "unknown",
+            "workspace-approve" => "owner",
             _ => scene,
         };
         use festerm_config::{
@@ -593,7 +654,11 @@ impl FesTermApp {
                     account: "github:42".into(),
                     principal: "55555555-5555-4555-8555-555555555555".parse().unwrap(),
                 },
-                [0; 32],
+                [
+                    0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3,
+                    0xc9, 0x64, 0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25,
+                    0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
+                ],
             ));
             browser.host_approved = scene != "owner";
         }
@@ -680,13 +745,62 @@ impl FesTermApp {
                 browser.save_new_profile = true;
                 browser.profile_name = "Project work".into();
             }
-            if requested_scene == "workspace-save-profile" {
+            if matches!(requested_scene, "workspace-save-profile" | "workspace-save-failed") {
                 browser.profile_target = browser
                     .inventory
                     .as_ref()
                     .and_then(|inventory| inventory.sessions.first())
                     .map(|session| session.target.clone());
                 browser.profile_name = "Build shortcut".into();
+            }
+            match requested_scene {
+                "workspace-verify" | "workspace-approve" => browser.ordinary_selected = false,
+                "workspace-attention" => {
+                    browser.feedback = Some(concat!(
+                        "The selected host could not complete the connection. ",
+                        "Refresh the account directory and retry this exact host after verifying ",
+                        "that the host is still available to this GitHub account.",
+                    ).into());
+                    browser.needs_sign_in = true;
+                }
+                "workspace-save-failed" => {
+                    browser.feedback = Some("Profile could not be saved. Try again.".into());
+                }
+                "workspace-save-result" => {
+                    let session = &browser.inventory.as_ref().unwrap().sessions[0];
+                    let recipe = session_shortcut(
+                        &browser.recipe, &session.target, &session.name, session.lifetime,
+                        "Build shortcut".into(),
+                    );
+                    let (configuration, _) = app.state.configuration().clone()
+                        .with_host_recipe_command(festerm_config::host_recipes::MetadataCommand::Save(recipe))
+                        .unwrap();
+                    app.state.replace_configuration(configuration);
+                    browser.feedback = Some("Profile saved.".into());
+                }
+                "workspace-terminate" | "workspace-row-details" => {
+                    browser.inventory.as_mut().unwrap().capabilities.explicit_end = true;
+                }
+                "workspace-shared-profiles" => {
+                    let inventory = browser.inventory.as_mut().unwrap();
+                    inventory.capabilities.profiles = true;
+                    inventory.capabilities.ensure_profile = true;
+                    inventory.capabilities.creation_allowed = true;
+                    let logical = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".parse().unwrap();
+                    inventory.profiles = vec![
+                        festerm_host_protocol::ProfileSummary {
+                            logical,
+                            revision: festerm_host_protocol::Epoch::new(7).unwrap(),
+                            name: "Synthetic project shell".into(),
+                        },
+                        festerm_host_protocol::ProfileSummary {
+                            logical: inventory.sessions[0].target.logical.clone(),
+                            revision: festerm_host_protocol::Epoch::new(7).unwrap(),
+                            name: "Synthetic build".into(),
+                        },
+                    ];
+                }
+                _ => {}
             }
         }
         app.host_browser = Some(browser);
@@ -2424,7 +2538,6 @@ impl FesTermApp {
     }
 
     fn show_host_termination_review(&mut self, context: &egui::Context) -> Option<Action> {
-        use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
         let mut action = None;
         let busy = self.host_browser.as_ref().is_some_and(Browser::busy);
         if let Some(review) = self
@@ -2432,57 +2545,30 @@ impl FesTermApp {
             .as_mut()
             .and_then(|browser| browser.takeover_review.as_mut())
         {
-            let modal = egui::Modal::new(egui::Id::new(("take_over_remote_session", review.reviewed.scope().request.to_string())))
-                .show(context, |ui| {
-                    super::confirmations::prepare_confirmation(ui, context, 400.0);
-                    ui.heading(format!("Take over {} on {}?", review.name, review.host_name));
-                    ui.label("Disconnect the other client and continue this exact running shell here. The shell and its programs keep running.");
-                    let cancel = action_button(ui, ActionButtonRole::Secondary, "Cancel");
-                    if !review.cancel_focused { cancel.request_focus(); review.cancel_focused = true; }
-                    if cancel.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) { action = Some(Action::CancelTakeover); }
-                    else if action_button_enabled(ui, !busy, ActionButtonRole::Accent, "Take over").clicked() { action = Some(Action::ConfirmTakeover); }
-                });
-            if modal.should_close() {
-                action = Some(Action::CancelTakeover);
-            }
+            action = show_session_action_review(
+                context,
+                egui::Id::new(("take_over_remote_session", review.reviewed.scope().request.to_string())),
+                SessionReviewKind::Takeover,
+                &review.name,
+                &review.host_name,
+                busy,
+                &mut review.cancel_focused,
+            );
         }
         if let Some(review) = self
             .host_browser
             .as_mut()
             .and_then(|browser| browser.end_review.as_mut())
         {
-            let modal = egui::Modal::new(egui::Id::new((
-                "terminate_remote_session",
-                review.intent.operation().to_string(),
-            )))
-            .show(context, |ui| {
-                super::confirmations::prepare_confirmation(ui, context, 400.0);
-                ui.heading(format!(
-                    "Terminate {} on {}?",
-                    review.name, review.host_name
-                ));
-                ui.label("This ends the shell and stops programs running in it.");
-                let cancel = action_button(ui, ActionButtonRole::Secondary, "Cancel");
-                if !review.cancel_focused {
-                    cancel.request_focus();
-                    review.cancel_focused = true;
-                }
-                if cancel.clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-                    action = Some(Action::CancelEnd);
-                } else if action_button_enabled(
-                    ui,
-                    !busy,
-                    ActionButtonRole::DangerOutline,
-                    "Terminate",
-                )
-                .clicked()
-                {
-                    action = Some(Action::ConfirmEnd);
-                }
-            });
-            if modal.should_close() {
-                action = Some(Action::CancelEnd);
-            }
+            action = show_session_action_review(
+                context,
+                egui::Id::new(("terminate_remote_session", review.intent.operation().to_string())),
+                SessionReviewKind::Terminate,
+                &review.name,
+                &review.host_name,
+                busy,
+                &mut review.cancel_focused,
+            ).or(action);
         }
         action
     }
@@ -2501,6 +2587,24 @@ impl FesTermApp {
         } else {
             self.show_host_browser(ui.ctx(), false);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn show_gallery_session_review(
+        context: &egui::Context,
+        scene: &str,
+        cancel_focused: &mut bool,
+    ) {
+        let (kind, name) = match scene {
+            "workspace-takeover" => (SessionReviewKind::Takeover, "Synthetic occupied shell"),
+            "workspace-terminate" => (SessionReviewKind::Terminate, "Synthetic build"),
+            _ => return,
+        };
+        // Only render the confirmation; no reviewed takeover or end intent is created.
+        let _ = show_session_action_review(
+            context, egui::Id::new(("gallery", scene)), kind, name, "Synthetic build host",
+            false, cancel_focused,
+        );
     }
 
     fn show_workspace_host(&mut self, context: &egui::Context, escape: bool) {
@@ -2585,6 +2689,10 @@ impl FesTermApp {
                     if message.len() > 140 { ui.collapsing("Details", |ui| { ui.add(egui::Label::new(message).wrap()); }); }
                 }
                 browser.privacy_diagnostics(ui);
+                let public_owner_key = browser.receipt.as_ref().map(|receipt| receipt.public_key());
+                #[cfg(test)]
+                let public_owner_key =
+                    public_owner_key.or_else(|| browser.gallery_owner.as_ref().map(|(_, key)| *key));
                 ui.add_enabled_ui(!browser.busy(), |ui| {
                     if browser.ordinary_selected && browser.inventory.is_none() {
                         if !browser.busy() && action_button(ui, ActionButtonRole::Accent, "Retry host connection").clicked() {
@@ -2593,7 +2701,7 @@ impl FesTermApp {
                         if action_button(ui, ActionButtonRole::Secondary, "Advanced owner connection…").clicked() {
                             action = Some(Action::AdvancedOwner);
                         }
-                    } else if !browser.ordinary_selected && browser.receipt.is_none() {
+                    } else if !browser.ordinary_selected && public_owner_key.is_none() {
                         ui.label("Verify this host");
                         ui.label("Host details");
                         ui.add(egui::TextEdit::multiline(&mut *browser.prerequisite)
@@ -2621,13 +2729,13 @@ impl FesTermApp {
                         }
                         if !browser.host_approved {
                             ui.label("Approve this client on the host");
-                            if let Some(receipt) = &browser.receipt {
-                                let public_key: String = receipt.public_key().iter()
+                            if let Some(key) = public_owner_key {
+                                let public_key: String = key.iter()
                                     .map(|byte| format!("{byte:02x}")).collect();
                                 if action_button(ui, ActionButtonRole::Secondary, "Copy public key").clicked() {
                                     context.copy_text(public_key.clone());
                                 }
-                                if let Ok(fingerprint) = festerm_tunnel_bridge::owner_auth::owner_key_fingerprint(&receipt.public_key()) {
+                                if let Ok(fingerprint) = festerm_tunnel_bridge::owner_auth::owner_key_fingerprint(&key) {
                                     if action_button(ui, ActionButtonRole::Secondary, "Copy owner fingerprint").clicked() {
                                         context.copy_text(fingerprint.clone());
                                     }
