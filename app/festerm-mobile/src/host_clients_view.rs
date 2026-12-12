@@ -657,6 +657,10 @@ impl MobileApp {
                 "terminate_host_session",
                 review.intent.operation().to_string(),
             )))
+            .frame(egui::Frame::popup(&crate::theme::apply(
+                &ctx.global_style(),
+            )))
+            .backdrop_color(crate::theme::color::SCRIM)
             .show(ctx, |ui| {
                 let (confirm, cancel) = display::end_review(
                     ui,
