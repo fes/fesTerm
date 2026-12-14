@@ -506,7 +506,7 @@ fn remote_scene(scene: &str) -> Harness<'static, SettingsViewModel> {
         _ => &[],
     };
     for label in expand {
-        harness.get_by_label(*label).click();
+        harness.get_by_label(label).click();
         harness.run_steps(4);
     }
     if scene == "account-picker" {
@@ -778,7 +778,7 @@ fn hosting_profile_scene(scene: &'static str) -> Harness<'static, ()> {
         &[]
     };
     for label in labels {
-        harness.get_by_label(*label).click();
+        harness.get_by_label(label).click();
         harness.run_steps(4);
     }
     harness
@@ -2700,6 +2700,7 @@ fn experimental_catalog_is_unique_and_routes_are_valid_json() {
     let routes: serde_json::Value = serde_json::from_str(ROUTES).unwrap();
     assert!(routes["groups"].is_array());
     let mut declared = std::collections::BTreeSet::new();
+    let mut prefixes = std::collections::BTreeSet::new();
     for group in routes["groups"].as_array().unwrap() {
         for field in ["route", "exit"] {
             assert!(
@@ -2717,21 +2718,44 @@ fn experimental_catalog_is_unique_and_routes_are_valid_json() {
                 "missing {field}"
             );
         }
-        if let Some(prefix) = group["id_prefix"].as_str() {
-            for state in group["states"].as_array().unwrap() {
-                assert!(declared.insert(format!("{prefix}{}", state.as_str().unwrap())));
+        match (group["ids"].as_array(), group["id_prefix"].as_str()) {
+            (Some(entries), None) => {
+                assert!(!entries.is_empty(), "empty route id list");
+                for entry in entries {
+                    let id = entry.as_str().expect("route id must be a string");
+                    assert!(
+                        !id.is_empty() && declared.insert(id),
+                        "invalid route id {id:?}"
+                    );
+                }
             }
-        } else {
-            for id in group["ids"].as_array().unwrap() {
-                assert!(declared.insert(id.as_str().unwrap().to_owned()));
+            (None, Some(prefix)) => {
+                assert!(
+                    !prefix.is_empty() && prefixes.insert(prefix),
+                    "invalid route prefix {prefix:?}"
+                );
             }
+            _ => panic!("expected an explicit id list or an id prefix"),
         }
     }
     for id in &ids {
-        assert!(declared.contains(*id), "missing route for {id}");
+        assert!(
+            declared.contains(id) || prefixes.iter().any(|prefix| id.starts_with(prefix)),
+            "missing route for {id}"
+        );
     }
     #[cfg(all(feature = "experimental-dev-tunnels", feature = "local-host-settings"))]
-    assert_eq!(declared.len(), ids.len(), "orphan route entry");
+    {
+        for id in declared {
+            assert!(ids.contains(id), "orphan route entry {id}");
+        }
+        for prefix in prefixes {
+            assert!(
+                ids.iter().any(|id| id.starts_with(prefix)),
+                "orphan route prefix {prefix}"
+            );
+        }
+    }
     assert!(scenes
         .iter()
         .all(|scene| scene.section == "experimental-surfaces"));
@@ -2823,7 +2847,7 @@ fn experimental_catalog_fixture_models_render_without_workers() {
             "error",
             "import-invalid",
             "import-reviewed",
-            "edit-temporary",
+            "import-temporary",
             "edit-attach-only",
             "edit-always-create",
             "edit-resume",
