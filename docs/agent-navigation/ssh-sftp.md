@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "ssh-sftp", "generator": "2", "model": "mai-code-1.1-flash", "sources": "ba0f02cb590c0b16950d90ce6806b418b6634c3f64965faf9676859c81f228fe"} -->
+<!-- agent-navigation: {"domain": "ssh-sftp", "generator": "2", "model": "mai-code-1.1-flash", "sources": "0c30af998a7f6af3875646ef7a05b8b2e3cb571bdf7facb96f73d5ba84c7c235"} -->
 # SSH transport, trust, and SFTP
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to

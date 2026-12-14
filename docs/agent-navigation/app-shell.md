@@ -1,19 +1,19 @@
-<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "28172fe694b342296127b6e2d477f47ba19b21f6c72f89831a429e2810e485f4"} -->
+<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "80b9e06788544566b028405ff45c52bb81a7faf296cad479da2bf0b7bb4914c4"} -->
 # Desktop application shell and screens
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-The app-shell owns the desktop window root, typed command routing, singleton screens, and live session lifecycle across tabs and panes.
+Desktop application shell and screens own the window root, typed command routing, singleton surfaces, and session lifecycle across tabs and panes.
 
 Canonical docs: [docs/gui-design.md](../../docs/gui-design.md), [docs/ui-state-narrative.md](../../docs/ui-state-narrative.md)
 
 ## Window startup
 
-Use for: new app windows boot, restore workspaces, or switch tabs while the window is active
+Use for: A new window opens, restores saved tabs, or reactivates the active tab.
 
 - [`FesTermApp`](../../app/festerm/src/app.rs) — Per-window composition root and startup tab bootstrap
-- [`AppState`](../../app/festerm/src/tabs.rs) — Always-nonempty tab model and session/command policy
+- [`AppState`](../../app/festerm/src/tabs.rs) — Always-nonempty tab model and command/session policy
 
 Evidence:
 - [`startup_workspace_replaces_the_default_local_session`](../../app/festerm/src/app.rs) — Saved workspace tabs replace the launcher default
@@ -26,7 +26,7 @@ Caveats:
 
 ## Launcher flow
 
-Use for: the user clicks New Session or a launcher row and expects a validated launch command
+Use for: The user clicks New Session or a launcher row and expects a validated launch command.
 
 - [`show_launcher`](../../app/festerm/src/screens.rs) — Renders launcher rows and emits typed launch commands
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — Single command model for launcher and session startup
@@ -41,7 +41,7 @@ Caveats:
 
 ## Profiles flow
 
-Use for: the user opens, edits, or saves a profile from the launcher or profiles screens
+Use for: The user opens, edits, or saves a profile from the launcher or profiles screens.
 
 - [`show_profiles`](../../app/festerm/src/screens/profiles.rs) — Renders the list/editor and dispatches profile commands
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — Profile save, edit, launch, and credential actions are typed commands
@@ -56,10 +56,10 @@ Caveats:
 
 ## Settings flow
 
-Use for: the user opens Settings and toggles or drills into nested preferences
+Use for: The user opens Settings and toggles or drills into nested preferences.
 
 - [`show_settings`](../../app/festerm/src/screens/settings.rs) — Renders settings rows and emits toggle or drill-in commands
-- [`AppCommand`](../../app/festerm/src/tabs.rs) — Settings actions are dispatched as typed app commands
+- [`SettingsViewModel`](../../app/festerm/src/screens/settings.rs) — Current settings state passed to the singleton Settings surface
 
 Evidence:
 - [`settings_main_page_sections_follow_the_documented_order`](../../app/festerm/src/screens/settings.rs) — Layout matches the documented navigation flow
@@ -71,9 +71,9 @@ Caveats:
 
 ## Remote access
 
-Use for: desktop access is enabled, repaired, or reviewed for local-host sharing and file access
+Use for: Desktop access is enabled, repaired, or reviewed for local-host sharing and file access.
 
-- [`Action`](../../app/festerm/src/desktop_remote_access.rs) — Desktop remote access actions and review state transitions
+- [`Action`](../../app/festerm/src/desktop_remote_access.rs) — Remote access actions and review state transitions
 - [`Controller`](../../app/festerm/src/desktop_remote_access.rs) — Native host lifecycle, repair prompts, and access state tracking
 
 Evidence:
