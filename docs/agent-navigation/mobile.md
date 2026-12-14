@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "63267d242a4e5603a1dd98d44d27153ea81bd278cf312c4bb22dee3b11b87edc"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "40f1daa3a6f1323219590998bd7c5704027111f88051f0444367e1660ab1749b"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the mobile app lifecycle, saved-host resume gates, file admission invariants, and the Android IME/privacy boundary for the shared terminal runtime.
+This domain owns the mobile lifecycle, saved-host resume gates, file admission invariants, and the Android IME/privacy boundary for the shared terminal runtime.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
@@ -12,11 +12,11 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 
 Use for: When the app boots, resumes, or suspends before the first shell draws.
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the event loop, lock bridge, and native app before first UI frame.
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the event loop, lock bridge, and native app before the first UI frame.
 - [`NativeLifecycle`](../../app/festerm-mobile/src/lib.rs) — Defers auth prompts and applies real background suspension to active epoch state.
 
 Evidence:
-- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Proves deferred suspension and background retirement happen without a repaint.
+- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Proves deferred suspension and background retirement happen without repaint.
 
 Caveats:
 - Lock, window, and keyboard bridges must exist before first draw.
@@ -59,7 +59,7 @@ Caveats:
 Use for: When Android keyboard mode, window flags, and privacy transitions change.
 
 - [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Keeps custom and hidden modes off the system IME target and manages secure flags.
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Covers the window and retires editors during privacy transitions.
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Ties cover, secure flags, and editor retirement to privacy state changes.
 
 Evidence:
 - [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — Proves IME target and secure flags stay correct across modes.

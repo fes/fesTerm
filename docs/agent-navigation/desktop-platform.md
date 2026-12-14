@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "dbb0119c71f962dd7d2ab681054e0966538c4ceb48706bb1536b1c9a467e77dc"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "a955c7c4ba0132b0da8bd27043599377c6de1e8b9dc79954119436d9d203a210"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns packaged update gates, native OS hooks, and wake detection for desktop lifecycle and install policy.
+Desktop platform integration owns packaged update gating, native OS hooks, and wake detection for desktop lifecycle and install policy.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,8 +12,8 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build may self-update and how install policy is enforced?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install mode: developer, managed, or self-updating.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Builds the update backend and enforces install policy at runtime.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install mode and self-update gate for packaged builds.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Builds the update backend and enforces runtime install policy.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Self-updating builds refuse install without a verification key.
@@ -28,8 +28,8 @@ Caveats:
 
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
-- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY and native viewport smoke flow in the app event loop.
-- [`test_child_path`](../../app/festerm/src/native_smoke.rs) — Locates the PTY test child that the live smoke flow must launch.
+- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY and native viewport smoke flow in the app loop.
+- [`test_child_path`](../../app/festerm/src/native_smoke.rs) — Finds the PTY child binary the smoke flow must launch.
 
 Evidence:
 - [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — OS-input smoke requires PTY input and focus, not startup text alone.
