@@ -3209,8 +3209,8 @@ component. The document close prompt reserves the footer before scrolling its
 explanation and preserves its focused Save action.
 
 At short heights, Open File preserves usable directory rows and access to
-sort controls. About keeps update and dismissal actions reachable while its
-details scroll. On mobile, dictation gives the draft a bounded editable scroll
+sort controls. About uses compact shared action buttons and keeps update and
+dismissal actions reachable while its details scroll. On mobile, dictation gives the draft a bounded editable scroll
 region with an independent action row. The unsaved-document sheet keeps its
 choices above the active keyboard boundary while its message scrolls.
 

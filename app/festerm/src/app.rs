@@ -5153,7 +5153,9 @@ impl FesTermApp {
     }
 
     fn show_about(&mut self, context: &egui::Context, escape: bool) {
-        use festerm_ui_egui::controls::{action_button, action_button_sized, ActionButtonRole};
+        use festerm_ui_egui::controls::{
+            action_button, action_footer, action_footer_height, ActionButtonRole, FooterAction,
+        };
 
         if !self.overlays.about_open {
             return;
@@ -5205,13 +5207,51 @@ impl FesTermApp {
                 ui.spacing_mut().interact_size.y = 28.0;
                 ui.heading("About fesTerm");
                 ui.add_space(6.0);
-                // Keep all footer actions visible. At narrow widths, the two
-                // longer utility labels need their own row, and a ready update
-                // shares the last row with Close.
+                let license_action = FooterAction::new(
+                    if self.overlays.about_licenses_open {
+                        "Hide Licenses"
+                    } else {
+                        "Licenses"
+                    },
+                    ActionButtonRole::Secondary,
+                );
+                let restart_action = FooterAction::new(
+                    if self.safe_mode {
+                        "Restart Normally…"
+                    } else {
+                        "Restart in Safe Mode…"
+                    },
+                    ActionButtonRole::Secondary,
+                );
+                let copy_action =
+                    FooterAction::new("Copy Version Information", ActionButtonRole::Secondary);
+                let close_action = FooterAction::new(
+                    "Close",
+                    if ready_to_install {
+                        ActionButtonRole::Secondary
+                    } else {
+                        ActionButtonRole::Accent
+                    },
+                );
+                let install_action =
+                    FooterAction::new("Install and Restart", ActionButtonRole::Accent)
+                        .enabled(!recovery_blocks_install);
                 let split_footer = size.x < 360.0 || ready_to_install;
-                let footer_rows = if split_footer { 3.0 } else { 2.0 };
-                let footer_height =
-                    footer_rows * 28.0 + (footer_rows + 1.0) * ui.spacing().item_spacing.y;
+                let primary_actions: &[FooterAction<'_>] = if ready_to_install {
+                    &[close_action, install_action]
+                } else if split_footer {
+                    &[close_action]
+                } else {
+                    &[restart_action, license_action, close_action]
+                };
+                let footer_height = if split_footer {
+                    action_footer_height(ui, &[copy_action, license_action])
+                        + action_footer_height(ui, &[restart_action])
+                        + ui.spacing().item_spacing.y
+                } else {
+                    action_footer_height(ui, &[copy_action])
+                } + action_footer_height(ui, primary_actions)
+                    + 3.0 * ui.spacing().item_spacing.y;
                 egui::ScrollArea::vertical()
                     .id_salt("about_dialog_content")
                     .max_height((ui.available_height() - footer_height).max(0.0))
@@ -5432,75 +5472,42 @@ impl FesTermApp {
                 }
                     });
                 ui.add_space(ui.spacing().item_spacing.y);
-                let copy_size = egui::vec2(ui.available_width(), 28.0);
-                if action_button_sized(
-                    ui,
-                    copy_size,
-                    ActionButtonRole::Secondary,
-                    "Copy Version Information",
-                )
-                .clicked()
-                {
+                let (copy, license, restart) = if split_footer {
+                    let [copy, license] = action_footer(ui, [copy_action, license_action]);
+                    let [restart] = action_footer(ui, [restart_action]);
+                    if ready_to_install {
+                        let [dismiss, install] = action_footer(ui, [close_action, install_action]);
+                        close = dismiss.clicked();
+                        if install
+                            .on_disabled_hover_text(
+                                "A save-recovery notice must be acknowledged before installing.",
+                            )
+                            .clicked()
+                        {
+                            update_action = Some(UpdateAction::Install);
+                        }
+                    } else {
+                        let [dismiss] = action_footer(ui, [close_action]);
+                        close = dismiss.clicked();
+                    }
+                    (copy, license, restart)
+                } else {
+                    let [copy] = action_footer(ui, [copy_action]);
+                    let [restart, license, dismiss] =
+                        action_footer(ui, [restart_action, license_action, close_action]);
+                    close = dismiss.clicked();
+                    (copy, license, restart)
+                };
+                if copy.clicked() {
                     context.copy_text(Self::version_information());
                 }
-                let mut utility_actions = |ui: &mut egui::Ui| {
-                    let (label, open) = if self.overlays.about_licenses_open {
-                        ("Hide Licenses", false)
-                    } else {
-                        ("Licenses", true)
-                    };
-                    if action_button(ui, ActionButtonRole::Secondary, label).clicked() {
-                        self.overlays.about_licenses_open = open;
-                    }
-                    if self.safe_mode {
-                        restart_normally |=
-                            action_button(ui, ActionButtonRole::Secondary, "Restart Normally…")
-                                .clicked();
-                    } else {
-                        restart_safe_mode |=
-                            action_button(ui, ActionButtonRole::Secondary, "Restart in Safe Mode…")
-                                .clicked();
-                    }
-                };
-                if split_footer {
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(ui.available_width(), 28.0),
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        &mut utility_actions,
-                    );
+                if license.clicked() {
+                    self.overlays.about_licenses_open = !self.overlays.about_licenses_open;
                 }
-                ui.allocate_ui_with_layout(
-                    egui::vec2(ui.available_width(), 28.0),
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        close |= action_button_sized(
-                            ui,
-                            egui::vec2(80.0, 28.0),
-                            if ready_to_install {
-                                ActionButtonRole::Secondary
-                            } else {
-                                ActionButtonRole::Accent
-                            },
-                            "Close",
-                        )
-                        .clicked();
-                        if ready_to_install {
-                            let install = ui
-                                .add_enabled_ui(!recovery_blocks_install, |ui| {
-                                    action_button(ui, ActionButtonRole::Accent, "Install and Restart")
-                                })
-                                .inner
-                                .on_disabled_hover_text(
-                                    "A save-recovery notice must be acknowledged before installing.",
-                                );
-                            if install.clicked() {
-                                update_action = Some(UpdateAction::Install);
-                            }
-                        } else if !split_footer {
-                            utility_actions(ui);
-                        }
-                    },
-                );
+                if restart.clicked() {
+                    restart_normally = self.safe_mode;
+                    restart_safe_mode = !self.safe_mode;
+                }
             },
         );
         match update_action {
