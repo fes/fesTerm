@@ -8057,11 +8057,8 @@ impl MarkdownFilePicker {
         let mut outcome = MarkdownPickerOutcome::Pending;
         let width = ui.available_width();
         let inherited_clip = ui.clip_rect();
-        let gap = if ui.available_height() < 200.0 {
-            0.0
-        } else {
-            6.0
-        };
+        let compact = ui.available_height() < 200.0;
+        let gap = if compact { 0.0 } else { 6.0 };
         // These rows are a list to be clicked, not prose to be selected. Left
         // selectable, every label under the pointer turns the cursor into an
         // I-beam and the sheet reads as a document rather than as a chooser.
@@ -8083,6 +8080,27 @@ impl MarkdownFilePicker {
                         if ui.button("Cancel").clicked() {
                             self.cancel_path_request();
                             outcome = MarkdownPickerOutcome::Cancelled;
+                        }
+                        if compact {
+                            ui.menu_button("Sort", |ui| {
+                                for (label, column) in [
+                                    ("Name", SftpSortColumn::Name),
+                                    ("Size", SftpSortColumn::Size),
+                                    ("Modified", SftpSortColumn::Modified),
+                                    ("Type", SftpSortColumn::Type),
+                                ] {
+                                    let current = self.pane.sort.column == column;
+                                    let direction = if current {
+                                        if self.pane.sort.descending { " ↓" } else { " ↑" }
+                                    } else {
+                                        ""
+                                    };
+                                    if ui.selectable_label(current, format!("{label}{direction}")).clicked() {
+                                        self.pane.set_sort(column);
+                                        ui.close();
+                                    }
+                                }
+                            });
                         }
                     });
                 });
@@ -8207,71 +8225,80 @@ impl MarkdownFilePicker {
         }
 
         let columns = sftp_table_columns(width);
-        let mut sort_clicked = None;
-        ui.horizontal(|ui| {
-            // The column widths returned by `sftp_table_columns` sum to
-            // exactly `width`, so any inter-cell spacing pushes the table
-            // wider than the filter field and breadcrumb above it. The SFTP
-            // pane zeroes spacing for the same reason; the picker has to as
-            // well or its header row overhangs the rest of the dialog.
-            ui.spacing_mut().item_spacing.x = 0.0;
-            if show_table_header_cell(
-                ui,
-                columns[0],
-                CellAlign::Left,
-                "Name",
-                self.pane.sort.column == SftpSortColumn::Name,
-                self.pane.sort.descending,
-            )
-            .clicked()
-            {
-                sort_clicked = Some(SftpSortColumn::Name);
+        // On short roots, column headers would consume the only usable
+        // file row. The footer menu keeps the same sort choices.
+        if !compact {
+            let mut sort_clicked = None;
+            ui.horizontal(|ui| {
+                // The column widths returned by `sftp_table_columns` sum to
+                // exactly `width`, so any inter-cell spacing pushes the table
+                // wider than the filter field and breadcrumb above it. The SFTP
+                // pane zeroes spacing for the same reason; the picker has to as
+                // well or its header row overhangs the rest of the dialog.
+                ui.spacing_mut().item_spacing.x = 0.0;
+                if show_table_header_cell(
+                    ui,
+                    columns[0],
+                    CellAlign::Left,
+                    "Name",
+                    self.pane.sort.column == SftpSortColumn::Name,
+                    self.pane.sort.descending,
+                )
+                .clicked()
+                {
+                    sort_clicked = Some(SftpSortColumn::Name);
+                }
+                if show_table_header_cell(
+                    ui,
+                    columns[1],
+                    CellAlign::Right,
+                    "Size",
+                    self.pane.sort.column == SftpSortColumn::Size,
+                    self.pane.sort.descending,
+                )
+                .clicked()
+                {
+                    sort_clicked = Some(SftpSortColumn::Size);
+                }
+                if show_table_header_cell(
+                    ui,
+                    columns[2],
+                    CellAlign::Left,
+                    "Modified",
+                    self.pane.sort.column == SftpSortColumn::Modified,
+                    self.pane.sort.descending,
+                )
+                .clicked()
+                {
+                    sort_clicked = Some(SftpSortColumn::Modified);
+                }
+                if show_table_header_cell(
+                    ui,
+                    columns[3],
+                    CellAlign::Left,
+                    "Type",
+                    self.pane.sort.column == SftpSortColumn::Type,
+                    self.pane.sort.descending,
+                )
+                .clicked()
+                {
+                    sort_clicked = Some(SftpSortColumn::Type);
+                }
+            });
+            if let Some(column) = sort_clicked {
+                self.pane.set_sort(column);
             }
-            if show_table_header_cell(
-                ui,
-                columns[1],
-                CellAlign::Right,
-                "Size",
-                self.pane.sort.column == SftpSortColumn::Size,
-                self.pane.sort.descending,
-            )
-            .clicked()
-            {
-                sort_clicked = Some(SftpSortColumn::Size);
-            }
-            if show_table_header_cell(
-                ui,
-                columns[2],
-                CellAlign::Left,
-                "Modified",
-                self.pane.sort.column == SftpSortColumn::Modified,
-                self.pane.sort.descending,
-            )
-            .clicked()
-            {
-                sort_clicked = Some(SftpSortColumn::Modified);
-            }
-            if show_table_header_cell(
-                ui,
-                columns[3],
-                CellAlign::Left,
-                "Type",
-                self.pane.sort.column == SftpSortColumn::Type,
-                self.pane.sort.descending,
-            )
-            .clicked()
-            {
-                sort_clicked = Some(SftpSortColumn::Type);
-            }
-        });
-        if let Some(column) = sort_clicked {
-            self.pane.set_sort(column);
         }
 
         let mut picked_item: Option<SftpDirectoryItem> = None;
         let entries = self.pane.visible_entries();
-        let rows_height = (viewport.height() - ui.min_rect().height())
+        let mut rows_height = (viewport.height() - ui.min_rect().height())
             .max(SFTP_TABLE_ROW_HEIGHT);
+        if compact {
+            let spacing = ui.spacing().item_spacing.y;
+            let pitch = SFTP_TABLE_ROW_HEIGHT + spacing;
+            rows_height = ((rows_height + spacing) / pitch).floor() * pitch - spacing;
+        }
         let scroll_output = ScrollArea::vertical()
             .id_salt("markdown_file_picker_rows")
             .max_height(280.0_f32.min(rows_height))

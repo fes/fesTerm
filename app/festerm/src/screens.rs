@@ -24,7 +24,7 @@ use festerm_ssh::{
     SshKeyPassphrase, SshPrivateKey, SshPrivateKeyError, SshSessionOptions,
 };
 use festerm_ui_egui::{
-    controls::{self, ActionButtonRole},
+    controls::{self, action_footer, ActionButtonRole, FooterAction},
     icon,
     icon::Icon,
     theme,
@@ -1781,6 +1781,11 @@ fn ssh_multiline_secret_text_edit(
     ssh_multiline_text_edit(ui, tab_id, field, label, value, true)
 }
 
+fn connection_primary_clicked(ui: &mut Ui, label: &str) -> bool {
+    let [submit] = action_footer(ui, [FooterAction::new(label, ActionButtonRole::Accent)]);
+    submit.clicked()
+}
+
 /// The quick (non-advanced) SFTP submit row: file-manager choice, Connect
 /// button and feedback. The destination itself comes from the shared
 /// `show_destination_fields` pane above it.
@@ -1793,7 +1798,7 @@ fn show_sftp_quick_submit(
     ui.add_space(8.0);
     ui.checkbox(&mut form.sftp_gui_mode, "Use graphical file manager");
     ui.add_space(8.0);
-    if ui.button("Connect").clicked() || submit_with_enter {
+    if connection_primary_clicked(ui, "Connect") || submit_with_enter {
         match form.submit_quick_connect_sftp() {
             Ok(command) => {
                 form.feedback = None;
@@ -2341,28 +2346,31 @@ fn show_ssh_form(
                     ui.colored_label(theme::STATUS_ERROR, feedback);
                     ui.add_space(8.0);
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if launcher_text_button(ui, "Connect", None, true).clicked()
-                        || submit_with_enter
-                    {
-                        match form.submit() {
-                            Ok(command) => {
-                                form.feedback = None;
-                                result = Some(command);
-                            }
-                            Err(feedback) => form.feedback = Some(feedback),
+                let [save, connect] = action_footer(
+                    ui,
+                    [
+                        FooterAction::new("Save as Profile…", ActionButtonRole::Secondary),
+                        FooterAction::new("Connect", ActionButtonRole::Accent),
+                    ],
+                );
+                if connect.clicked() || submit_with_enter {
+                    match form.submit() {
+                        Ok(command) => {
+                            form.feedback = None;
+                            result = Some(command);
                         }
+                        Err(feedback) => form.feedback = Some(feedback),
                     }
-                    if launcher_text_button(ui, "Save as Profile…", None, false).clicked() {
-                        match form.profile_draft_seed() {
-                            Ok(draft) => {
-                                form.feedback = None;
-                                result = Some(AppCommand::CreateSshProfileFromDraft { draft });
-                            }
-                            Err(feedback) => form.feedback = Some(feedback),
+                }
+                if save.clicked() {
+                    match form.profile_draft_seed() {
+                        Ok(draft) => {
+                            form.feedback = None;
+                            result = Some(AppCommand::CreateSshProfileFromDraft { draft });
                         }
+                        Err(feedback) => form.feedback = Some(feedback),
                     }
-                });
+                }
             }
         },
     );
@@ -2679,7 +2687,7 @@ fn show_sftp_form(
                     "Opens the two-pane SFTP browser. Turn this off to use terminal commands.",
                 );
                 ui.add_space(12.0);
-                if ui.button("Open SFTP file manager").clicked() {
+                if connection_primary_clicked(ui, "Open SFTP file manager") {
                     match form.submit_sftp() {
                         Ok(command) => {
                             form.feedback = None;
@@ -2716,7 +2724,7 @@ fn show_sftp_form(
                     SshAuthenticationMethod::PrivateKey => "Connect with private key",
                     SshAuthenticationMethod::Certificate => "Connect with certificate",
                 };
-                if ui.button(submit_label).clicked() || submit_with_enter {
+                if connection_primary_clicked(ui, submit_label) || submit_with_enter {
                     match form.submit_sftp() {
                         Ok(command) => {
                             form.feedback = None;
@@ -4294,7 +4302,9 @@ pub fn show_launcher(
                                 }
                             }
                         }
-                        if ui.button("Refresh").clicked() {
+                        if controls::action_button(ui, ActionButtonRole::Secondary, "Refresh")
+                            .clicked()
+                        {
                             state.serial.discovered_ports =
                                 festerm_serial::discover_ports().unwrap_or_default();
                         }
@@ -4315,7 +4325,7 @@ pub fn show_launcher(
                         }
 
                         ui.add_space(12.0);
-                        if ui.button("Open").clicked() && !back_clicked {
+                        if connection_primary_clicked(ui, "Open") && !back_clicked {
                             let device = state.serial.device.trim();
                             let baud: Result<u32, _> = state.serial.baud_rate.trim().parse();
                             match baud {
@@ -5075,7 +5085,7 @@ fn show_restored_authentication_required(
             ui.add_space(24.0);
             ui.heading(heading);
             ui.label(destination_description);
-            if ui.button("Cancel").clicked()
+            if controls::action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked()
                 || ui.input(|input| input.key_pressed(egui::Key::Escape))
             {
                 return Some(AppCommand::CancelConnectionSetup { tab_id });

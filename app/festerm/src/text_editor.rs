@@ -16,7 +16,13 @@ use festerm_document::{
     SearchOutcome, Severity, StatusAccent, SubstituteCommand, SubstituteFlags, SubstituteRange,
 };
 use festerm_markdown::{LocalMarkdownSource, MarkdownSource};
-use festerm_ui_egui::{chrome::ChipStatus, icon, icon::Icon, theme};
+use festerm_ui_egui::{
+    chrome::ChipStatus,
+    controls::{action_button_enabled_sized, action_button_width, ActionButtonRole},
+    icon,
+    icon::Icon,
+    theme,
+};
 
 use crate::document_layout::{galley_payload_bytes, LayoutEpoch};
 use crate::document_store::{DirectoryIdentity, Generation};
@@ -69,8 +75,6 @@ const BANNER_PADDING_X: i8 = BAR_PADDING_X;
 const BANNER_PADDING_Y: i8 = BAR_PADDING_Y;
 
 const LABEL_TEXT_SIZE: f32 = 11.0;
-const PRIMARY_BUTTON_PADDING_X: f32 = 11.0;
-const PRIMARY_BUTTON_RADIUS: f32 = 5.0;
 
 /// Per-view presentation options (ADR 0034 §4). These are deliberately view
 /// scoped: two editors on one file may be set up differently without
@@ -2304,7 +2308,7 @@ impl TextEditorTab {
     }
 
     fn save_controls_width(&self, ui: &egui::Ui, status: &DocumentStatus) -> f32 {
-        let save = self.text_width(ui, "Save", LABEL_TEXT_SIZE) + PRIMARY_BUTTON_PADDING_X * 2.0;
+        let save = action_button_width(ui, "Save").max(TOOLBAR_BUTTON_HEIGHT);
         let auto_save = ui.spacing().interact_size.y
             + ui.spacing().item_spacing.x
             + self.text_width(ui, status.auto_save().label(), TOOLBAR_TEXT_SIZE);
@@ -2358,11 +2362,18 @@ impl TextEditorTab {
         command: &mut Option<AppCommand>,
     ) {
         ui.spacing_mut().item_spacing.x = TOOLBAR_BUTTON_GAP;
-        ui.add_enabled_ui(status.can_save(), |ui| {
-            if primary_button(ui, "Save", status.can_save()) {
-                *command = Some(AppCommand::SaveTextDocument);
-            }
-        });
+        let width = action_button_width(ui, "Save").max(TOOLBAR_BUTTON_HEIGHT);
+        if action_button_enabled_sized(
+            ui,
+            vec2(width, TOOLBAR_BUTTON_HEIGHT),
+            status.can_save(),
+            ActionButtonRole::Accent,
+            "Save",
+        )
+        .clicked()
+        {
+            *command = Some(AppCommand::SaveTextDocument);
+        }
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.x = TOOLBAR_GROUP_GAP;
             self.show_auto_save_control(ui, documents, status);
@@ -3851,42 +3862,6 @@ fn paint_line_numbers(
             number += 1;
         }
     }
-}
-
-/// The one filled button in the tab. Save is the action the whole editor is
-/// built around, so it carries the accent rather than sitting flat beside
-/// commands that merely change the view.
-fn primary_button(ui: &mut egui::Ui, label_text: &str, enabled: bool) -> bool {
-    let font = FontId::proportional(LABEL_TEXT_SIZE);
-    let colour = if enabled {
-        theme::TEXT_ON_ACCENT
-    } else {
-        theme::TEXT_MUTED
-    };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label_text.to_owned(), font, colour);
-    let width = (PRIMARY_BUTTON_PADDING_X * 2.0 + galley.size().x).max(TOOLBAR_BUTTON_HEIGHT);
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(width, TOOLBAR_BUTTON_HEIGHT), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label_text));
-
-    let mut fill = theme::ACCENT_ACTION;
-    if !enabled {
-        fill = fill.gamma_multiply(0.35);
-    } else if response.hovered() {
-        fill = fill.gamma_multiply(1.15);
-    }
-    ui.painter().rect_filled(rect, PRIMARY_BUTTON_RADIUS, fill);
-    ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
-        galley,
-        colour,
-    );
-    response.clicked()
 }
 
 /// The hint that tells a reader in this mode what the next useful key is.

@@ -6,7 +6,9 @@ use festerm_ui_egui::icon::{self, Icon};
 use zeroize::{Zeroize, Zeroizing};
 
 pub(super) fn panel_height(available_height: f32) -> f32 {
-    (available_height * 0.4).clamp(150.0, 186.0)
+    (available_height * 0.4)
+        .clamp(150.0, 186.0)
+        .min(available_height)
 }
 
 pub(super) enum Destination {
@@ -274,6 +276,7 @@ impl MobileApp {
         let panel_height = panel_height(ui.available_height());
         egui::Panel::bottom("shared-dictation-composer")
             .exact_size(panel_height)
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
                     .fill(super::theme::color::BAR)
@@ -301,7 +304,9 @@ impl MobileApp {
                     );
                     ui.add_space(12.0);
 
-                    let field_height = (ui.available_height() - 58.0).clamp(30.0, 64.0);
+                    // Keep the action row outside the scrollable draft so long
+                    // transcripts and wrapped notices cannot displace Send.
+                    let field_height = (ui.available_height() - 44.0 - 12.0).max(0.0);
                     let field_frame = egui::Frame::new()
                         .fill(super::theme::color::FIELD)
                         .stroke(egui::Stroke::new(
@@ -319,101 +324,127 @@ impl MobileApp {
                         .corner_radius(egui::CornerRadius::same(super::theme::radius::FIELD))
                         .inner_margin(egui::Margin::same(8));
                     field_frame.show(ui, |ui| {
-                        ui.set_min_height(field_height - 16.0);
-                        speech.with_text(|draft| {
-                            if phase == DictationPhase::Review {
-                                let mut buffer = ReviewBuffer(PasswordBuffer(
-                                    std::mem::take(&mut draft.text).into(),
-                                ));
-                                ui.visuals_mut().text_cursor.stroke.color =
-                                    super::theme::color::PRIMARY;
-                                let output = widgets::local_text_edit(
-                                    ui,
-                                    draft_id(),
-                                    egui::TextEdit::multiline(&mut buffer)
-                                        .desired_width(ui.available_width())
-                                        .desired_rows(2)
-                                        .font(super::theme::type_scale::font(16.0))
-                                        .margin(egui::Vec2::ZERO)
-                                        .frame(egui::Frame::NONE)
-                                        .hint_text("Text to insert"),
-                                    false,
-                                    true,
-                                );
-                                output.response.request_focus();
-                                if let Some(mut state) =
-                                    egui::text_edit::TextEditState::load(&ctx, output.response.id)
-                                {
-                                    state.clear_undoer_with(|(_, text)| text.zeroize());
-                                    state.store(&ctx, output.response.id);
-                                }
-                                draft.text = buffer.take();
-                                let error = if document {
-                                    draft.document_insertion_error()
-                                } else {
-                                    draft.insertion_error()
-                                };
-                                if let Some(error) = error {
-                                    widgets::footnote(ui, error);
-                                }
-                            } else {
-                                let (rect, response) = ui.allocate_exact_size(
-                                    egui::vec2(ui.available_width(), field_height - 16.0),
-                                    egui::Sense::click(),
-                                );
-                                response.widget_info(|| {
-                                    egui::WidgetInfo::labeled(
-                                        egui::WidgetType::TextEdit,
-                                        true,
-                                        "Dictation transcript",
-                                    )
+                        let body_height = (field_height - 18.0).max(0.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("dictation-transcript-scroll")
+                            .scroll_bar_visibility(
+                                egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
+                            )
+                            .max_height(body_height)
+                            .min_scrolled_height(0.0)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                speech.with_text(|draft| {
+                                    if phase == DictationPhase::Review {
+                                        let mut buffer = ReviewBuffer(PasswordBuffer(
+                                            std::mem::take(&mut draft.text).into(),
+                                        ));
+                                        ui.visuals_mut().text_cursor.stroke.color =
+                                            super::theme::color::PRIMARY;
+                                        let output = widgets::local_text_edit(
+                                            ui,
+                                            draft_id(),
+                                            egui::TextEdit::multiline(&mut buffer)
+                                                .desired_width(ui.available_width())
+                                                .desired_rows(2)
+                                                .font(super::theme::type_scale::font(16.0))
+                                                .margin(egui::Vec2::ZERO)
+                                                .frame(egui::Frame::NONE)
+                                                .hint_text("Text to insert"),
+                                            false,
+                                            true,
+                                        );
+                                        output.response.request_focus();
+                                        if let Some(mut state) =
+                                            egui::text_edit::TextEditState::load(
+                                                &ctx,
+                                                output.response.id,
+                                            )
+                                        {
+                                            state.clear_undoer_with(|(_, text)| text.zeroize());
+                                            state.store(&ctx, output.response.id);
+                                        }
+                                        draft.text = buffer.take();
+                                        let error = if document {
+                                            draft.document_insertion_error()
+                                        } else {
+                                            draft.insertion_error()
+                                        };
+                                        if let Some(error) = error {
+                                            widgets::footnote(ui, error);
+                                        }
+                                    } else {
+                                        let text = match phase {
+                                            DictationPhase::Failed(message) => message,
+                                            DictationPhase::Authorizing => {
+                                                "Allow speech and microphone access."
+                                            }
+                                            _ if draft.text.is_empty() => "Listening on device",
+                                            _ => draft.text.as_str(),
+                                        };
+                                        let color = if matches!(phase, DictationPhase::Failed(_)) {
+                                            super::theme::color::DANGER
+                                        } else if draft.text.is_empty() {
+                                            super::theme::color::TEXT_MUTED
+                                        } else {
+                                            super::theme::color::TEXT
+                                        };
+                                        let galley = ui.painter().layout(
+                                            text.to_owned(),
+                                            super::theme::type_scale::font(16.0),
+                                            color,
+                                            ui.available_width(),
+                                        );
+                                        let (rect, response) = ui.allocate_exact_size(
+                                            egui::vec2(ui.available_width(), galley.size().y),
+                                            egui::Sense::click(),
+                                        );
+                                        response.widget_info(|| {
+                                            egui::WidgetInfo::labeled(
+                                                egui::WidgetType::TextEdit,
+                                                true,
+                                                "Dictation transcript",
+                                            )
+                                        });
+                                        ui.painter().galley(rect.left_top(), galley, color);
+                                        edit = response.clicked()
+                                            && !matches!(phase, DictationPhase::Failed(_));
+                                    }
                                 });
-                                if response.clicked() {
-                                    edit = true;
-                                }
-                                let text = if let DictationPhase::Failed(message) = phase {
-                                    message.to_owned()
-                                } else if draft.text.is_empty() {
-                                    "Listening on device".to_owned()
-                                } else {
-                                    draft.text.clone()
-                                };
-                                let color = if matches!(phase, DictationPhase::Failed(_)) {
-                                    super::theme::color::DANGER
-                                } else if draft.text.is_empty() {
-                                    super::theme::color::TEXT_MUTED
-                                } else {
-                                    super::theme::color::TEXT
-                                };
-                                let galley = ui.painter().layout(
-                                    text,
-                                    super::theme::type_scale::font(16.0),
-                                    color,
-                                    rect.width(),
-                                );
-                                ui.painter().galley(rect.left_top(), galley, color);
-                            }
-                        });
+                            });
                     });
-
-                    if let DictationPhase::Failed(message) = phase {
-                        ui.label(egui::RichText::new(message).color(super::theme::color::DANGER));
-                        edit = ui.small_button("Edit text manually").clicked();
-                    }
 
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        let waveform_width = (ui.available_width() - 252.0).max(16.0);
-                        speech.with_text(|draft| {
-                            paint_waveform(
-                                ui,
-                                waveform_width,
-                                draft.levels(),
-                                phase == DictationPhase::Listening,
-                            );
-                        });
-                        ui.add_space(2.0);
-                        ui.separator();
+                        const KEY_SIZE: f32 = 44.0;
+                        let action_spacing = ui.spacing().item_spacing.x;
+                        let action_label = if matches!(phase, DictationPhase::Failed(_)) {
+                            "Edit text manually"
+                        } else {
+                            "Send"
+                        };
+                        let preferred_width = if matches!(phase, DictationPhase::Failed(_)) {
+                            150.0
+                        } else {
+                            110.0
+                        };
+                        let action_width = (ui.available_width()
+                            - 2.0 * (KEY_SIZE + action_spacing))
+                            .clamp(52.0, preferred_width);
+                        let waveform_width = ui.available_width()
+                            - action_width
+                            - 2.0 * KEY_SIZE
+                            - 3.0 * action_spacing;
+                        if waveform_width >= 16.0 {
+                            speech.with_text(|draft| {
+                                paint_waveform(
+                                    ui,
+                                    waveform_width,
+                                    draft.levels(),
+                                    phase == DictationPhase::Listening,
+                                );
+                            });
+                        }
                         match phase {
                             DictationPhase::Listening => {
                                 let response = control_button(
@@ -456,8 +487,6 @@ impl MobileApp {
                                 });
                             }
                         }
-                        ui.add_space(2.0);
-                        ui.separator();
                         let cancel_response =
                             control_button(ui, "Cancel", super::theme::color::ICON_TILE);
                         paint_cancel(ui, cancel_response.rect);
@@ -474,12 +503,19 @@ impl MobileApp {
                             }),
                             _ => false,
                         };
-                        let send_response = send_button(ui, allowed);
-                        send = send_response.clicked();
+                        let action = widgets::button_sized(
+                            ui,
+                            widgets::ButtonKind::Primary,
+                            action_label,
+                            allowed || matches!(phase, DictationPhase::Failed(_)),
+                            egui::vec2(action_width, KEY_SIZE),
+                        );
+                        if matches!(phase, DictationPhase::Failed(_)) {
+                            edit |= action.clicked();
+                        } else {
+                            send = action.clicked();
+                        }
                     });
-                    if phase == DictationPhase::Authorizing {
-                        widgets::footnote(ui, "Allow speech and microphone access.");
-                    }
                     if phase != DictationPhase::Review {
                         widgets::publish_input_placeholder(ui, draft_id());
                     }
@@ -626,38 +662,6 @@ fn paint_stop(ui: &egui::Ui, rect: egui::Rect) {
         egui::CornerRadius::same(2),
         super::theme::color::ON_PRIMARY,
     );
-}
-
-fn send_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
-    let response = ui.add_enabled(
-        enabled,
-        egui::Button::new("")
-            .fill(super::theme::color::PRIMARY)
-            .corner_radius(egui::CornerRadius::same(18))
-            .min_size(egui::vec2(110.0, 44.0)),
-    );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, "Send"));
-    let color = super::theme::color::ON_PRIMARY;
-    let center = egui::pos2(response.rect.left() + 24.0, response.rect.center().y);
-    let plane = [
-        center + egui::vec2(-9.0, -4.0),
-        center + egui::vec2(9.0, -9.0),
-        center + egui::vec2(2.0, 9.0),
-        center + egui::vec2(-1.0, 2.0),
-        center + egui::vec2(-9.0, -4.0),
-    ];
-    let stroke = egui::Stroke::new(1.8, color);
-    ui.painter().add(egui::Shape::line(plane.to_vec(), stroke));
-    ui.painter()
-        .line_segment([plane[1], center + egui::vec2(-1.0, 2.0)], stroke);
-    ui.painter().text(
-        egui::pos2(response.rect.left() + 46.0, response.rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        "Send",
-        egui::FontId::proportional(14.0),
-        color,
-    );
-    response
 }
 
 #[cfg(test)]

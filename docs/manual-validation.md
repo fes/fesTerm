@@ -7045,6 +7045,26 @@ one row in this registry and one checkbox in the umbrella issue. When a manual
 check becomes automated, update this registry and the owning test plan in the
 same change.
 
+## Shared actions at small window sizes
+
+Desktop (LAUNCH-02/06/09/11, PROF-02/03, WIN-05/06, EDIT-04/14, HOST-03,
+SFTPG-10, DTFILES-04): at 360 × 240 and at a regular size, open a nested
+Open File location, scroll the directory, sort it and Cancel. In About, open
+licenses and check update-ready actions, including Close and Install and
+Restart. With a dirty document, verify that Cancel, Discard changes and Save
+remain in one action group, and that Return invokes Save while Escape cancels.
+Verify Save As, profile deletion and session/file termination actions with
+keyboard focus, including the disabled confirm state. Exercise a normal
+connection form and a restored connection form.
+
+Mobile (MOB-07/08): use a long dictation draft with the keyboard shown on a
+narrow phone. Scroll the draft and verify that the underlying editor is
+clipped and Send stays reachable. With an unsaved document, rotate to a short
+landscape viewport while the keyboard lifts, then verify Save, Discard and
+Cancel are all reachable and that Cancel keeps the document. Portable layout
+checks cover representative geometry and action routing. Native keyboard
+transitions and accessibility remain manual.
+
 ## Relationship to other validation documents
 
 - `gui-action-graph.md` defines the traversable actions, guards, oracles, and
