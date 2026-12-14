@@ -286,14 +286,25 @@ impl MarkdownWorkspace {
             .open_memory(selection.menu.then_some(egui::SetOpenCommand::Bool(true)))
             .show(|ui| {
                 ui.spacing_mut().interact_size.y = super::theme::space::TOUCH;
-                if ui
-                    .add_enabled(self.preview_copy.is_some(), egui::Button::new("Copy"))
-                    .clicked()
+                if super::widgets::inline_button(
+                    ui,
+                    super::widgets::ButtonKind::Secondary,
+                    "Copy",
+                    self.preview_copy.is_some(),
+                )
+                .clicked()
                 {
                     ui.copy_text(self.preview_copy.as_ref().expect("copy selection").clone());
                     ui.close();
                 }
-                if ui.button("Select All").clicked() {
+                if super::widgets::inline_button(
+                    ui,
+                    super::widgets::ButtonKind::Secondary,
+                    "Select All",
+                    true,
+                )
+                .clicked()
+                {
                     plugin.lock().clear_selection();
                     self.preview_select_all = true;
                     ui.close();

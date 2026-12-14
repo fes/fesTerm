@@ -22,7 +22,12 @@ use festerm_markdown::{
     ResourceReferenceClass, ResourceReferenceKind, SourceSpan, TableAlignment, TableBlock,
     TaskState, TextBlock, TextMatch,
 };
-use festerm_ui_egui::{icon, icon::Icon, theme};
+use festerm_ui_egui::{
+    controls::{action_button, ActionButtonRole},
+    icon,
+    icon::Icon,
+    theme,
+};
 use image::ImageDecoder;
 
 use crate::document_layout::{galley_payload_bytes, LayoutEpoch};
@@ -1739,7 +1744,7 @@ impl MarkdownViewerTab {
                 );
             }
             ui.add_space(8.0);
-            if ui.button("Retry").clicked() {
+            if action_button(ui, ActionButtonRole::Accent, "Retry").clicked() {
                 *command = Some(AppCommand::ReloadMarkdown);
             }
         });
@@ -4965,16 +4970,16 @@ fn render_image(
                             ) && !blocked_local
                                 && (!approvals.is_approved(image.reference_index())
                                     || image_errors.contains_key(&image.reference_index()))
-                                && ui
-                                    .small_button(
-                                        if reference.class() == ResourceReferenceClass::IntrinsicSvg
-                                        {
-                                            "Load image"
-                                        } else {
-                                            "Load local image"
-                                        },
-                                    )
-                                    .clicked()
+                                && festerm_ui_egui::controls::action_button(
+                                    ui,
+                                    festerm_ui_egui::controls::ActionButtonRole::Secondary,
+                                    if reference.class() == ResourceReferenceClass::IntrinsicSvg {
+                                        "Load image"
+                                    } else {
+                                        "Load local image"
+                                    },
+                                )
+                                .clicked()
                             {
                                 ui.ctx().memory_mut(|memory| {
                                     memory.data.insert_temp(

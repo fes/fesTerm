@@ -2294,7 +2294,7 @@ pub(crate) fn show_profiles(
                                             ("Cancel sign-in", crate::tabs::LocalHostAction::CancelSignIn, view.login_busy),
                                             ("Revoke local exposure...", crate::tabs::LocalHostAction::RevokeUnreferenced, view.unreferenced && !view.busy),
                                         ] {
-                                            if visible && ui.button(label).clicked() {
+                                            if visible && action_button(ui, ActionButtonRole::Secondary, label).clicked() {
                                                 command = Some(AppCommand::LocalTunnelCleanup { installation: installation.clone(), action });
                                             }
                                         }
@@ -2635,7 +2635,7 @@ pub(crate) fn show_profiles(
                                 if hosting.legacy && draft.original_id.is_some() {
                                     ui.collapsing("Legacy per-profile tunnel status and cleanup", |ui| {
                                     if let Some(share) = &hosting.share {
-                                        if ui.button("Copy legacy connection details").clicked() {
+                                        if action_button(ui, ActionButtonRole::Secondary, "Copy legacy connection details").clicked() {
                                             ui.ctx().copy_text(share.clone());
                                         }
                                     }
@@ -2650,7 +2650,7 @@ pub(crate) fn show_profiles(
                                             ("Start a new persistent shell and expose it", LocalHostAction::NewShell, hosting.new_shell),
                                             ("Take over session...", LocalHostAction::TakeOver, hosting.takeover && !hosting.busy),
                                         ] {
-                                            if visible && ui.button(label).clicked() {
+                                            if visible && action_button(ui, ActionButtonRole::Secondary, label).clicked() {
                                                 command = Some(AppCommand::LocalTunnelHost {
                                                     profile_id: profile_id.clone(),
                                                     action,
@@ -2900,11 +2900,7 @@ pub(crate) fn show_profiles(
                                         );
                                         if let Some(profile_id) = draft.original_id.clone() {
                                             ui.add_space(4.0);
-                                            if ui
-                                                .add_enabled(
-                                                    !draft.password.is_empty(),
-                                                    egui::Button::new("Save password"),
-                                                )
+                                            if action_button_enabled(ui, !draft.password.is_empty(), ActionButtonRole::Secondary, "Save password")
                                                 .clicked()
                                             {
                                                 command =
@@ -2952,11 +2948,7 @@ pub(crate) fn show_profiles(
                                         ).changed() { draft.key_import.changed(); }
                                         if let Some(profile_id) = draft.original_id.clone() {
                                             ui.add_space(4.0);
-                                            if ui
-                                                .add_enabled(
-                                                    !draft.private_key.trim().is_empty(),
-                                                    egui::Button::new("Save private key"),
-                                                )
+                                            if action_button_enabled(ui, !draft.private_key.trim().is_empty(), ActionButtonRole::Secondary, "Save private key")
                                                 .clicked()
                                             {
                                                 let passphrase =
@@ -3117,12 +3109,12 @@ pub(crate) fn show_profiles(
                                         &mut draft.configuration_name,
                                     );
                                     ui.horizontal(|ui| {
-                                        if ui.small_button("Windows PowerShell").clicked() {
+                                        if action_button(ui, ActionButtonRole::Secondary, "Windows PowerShell").clicked() {
                                             draft.configuration_name =
                                                 festerm_powershell::PowerShellEndpoint::WINDOWS_POWERSHELL_CONFIGURATION_NAME
                                                     .to_owned();
                                         }
-                                        if ui.small_button("PowerShell 7").clicked() {
+                                        if action_button(ui, ActionButtonRole::Secondary, "PowerShell 7").clicked() {
                                             draft.configuration_name =
                                                 festerm_powershell::PowerShellEndpoint::POWERSHELL_7_CONFIGURATION_NAME
                                                     .to_owned();

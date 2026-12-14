@@ -9,7 +9,10 @@ use eframe::egui;
 use festerm_session::TerminalSize;
 use festerm_sessiond::{RemoteSessionInventory, RemoteSessionTarget, RemoteSshEndpoint};
 use festerm_ssh::{HostIdentity, SshAuthentication, SshConnectionProfile};
-use festerm_ui_egui::theme;
+use festerm_ui_egui::{
+    controls::{action_button, action_button_enabled, ActionButtonRole},
+    theme,
+};
 
 use crate::local_bind::{LocalBindDraft, ResolvedLocalBind};
 use crate::secret_input::{SecretText, SecretWidget};
@@ -207,7 +210,7 @@ impl RemoteSessionsTab {
                 if self.inventory.is_some() {
                     ui.horizontal_wrapped(|ui| {
                         ui.label("Endpoint fields are locked to the discovered inventory.");
-                        if ui.button("Edit endpoint and clear inventory").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Edit endpoint and clear inventory").clicked() {
                             self.invalidate_inventory("Endpoint editing cleared the previous inventory.");
                         }
                     });
@@ -306,17 +309,17 @@ impl RemoteSessionsTab {
                 .then(|| format!("Password is limited to {MAX_PASSWORD_BYTES} bytes."));
         }
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(
-                    !busy && self.input_feedback.is_none(),
-                    egui::Button::new("Discover sessions"),
-                )
-                .clicked()
+            if action_button_enabled(
+                ui,
+                !busy && self.input_feedback.is_none(),
+                ActionButtonRole::Accent,
+                "Discover sessions",
+            )
+            .clicked()
             {
                 *action = Some(RemoteSessionsAction::Discover);
             }
-            if ui
-                .add_enabled(busy, egui::Button::new("Cancel discovery"))
+            if action_button_enabled(ui, busy, ActionButtonRole::Secondary, "Cancel discovery")
                 .clicked()
             {
                 *action = Some(RemoteSessionsAction::CancelDiscovery);
@@ -390,7 +393,7 @@ impl RemoteSessionsTab {
                 "An attached frontend will be disconnected. The daemon and its shell keep running.",
             );
             if !self.takeover_review {
-                if ui.button("Review takeover").clicked() {
+                if action_button(ui, ActionButtonRole::Secondary, "Review takeover").clicked() {
                     *action = Some(RemoteSessionsAction::BeginTakeoverReview);
                 }
                 return;
@@ -410,12 +413,13 @@ impl RemoteSessionsTab {
                     .truncate_to_bytes(MAX_PASSWORD_BYTES)
                     .then(|| format!("Attach password is limited to {MAX_PASSWORD_BYTES} bytes."));
             }
-            if ui
-                .add_enabled(
-                    self.input_feedback.is_none(),
-                    egui::Button::new("Confirm takeover and attach"),
-                )
-                .clicked()
+            if action_button_enabled(
+                ui,
+                self.input_feedback.is_none(),
+                ActionButtonRole::Accent,
+                "Confirm takeover and attach",
+            )
+            .clicked()
             {
                 *action = Some(RemoteSessionsAction::ConfirmTakeover);
             }

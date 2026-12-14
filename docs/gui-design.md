@@ -3201,6 +3201,16 @@ without changing the semantic typography roles or terminal-font contract.
 
 ### Shared form actions and short viewports
 
+Standalone actions use a shared action component by default, including
+actions in status notices, inspectors, Settings, transfer and recording
+controls, and review prompts. The role reflects the action in context:
+accent for the next main step, secondary for utility or dismissal, danger
+for a destructive decision. Desktop uses the role-based desktop control.
+Mobile uses the shared touch renderer, with a content-sized focusable
+variant for inline actions and the existing full-width variant for sheets.
+Menu entries, choice rows, drag handles and specialized toolbar controls
+retain their surface-specific interaction and geometry.
+
 Desktop connection forms, ordinary profile editors, document save controls
 and reviewed destructive operations use the shared action roles. Confirmation
 footers keep the choices together, right aligned in reading order when they

@@ -1,5 +1,6 @@
 //! Application policy for durable, report-only GUI SFTP upload recovery.
 use eframe::egui;
+use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
 #[path = "sftp_recovery/store.rs"]
 mod store;
 use festerm_ssh::{
@@ -356,22 +357,26 @@ impl super::FesTermApp {
                                     ui.label("An upload owner is still active; this report cannot be acknowledged yet.");
                                 }
                                 ui.horizontal_wrapped(|ui| {
-                                    if ui.button("Copy report").clicked() {
+                                    if action_button(ui, ActionButtonRole::Secondary, "Copy report").clicked() {
                                         action = Some(crate::tabs::AppCommand::CopyInterruptedUpload {
                                             id: row.report.id.clone(),
                                         });
                                     }
-                                    if ui.add_enabled(
+                                    if action_button_enabled(
+                                        ui,
                                         !row.active && view.pending.is_none(),
-                                        egui::Button::new("Inspect remote location"),
+                                        ActionButtonRole::Secondary,
+                                        "Inspect remote location",
                                     ).clicked() {
                                         action = Some(crate::tabs::AppCommand::InspectInterruptedUpload {
                                             id: row.report.id.clone(),
                                         });
                                     }
-                                    if ui.add_enabled(
+                                    if action_button_enabled(
+                                        ui,
                                         !row.active && view.pending.is_none(),
-                                        egui::Button::new("Acknowledge report…"),
+                                        ActionButtonRole::Secondary,
+                                        "Acknowledge report…",
                                     ).clicked() {
                                         view.confirmation = Some(row.report.id.clone());
                                     }
@@ -383,23 +388,35 @@ impl super::FesTermApp {
                     ui.separator();
                     ui.label("Acknowledging removes only this local report. Inspect or copy the paths first. No remote file will be deleted or resumed.");
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("Acknowledge and forget report").clicked() {
+                        if action_button(
+                            ui,
+                            ActionButtonRole::DangerOutline,
+                            "Acknowledge and forget report",
+                        )
+                        .clicked()
+                        {
                             action =
                                 Some(crate::tabs::AppCommand::AcknowledgeInterruptedUpload { id });
                         }
-                        if ui.button("Cancel acknowledgement").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Cancel acknowledgement")
+                            .clicked()
+                        {
                             view.confirmation = None;
                         }
                     });
                 }
                 ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add_enabled(view.pending.is_none(), egui::Button::new("Refresh reports"))
-                        .clicked()
+                    if action_button_enabled(
+                        ui,
+                        view.pending.is_none(),
+                        ActionButtonRole::Secondary,
+                        "Refresh reports",
+                    )
+                    .clicked()
                     {
                         action = Some(crate::tabs::AppCommand::ReviewInterruptedUploads);
                     }
-                    if ui.button("Close").clicked() {
+                    if action_button(ui, ActionButtonRole::Secondary, "Close").clicked() {
                         close = true;
                     }
                 });

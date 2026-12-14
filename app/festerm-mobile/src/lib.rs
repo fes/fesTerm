@@ -3853,6 +3853,7 @@ impl MobileApp {
         let mut close_tab = None;
         let mut keyboard_action = terminal_chrome::KeyRowAction::None;
         let input_ready = self.terminal_input_ready(lifecycle);
+        let content_bottom = ui.max_rect().intersect(ui.clip_rect()).bottom();
         egui::Panel::top("mobile-header")
             .frame(egui::Frame::new().fill(if in_terminal {
                 theme::color::TERMINAL_CHROME
@@ -3871,86 +3872,130 @@ impl MobileApp {
                 back = header.back;
                 chip_action = header.chip;
                 let menu = egui::Popup::menu(&header.more).show(|ui| {
-                    #[cfg(feature = "host-clients")]
-                    if self.workspace == workspaces::Workspace::Files {
-                        self.show_host_files_profile_control(ui);
-                    }
-                    if ui.button("Documents").clicked() {
-                        self.park_active();
-                        self.documents.active = None;
-                        self.surface = Surface::Documents;
-                        ui.close();
-                    }
-                    if in_terminal && self.active_tab.is_some() {
-                        ui.weak(&chrome.line.label);
-                        ui.separator();
-                    }
-                    if can_open_files && ui.button("Files").clicked() {
-                        files = true;
-                        ui.close();
-                    }
-                    #[cfg(all(
-                        feature = "live-ssh",
-                        any(test, target_os = "android", target_os = "ios")
-                    ))]
-                    if in_terminal {
-                        self.recording_menu(ui);
-                    }
-                    if in_terminal {
-                        keyboard_action = terminal_chrome::keyboard_menu(ui, self.keyboard_kind);
-                        if self.caps.paste
-                            && ui
-                                .add_enabled(input_ready, egui::Button::new("Paste"))
+                    let height = (content_bottom - header.more.rect.bottom() - theme::space::LG)
+                        .max(theme::space::XS);
+                    egui::ScrollArea::vertical()
+                        .max_height(height)
+                        .show(ui, |ui| {
+                            use widgets::{compact_menu_action, ButtonKind};
+                            #[cfg(feature = "host-clients")]
+                            if self.workspace == workspaces::Workspace::Files {
+                                self.show_host_files_profile_control(ui);
+                            }
+                            if compact_menu_action(ui, ButtonKind::Secondary, "Documents", true)
                                 .clicked()
-                        {
-                            keyboard_action = terminal_chrome::KeyRowAction::Paste;
-                            ui.close();
-                        }
-                        if ui
-                            .add_enabled(input_ready, egui::Button::new("Extended keys"))
-                            .clicked()
-                        {
-                            keyboard_action = terminal_chrome::KeyRowAction::TogglePanel;
-                            ui.close();
-                        }
-                    }
-                    if in_terminal
-                        && ui
-                            .add_enabled(lifecycle.active, egui::Button::new("Force redraw"))
-                            .clicked()
-                    {
-                        self.view.request_full_redraw();
-                        ui.ctx().request_repaint();
-                        ui.close();
-                    }
-                    if session_active && ui.button("Disconnect").clicked() {
-                        #[cfg(feature = "live-ssh")]
-                        if let Some(id) = self.active_tab {
-                            self.apply_shell_actions(
-                                ui.ctx(),
-                                vec![shell::ShellAction::DisconnectSurface(id)],
-                            );
-                        }
-                        ui.close();
-                    }
-                    if self.active_is_local()
-                        && ui
-                            .add_enabled(lifecycle.active, egui::Button::new("Reset demo"))
-                            .clicked()
-                    {
-                        self.reset_fixture();
-                        ui.close();
-                    }
-                    if let Some(id) = self.active_tab {
-                        if ui.button("Close session").clicked() {
-                            close_tab = Some(id);
-                            ui.close();
-                        }
-                    }
-                    ui.separator();
-                    for (name, value) in self.diagnostics() {
-                        ui.weak(format!("{name}: {value}"));
-                    }
+                            {
+                                self.park_active();
+                                self.documents.active = None;
+                                self.surface = Surface::Documents;
+                                ui.close();
+                            }
+                            if in_terminal && self.active_tab.is_some() {
+                                ui.weak(&chrome.line.label);
+                                ui.separator();
+                            }
+                            if can_open_files
+                                && compact_menu_action(ui, ButtonKind::Secondary, "Files", true)
+                                    .clicked()
+                            {
+                                files = true;
+                                ui.close();
+                            }
+                            #[cfg(all(
+                                feature = "live-ssh",
+                                any(test, target_os = "android", target_os = "ios")
+                            ))]
+                            if in_terminal {
+                                self.recording_menu(ui);
+                            }
+                            if in_terminal {
+                                keyboard_action =
+                                    terminal_chrome::keyboard_menu(ui, self.keyboard_kind);
+                                if self.caps.paste
+                                    && compact_menu_action(
+                                        ui,
+                                        ButtonKind::Secondary,
+                                        "Paste",
+                                        input_ready,
+                                    )
+                                    .clicked()
+                                {
+                                    keyboard_action = terminal_chrome::KeyRowAction::Paste;
+                                    ui.close();
+                                }
+                                if compact_menu_action(
+                                    ui,
+                                    ButtonKind::Secondary,
+                                    "Extended keys",
+                                    input_ready,
+                                )
+                                .clicked()
+                                {
+                                    keyboard_action = terminal_chrome::KeyRowAction::TogglePanel;
+                                    ui.close();
+                                }
+                            }
+                            if in_terminal
+                                && compact_menu_action(
+                                    ui,
+                                    ButtonKind::Secondary,
+                                    "Force redraw",
+                                    lifecycle.active,
+                                )
+                                .clicked()
+                            {
+                                self.view.request_full_redraw();
+                                ui.ctx().request_repaint();
+                                ui.close();
+                            }
+                            if session_active
+                                && compact_menu_action(
+                                    ui,
+                                    ButtonKind::Destructive,
+                                    "Disconnect",
+                                    true,
+                                )
+                                .clicked()
+                            {
+                                #[cfg(feature = "live-ssh")]
+                                if let Some(id) = self.active_tab {
+                                    self.apply_shell_actions(
+                                        ui.ctx(),
+                                        vec![shell::ShellAction::DisconnectSurface(id)],
+                                    );
+                                }
+                                ui.close();
+                            }
+                            if self.active_is_local()
+                                && compact_menu_action(
+                                    ui,
+                                    ButtonKind::Destructive,
+                                    "Reset demo",
+                                    lifecycle.active,
+                                )
+                                .clicked()
+                            {
+                                self.reset_fixture();
+                                ui.close();
+                            }
+                            if let Some(id) = self.active_tab {
+                                if compact_menu_action(
+                                    ui,
+                                    ButtonKind::Destructive,
+                                    "Close session",
+                                    true,
+                                )
+                                .clicked()
+                                {
+                                    close_tab = Some(id);
+                                    ui.close();
+                                }
+                            }
+                            ui.separator();
+                            for (name, value) in self.diagnostics() {
+                                ui.weak(format!("{name}: {value}"));
+                            }
+                        });
                 });
                 self.menu_open = menu.is_some();
             });

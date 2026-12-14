@@ -3,6 +3,8 @@
 //! The inspector is deliberately an [`egui::Area`], not a side panel: opening
 //! it must not change the terminal viewport or generate a PTY resize.
 
+use festerm_ui_egui::controls::{action_button, ActionButtonRole};
+
 use eframe::egui::{
     self, vec2, Area, Color32, Frame, Label, Margin, Order, Rect, RichText, ScrollArea, Sense,
     Stroke,
@@ -164,7 +166,7 @@ pub fn show(
                             );
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                            let close = ui.button("Close").on_hover_text("Close Session Inspector");
+                            let close = action_button(ui, ActionButtonRole::Secondary, "Close").on_hover_text("Close Session Inspector");
                             close.widget_info(|| {
                                 egui::WidgetInfo::labeled(
                                     egui::WidgetType::Button,
@@ -296,10 +298,10 @@ pub fn show(
                                 } else {
                                     "Reconnect"
                                 };
-                                if content.reconnect_available && ui.button(label).clicked() {
+                                if content.reconnect_available && action_button(ui, ActionButtonRole::Accent, label).clicked() {
                                     action = Some(InspectorAction::Reconnect);
                                 }
-                                if content.open_sftp_available && ui.button("Open SFTP").clicked() {
+                                if content.open_sftp_available && action_button(ui, ActionButtonRole::Secondary, "Open SFTP").clicked() {
                                     action = Some(InspectorAction::OpenSftp);
                                 }
                             }
@@ -310,19 +312,19 @@ pub fn show(
                                 .default_open(content.startup_attempt.is_some())
                                 .show(ui, |ui| {
                                     ui.label("Input routing: bounded RAM only; no text, clipboard contents, or authentication data.");
-                                    if ui.button(if content.input_recording { "Stop input recording" } else { "Record input routing" }).clicked() {
+                                    if action_button(ui, ActionButtonRole::Secondary, if content.input_recording { "Stop input recording" } else { "Record input routing" }).clicked() {
                                         action = Some(InspectorAction::ToggleInputRecording);
                                     }
                                     ui.horizontal_wrapped(|ui| {
-                                        if ui.button("Clear input recording").clicked() {
+                                        if action_button(ui, ActionButtonRole::Secondary, "Clear input recording").clicked() {
                                             action = Some(InspectorAction::ClearInputRecording);
                                         }
-                                        if ui.button("Copy redacted routing report").clicked() {
+                                        if action_button(ui, ActionButtonRole::Secondary, "Copy redacted routing report").clicked() {
                                             action = Some(InspectorAction::CopyInputRecording);
                                         }
                                     });
                                     if content.startup_diagnostics_available {
-                                        let copy = ui.button("Copy startup diagnostics");
+                                        let copy = action_button(ui, ActionButtonRole::Secondary, "Copy startup diagnostics");
                                         if copy.gained_focus() {
                                             copy.scroll_to_me(None);
                                         }

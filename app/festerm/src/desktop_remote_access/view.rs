@@ -1,7 +1,7 @@
 use super::*;
 use crate::screens::{settings_note, settings_toggle_row_enabled};
 use festerm_ui_egui::{
-    controls::{action_button, ActionButtonRole},
+    controls::{action_button, action_button_enabled, ActionButtonRole},
     theme,
 };
 
@@ -227,7 +227,7 @@ pub(crate) fn show(
                                 *root = text.into();
                                 roots_changed = true;
                             }
-                            if ui.add_enabled(can_remove, egui::Button::new("Remove")).clicked() {
+                            if action_button_enabled(ui, can_remove, ActionButtonRole::Secondary, "Remove").clicked() {
                                 remove = Some(index);
                             }
                         });
@@ -243,10 +243,7 @@ pub(crate) fn show(
                             }
                         }
                     }
-                    if ui.add_enabled(
-                        roots.len() < festerm_tunnel_bridge::file_protocol::LOCATION_LIMIT,
-                        egui::Button::new("Add location"),
-                    ).clicked() {
+                    if action_button_enabled(ui, roots.len() < festerm_tunnel_bridge::file_protocol::LOCATION_LIMIT, ActionButtonRole::Secondary, "Add location").clicked() {
                         roots.push(PathBuf::new());
                         roots_changed = true;
                     }
@@ -304,7 +301,7 @@ pub(crate) fn show(
             }
             if matches!(&view.scope, Scope::Present(snapshot)
                 if !draft.settings().is_ok_and(|settings| settings == snapshot.settings))
-                && ui.add_enabled(draft.valid_files(), egui::Button::new("Apply settings")).clicked()
+                && action_button_enabled(ui, draft.valid_files(), ActionButtonRole::Accent, "Apply settings").clicked()
             {
                 action = Some(Action::ApplySettings);
             }

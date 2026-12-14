@@ -7065,6 +7065,17 @@ Cancel are all reachable and that Cancel keeps the document. Portable layout
 checks cover representative geometry and action routing. Native keyboard
 transitions and accessibility remain manual.
 
+## Shared action styling across surfaces
+
+Automated flow coverage and synthetic captures exercise the platform action
+components on common desktop and mobile paths. For native visual review,
+compare terminal reconnect and inspector actions, pane actions, file transfer
+and recovery, PowerShell, recordings, and host review at normal and narrow
+sizes. Check consistent rounded buttons and disabled/focus/pressed states,
+including keyboard access, touch targets, long labels, and visible consent
+or cancel controls. Verify the underlying operations through the applicable
+existing session, transfer, recording, and permission scenarios.
+
 ## Relationship to other validation documents
 
 - `gui-action-graph.md` defines the traversable actions, guards, oracles, and

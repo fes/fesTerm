@@ -82,14 +82,15 @@ impl MobileApp {
                 && !session.transfers_sheet
                 && session.conflict().is_none()
         });
-        let save = ui.add_enabled(
-            ready,
-            egui::Button::new(if existing {
+        let save = widgets::inline_button(
+            ui,
+            widgets::ButtonKind::Secondary,
+            if existing {
                 "Edit Files profile"
             } else {
                 "Save as profile"
-            })
-            .min_size(egui::vec2(0.0, 44.0)),
+            },
+            ready,
         );
         if save.clicked() {
             self.begin_host_files_profile();

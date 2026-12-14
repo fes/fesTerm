@@ -1455,18 +1455,23 @@ fn workflow_source_review(ui: &mut Ui, bundle: &festerm_automation_js::snapshot:
         let (page, pages, _) = workflow_source_page(source, cursor.page);
         cursor.page = page;
         ui.horizontal(|ui| {
-            if ui
-                .add_enabled(cursor.page > 0, egui::Button::new("Previous source page"))
-                .clicked()
+            if action_button_enabled(
+                ui,
+                cursor.page > 0,
+                ActionButtonRole::Secondary,
+                "Previous source page",
+            )
+            .clicked()
             {
                 cursor.page -= 1;
             }
-            if ui
-                .add_enabled(
-                    cursor.page + 1 < pages,
-                    egui::Button::new("Next source page"),
-                )
-                .clicked()
+            if action_button_enabled(
+                ui,
+                cursor.page + 1 < pages,
+                ActionButtonRole::Secondary,
+                "Next source page",
+            )
+            .clicked()
             {
                 cursor.page += 1;
             }
@@ -1608,12 +1613,13 @@ fn workflow_settings(
         return command.resolve(None);
     }
 
-    if ui
-        .add_enabled(
-            !snapshot.workflow.busy(),
-            egui::Button::new("Select workflow JSON"),
-        )
-        .clicked()
+    if action_button_enabled(
+        ui,
+        !snapshot.workflow.busy(),
+        ActionButtonRole::Secondary,
+        "Select workflow JSON",
+    )
+    .clicked()
     {
         command.record(AppCommand::OpenWorkflowPicker);
     }
@@ -1699,7 +1705,7 @@ fn workflow_settings(
         }
     }
     if (snapshot.workflow.busy() || snapshot.workflow.current_bundle().is_some())
-        && ui.button("Clear workflow preview").clicked()
+        && action_button(ui, ActionButtonRole::Secondary, "Clear workflow preview").clicked()
     {
         command.record(AppCommand::Automation(NativeCommand::ClearWorkflow));
     }
@@ -1740,7 +1746,8 @@ fn workflow_run_settings(
                 "Workflows run only while privacy monitoring is active. Starting monitoring \
                  grants no terminal access.",
             );
-            if ui.button("Start privacy monitoring").clicked() {
+            if action_button(ui, ActionButtonRole::Secondary, "Start privacy monitoring").clicked()
+            {
                 command.record(AppCommand::Automation(
                     NativeCommand::StartWorkflowMonitoring,
                 ));
@@ -1840,10 +1847,7 @@ fn workflow_run_settings(
         "I reviewed this snapshot, its capabilities and parameters for the selected terminal",
     );
     let ready = valid && form.reviewed && form.target.is_some();
-    if ui
-        .add_enabled(ready, egui::Button::new("Run workflow"))
-        .clicked()
-    {
+    if action_button_enabled(ui, ready, ActionButtonRole::Accent, "Run workflow").clicked() {
         command.record(AppCommand::Automation(NativeCommand::StartWorkflowRun {
             digest: bundle.digest().to_owned(),
             target: form.target,
@@ -1883,12 +1887,13 @@ fn workflow_run_status(
             } else {
                 ui.horizontal(|ui| {
                     ui.push_id(("workflow-input", input.token), |ui| {
-                        if ui.button("Send this input").clicked() {
+                        if action_button(ui, ActionButtonRole::Accent, "Send this input").clicked()
+                        {
                             command.record(AppCommand::Automation(
                                 NativeCommand::ApproveWorkflowInput { token: input.token },
                             ));
                         }
-                        if ui.button("Deny").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Deny").clicked() {
                             command.record(AppCommand::Automation(
                                 NativeCommand::DenyWorkflowInput { token: input.token },
                             ));
@@ -1898,7 +1903,7 @@ fn workflow_run_status(
             }
         });
     }
-    if ui.button("Stop workflow").clicked() {
+    if action_button(ui, ActionButtonRole::DangerOutline, "Stop workflow").clicked() {
         command.record(AppCommand::Automation(NativeCommand::CancelWorkflowRun {
             token: run.token,
         }));
@@ -1945,7 +1950,7 @@ fn cancel_controller_input_button(
     token: u64,
 ) {
     ui.push_id(("controller-input-cancel", token), |ui| {
-        if ui.button("Cancel requested input").clicked() {
+        if action_button(ui, ActionButtonRole::Secondary, "Cancel requested input").clicked() {
             record_automation_action(
                 command,
                 crate::automation::NativeCommand::CancelControllerInput {
@@ -2020,12 +2025,12 @@ fn automation_settings(
                         ui.label(format!("Shared: {label}"));
                     }
                 }
-                if ui.button("Revoke this MCP connection").clicked() {
+                if action_button(ui, ActionButtonRole::DangerOutline, "Revoke this MCP connection").clicked() {
                     record_automation_action(&mut command, NativeCommand::Revoke { channel: channel.channel });
                 }
                 return;
             }
-            if ui.button("Disconnect this MCP connection").clicked() {
+            if action_button(ui, ActionButtonRole::Secondary, "Disconnect this MCP connection").clicked() {
                 record_automation_action(&mut command, NativeCommand::Revoke { channel: channel.channel });
             }
             ssh_paragraph(ui, "Choose exact attachments. This discloses their labels, live screen, retained history and selections, including any secrets they contain. \
@@ -2052,7 +2057,7 @@ fn automation_settings(
                 ssh_paragraph(ui, "Select at most 32 exact attachments.");
             }
             let allowed = verified && !selected.is_empty() && selected.len() <= 32;
-            if ui.add_enabled(allowed, egui::Button::new("Approve observation for 5 minutes")).clicked() {
+            if action_button_enabled(ui, allowed, ActionButtonRole::Accent, "Approve observation for 5 minutes").clicked() {
                 record_automation_action(&mut command, NativeCommand::ApproveObservation {
                     channel: channel.channel, targets: selected.iter().copied().collect(),
                 });
@@ -2075,12 +2080,13 @@ fn automation_settings(
             ui,
             "Controller registration is opted in for new connections. Restart or disable MCP to end the opt-in.",
         );
-    } else if ui
-        .add_enabled(
-            snapshot.controller_opt_in_available,
-            egui::Button::new("Enable controller registration for new connections"),
-        )
-        .clicked()
+    } else if action_button_enabled(
+        ui,
+        snapshot.controller_opt_in_available,
+        ActionButtonRole::Secondary,
+        "Enable controller registration for new connections",
+    )
+    .clicked()
     {
         record_automation_action(&mut command, NativeCommand::EnableControllerEnrollment);
     }
@@ -2115,7 +2121,7 @@ fn automation_settings(
                 } else {
                     ssh_paragraph(ui, "No terminal associated.");
                 }
-                if ui.button("Choose local terminal").clicked() {
+                if action_button(ui, ActionButtonRole::Secondary, "Choose local terminal").clicked() {
                     record_automation_action(
                         &mut command,
                         NativeCommand::ChooseController {
@@ -2124,7 +2130,7 @@ fn automation_settings(
                         },
                     );
                 }
-                if ui.button("Unregister controller").clicked() {
+                if action_button(ui, ActionButtonRole::DangerOutline, "Unregister controller").clicked() {
                     record_automation_action(
                         &mut command,
                         NativeCommand::UnregisterController {
@@ -2169,7 +2175,7 @@ fn automation_settings(
                                 );
                             }
                         }
-                        if ui.button("Cancel controller selection").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Cancel controller selection").clicked() {
                             record_automation_action(
                                 &mut command,
                                 NativeCommand::CancelController {
@@ -2194,11 +2200,7 @@ fn automation_settings(
                             ui.push_id(
                                 (token, target.session(), target.generation()),
                                 |ui| {
-                                    if ui
-                                        .add_enabled(
-                                            !snapshot.controller_targets_incomplete,
-                                            egui::Button::new("Confirm association (no access granted)"),
-                                        )
+                                    if action_button_enabled(ui, !snapshot.controller_targets_incomplete, ActionButtonRole::Accent, "Confirm association (no access granted)")
                                         .clicked()
                                     {
                                         record_automation_action(
@@ -2215,7 +2217,7 @@ fn automation_settings(
                         } else {
                             ssh_paragraph(ui, "The selected local terminal is no longer available.");
                         }
-                        if ui.button("Cancel controller selection").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Cancel controller selection").clicked() {
                             record_automation_action(
                                 &mut command,
                                 NativeCommand::CancelController {
@@ -2244,7 +2246,7 @@ fn automation_settings(
                                     ui,
                                     "Metadata access is approved for this association; delivery remains unavailable.",
                                 );
-                                if ui.button("Revoke this metadata grant").clicked() {
+                                if action_button(ui, ActionButtonRole::DangerOutline, "Revoke this metadata grant").clicked() {
                                     record_automation_action(
                                         &mut command,
                                         NativeCommand::RevokeControllerMetadata {
@@ -2254,11 +2256,7 @@ fn automation_settings(
                                         },
                                     );
                                 }
-                            } else if ui
-                                .add_enabled(
-                                    !snapshot.controller_targets_incomplete,
-                                    egui::Button::new("Review metadata access"),
-                                )
+                            } else if action_button_enabled(ui, !snapshot.controller_targets_incomplete, ActionButtonRole::Secondary, "Review metadata access")
                                 .clicked()
                             {
                                 record_automation_action(
@@ -2297,11 +2295,7 @@ fn automation_settings(
                                 ui.push_id(
                                     (token, target.session(), target.generation()),
                                     |ui| {
-                                        if ui
-                                            .add_enabled(
-                                                !snapshot.controller_targets_incomplete,
-                                                egui::Button::new("Approve this metadata grant"),
-                                            )
+                                        if action_button_enabled(ui, !snapshot.controller_targets_incomplete, ActionButtonRole::Accent, "Approve this metadata grant")
                                             .clicked()
                                         {
                                             record_automation_action(
@@ -2321,7 +2315,7 @@ fn automation_settings(
                         } else {
                             ssh_paragraph(ui, "The selected local terminal is no longer available.");
                         }
-                        if ui.button("Cancel metadata review").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Cancel metadata review").clicked() {
                             record_automation_action(
                                 &mut command,
                                 NativeCommand::CancelControllerMetadata {
@@ -2354,11 +2348,7 @@ fn automation_settings(
                             }) {
                                 ui.label(format!("Client {code} requested input for {}", candidate.label));
                                 ui.push_id(("controller-input-review", *token), |ui| {
-                                    if ui
-                                        .add_enabled(
-                                            !snapshot.controller_targets_incomplete,
-                                            egui::Button::new("Review requested input"),
-                                        )
+                                    if action_button_enabled(ui, !snapshot.controller_targets_incomplete, ActionButtonRole::Secondary, "Review requested input")
                                         .clicked()
                                     {
                                         record_automation_action(
@@ -2453,11 +2443,7 @@ fn automation_settings(
                                  replay after an unknown or lost response.",
                             );
                             ui.push_id(("controller-input-confirm", *token), |ui| {
-                                if ui
-                                    .add_enabled(
-                                        !snapshot.controller_targets_incomplete,
-                                        egui::Button::new("Approve and send this input"),
-                                    )
+                                if action_button_enabled(ui, !snapshot.controller_targets_incomplete, ActionButtonRole::Accent, "Approve and send this input")
                                     .clicked()
                                 {
                                     record_automation_action(
@@ -2513,7 +2499,7 @@ fn automation_settings(
                          cannot undo input already admitted.",
                     );
                     ui.push_id(("controller-input-disarm", row.channel, control.token), |ui| {
-                        if ui.button("Disarm terminal control").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Disarm terminal control").clicked() {
                             record_automation_action(
                                 &mut command,
                                 NativeCommand::DisarmControllerInput {
@@ -2867,12 +2853,13 @@ fn direct_verification_settings(
                 "I read this complete fingerprint independently in my MCP client",
             ),
         );
-        if ui
-            .add_enabled(
-                state.verified && valid && view.is_current(),
-                egui::Button::new("Compare fingerprints"),
-            )
-            .clicked()
+        if action_button_enabled(
+            ui,
+            state.verified && valid && view.is_current(),
+            ActionButtonRole::Secondary,
+            "Compare fingerprints",
+        )
+        .clicked()
         {
             command = Some(NativeCommand::CompareDirectPeer {
                 generation: view.generation,
@@ -2881,7 +2868,13 @@ fn direct_verification_settings(
             state.peer.clear();
             state.verified = false;
         }
-        if ui.button("Reject direct MCP connection").clicked() {
+        if action_button(
+            ui,
+            ActionButtonRole::Secondary,
+            "Reject direct MCP connection",
+        )
+        .clicked()
+        {
             record_automation_action(
                 &mut command,
                 NativeCommand::DenyDirectPeer {

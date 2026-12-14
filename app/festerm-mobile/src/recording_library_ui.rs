@@ -54,7 +54,13 @@ fn show_export_notice(
     } else {
         ui.label(format!("Export was interrupted. A partial folder named {name} may remain in the chosen Files location."));
     }
-    ui.button("Acknowledge export notice").clicked()
+    widgets::inline_button(
+        ui,
+        widgets::ButtonKind::Secondary,
+        "Acknowledge export notice",
+        true,
+    )
+    .clicked()
 }
 
 impl MobileApp {
@@ -237,14 +243,13 @@ impl MobileApp {
                         if let Some(manifest) = manifest {
                             let recovered = matches!(source.state(), RecordingSourceState::Incomplete { prefix: Some(_), .. });
                             if (matches!(source.state(), RecordingSourceState::Complete { .. }) || recovered)
-                                && ui
-                                    .button(if recovered {
+                                && widgets::inline_button(ui, widgets::ButtonKind::Secondary, if recovered {
                                         "Export recovered prefix"
                                     } else if source.is_partial() {
                                         "Recover and export"
                                     } else {
                                         "Export recording"
-                                    })
+                                    }, true)
                                     .clicked()
                             {
                                 retry = Some((index, manifest));
@@ -252,7 +257,7 @@ impl MobileApp {
                         } else {
                             ui.label("Saved export options are missing; this source cannot be exported here.");
                         }
-                        if ui.button("Delete source").clicked() {
+                        if widgets::inline_button(ui, widgets::ButtonKind::Destructive, "Delete source", true).clicked() {
                             action = Some(LibraryAction::Source(index));
                         }
                     });
@@ -269,7 +274,14 @@ impl MobileApp {
                         ui.separator();
                         ui.strong(format!("Recording {}", manifest.id()));
                         ui.label("Saved options remain, but no source was found.");
-                        if ui.button("Delete unused options").clicked() {
+                        if widgets::inline_button(
+                            ui,
+                            widgets::ButtonKind::Destructive,
+                            "Delete unused options",
+                            true,
+                        )
+                        .clicked()
+                        {
                             action = Some(LibraryAction::Options(index));
                         }
                     });
@@ -281,7 +293,14 @@ impl MobileApp {
                         let name = path.file_name().unwrap_or_default().to_string_lossy();
                         ui.strong("Interrupted private video staging");
                         ui.label(name);
-                        if ui.button("Delete private staging").clicked() {
+                        if widgets::inline_button(
+                            ui,
+                            widgets::ButtonKind::Destructive,
+                            "Delete private staging",
+                            true,
+                        )
+                        .clicked()
+                        {
                             action = Some(LibraryAction::Staging(index));
                         }
                     });

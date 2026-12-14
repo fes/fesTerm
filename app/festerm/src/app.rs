@@ -38,6 +38,8 @@ pub(crate) mod tunnel_browser;
 #[path = "tunnel_workflow.rs"]
 mod tunnel_workflow;
 
+use festerm_ui_egui::controls::{action_button, action_button_sized, ActionButtonRole};
+
 #[cfg(test)]
 use std::cell::Cell;
 use std::{
@@ -6183,7 +6185,7 @@ impl FesTermApp {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if ui.button("Close").clicked() {
+                                    if action_button(ui, ActionButtonRole::Secondary, "Close").clicked() {
                                         close_requested = true;
                                     }
                                 },
@@ -6430,7 +6432,7 @@ impl FesTermApp {
                                 .labelled_by(label.id);
                             });
                             ui.add_space(6.0);
-                            if ui.button("Add live forward").clicked() {
+                            if action_button(ui, ActionButtonRole::Secondary, "Add live forward").clicked() {
                                 add_requested = true;
                             }
                         });
@@ -6544,12 +6546,26 @@ impl FesTermApp {
                         } else {
                             String::new()
                         });
-                        if ui.add(egui::Button::new("\u{2191}")).clicked() {
+                        if action_button_sized(
+                            ui,
+                            egui::vec2(24.0, 24.0),
+                            ActionButtonRole::Secondary,
+                            "\u{2191}",
+                        )
+                        .clicked()
+                        {
                             session.search.refresh_pending(&session.terminal);
                             session.search.retreat();
                             jump_to = session.search.current_match_row();
                         }
-                        if ui.add(egui::Button::new("\u{2193}")).clicked() {
+                        if action_button_sized(
+                            ui,
+                            egui::vec2(24.0, 24.0),
+                            ActionButtonRole::Secondary,
+                            "\u{2193}",
+                        )
+                        .clicked()
+                        {
                             session.search.refresh_pending(&session.terminal);
                             session.search.advance();
                             jump_to = session.search.current_match_row();
@@ -6557,7 +6573,14 @@ impl FesTermApp {
                         if let Some(row) = jump_to {
                             session.view.reveal_document_row(&session.terminal, row);
                         }
-                        if ui.button("\u{2715}").clicked() {
+                        if action_button_sized(
+                            ui,
+                            egui::vec2(24.0, 24.0),
+                            ActionButtonRole::Secondary,
+                            "\u{2715}",
+                        )
+                        .clicked()
+                        {
                             close_requested = true;
                         }
                     });
@@ -7614,7 +7637,9 @@ impl FesTermApp {
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(&label);
                     if let Some(recording) = self.recording_view.active {
-                        if ui.button("Stop recording").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Stop recording")
+                            .clicked()
+                        {
                             self.recording_request = Some(Request::Stop);
                         }
                         if self
@@ -7622,19 +7647,29 @@ impl FesTermApp {
                             .is_some_and(|session| {
                                 session.controller.recording_id() != Some(recording)
                             })
-                            && ui.button("Include this session").clicked()
+                            && action_button(
+                                ui,
+                                ActionButtonRole::Secondary,
+                                "Include this session",
+                            )
+                            .clicked()
                         {
                             self.recording_request = Some(Request::IncludeActive);
                         }
                     } else if self.recording_view.exporting {
-                        if ui.button("Cancel export").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Cancel export").clicked()
+                        {
                             self.recording_request = Some(Request::CancelExport);
                         }
                     } else if self.recording_view.preparing {
-                        if ui.button("Cancel preparation").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Cancel preparation")
+                            .clicked()
+                        {
                             self.recording_request = Some(Request::Stop);
                         }
-                    } else if !self.recording_view.busy && ui.button("Dismiss").clicked() {
+                    } else if !self.recording_view.busy
+                        && action_button(ui, ActionButtonRole::Secondary, "Dismiss").clicked()
+                    {
                         self.recording_request = Some(Request::Dismiss);
                     }
                 });

@@ -310,7 +310,13 @@ impl<'a> DestinationPane<'a> {
                 } else {
                     "Use separate fields"
                 };
-                if ui.small_button(toggle_label).clicked() {
+                if festerm_ui_egui::controls::action_button(
+                    ui,
+                    festerm_ui_egui::controls::ActionButtonRole::Secondary,
+                    toggle_label,
+                )
+                .clicked()
+                {
                     self.fields.toggle_notation();
                     // Focus follows the toggle onto whichever field now
                     // leads, so switching notation mid-thought does not

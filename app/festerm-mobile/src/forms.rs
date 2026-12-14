@@ -933,15 +933,31 @@ fn dev_tunnel_fields(ui: &mut Ui, state: &mut EditorState, action: &mut EditorAc
                     "Raspberry Pi 5",
                     ui.available_width(),
                 );
-                ui.horizontal(|ui| {
-                    if ui.button("Save friendly name").clicked() {
+                ui.horizontal_wrapped(|ui| {
+                    if super::widgets::inline_button(
+                        ui,
+                        ButtonKind::Primary,
+                        "Save friendly name",
+                        true,
+                    )
+                    .clicked()
+                    {
                         *action = EditorAction::RenameTunnel(index);
                     }
-                    if ui.button("Cancel").clicked() {
+                    if super::widgets::inline_button(ui, ButtonKind::Secondary, "Cancel", true)
+                        .clicked()
+                    {
                         state.renaming_tunnel = None;
                     }
                 });
-            } else if ui.button("Change friendly name").clicked() {
+            } else if super::widgets::inline_button(
+                ui,
+                ButtonKind::Secondary,
+                "Change friendly name",
+                true,
+            )
+            .clicked()
+            {
                 let tunnel = &choices.tunnels[index];
                 state.renaming_tunnel = Some(tunnel.locator.clone());
                 state.friendly_name_draft = tunnel.description.clone().unwrap_or_default();

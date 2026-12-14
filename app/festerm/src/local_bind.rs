@@ -1,3 +1,5 @@
+use festerm_ui_egui::controls::{action_button, ActionButtonRole};
+
 use std::net::IpAddr;
 
 use eframe::egui::{self, Ui};
@@ -175,7 +177,9 @@ fn show_local_bind_draft_with_discovery(
                     .desired_width(180.0),
             )
             .labelled_by(label.id);
-            if ui.button("Refresh local addresses").clicked() || !draft.refreshed {
+            if action_button(ui, ActionButtonRole::Secondary, "Refresh local addresses").clicked()
+                || !draft.refreshed
+            {
                 match discover() {
                     Ok(discovered) => {
                         draft.discovery_error = None;

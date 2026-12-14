@@ -140,6 +140,50 @@ pub fn focusable_button(ui: &mut Ui, kind: ButtonKind, label: &str, enabled: boo
     button_sized_with_focus(ui, kind, label, enabled, size, true)
 }
 
+/// Content-sized, keyboard-focusable action for menus and compact action rows.
+pub fn inline_button(ui: &mut Ui, kind: ButtonKind, label: &str, enabled: bool) -> Response {
+    let text = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        type_scale::font(type_scale::BODY),
+        color::TEXT,
+    );
+    let viewport_width = (ui.ctx().content_rect().width() - 2.0 * space::LG).max(space::TOUCH);
+    let width = (text.size().x.ceil() + 2.0 * space::MD).clamp(space::TOUCH, viewport_width);
+    button_sized_with_focus(
+        ui,
+        kind,
+        label,
+        enabled,
+        egui::vec2(width, space::TOUCH),
+        true,
+    )
+}
+
+/// Low-emphasis action for the compact terminal overflow menu. Panel actions
+/// use the larger shared button so their target and emphasis remain distinct.
+pub fn compact_menu_action(ui: &mut Ui, kind: ButtonKind, label: &str, enabled: bool) -> Response {
+    let text = match kind {
+        ButtonKind::Primary => color::ACCENT_TEXT,
+        ButtonKind::Secondary => color::TEXT,
+        ButtonKind::Destructive => color::WARNING,
+    };
+    ui.scope(|ui| {
+        let visuals = &mut ui.style_mut().visuals.widgets;
+        visuals.hovered.weak_bg_fill = color::SURFACE_RAISED;
+        visuals.active.weak_bg_fill = color::KEY_ACTIVE;
+        visuals.hovered.bg_stroke = Stroke::new(1.0, color::BORDER);
+        visuals.active.bg_stroke = Stroke::new(1.0, color::BORDER);
+        ui.add_enabled(
+            enabled,
+            egui::Button::new(egui::RichText::new(label).color(text))
+                .frame_when_inactive(false)
+                .corner_radius(CornerRadius::same(radius::CONTROL))
+                .min_size(egui::vec2(space::TOUCH, 28.0)),
+        )
+    })
+    .inner
+}
+
 /// Rounded surface for grouped rows; rows draw their own dividers.
 pub fn card<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::new()

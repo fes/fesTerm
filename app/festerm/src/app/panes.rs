@@ -1,3 +1,8 @@
+use festerm_ui_egui::controls::{
+    action_button, action_button_enabled, action_button_enabled_sized, action_button_sized,
+    ActionButtonRole,
+};
+
 use super::*;
 use festerm_config::{PaneAxis, PanePreset, PaneSide};
 
@@ -374,8 +379,12 @@ impl FesTermApp {
                                 } else if response.clicked() {
                                     begin = Some((view, false));
                                 }
-                                let more =
-                                    ui.add_sized(egui::vec2(24.0, 24.0), egui::Button::new("…"));
+                                let more = action_button_sized(
+                                    ui,
+                                    egui::vec2(24.0, 24.0),
+                                    ActionButtonRole::Secondary,
+                                    "…",
+                                );
                                 more.widget_info(|| {
                                     egui::WidgetInfo::labeled(
                                         egui::WidgetType::Button,
@@ -460,7 +469,8 @@ impl FesTermApp {
                 egui::Frame::popup(&context.global_style()).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label("Rearranging panes");
-                        if ui.button("Done rearranging").clicked() {
+                        if action_button(ui, ActionButtonRole::Accent, "Done rearranging").clicked()
+                        {
                             self.finish_pane_rearrange(&context);
                         }
                     });
@@ -541,16 +551,16 @@ impl FesTermApp {
                                         .err(),
                                     _ => None,
                                 };
-                                let response = ui.add_enabled(
+                                let response = action_button_enabled_sized(
+                                    ui,
+                                    egui::vec2(70.0, 28.0),
                                     error.is_none(),
-                                    egui::Button::new(
-                                        if matches!(choice, PaneDestination::Close) {
-                                            egui::RichText::new(label).color(theme::STATUS_ERROR)
-                                        } else {
-                                            egui::RichText::new(label)
-                                        },
-                                    )
-                                    .min_size(egui::vec2(70.0, 28.0)),
+                                    if matches!(choice, PaneDestination::Close) {
+                                        ActionButtonRole::DangerOutline
+                                    } else {
+                                        ActionButtonRole::Secondary
+                                    },
+                                    label,
                                 );
                                 if let Some(error) = error {
                                     response.clone().on_disabled_hover_text(error);
@@ -1113,18 +1123,12 @@ impl FesTermApp {
             );
             ui.separator();
             ui.horizontal(|ui| {
-                if ui
-                    .small_button(egui::RichText::new("Close focused…").color(theme::STATUS_ERROR))
-                    .clicked()
+                if action_button(ui, ActionButtonRole::DangerOutline, "Close focused…").clicked()
                 {
                     close_view = true;
                 }
                 if group.is_some()
-                    && ui
-                        .small_button(
-                            egui::RichText::new("Close group…").color(theme::STATUS_ERROR),
-                        )
-                        .clicked()
+                    && action_button(ui, ActionButtonRole::DangerOutline, "Close group…").clicked()
                 {
                     self.pane_close = self
                         .state
@@ -1133,7 +1137,7 @@ impl FesTermApp {
                     self.pane_layout_menu = None;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Done").clicked() {
+                    if action_button(ui, ActionButtonRole::Accent, "Done").clicked() {
                         self.pane_layout_menu = None;
                     }
                 });
@@ -1187,12 +1191,12 @@ impl FesTermApp {
                 discard.retain(|id| *id != document.id);
                 if approved { discard.push(document.id); }
             }
-            ui.horizontal(|ui| {
-                let response = ui.button("Cancel");
+            ui.horizontal_wrapped(|ui| {
+                let response = action_button(ui, ActionButtonRole::Secondary, "Cancel");
                 if context.memory(|memory| memory.focused().is_none()) { response.request_focus(); }
                 cancel |= response.clicked();
-                if !plan.documents.is_empty() { save = ui.button("Save all, then close group").clicked(); }
-                close = ui.add_enabled(plan.documents.iter().all(|document| discard.contains(&document.id)),egui::Button::new("Close group")).clicked();
+                if !plan.documents.is_empty() { save = action_button(ui, ActionButtonRole::Accent, "Save all, then close group").clicked(); }
+                close = action_button_enabled(ui, plan.documents.iter().all(|document| discard.contains(&document.id)), ActionButtonRole::DangerOutline, "Close group").clicked();
             });
         });
         if cancel {

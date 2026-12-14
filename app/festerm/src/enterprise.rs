@@ -23,7 +23,10 @@ use festerm_enterprise::{
     begin_authorization, AuthConfiguration, DevBox, DevCenterClient, DevCenterErrorKind,
     DevCenterUri, EntraTenantId, OperationControl, Project, ProjectName, PublicClientId,
 };
-use festerm_ui_egui::theme;
+use festerm_ui_egui::{
+    controls::{action_button, action_button_enabled, ActionButtonRole},
+    theme,
+};
 
 const WORKER_QUEUE: usize = 32;
 const MAX_FRAME_MESSAGES: usize = 32;
@@ -567,7 +570,7 @@ impl EnterpriseTab {
                     EnterpriseState::SigningIn | EnterpriseState::Discovering => {
                         ui.spinner();
                         ui.label(self.state.label());
-                        if ui.button("Cancel sign-in").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Cancel sign-in").clicked() {
                             action = Some(EnterpriseAction::Cancel);
                         }
                     }
@@ -632,12 +635,13 @@ impl EnterpriseTab {
         if closing {
             ui.label("Waiting for the previous enterprise worker to finish cleanup.");
         }
-        if ui
-            .add_enabled(
-                !closing && self.input_feedback.is_none(),
-                egui::Button::new("Begin sign-in"),
-            )
-            .clicked()
+        if action_button_enabled(
+            ui,
+            !closing && self.input_feedback.is_none(),
+            ActionButtonRole::Accent,
+            "Begin sign-in",
+        )
+        .clicked()
         {
             return Some(EnterpriseAction::BeginSignIn);
         }
@@ -731,10 +735,10 @@ impl EnterpriseTab {
         ui.add_space(8.0);
         let mut action = None;
         ui.horizontal(|ui| {
-            if ui.button("Sign out and clear").clicked() {
+            if action_button(ui, ActionButtonRole::Secondary, "Sign out and clear").clicked() {
                 action = Some(EnterpriseAction::SignOut);
             }
-            if ui.button("Close").clicked() {
+            if action_button(ui, ActionButtonRole::Secondary, "Close").clicked() {
                 action = Some(EnterpriseAction::Close);
             }
         });

@@ -18,7 +18,10 @@ use festerm_powershell::{
 };
 use festerm_secret_store::{SecretBytes, SecretReference, SecretStore};
 use festerm_ssh::{SshAuthentication, SshRawExecOptions};
-use festerm_ui_egui::theme;
+use festerm_ui_egui::{
+    controls::{action_button, action_button_enabled, ActionButtonRole},
+    theme,
+};
 
 use crate::local_bind::{LocalBindDraft, ResolvedLocalBind};
 use crate::secret_input::{SecretText, SecretWidget};
@@ -481,7 +484,7 @@ impl PowerShellTab {
                         PowerShellState::Connecting => {
                             ui.spinner();
                             ui.label("Connecting on the PowerShell worker…");
-                            if ui.button("Cancel connection").clicked() {
+                            if action_button(ui, ActionButtonRole::Secondary, "Cancel connection").clicked() {
                                 action = Some(PowerShellAction::Close);
                             }
                         }
@@ -559,12 +562,13 @@ impl PowerShellTab {
         if closing {
             ui.label("Waiting for the previous connection to finish cleanup.");
         }
-        let connect = ui
-            .add_enabled(
-                !closing && self.input_feedback.is_none(),
-                egui::Button::new("Connect"),
-            )
-            .clicked();
+        let connect = action_button_enabled(
+            ui,
+            !closing && self.input_feedback.is_none(),
+            ActionButtonRole::Accent,
+            "Connect",
+        )
+        .clicked();
         if connect {
             return Some(PowerShellAction::Connect);
         }
@@ -575,10 +579,12 @@ impl PowerShellTab {
         let mut action = None;
         ui.horizontal(|ui| {
             ui.label(format!("State: {}", self.state.label()));
-            if self.state == PowerShellState::Running && ui.button("Stop").clicked() {
+            if self.state == PowerShellState::Running
+                && action_button(ui, ActionButtonRole::Secondary, "Stop").clicked()
+            {
                 action = Some(PowerShellAction::Cancel);
             }
-            if ui.button("Close").clicked() {
+            if action_button(ui, ActionButtonRole::Secondary, "Close").clicked() {
                 action = Some(PowerShellAction::Close);
             }
         });
@@ -605,10 +611,7 @@ impl PowerShellTab {
         let can_run = self.state == PowerShellState::Ready
             && !self.command.trim().is_empty()
             && self.input_feedback.is_none();
-        if ui
-            .add_enabled(can_run, egui::Button::new("Run command"))
-            .clicked()
-        {
+        if action_button_enabled(ui, can_run, ActionButtonRole::Accent, "Run command").clicked() {
             action = Some(PowerShellAction::Run(std::mem::take(&mut self.command)));
         }
         action

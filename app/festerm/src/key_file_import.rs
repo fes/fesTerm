@@ -1,6 +1,8 @@
 //! Transient, window-local delivery into existing SSH key entry fields.
 //! Selected paths are never persisted; key text enters only the existing secret field.
 
+use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
+
 use std::{
     hash::{Hash, Hasher},
     io::Read,
@@ -214,21 +216,22 @@ pub(crate) fn button(ui: &mut egui::Ui, binding: &Binding) {
         if pending.ticket.binding == binding.id {
             ui.horizontal(|ui| {
                 ui.label("Choosing key file…");
-                if ui.button("Cancel key import").clicked() {
+                if action_button(ui, ActionButtonRole::Secondary, "Cancel key import").clicked() {
                     pending.cancelled.store(true, Ordering::Release);
                 }
             });
         } else {
-            ui.add_enabled(false, egui::Button::new("Choose key file…"));
+            action_button_enabled(ui, false, ActionButtonRole::Secondary, "Choose key file…");
         }
         return;
     }
-    if !ui
-        .add_enabled(
-            !IMPORT_RUNNING.load(Ordering::Acquire),
-            egui::Button::new("Choose key file…"),
-        )
-        .clicked()
+    if !action_button_enabled(
+        ui,
+        !IMPORT_RUNNING.load(Ordering::Acquire),
+        ActionButtonRole::Secondary,
+        "Choose key file…",
+    )
+    .clicked()
     {
         return;
     }
