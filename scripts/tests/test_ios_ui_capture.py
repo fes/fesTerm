@@ -50,7 +50,8 @@ class MobileCaptureTests(unittest.TestCase):
             command = invocation.args[0]
             self.assertEqual(command[-4:], ["ui_gallery::capture_mobile_ui_gallery", "--", "--ignored", "--exact"])
             self.assertIn("--locked", command)
-            self.assertEqual(command[command.index("--features") + 1], "host-clients")
+            self.assertEqual(
+                command[command.index("--features") + 1], "host-clients,live-ssh")
             self.assertEqual(invocation.kwargs["timeout"], 600)
             self.assertTrue(invocation.kwargs["check"])
             self.assertEqual(invocation.kwargs["env"]["FESTERM_MOBILE_UI_OUT"], str(output))
