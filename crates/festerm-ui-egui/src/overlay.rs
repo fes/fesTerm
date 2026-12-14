@@ -80,16 +80,34 @@ pub fn show(
                     }
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        if local_connect_required && ui.button("Connect").clicked() {
+                        if local_connect_required
+                            && crate::controls::action_button(
+                                ui,
+                                crate::controls::ActionButtonRole::Accent,
+                                "Connect",
+                            )
+                            .clicked()
+                        {
                             action = Some(OverlayAction::Connect);
                         }
                         if reconnect_available
                             && matches!(status, ChipStatus::Disconnected | ChipStatus::Failed)
-                            && ui.button("Reconnect").clicked()
+                            && crate::controls::action_button(
+                                ui,
+                                crate::controls::ActionButtonRole::Accent,
+                                "Reconnect",
+                            )
+                            .clicked()
                         {
                             action = Some(OverlayAction::Reconnect);
                         }
-                        if ui.button("Open Diagnostics").clicked() {
+                        if crate::controls::action_button(
+                            ui,
+                            crate::controls::ActionButtonRole::Secondary,
+                            "Open Diagnostics",
+                        )
+                        .clicked()
+                        {
                             action = Some(OverlayAction::OpenDiagnostics);
                         }
                     });

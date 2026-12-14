@@ -10,7 +10,10 @@
 //! command the user recognises from Vim is worse than declining it.
 
 use eframe::egui::{self, Align, FontId};
-use festerm_ui_egui::theme;
+use festerm_ui_egui::{
+    controls::{action_button, ActionButtonRole},
+    theme,
+};
 
 use crate::tabs::TabId;
 use festerm_document::{SubstituteCommand, SubstituteError};
@@ -776,7 +779,7 @@ impl CommandArea {
             None => {}
         }
         if self.result.is_some() {
-            let response = ui.button("Dismiss");
+            let response = action_button(ui, ActionButtonRole::Secondary, "Dismiss");
             dismissed |= response.clicked();
         }
         dismissed

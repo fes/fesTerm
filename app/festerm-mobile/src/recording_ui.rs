@@ -377,7 +377,13 @@ impl MobileApp {
                     if let Some(id) = self.active_tab {
                         if !self.recording_has_tab(id, recording.id())
                             && self.recording_sessions().iter().any(|(tab, _)| *tab == id)
-                            && ui.button("Include this session in recording").clicked()
+                            && widgets::compact_menu_action(
+                                ui,
+                                widgets::ButtonKind::Secondary,
+                                "Include this session in recording",
+                                true,
+                            )
+                            .clicked()
                         {
                             if let Err(error) = self.include_terminal_in_recording(id) {
                                 self.recording_ui.status = Some(error);
@@ -386,12 +392,24 @@ impl MobileApp {
                         }
                     }
                 } else {
-                    ui.add_enabled(false, egui::Button::new("Finalizing recording"));
+                    widgets::compact_menu_action(
+                        ui,
+                        widgets::ButtonKind::Secondary,
+                        "Finalizing recording",
+                        false,
+                    );
                 }
             }
             Ok(None) => {
                 if !self.shell.session_recording_enabled {
-                    if ui.button("Enable session recording in Settings").clicked() {
+                    if widgets::compact_menu_action(
+                        ui,
+                        widgets::ButtonKind::Secondary,
+                        "Enable session recording in Settings",
+                        true,
+                    )
+                    .clicked()
+                    {
                         self.shell.tab = shell::Tab::Settings;
                         self.leave_terminal();
                         ui.close();
@@ -403,9 +421,13 @@ impl MobileApp {
                     && self.recording_ui.exporting.is_none()
                     && self.recording_ui.library_task.is_none()
                     && !self.shell.recording_picker_pending;
-                if ui
-                    .add_enabled(ready, egui::Button::new("Record terminal sessions"))
-                    .clicked()
+                if widgets::compact_menu_action(
+                    ui,
+                    widgets::ButtonKind::Secondary,
+                    "Record terminal sessions",
+                    ready,
+                )
+                .clicked()
                 {
                     self.open_recording_sheet();
                     ui.close();
@@ -1211,23 +1233,47 @@ impl MobileApp {
             ui.horizontal_wrapped(|ui| {
                 if active {
                     ui.colored_label(ui.visuals().error_fg_color, "Recording");
-                    stop = ui.button("Stop recording").clicked();
+                    stop = widgets::inline_button(
+                        ui,
+                        widgets::ButtonKind::Secondary,
+                        "Stop recording",
+                        true,
+                    )
+                    .clicked();
                 } else if has_recording {
                     ui.label("Finalizing recording...");
                 } else if preparing {
                     ui.label("Preparing recording...");
-                    cancel = ui.button("Cancel preparation").clicked();
+                    cancel = widgets::inline_button(
+                        ui,
+                        widgets::ButtonKind::Secondary,
+                        "Cancel preparation",
+                        true,
+                    )
+                    .clicked();
                 } else if let Some((stream, done, total)) = progress {
                     if total == 0 {
                         ui.label("Preparing recording export...");
                     } else {
                         ui.label(format!("Exporting session {stream}: {done}/{total} frames"));
                     }
-                    cancel = ui.button("Cancel export").clicked();
+                    cancel = widgets::inline_button(
+                        ui,
+                        widgets::ButtonKind::Secondary,
+                        "Cancel export",
+                        true,
+                    )
+                    .clicked();
                 }
                 if let Some(status) = &self.recording_ui.status {
                     ui.label(status);
-                    dismiss = ui.button("Dismiss recording message").clicked();
+                    dismiss = widgets::inline_button(
+                        ui,
+                        widgets::ButtonKind::Secondary,
+                        "Dismiss recording message",
+                        true,
+                    )
+                    .clicked();
                 }
             });
         });

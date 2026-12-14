@@ -22,6 +22,7 @@ use festerm_tunnel_bridge::{
     },
     setup_storage,
 };
+use festerm_ui_egui::controls::{action_button, ActionButtonRole};
 use std::{
     collections::{BTreeMap, VecDeque},
     io,
@@ -4178,8 +4179,8 @@ impl FesTermApp {
                     ui.label("May belong to another fesTerm configuration. This stops local exposure and removes only its verified owned cloud tunnel. The persistent shell is kept.");
                     ui.label(binding.installation());
                     ui.horizontal(|ui| {
-                        confirmed = ui.button("Revoke and remove").clicked();
-                        let cancel = ui.button("Cancel");
+                        confirmed = action_button(ui, ActionButtonRole::DangerOutline, "Revoke and remove").clicked();
+                        let cancel = action_button(ui, ActionButtonRole::Secondary, "Cancel");
                         if focus_cancel { cancel.request_focus(); }
                         cancelled |= cancel.clicked();
                     });
@@ -4222,8 +4223,8 @@ impl FesTermApp {
                     "This creates a new cloud tunnel and connection details for the exact recorded persistent shell. It cannot start or replace that shell."
                 });
                 ui.horizontal(|ui| {
-                    confirmed = ui.button(if new_shell { "Start new shell and expose" } else { "Recreate tunnel" }).clicked();
-                    let cancel = ui.button("Cancel");
+                    confirmed = action_button(ui, ActionButtonRole::Accent, if new_shell { "Start new shell and expose" } else { "Recreate tunnel" }).clicked();
+                    let cancel = action_button(ui, ActionButtonRole::Secondary, "Cancel");
                     if focus_cancel { cancel.request_focus(); }
                     cancelled |= cancel.clicked();
                 });

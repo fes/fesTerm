@@ -1,3 +1,4 @@
+use crate::widgets::{inline_button, ButtonKind};
 use eframe::egui;
 use festerm_host_protocol::{IssuedOperation, LogicalSessionId, OperationId, Target};
 use festerm_tunnel_bridge::host_client::originals::OriginalId;
@@ -10,15 +11,20 @@ pub(super) fn creation_original(
     can_forget: bool,
 ) -> (bool, bool) {
     ui.label(format!("Retained original {name} · logical {logical} · issued {issued:?}; explicit original-action review only"));
-    let review = ui
-        .button(format!("Review retained original: {name}"))
-        .clicked();
-    let forget = ui
-        .add_enabled(
-            can_forget,
-            egui::Button::new("Forget this local Create retry history..."),
-        )
-        .clicked();
+    let review = inline_button(
+        ui,
+        ButtonKind::Secondary,
+        &format!("Review retained original: {name}"),
+        true,
+    )
+    .clicked();
+    let forget = inline_button(
+        ui,
+        ButtonKind::Destructive,
+        "Forget this local Create retry history...",
+        can_forget,
+    )
+    .clicked();
     (review, forget)
 }
 
@@ -32,15 +38,20 @@ pub(super) fn end_original(
 ) -> (bool, bool) {
     ui.label(format!("Original End {} · generation {} · operation {} · issued={} confirmed-ended={}; protected capture required before sending",
         target.logical, target.generation.get(), operation, issued, resolved));
-    let review = ui
-        .add_enabled(!resolved, egui::Button::new("Review original End / retry"))
-        .clicked();
-    let forget = ui
-        .add_enabled(
-            can_forget,
-            egui::Button::new("Forget this local End retry history..."),
-        )
-        .clicked();
+    let review = inline_button(
+        ui,
+        ButtonKind::Secondary,
+        "Review original End / retry",
+        !resolved,
+    )
+    .clicked();
+    let forget = inline_button(
+        ui,
+        ButtonKind::Destructive,
+        "Forget this local End retry history...",
+        can_forget,
+    )
+    .clicked();
     (review, forget)
 }
 
@@ -88,10 +99,20 @@ pub(super) fn forget_review(
         confirmed,
         "I explicitly abandon only this original's local retry history",
     );
-    let confirm = ui
-        .add_enabled(*confirmed, egui::Button::new("Confirm local Forget once"))
-        .clicked();
-    let cancel = ui.button("Cancel local Forget (keep history)").clicked();
+    let confirm = inline_button(
+        ui,
+        ButtonKind::Destructive,
+        "Confirm local Forget once",
+        *confirmed,
+    )
+    .clicked();
+    let cancel = inline_button(
+        ui,
+        ButtonKind::Secondary,
+        "Cancel local Forget (keep history)",
+        true,
+    )
+    .clicked();
     (confirm, cancel)
 }
 

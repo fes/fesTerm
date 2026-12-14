@@ -644,19 +644,19 @@ impl HostRecipesState {
                                     ui.strong(&recipe.name);
                                     identity(ui, recipe);
                                     ui.horizontal_wrapped(|ui| {
-                                        if ui.button("Connect").clicked() {
+                                        if action_button(ui, ActionButtonRole::Secondary, "Connect").clicked() {
                                             review = Some(recipe.clone());
                                         }
-                                        if ui.button("Edit metadata").clicked() {
+                                        if action_button(ui, ActionButtonRole::Secondary, "Edit metadata").clicked() {
                                             next = Some(RecipePage::Edit(Box::new(RecipeDraft::from_recipe(recipe.clone()))));
                                         }
-                                        if ui.button("Duplicate…").clicked() {
+                                        if action_button(ui, ActionButtonRole::Secondary, "Duplicate…").clicked() {
                                             next = Some(RecipePage::Duplicate { source: recipe.clone(), name: format!("{} copy", recipe.name) });
                                         }
-                                        if ui.button("Export recipe").clicked() {
+                                        if action_button(ui, ActionButtonRole::Secondary, "Export recipe").clicked() {
                                             intent = Some(MetadataCommand::Export(recipe.id.clone()));
                                         }
-                                        if ui.button("Delete recipe…").clicked() {
+                                        if action_button(ui, ActionButtonRole::DangerOutline, "Delete recipe…").clicked() {
                                             next = Some(RecipePage::Delete { recipe: recipe.clone(), focus_cancel: true });
                                         }
                                     });
@@ -780,11 +780,11 @@ impl HostRecipesState {
                             if action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked() {
                                 next = Some(RecipePage::List);
                             }
-                            if ui.button("Save new logical copy").clicked() {
+                            if action_button(ui, ActionButtonRole::Accent, "Save new logical copy").clicked() {
                                 intent = Some(MetadataCommand::Duplicate { source: source.id.clone(), name: name.clone(), policy: DuplicatePolicy::FreshLogicalSession });
                             }
                             if let ConnectionBehavior::AttachOnly { generation } = source.behavior {
-                                if ui.button("Save exact-session shortcut").clicked() {
+                                if action_button(ui, ActionButtonRole::Accent, "Save exact-session shortcut").clicked() {
                                     intent = Some(MetadataCommand::Duplicate { source: source.id.clone(), name: name.clone(), policy: DuplicatePolicy::ExistingSession { generation } });
                                 }
                             }
@@ -822,7 +822,7 @@ impl HostRecipesState {
                         ui.label("Public recipe JSON only. No host consent, execution approval or credentials are exported.");
                         ui.add(egui::TextEdit::multiline(text).interactive(false).desired_rows(12).desired_width(f32::INFINITY));
                         ui.horizontal_wrapped(|ui| {
-                            if ui.button("Copy public recipe JSON").clicked() {
+                            if action_button(ui, ActionButtonRole::Secondary, "Copy public recipe JSON").clicked() {
                                 ui.ctx().copy_text(text.clone());
                             }
                             if action_button(ui, ActionButtonRole::Secondary, "Back to recipes").clicked() {

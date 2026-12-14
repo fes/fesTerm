@@ -39,6 +39,7 @@ use festerm_ssh::{
 };
 use festerm_ui_egui::{
     chrome::ChipStatus,
+    controls::{action_button, action_button_enabled, ActionButtonRole},
     icon::{self, Icon},
     theme,
 };
@@ -736,7 +737,7 @@ pub(crate) fn show_authentication_required(
                 ui.add_space(24.0);
                 ui.heading("Open GUI SFTP");
                 if !return_to_profiles
-                    && (ui.button("Cancel").clicked()
+                    && (action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked()
                         || ui.input(|input| input.key_pressed(egui::Key::Escape)))
                 {
                     command = Some(crate::tabs::AppCommand::CancelConnectionSetup { tab_id });
@@ -854,7 +855,7 @@ pub(crate) fn show_authentication_required(
                         CredentialKind::Password => "Use stored password",
                         CredentialKind::PrivateKey => "Use stored private key",
                     };
-                    if ui.add(egui::Button::new(label)).clicked() {
+                    if action_button(ui, ActionButtonRole::Secondary, label).clicked() {
                         match resolve_edited_target(target, state) {
                             Ok(target) => {
                                 command = Some(
@@ -869,7 +870,7 @@ pub(crate) fn show_authentication_required(
                     }
                     ui.add_space(6.0);
                 }
-                let connect = ui.add(egui::Button::new("Open SFTP file manager"));
+                let connect = action_button(ui, ActionButtonRole::Accent, "Open SFTP file manager");
                 if connect.clicked() || enter_pressed {
                     state.key_import.changed();
                     match resolve_edited_target(target, state) {
@@ -912,7 +913,7 @@ pub(crate) fn show_authentication_required(
                     }
                 }
                 if return_to_profiles
-                    && (ui.button("Back to Profiles").clicked()
+                    && (action_button(ui, ActionButtonRole::Secondary, "Back to Profiles").clicked()
                         || ui.input_mut(|input| {
                             input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
                         }))
@@ -986,19 +987,19 @@ fn show_unknown_host_key_prompt(
                 ui.label("Are you sure you want to continue connecting?");
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("Reject").clicked() {
+                    if action_button(ui, ActionButtonRole::Secondary, "Reject").clicked() {
                         command = Some(crate::tabs::AppCommand::ResolveHostKeyTrust {
                             tab: tab_id,
                             decision: crate::tabs::HostKeyTrustDecision::Reject,
                         });
                     }
-                    if ui.button("Accept Once").clicked() {
+                    if action_button(ui, ActionButtonRole::Secondary, "Accept Once").clicked() {
                         command = Some(crate::tabs::AppCommand::ResolveHostKeyTrust {
                             tab: tab_id,
                             decision: crate::tabs::HostKeyTrustDecision::AcceptOnce,
                         });
                     }
-                    if ui.button("Accept and Remember").clicked() {
+                    if action_button(ui, ActionButtonRole::Secondary, "Accept and Remember").clicked() {
                         command = Some(crate::tabs::AppCommand::ResolveHostKeyTrust {
                             tab: tab_id,
                             decision: crate::tabs::HostKeyTrustDecision::AcceptAndPersist,
@@ -1070,7 +1071,7 @@ fn show_changed_host_key_prompt(
                         decision: crate::tabs::HostKeyTrustDecision::Reject,
                     });
                 }
-                if ui.button("Cancel").clicked()
+                if action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked()
                     || ui.input(|input| input.key_pressed(Key::Escape))
                 {
                     command = Some(crate::tabs::AppCommand::ResolveHostKeyTrust {
@@ -3047,7 +3048,7 @@ impl SftpFileManagerTab {
             !needs_host_selection,
         );
         if let Some(command) = recovery {
-            if ui.button("Choose location…").clicked() {
+            if action_button(ui, ActionButtonRole::Secondary, "Choose location…").clicked() {
                 return Some(command);
             }
         }
@@ -3625,7 +3626,7 @@ impl SftpFileManagerTab {
                             && !pane.stale
                             && pane.is_writable()
                             && (focus == PaneFocus::Local || remote_ready);
-                        let create = ui.add_enabled(writable, egui::Button::new("New directory"));
+                        let create = action_button_enabled(ui, writable, ActionButtonRole::Secondary, "New directory");
                         create.widget_info(|| {
                             WidgetInfo::labeled(
                                 WidgetType::Button,
@@ -3645,7 +3646,7 @@ impl SftpFileManagerTab {
                                     && item.path.parent_directory() == pane.current_path
                                     && item.path.file_name().is_ok())
                             };
-                        let delete = ui.add_enabled(delete_enabled, egui::Button::new("Delete"));
+                        let delete = action_button_enabled(ui, delete_enabled, ActionButtonRole::DangerOutline, "Delete");
                         delete.widget_info(|| {
                             WidgetInfo::labeled(
                                 WidgetType::Button,
@@ -3773,7 +3774,7 @@ impl SftpFileManagerTab {
                                             .color(theme::TEXT_SECONDARY),
                                         );
                                         if interactions_enabled
-                                            && ui.button("Clear filter").clicked()
+                                            && action_button(ui, ActionButtonRole::Secondary, "Clear filter").clicked()
                                         {
                                             pane.clear_filter();
                                         }
@@ -4320,7 +4321,8 @@ impl SftpFileManagerTab {
                             ui.horizontal(|ui| {
                                 if matches!(item.state, SftpTransferState::AwaitingCollision(_))
                                     && item.pending_collision.is_some()
-                                    && ui.button("Resolve…").clicked()
+                                    && action_button(ui, ActionButtonRole::Secondary, "Resolve…")
+                                        .clicked()
                                 {
                                     self.collision_dialog = Some(SftpCollisionDialogState {
                                         collision: item
@@ -4335,7 +4337,8 @@ impl SftpFileManagerTab {
                                         | SftpTransferState::Planning
                                         | SftpTransferState::Running
                                         | SftpTransferState::AwaitingCollision(_)
-                                ) && ui.button("Cancel").clicked()
+                                ) && action_button(ui, ActionButtonRole::Secondary, "Cancel")
+                                    .clicked()
                                 {
                                     commands.push(WorkerCommand::CancelTransfer(item.transfer_id));
                                 }
@@ -4343,8 +4346,12 @@ impl SftpFileManagerTab {
                                     let refusal = upload_retry_refusal.filter(|_| {
                                         item.request.direction() == SftpTransferDirection::Upload
                                     });
-                                    let retry = ui
-                                        .add_enabled(refusal.is_none(), egui::Button::new("Retry"));
+                                    let retry = action_button_enabled(
+                                        ui,
+                                        refusal.is_none(),
+                                        ActionButtonRole::Secondary,
+                                        "Retry",
+                                    );
                                     if let Some(reason) = refusal {
                                         retry.clone().on_disabled_hover_text(reason);
                                     }
@@ -5419,7 +5426,13 @@ fn show_transfer_drawer_heading<Id: Copy + Eq + std::hash::Hash>(
                 .color(theme::TEXT_SECONDARY),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(summary.header_action.label()).clicked() {
+            if action_button(
+                ui,
+                ActionButtonRole::Secondary,
+                summary.header_action.label(),
+            )
+            .clicked()
+            {
                 match summary.header_action {
                     TransferDrawerHeaderAction::CancelActive => {
                         command = Some(WorkerCommand::CancelAllTransfers);
@@ -7286,7 +7299,12 @@ fn show_collision_modal(
                                 ("Skip all", SftpCollisionDecision::Skip),
                                 ("Replace all", SftpCollisionDecision::Replace),
                             ] {
-                                if allowed_decisions.contains(&candidate) && ui.button(label).clicked() {
+                                let role = if candidate == SftpCollisionDecision::Replace {
+                                    ActionButtonRole::DangerOutline
+                                } else {
+                                    ActionButtonRole::Secondary
+                                };
+                                if allowed_decisions.contains(&candidate) && action_button(ui, role, label).clicked() {
                                     decision = Some((candidate, SftpCollisionScope::RemainingConflictsInBatch));
                                 }
                             }
@@ -7294,7 +7312,7 @@ fn show_collision_modal(
                     }
                     ui.add_space(12.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Cancel").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked() {
                             close = true;
                         }
                         for candidate in collision_decision_order().into_iter().rev() {
@@ -7307,7 +7325,12 @@ fn show_collision_modal(
                                 SftpCollisionDecision::KeepBoth => "Keep Both",
                                 SftpCollisionDecision::MergeFolders => "Merge folders",
                             };
-                            let button = ui.button(label);
+                            let role = if candidate == SftpCollisionDecision::Replace {
+                                ActionButtonRole::DangerOutline
+                            } else {
+                                ActionButtonRole::Secondary
+                            };
+                            let button = action_button(ui, role, label);
                             if candidate == SftpCollisionDecision::Skip {
                                 button.request_focus();
                             }
@@ -8054,8 +8077,6 @@ impl MarkdownFilePicker {
     /// footer) into `ui`, which the caller wraps in an `egui::Modal`/`Frame`
     /// of its own (see `FesTermApp::show_markdown_file_picker`).
     pub(crate) fn ui(&mut self, ui: &mut Ui) -> MarkdownPickerOutcome {
-        use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
-
         let mut outcome = MarkdownPickerOutcome::Pending;
         let width = ui.available_width();
         let inherited_clip = ui.clip_rect();

@@ -1365,7 +1365,14 @@ impl super::MobileApp {
                     egui::ScrollArea::vertical()
                         .max_height((bounds.height() - 88.0).max(0.0))
                         .show(ui, |ui| {
-                            if ui.button("Browse in Files").clicked() {
+                            if widgets::inline_button(
+                                ui,
+                                ButtonKind::Secondary,
+                                "Browse in Files",
+                                true,
+                            )
+                            .clicked()
+                            {
                                 self.documents.browse();
                                 ui.close();
                             }
@@ -1381,23 +1388,48 @@ impl super::MobileApp {
                                         && entry.previewing
                                         && entry.preview_revision == revision
                                 });
-                                if ui
-                                    .add_enabled(ready, egui::Button::new("Contents"))
-                                    .clicked()
+                                if widgets::inline_button(
+                                    ui,
+                                    ButtonKind::Secondary,
+                                    "Contents",
+                                    ready,
+                                )
+                                .clicked()
                                 {
                                     self.documents.contents =
                                         revision.map(|revision| (view, revision));
                                     ui.close();
                                 }
-                                if ui.button("New view of this document").clicked() {
+                                if widgets::inline_button(
+                                    ui,
+                                    ButtonKind::Secondary,
+                                    "New view of this document",
+                                    true,
+                                )
+                                .clicked()
+                                {
                                     self.documents.duplicate(view, &mut self.next_tab);
                                     ui.close();
                                 }
-                                if ui.button("Refresh source").clicked() {
+                                if widgets::inline_button(
+                                    ui,
+                                    ButtonKind::Secondary,
+                                    "Refresh source",
+                                    true,
+                                )
+                                .clicked()
+                                {
                                     self.documents.refresh_active();
                                     ui.close();
                                 }
-                                if ui.button("Close document view").clicked() {
+                                if widgets::inline_button(
+                                    ui,
+                                    ButtonKind::Secondary,
+                                    "Close document view",
+                                    true,
+                                )
+                                .clicked()
+                                {
                                     let tab = self
                                         .documents
                                         .views

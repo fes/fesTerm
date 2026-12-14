@@ -6,6 +6,7 @@ use festerm_recording::{
     RecordingSourceState, RecordingTheme, StreamId,
 };
 use festerm_recording_export::LibrarySnapshot;
+use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
 
 use super::{DesktopRecording, TabId, WindowId};
 
@@ -160,13 +161,13 @@ impl DesktopRecording {
                             ui.label("These defaults stay on this device and are not part of profiles or workspaces.");
                             settings(ui, draft, PickerTarget::Settings, picker_busy, true, &mut action);
                             ui.horizontal(|ui| {
-                                if ui.add_enabled(!busy && !picker_busy, egui::Button::new("Save defaults")).clicked() {
+                                if action_button_enabled(ui, !busy && !picker_busy, ActionButtonRole::Accent, "Save defaults").clicked() {
                                     action = Some(Action::Save(draft.clone()));
                                 }
-                                if ui.add_enabled(!busy && !picker_busy, egui::Button::new("Reload")).clicked() {
+                                if action_button_enabled(ui, !busy && !picker_busy, ActionButtonRole::Secondary, "Reload").clicked() {
                                     action = Some(Action::Reload);
                                 }
-                                if ui.button("Close").clicked() { action = Some(Action::Close); }
+                                if action_button(ui, ActionButtonRole::Secondary, "Close").clicked() { action = Some(Action::Close); }
                             });
                         }
                         Dialog::Start { draft, selected, include_new } => {
@@ -200,14 +201,14 @@ impl DesktopRecording {
                             });
                             destination_summary(ui, draft);
                             ui.horizontal(|ui| {
-                                if ui.add_enabled(!selected.is_empty() && !picker_busy && privacy_ready, egui::Button::new("Start recording")).clicked() {
+                                if action_button_enabled(ui, !selected.is_empty() && !picker_busy && privacy_ready, ActionButtonRole::Accent, "Start recording").clicked() {
                                     action = Some(Action::Begin {
                                         selected: selected.iter().copied().collect(),
                                         settings: draft.clone(),
                                         include_new: *include_new,
                                     });
                                 }
-                                if ui.button("Cancel").clicked() { action = Some(Action::Close); }
+                                if action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked() { action = Some(Action::Close); }
                             });
                         }
                         Dialog::Include { selected } => {
@@ -223,10 +224,10 @@ impl DesktopRecording {
                             }
                             if count == 0 { ui.label("No additional running sessions are available."); }
                             ui.horizontal(|ui| {
-                                if ui.add_enabled(!selected.is_empty(), egui::Button::new("Include selected")).clicked() {
+                                if action_button_enabled(ui, !selected.is_empty(), ActionButtonRole::Accent, "Include selected").clicked() {
                                     action = Some(Action::Include(selected.iter().copied().collect()));
                                 }
-                                if ui.button("Cancel").clicked() { action = Some(Action::Close); }
+                                if action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked() { action = Some(Action::Close); }
                             });
                         }
                         Dialog::Export { draft } => {
@@ -250,13 +251,13 @@ impl DesktopRecording {
                                 }
                             }
                             ui.horizontal(|ui| {
-                                if ui.add_enabled(!preview_busy && !picker_busy && draft.validate().is_ok(), egui::Button::new("Calculate duration")).clicked() {
+                                if action_button_enabled(ui, !preview_busy && !picker_busy && draft.validate().is_ok(), ActionButtonRole::Secondary, "Calculate duration").clicked() {
                                     action = Some(Action::PreviewExport(draft.clone()));
                                 }
-                                if ui.add_enabled(!preview_busy && !picker_busy && duration.is_some(), egui::Button::new("Export recording")).clicked() {
+                                if action_button_enabled(ui, !preview_busy && !picker_busy && duration.is_some(), ActionButtonRole::Accent, "Export recording").clicked() {
                                     action = Some(Action::ConfirmExport(draft.clone()));
                                 }
-                                if ui.button("Keep source for later").clicked() {
+                                if action_button(ui, ActionButtonRole::Secondary, "Keep source for later").clicked() {
                                     action = Some(Action::Close);
                                 }
                             });
@@ -273,8 +274,8 @@ impl DesktopRecording {
                                 ui.label("Recording storage has not been inspected.");
                             }
                             ui.horizontal(|ui| {
-                                if ui.add_enabled(!busy, egui::Button::new("Refresh")).clicked() { action = Some(Action::Refresh); }
-                                if ui.button("Close").clicked() { action = Some(Action::Close); }
+                                if action_button_enabled(ui, !busy, ActionButtonRole::Secondary, "Refresh").clicked() { action = Some(Action::Refresh); }
+                                if action_button(ui, ActionButtonRole::Secondary, "Close").clicked() { action = Some(Action::Close); }
                             });
                         }
                         Dialog::Retry { source, draft, recovered } => {
@@ -286,10 +287,10 @@ impl DesktopRecording {
                             }
                             settings(ui, draft, PickerTarget::Retry, picker_busy, !*recovered, &mut action);
                             ui.horizontal(|ui| {
-                                if ui.add_enabled(!picker_busy, egui::Button::new(if *recovered { "Export recovered prefix" } else { "Export" })).clicked() {
+                                if action_button_enabled(ui, !picker_busy, ActionButtonRole::Accent, if *recovered { "Export recovered prefix" } else { "Export" }).clicked() {
                                     action = Some(Action::Retry { source: *source, settings: draft.clone() });
                                 }
-                                if ui.button("Back").clicked() { action = Some(Action::BackToLibrary); }
+                                if action_button(ui, ActionButtonRole::Secondary, "Back").clicked() { action = Some(Action::BackToLibrary); }
                             });
                         }
                         Dialog::Confirm { kind } => {
@@ -300,8 +301,8 @@ impl DesktopRecording {
                                 DeleteKind::Staging(_) => "The selected private staged videos will be permanently deleted.",
                             });
                             ui.horizontal(|ui| {
-                                if ui.button("Delete").clicked() { action = Some(Action::Delete(*kind)); }
-                                if ui.button("Cancel").clicked() { action = Some(Action::BackToLibrary); }
+                                if action_button(ui, ActionButtonRole::DangerOutline, "Delete").clicked() { action = Some(Action::Delete(*kind)); }
+                                if action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked() { action = Some(Action::BackToLibrary); }
                             });
                         }
                     });
@@ -342,9 +343,13 @@ fn settings(
 ) {
     ui.separator();
     destination_summary(ui, settings);
-    if ui
-        .add_enabled(!picker_busy, egui::Button::new("Choose folder…"))
-        .clicked()
+    if action_button_enabled(
+        ui,
+        !picker_busy,
+        ActionButtonRole::Secondary,
+        "Choose folder…",
+    )
+    .clicked()
     {
         *action = Some(Action::ChooseFolder(picker));
     }
@@ -648,33 +653,37 @@ fn library_rows(ui: &mut egui::Ui, rows: &[LibraryRowView], action: &mut Option<
                     }
                 ));
                 ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(
-                            *retryable,
-                            egui::Button::new(if *recovered {
-                                "Export recovered prefix…"
-                            } else {
-                                "Retry export"
-                            }),
-                        )
-                        .clicked()
+                    if action_button_enabled(
+                        ui,
+                        *retryable,
+                        ActionButtonRole::Secondary,
+                        if *recovered {
+                            "Export recovered prefix…"
+                        } else {
+                            "Retry export"
+                        },
+                    )
+                    .clicked()
                     {
                         *action = Some(Action::OpenRetry(*index));
                     }
-                    if ui.button("Delete…").clicked() {
+                    if action_button(ui, ActionButtonRole::DangerOutline, "Delete…").clicked() {
                         *action = Some(Action::Confirm(DeleteKind::Source(*index)));
                     }
                 });
             }
             LibraryRowView::Manifest { index, id } => {
                 ui.label(format!("Unfinished options for {id}"));
-                if ui.button("Delete options…").clicked() {
+                if action_button(ui, ActionButtonRole::DangerOutline, "Delete options…").clicked()
+                {
                     *action = Some(Action::Confirm(DeleteKind::Manifest(*index)));
                 }
             }
             LibraryRowView::Staging { index, path } => {
                 ui.label(format!("Private staging: {path}"));
-                if ui.button("Delete staged videos…").clicked() {
+                if action_button(ui, ActionButtonRole::DangerOutline, "Delete staged videos…")
+                    .clicked()
+                {
                     *action = Some(Action::Confirm(DeleteKind::Staging(*index)));
                 }
             }

@@ -115,7 +115,7 @@ impl SftpFileManagerTab {
         ui.horizontal(|ui| {
             ui.spinner();
             ui.label("Reviewing the exact selected files and empty folders…");
-            if ui.button("Cancel review").clicked() {
+            if action_button(ui, ActionButtonRole::Secondary, "Cancel review").clicked() {
                 self.file_operations.clear_review();
             }
         });

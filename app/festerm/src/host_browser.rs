@@ -2366,7 +2366,7 @@ impl FesTermApp {
     }
 
     pub(super) fn show_host_browser(&mut self, context: &egui::Context, escape: bool) {
-        use festerm_ui_egui::controls::{action_button_enabled, ActionButtonRole};
+        use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
         // Workspace selection is rendered once in its owning tab, not over it.
         if self.workspace_host_is_inline(context) {
             return;
@@ -2399,7 +2399,7 @@ impl FesTermApp {
                 }
                 if let Some(message) = &browser.feedback { ui.label(message); }
                 browser.privacy_diagnostics(ui);
-                if browser.needs_sign_in && !browser.busy() && ui.button("Sign in again").clicked() { action = Some(Action::Reauthenticate); }
+                if browser.needs_sign_in && !browser.busy() && action_button(ui, ActionButtonRole::Secondary, "Sign in again").clicked() { action = Some(Action::Reauthenticate); }
                 if browser.busy() { ui.spinner(); ui.label("Working on the selected host only…"); }
                 ui.add_enabled_ui(!browser.busy(), |ui| {
                     if !browser.ordinary_selected {
@@ -2417,9 +2417,9 @@ impl FesTermApp {
                         ui.monospace(&public_key);
                         if let Ok(fingerprint) = fingerprint {
                             ui.monospace(&fingerprint);
-                            if ui.button("Copy owner fingerprint").clicked() { ui.ctx().copy_text(fingerprint); }
+                            if action_button(ui, ActionButtonRole::Secondary, "Copy owner fingerprint").clicked() { ui.ctx().copy_text(fingerprint); }
                         }
-                        if ui.button("Copy owner public key").clicked() { ui.ctx().copy_text(public_key); }
+                        if action_button(ui, ActionButtonRole::Secondary, "Copy owner public key").clicked() { ui.ctx().copy_text(public_key); }
                         ui.label("On this exact host, run festerm-host approve-owner with this public key and its owner fingerprint. Choose each permission explicitly; nothing here grants host access.");
                         if ui.checkbox(&mut browser.host_approved, "I reviewed this full binding and completed the separate host-local owner approval").changed()
                             && !browser.host_approved
@@ -2434,26 +2434,24 @@ impl FesTermApp {
                             browser.resolved = None;
                             browser.creation_confirmed = false;
                         }
-                        if ui.add_enabled(browser.host_approved && service::locator(&browser.locator).is_ok(),
-                            egui::Button::new("Find authorized sessions on this host")).clicked() {
+                        if action_button_enabled(ui, browser.host_approved && service::locator(&browser.locator).is_ok(), ActionButtonRole::Accent, "Find authorized sessions on this host").clicked() {
                             action = Some(Action::Inventory);
                         }
                     } else {
-                        if ui.button("Load existing protected owner receipt").clicked() { action = Some(Action::Load); }
+                        if action_button(ui, ActionButtonRole::Secondary, "Load existing protected owner receipt").clicked() { action = Some(Action::Load); }
                         ui.separator();
                         ui.label("First connection: paste ONLY the full binding object from this host's owner_approval_prerequisite. Do not paste credentials or a secret reference.");
                         ui.add(egui::TextEdit::multiline(&mut *browser.prerequisite).char_limit(4096).desired_rows(5));
                         ui.label("Independently verify and enter the SHA256 host-key fingerprint from the host:");
                         ui.add(egui::TextEdit::singleline(&mut browser.fingerprint).min_size(egui::vec2(0.0, 24.0)).char_limit(128));
                         ui.checkbox(&mut browser.consent, "I verified the installation, host, account, principal and host-key fingerprint on the selected host");
-                        if ui.add_enabled(browser.consent && !browser.fingerprint.is_empty(),
-                            egui::Button::new("Trust this exact binding and prepare native owner key")).clicked() {
+                        if action_button_enabled(ui, browser.consent && !browser.fingerprint.is_empty(), ActionButtonRole::Accent, "Trust this exact binding and prepare native owner key").clicked() {
                             action = Some(Action::Prepare);
                         }
                     }
                     } else if browser.inventory.is_none() {
-                        if ui.button("Retry host connection").clicked() { action = Some(Action::Ordinary); }
-                        if ui.button("Advanced owner connection…").clicked() { action = Some(Action::AdvancedOwner); }
+                        if action_button(ui, ActionButtonRole::Accent, "Retry host connection").clicked() { action = Some(Action::Ordinary); }
+                        if action_button(ui, ActionButtonRole::Secondary, "Advanced owner connection…").clicked() { action = Some(Action::AdvancedOwner); }
                     }
                     if let Some(inventory) = &browser.inventory {
                         ui.separator();
@@ -2495,8 +2493,7 @@ impl FesTermApp {
                                     ui.label("The host confirmed this action, but it was not admitted for presentation. Retry retains this same action and cannot create a replacement.");
                                 }
                             }
-                            if ui.add_enabled(browser.allows_creation(),
-                                egui::Button::new("Execute / retry the original create or ensure action")).clicked() {
+                            if action_button_enabled(ui, browser.allows_creation(), ActionButtonRole::Accent, "Execute / retry the original create or ensure action").clicked() {
                                 action = Some(Action::Create);
                             }
                             ui.label("A failed/unknown action is retained in this app process, even after this review closes. Retry reuses its original logical ID, attachment and issued operation. Process restart is not durable reconciliation.");
@@ -2512,11 +2509,10 @@ impl FesTermApp {
                                     Lifetime::Persistent {} => "Persistent: disconnect keeps the shell running.",
                                     Lifetime::Temporary { .. } => "Temporary: intentional disconnect ends this shell; transport loss has a 60-second grace.",
                                 });
-                                if ui.add_enabled(browser.host_approved && inventory.capabilities.attach && !session.attached && browser.allows_target(&session.target),
-                                    egui::Button::new("Connect")).clicked() {
+                                if action_button_enabled(ui, browser.host_approved && inventory.capabilities.attach && !session.attached && browser.allows_target(&session.target), ActionButtonRole::Accent, "Connect").clicked() {
                                     action = Some(Action::Attach(session.target.clone()));
                                 }
-                                if session.attached && ui.add_enabled(browser.host_approved && inventory.capabilities.attach && browser.allows_target(&session.target), egui::Button::new("Take over…")).clicked() {
+                                if session.attached && action_button_enabled(ui, browser.host_approved && inventory.capabilities.attach && browser.allows_target(&session.target), ActionButtonRole::Secondary, "Take over…").clicked() {
                                     action = Some(Action::ReviewTakeover(session.target.clone()));
                                 }
                             });
@@ -2559,7 +2555,7 @@ impl FesTermApp {
                     }
                 });
             });
-            if ui.button("Cancel").clicked() { dismiss = true; }
+            if action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked() { dismiss = true; }
         });
         if dismiss {
             let browser = self.host_browser.take().expect("visible browser");
@@ -2738,7 +2734,7 @@ impl FesTermApp {
                 if browser.busy() {
                     ui.horizontal(|ui| { ui.spinner(); ui.label("Connecting…"); });
                 }
-                if browser.needs_sign_in && !browser.busy() && ui.button("Sign in again").clicked() { action = Some(Action::Reauthenticate); }
+                if browser.needs_sign_in && !browser.busy() && action_button(ui, ActionButtonRole::Secondary, "Sign in again").clicked() { action = Some(Action::Reauthenticate); }
                 if let Some(message) = &browser.feedback {
                     ui.label(
                         if message.len() > 140 { "The connection needs attention." } else { message });

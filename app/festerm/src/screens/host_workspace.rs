@@ -4,7 +4,7 @@ use super::*;
 use crate::app::{Reauthentication, ReauthenticationOrigin, RequestFailure};
 use festerm_config::host_recipes::{AccountReference, HostHint, HostReference, PublicRecipe};
 use festerm_tunnel_client::service::TunnelSummary;
-use festerm_ui_egui::controls::{action_button, ActionButtonRole};
+use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
 
 #[derive(Clone, Debug)]
 pub(crate) struct HostChoice {
@@ -725,12 +725,13 @@ pub(crate) fn show_profile_host_picker(
             else {
                 continue;
             };
-            if ui
-                .add_enabled(
-                    row.request.is_none() && !row.queued,
-                    egui::Button::new(format!("Find hosts · @{}", account.login())),
-                )
-                .clicked()
+            if action_button_enabled(
+                ui,
+                row.request.is_none() && !row.queued,
+                ActionButtonRole::Secondary,
+                &format!("Find hosts · @{}", account.login()),
+            )
+            .clicked()
             {
                 row.queued = true;
                 state.reauthentication_generation = None;

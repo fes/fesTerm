@@ -24,7 +24,9 @@ use festerm_ssh::{
     SshKeyPassphrase, SshPrivateKey, SshPrivateKeyError, SshSessionOptions,
 };
 use festerm_ui_egui::{
-    controls::{self, action_footer, ActionButtonRole, FooterAction},
+    controls::{
+        self, action_button, action_button_enabled, action_footer, ActionButtonRole, FooterAction,
+    },
     icon,
     icon::Icon,
     theme,
@@ -1970,7 +1972,7 @@ fn show_port_forward_drafts(
             .size(11.0)
             .color(theme::TEXT_SECONDARY),
         );
-        if ui.button("Add port forward").clicked() {
+        if action_button(ui, ActionButtonRole::Secondary, "Add port forward").clicked() {
             port_forwards.push(SshPortForwardDraft::default());
         }
     });
@@ -1990,7 +1992,13 @@ fn show_port_forward_drafts(
                         egui::RichText::new(format!("Forward {}", index + 1))
                             .color(theme::TEXT_SECONDARY),
                     );
-                    if ui.button(format!("Remove forward {}", index + 1)).clicked() {
+                    if action_button(
+                        ui,
+                        ActionButtonRole::Secondary,
+                        &format!("Remove forward {}", index + 1),
+                    )
+                    .clicked()
+                    {
                         remove_forward = Some(index);
                     }
                 });
@@ -2116,12 +2124,13 @@ fn show_authentication_section(
                     Some(CredentialKind::PrivateKey) => "Use stored private key",
                     Some(CredentialKind::Password) | None => "Use stored password",
                 };
-                if ui
-                    .add_enabled(
-                        native_store_available,
-                        egui::Button::new(stored_credential_label),
-                    )
-                    .clicked()
+                if action_button_enabled(
+                    ui,
+                    native_store_available,
+                    ActionButtonRole::Secondary,
+                    stored_credential_label,
+                )
+                .clicked()
                 {
                     match surface {
                         LauncherSurface::Ssh => match form.submit_stored_credential() {

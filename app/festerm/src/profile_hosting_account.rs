@@ -1,4 +1,5 @@
 use super::*;
+use festerm_ui_egui::controls::action_button_enabled;
 use fs2::FileExt;
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -262,7 +263,7 @@ impl Chooser {
                     ui.label(format!("{name} (GitHub ID {})", account.id));
                     let compatible = inspection.accounts.iter().all(|id| id == &account.id)
                         && inspection.verified.elapsed() < SELECTION_LIFETIME;
-                    if ui.add_enabled(prompt.task.is_none() && compatible, egui::Button::new("Use this GitHub account")).clicked() {
+                    if action_button_enabled(ui, prompt.task.is_none() && compatible, ActionButtonRole::Secondary, "Use this GitHub account").clicked() {
                         selected = Some((account.id.clone(), inspection.verified));
                     }
                     if !compatible {
@@ -274,8 +275,7 @@ impl Chooser {
                 if inspection.has_bindings {
                     ui.label("To reauthenticate an existing host, use its Sign in action. To change accounts, first finish removing existing tunnel exposures.");
                 }
-                connect = ui.add_enabled(prompt.task.is_none() && !inspection.has_bindings,
-                    egui::Button::new("Connect a GitHub account in browser")).clicked();
+                connect = action_button_enabled(ui, prompt.task.is_none() && !inspection.has_bindings, ActionButtonRole::Secondary, "Connect a GitHub account in browser").clicked();
             }
             if prompt.task.is_some() {
                 ui.spinner();
@@ -284,8 +284,8 @@ impl Chooser {
             if let Some(error) = &prompt.error {
                 ui.label(error);
             }
-            retry = ui.add_enabled(prompt.task.is_none(), egui::Button::new("Retry account check")).clicked();
-            let no = ui.button("Cancel");
+            retry = action_button_enabled(ui, prompt.task.is_none(), ActionButtonRole::Secondary, "Retry account check").clicked();
+            let no = action_button(ui, ActionButtonRole::Secondary, "Cancel");
             if std::mem::take(&mut prompt.focus_cancel) { no.request_focus(); }
             cancel |= no.clicked();
         });

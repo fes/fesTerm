@@ -9,8 +9,8 @@
 use eframe::egui;
 use festerm_config::InterfaceSettings;
 use festerm_ui_egui::controls::{
-    action_button, action_footer, action_footer_height, modal_content_size, ActionButtonRole,
-    FooterAction,
+    action_button, action_button_sized, action_footer, action_footer_height, modal_content_size,
+    ActionButtonRole, FooterAction,
 };
 use festerm_ui_egui::theme;
 
@@ -766,14 +766,11 @@ impl FesTermApp {
                     egui::vec2(ui.available_width(), DIALOG_BUTTON_HEIGHT),
                     egui::Layout::right_to_left(egui::Align::Center),
                     |ui| {
-                        let button = ui.add(
-                            egui::Button::new(
-                                egui::RichText::new("OK")
-                                    .strong()
-                                    .color(theme::TEXT_ON_ACCENT),
-                            )
-                            .fill(theme::ACCENT_ACTION)
-                            .min_size(egui::vec2(84.0, DIALOG_BUTTON_HEIGHT)),
+                        let button = action_button_sized(
+                            ui,
+                            egui::vec2(84.0, DIALOG_BUTTON_HEIGHT),
+                            ActionButtonRole::Accent,
+                            "OK",
                         );
                         if !self.overlays.open_refusal_focused {
                             button.request_focus();

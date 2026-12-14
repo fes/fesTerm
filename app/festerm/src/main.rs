@@ -77,6 +77,8 @@ mod updates;
 mod vi_command;
 mod workflow_registry;
 
+use festerm_ui_egui::controls::{action_button, ActionButtonRole};
+
 use app::FesTermApp;
 use application::FesTermApplication;
 use configuration_startup::load as load_startup_configuration;
@@ -378,7 +380,7 @@ fn show_document_activation_error(detail: String) -> eframe::Result<()> {
             ui.heading("The document request could not be accepted");
             ui.label(&self.0);
             ui.add_space(12.0);
-            if ui.button("Close").clicked() {
+            if action_button(ui, ActionButtonRole::Secondary, "Close").clicked() {
                 ui.ctx()
                     .send_viewport_cmd(eframe::egui::ViewportCommand::Close);
             }

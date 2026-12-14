@@ -474,17 +474,14 @@ impl MobileApp {
                                 resume = response.clicked();
                             }
                             _ => {
-                                let response = ui.add_enabled(
+                                let response = widgets::button_sized(
+                                    ui,
+                                    widgets::ButtonKind::Secondary,
+                                    "…",
                                     false,
-                                    egui::Button::new("...").min_size(egui::vec2(44.0, 44.0)),
+                                    egui::vec2(44.0, 44.0),
                                 );
-                                response.widget_info(|| {
-                                    egui::WidgetInfo::labeled(
-                                        egui::WidgetType::Button,
-                                        false,
-                                        "Stop",
-                                    )
-                                });
+                                widgets::labelled(response, "Stop", false);
                             }
                         }
                         let cancel_response =

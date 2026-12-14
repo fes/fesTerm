@@ -7,8 +7,8 @@ use super::files::{
 };
 use super::theme::{color, radius, space, type_scale};
 use super::widgets::{
-    bottom_sheet, button, button_sized, card, footnote, labelled, paint_chevron, paint_fit,
-    sheet_title, ButtonKind,
+    bottom_sheet, button, button_sized, card, focusable_button, footnote, inline_button, labelled,
+    paint_chevron, paint_fit, sheet_title, ButtonKind,
 };
 use eframe::egui::{self, Align2, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
 use festerm_sftp::{ConflictPolicy, Direction, Entry, EntryKind, SortKey};
@@ -461,10 +461,8 @@ fn pane_card(
                                 (false, "Remote"),
                                 (true, super::platform_text("This iPhone", "This device")),
                             ] {
-                                let response = ui.add(
-                                    egui::Button::new(label)
-                                        .min_size(egui::vec2(0.0, space::TOUCH)),
-                                );
+                                let response =
+                                    inline_button(ui, ButtonKind::Secondary, label, true);
                                 if labelled(
                                     response,
                                     if local {
@@ -506,12 +504,13 @@ fn pane_card(
                                 crumb_row(ui, pane, location.label, location.root, ctx);
                                 if pane.can_go_up()
                                     && pane.path != location.root
-                                    && ui
-                                        .add(
-                                            egui::Button::new("Parent folder")
-                                                .min_size(egui::vec2(0.0, space::TOUCH)),
-                                        )
-                                        .clicked()
+                                    && inline_button(
+                                        ui,
+                                        ButtonKind::Secondary,
+                                        "Parent folder",
+                                        true,
+                                    )
+                                    .clicked()
                                 {
                                     pane.go_up(ctx);
                                     ui.close();
@@ -522,23 +521,19 @@ fn pane_card(
                                     .selected_files()
                                     .first()
                                     .is_some_and(|entry| is_markdown(&entry.name))
-                                && ui
-                                    .add(
-                                        egui::Button::new("Open")
-                                            .min_size(egui::vec2(0.0, space::TOUCH)),
-                                    )
-                                    .clicked()
+                                && inline_button(ui, ButtonKind::Secondary, "Open", true).clicked()
                             {
                                 outcome.open = true;
                                 ui.close();
                             }
                             if location.choices.is_some() {
-                                if ui
-                                    .add(
-                                        egui::Button::new("Allowed locations")
-                                            .min_size(egui::vec2(0.0, 44.0)),
-                                    )
-                                    .clicked()
+                                if inline_button(
+                                    ui,
+                                    ButtonKind::Secondary,
+                                    "Allowed locations",
+                                    true,
+                                )
+                                .clicked()
                                 {
                                     pane.go_to("/", ctx);
                                     ui.close();
@@ -546,13 +541,13 @@ fn pane_card(
                                 ui.separator();
                             }
                             if let Some(enabled) = controls.delete {
-                                if ui
-                                    .add_enabled(
-                                        enabled,
-                                        egui::Button::new("Delete selected")
-                                            .min_size(egui::vec2(0.0, 44.0)),
-                                    )
-                                    .clicked()
+                                if inline_button(
+                                    ui,
+                                    ButtonKind::Destructive,
+                                    "Delete selected",
+                                    enabled,
+                                )
+                                .clicked()
                                 {
                                     outcome.delete = true;
                                     ui.close();
@@ -687,17 +682,13 @@ fn pane_card(
                                     } else {
                                         format!("{} — Unavailable", location.label)
                                     };
-                                    if ui
-                                        .add_enabled(
-                                            location.available,
-                                            egui::Button::new(label)
-                                                .wrap_mode(egui::TextWrapMode::Truncate)
-                                                .min_size(egui::vec2(
-                                                    ui.available_width(),
-                                                    ROW_HEIGHT,
-                                                )),
-                                        )
-                                        .clicked()
+                                    if focusable_button(
+                                        ui,
+                                        ButtonKind::Secondary,
+                                        &label,
+                                        location.available,
+                                    )
+                                    .clicked()
                                     {
                                         target = Some(location.path.clone());
                                     }

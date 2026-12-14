@@ -484,13 +484,25 @@ fn show_pane_details(ui: &mut Ui, chip: &ChipViewModel, actions: &mut Vec<Chrome
     }
     ui.separator();
     ui.horizontal(|ui| {
-        if ui.small_button("Pin details").clicked() {
+        if crate::controls::action_button(
+            ui,
+            crate::controls::ActionButtonRole::Secondary,
+            "Pin details",
+        )
+        .clicked()
+        {
             Popup::open_id(
                 ui.ctx(),
                 super::chip_widget_id(chip.id).with("pane-details"),
             );
         }
-        if ui.small_button("Pane layout…").clicked() {
+        if crate::controls::action_button(
+            ui,
+            crate::controls::ActionButtonRole::Secondary,
+            "Pane layout…",
+        )
+        .clicked()
+        {
             actions.push(ChromeAction::PaneLayout(chip.id));
             ui.close();
         }
