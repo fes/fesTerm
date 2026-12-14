@@ -8054,6 +8054,8 @@ impl MarkdownFilePicker {
     /// footer) into `ui`, which the caller wraps in an `egui::Modal`/`Frame`
     /// of its own (see `FesTermApp::show_markdown_file_picker`).
     pub(crate) fn ui(&mut self, ui: &mut Ui) -> MarkdownPickerOutcome {
+        use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
+
         let mut outcome = MarkdownPickerOutcome::Pending;
         let width = ui.available_width();
         let inherited_clip = ui.clip_rect();
@@ -8077,12 +8079,13 @@ impl MarkdownFilePicker {
                             .color(theme::TEXT_MUTED),
                     );
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Cancel").clicked() {
+                        if action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked() {
                             self.cancel_path_request();
                             outcome = MarkdownPickerOutcome::Cancelled;
                         }
                         if compact {
-                            ui.menu_button("Sort", |ui| {
+                            let sort = action_button(ui, ActionButtonRole::Secondary, "Sort");
+                            egui::Popup::menu(&sort).show(|ui| {
                                 for (label, column) in [
                                     ("Name", SftpSortColumn::Name),
                                     ("Size", SftpSortColumn::Size),
@@ -8091,11 +8094,18 @@ impl MarkdownFilePicker {
                                 ] {
                                     let current = self.pane.sort.column == column;
                                     let direction = if current {
-                                        if self.pane.sort.descending { " ↓" } else { " ↑" }
+                                        if self.pane.sort.descending {
+                                            " ↓"
+                                        } else {
+                                            " ↑"
+                                        }
                                     } else {
                                         ""
                                     };
-                                    if ui.selectable_label(current, format!("{label}{direction}")).clicked() {
+                                    if ui
+                                        .selectable_label(current, format!("{label}{direction}"))
+                                        .clicked()
+                                    {
                                         self.pane.set_sort(column);
                                         ui.close();
                                     }
@@ -8198,7 +8208,12 @@ impl MarkdownFilePicker {
             }
             let submit = path_owns_keys
                 && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Enter));
-            if ui.add_enabled(!self.entered_path.is_empty(), egui::Button::new("Open path")).clicked() || submit {
+            if action_button_enabled(
+                ui,
+                !self.entered_path.is_empty(),
+                ActionButtonRole::Secondary,
+                "Open path",
+            ).clicked() || submit {
                 self.submit_path();
             }
         });
