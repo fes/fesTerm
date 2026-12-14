@@ -11,14 +11,14 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use eframe::egui::{
-    self, Align, Color32, FontId, Key, Layout, RichText, ScrollArea, Sense, TextEdit, Ui,
-    WidgetInfo, WidgetType,
-};
+use eframe::egui::{self, Align, Color32, Key, Layout, RichText, ScrollArea, Sense, TextEdit, Ui};
 use festerm_ssh::{
     SftpDirectoryItem, SftpDirectorySnapshot, SftpEntryType, SftpPath, SftpPathMetadata,
 };
-use festerm_ui_egui::theme;
+use festerm_ui_egui::{
+    controls::{action_footer, ActionButtonRole, FooterAction},
+    theme,
+};
 
 use crate::document_store::{self, ConfirmedDestination, DestinationExpectation};
 use crate::sftp_file_manager::{
@@ -55,10 +55,16 @@ fn save_as_columns(available_width: f32) -> [f32; 3] {
     [name, size, modified]
 }
 
-const SAVE_BUTTON_HEIGHT: f32 = 30.0;
-const SAVE_BUTTON_PADDING_X: f32 = 16.0;
-const SAVE_BUTTON_RADIUS: f32 = 6.0;
-const BUTTON_LABEL_SIZE: f32 = 13.0;
+#[cfg(test)]
+fn save_response_key() -> egui::Id {
+    egui::Id::new("save_as_current_save_response")
+}
+
+#[cfg(test)]
+pub(crate) fn save_response(ctx: &egui::Context) -> Option<egui::Response> {
+    let id = ctx.data_mut(|data| data.get_temp::<egui::Id>(save_response_key()))?;
+    ctx.read_response(id)
+}
 
 /// What the user did in a [`SaveAsPicker`] this frame.
 pub(crate) enum SaveAsOutcome {
@@ -592,13 +598,21 @@ impl SaveAsPicker {
             && save_enabled;
 
         ui.add_space(8.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let mut save = primary_button(ui, "Save", save_enabled);
+        {
+            let [cancel, mut save] = action_footer(
+                ui,
+                [
+                    FooterAction::new("Cancel", ActionButtonRole::Secondary),
+                    FooterAction::new("Save", ActionButtonRole::Accent).enabled(save_enabled),
+                ],
+            );
+            #[cfg(test)]
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(save_response_key(), save.id));
             if !save_enabled {
-                save = save.on_hover_text(disabled_reason);
+                save = save.on_disabled_hover_text(disabled_reason);
             }
-            ui.add_space(8.0);
-            if ui.button("Cancel").clicked() {
+            if cancel.clicked() {
                 outcome = SaveAsOutcome::Cancelled;
             }
             let should_save = save_enabled && (save.clicked() || enter_saves);
@@ -634,7 +648,7 @@ impl SaveAsPicker {
                     }
                 }
             }
-        });
+        }
 
         outcome
     }
@@ -740,40 +754,6 @@ fn show_breadcrumb(ui: &mut Ui, path: &SftpPath, width: f32) -> Option<SftpPath>
     );
 
     target
-}
-
-/// A primary (accent-filled) button. `text_editor::primary_button` is the
-/// visual reference, but it is private to that module, so the equivalent is
-/// reproduced here rather than reached across the file boundary.
-fn primary_button(ui: &mut Ui, label: &str, enabled: bool) -> egui::Response {
-    let font = FontId::proportional(BUTTON_LABEL_SIZE);
-    let colour = if enabled {
-        theme::TEXT_ON_ACCENT
-    } else {
-        theme::TEXT_MUTED
-    };
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, colour);
-    let width = (SAVE_BUTTON_PADDING_X * 2.0 + galley.size().x).max(SAVE_BUTTON_HEIGHT);
-    let (_, rect) = ui.allocate_space(egui::vec2(width, SAVE_BUTTON_HEIGHT));
-    let response = ui.interact(rect, egui::Id::new("save_as_save"), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
-
-    let mut fill = theme::ACCENT_ACTION;
-    if !enabled {
-        fill = fill.gamma_multiply(0.35);
-    } else if response.hovered() {
-        fill = fill.gamma_multiply(1.15);
-    }
-    ui.painter().rect_filled(rect, SAVE_BUTTON_RADIUS, fill);
-    ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
-        galley,
-        colour,
-    );
-    response
 }
 
 #[cfg(test)]
@@ -1051,9 +1031,7 @@ mod tests {
         assert!(positions.iter().all(|position| position.y > 250.0));
         harness.state_mut().2 = true;
         harness.run_steps(3);
-        assert!(!harness
-            .ctx
-            .read_response(egui::Id::new("save_as_save"))
+        assert!(!save_response(&harness.ctx)
             .unwrap()
             .interact_rect
             .is_positive());

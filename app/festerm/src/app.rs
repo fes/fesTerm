@@ -5180,6 +5180,13 @@ impl FesTermApp {
         let installation_kind = self.updates.installation_kind();
         let automatic_update_checks =
             self.state.automatic_update_checks() && installation_kind.can_install();
+        let ready_to_install = matches!(update_status, UpdateStatus::ReadyToInstall(_));
+        let recovery_blocks_install = self.state.has_recovery_notices()
+            || self
+                .overlays
+                .open_refusal
+                .as_ref()
+                .is_some_and(crate::overlay_state::OpenRefusalNotice::requires_acknowledgement);
         let frame =
             egui::Frame::popup(&context.global_style()).inner_margin(egui::Margin::same(14));
         let size = festerm_ui_egui::controls::modal_content_size(
@@ -5198,7 +5205,13 @@ impl FesTermApp {
                 ui.spacing_mut().interact_size.y = 28.0;
                 ui.heading("About fesTerm");
                 ui.add_space(6.0);
-                let footer_height = 56.0 + 3.0 * ui.spacing().item_spacing.y;
+                // Keep all footer actions visible. At narrow widths, the two
+                // longer utility labels need their own row, and a ready update
+                // shares the last row with Close.
+                let split_footer = size.x < 360.0 || ready_to_install;
+                let footer_rows = if split_footer { 3.0 } else { 2.0 };
+                let footer_height =
+                    footer_rows * 28.0 + (footer_rows + 1.0) * ui.spacing().item_spacing.y;
                 egui::ScrollArea::vertical()
                     .id_salt("about_dialog_content")
                     .max_height((ui.available_height() - footer_height).max(0.0))
@@ -5336,24 +5349,6 @@ impl FesTermApp {
                             .small()
                             .color(theme::TEXT_MUTED),
                         );
-                        let recovery_blocks_install = self.state.has_recovery_notices()
-                            || self
-                                .overlays
-                                .open_refusal
-                                .as_ref()
-                                .is_some_and(crate::overlay_state::OpenRefusalNotice::requires_acknowledgement);
-                        let install = ui
-                            .add_enabled_ui(!recovery_blocks_install, |ui| {
-                                action_button(
-                                    ui,
-                                    ActionButtonRole::Accent,
-                                    "Install and Restart",
-                                )
-                            })
-                            .inner;
-                        if install.clicked() {
-                            update_action = Some(UpdateAction::Install);
-                        }
                         if recovery_blocks_install {
                             ui.label(
                                 egui::RichText::new(
@@ -5448,45 +5443,61 @@ impl FesTermApp {
                 {
                     context.copy_text(Self::version_information());
                 }
+                let mut utility_actions = |ui: &mut egui::Ui| {
+                    let (label, open) = if self.overlays.about_licenses_open {
+                        ("Hide Licenses", false)
+                    } else {
+                        ("Licenses", true)
+                    };
+                    if action_button(ui, ActionButtonRole::Secondary, label).clicked() {
+                        self.overlays.about_licenses_open = open;
+                    }
+                    if self.safe_mode {
+                        restart_normally |=
+                            action_button(ui, ActionButtonRole::Secondary, "Restart Normally…")
+                                .clicked();
+                    } else {
+                        restart_safe_mode |=
+                            action_button(ui, ActionButtonRole::Secondary, "Restart in Safe Mode…")
+                                .clicked();
+                    }
+                };
+                if split_footer {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(ui.available_width(), 28.0),
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        &mut utility_actions,
+                    );
+                }
                 ui.allocate_ui_with_layout(
                     egui::vec2(ui.available_width(), 28.0),
                     egui::Layout::right_to_left(egui::Align::Center),
                     |ui| {
-                        if action_button_sized(
+                        close |= action_button_sized(
                             ui,
                             egui::vec2(80.0, 28.0),
-                            ActionButtonRole::Accent,
+                            if ready_to_install {
+                                ActionButtonRole::Secondary
+                            } else {
+                                ActionButtonRole::Accent
+                            },
                             "Close",
                         )
-                        .clicked()
-                        {
-                            close = true;
-                        }
-                        if self.overlays.about_licenses_open {
-                            if action_button(ui, ActionButtonRole::Secondary, "Hide Licenses")
-                                .clicked()
-                            {
-                                self.overlays.about_licenses_open = false;
+                        .clicked();
+                        if ready_to_install {
+                            let install = ui
+                                .add_enabled_ui(!recovery_blocks_install, |ui| {
+                                    action_button(ui, ActionButtonRole::Accent, "Install and Restart")
+                                })
+                                .inner
+                                .on_disabled_hover_text(
+                                    "A save-recovery notice must be acknowledged before installing.",
+                                );
+                            if install.clicked() {
+                                update_action = Some(UpdateAction::Install);
                             }
-                        } else if action_button(ui, ActionButtonRole::Secondary, "Licenses")
-                            .clicked()
-                        {
-                            self.overlays.about_licenses_open = true;
-                        }
-                        if self.safe_mode {
-                            if action_button(ui, ActionButtonRole::Secondary, "Restart Normally…")
-                                .clicked()
-                            {
-                                restart_normally = true;
-                            }
-                        } else if action_button(
-                            ui,
-                            ActionButtonRole::Secondary,
-                            "Restart in Safe Mode…",
-                        )
-                        .clicked()
-                        {
-                            restart_safe_mode = true;
+                        } else if !split_footer {
+                            utility_actions(ui);
                         }
                     },
                 );
@@ -6036,7 +6047,9 @@ impl FesTermApp {
                 } else {
                     "Open File"
                 });
-                ui.add_space(6.0);
+                if size.y >= 200.0 {
+                    ui.add_space(6.0);
+                }
                 outcome = Some(picker.ui(ui));
             },
         );
@@ -14270,9 +14283,7 @@ mod tests {
             action.rect()
         );
         if label == "Save" && modal == "text_editor_save_as" {
-            let response = harness
-                .ctx
-                .read_response(egui::Id::new("save_as_save"))
+            let response = crate::save_as::save_response(&harness.ctx)
                 .expect("the Save As widget response is present");
             let filename = harness
                 .ctx
@@ -14298,8 +14309,13 @@ mod tests {
                 }
                 let mut harness = dialog_style_harness(app, size);
                 assert_style_modal_inside_root(&harness, "fesTerm about dialog");
-                for label in ["Copy Version Information", "Hide Licenses", "Close"] {
-                    assert_style_action_inside_root(&harness, label);
+                for label in [
+                    "Copy Version Information",
+                    "Hide Licenses",
+                    "Restart in Safe Mode…",
+                    "Close",
+                ] {
+                    assert_style_modal_action(&harness, "fesTerm about dialog", label);
                 }
                 harness.get_by_label(AI_AUTHORSHIP_SUMMARY);
                 harness.get_by_label(AI_AUTHORSHIP_DETAIL);
@@ -14308,7 +14324,11 @@ mod tests {
                     harness.get_by_label_contains(
                         "No profile, session, terminal, device, or configuration data is sent.",
                     );
-                    harness.get_by_label("Install and Restart");
+                    assert_style_modal_action(
+                        &harness,
+                        "fesTerm about dialog",
+                        "Install and Restart",
+                    );
                 } else {
                     assert!(harness.query_by_label("Check for Updates").is_none());
                 }
@@ -14701,6 +14721,25 @@ mod tests {
                             "{size:?}: error clipped by {clip:?}"
                         );
                         assert!(area.contains_rect(text_rect));
+                    } else {
+                        assert!(
+                            harness.output().shapes.iter().any(|shape| {
+                                let egui::Shape::Text(text) = &shape.shape else {
+                                    return false;
+                                };
+                                let bounds = text.galley.rect.translate(text.pos.to_vec2());
+                                text.galley.job.text == expected
+                                    && shape.clip_rect.contains_rect(bounds)
+                                    && area.contains_rect(bounds)
+                            }),
+                            "{size:?}, details={show_details}: the initial file row must visibly paint"
+                        );
+                        if size == egui::vec2(360.0, 240.0) {
+                            harness.get_by_label("Sort").click();
+                            harness.step();
+                            harness.get_by_label("Modified").click();
+                            harness.step();
+                        }
                     }
                     if size == egui::vec2(360.0, 516.0) {
                         harness.get_by_label(&ancestors.last().unwrap().label);

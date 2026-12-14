@@ -429,16 +429,20 @@ fn show_session_action_review(
     busy: bool,
     cancel_focused: &mut bool,
 ) -> Option<Action> {
-    use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
-    let (label, summary, role, confirm, dismiss) = match kind {
+    use festerm_ui_egui::controls::{
+        action_footer, action_footer_height, ActionButtonRole, FooterAction,
+    };
+    let (title, label, summary, role, confirm, dismiss) = match kind {
         SessionReviewKind::Takeover => (
-            "Take over session",
+            "Take over session?",
+            "Take over",
             "Disconnect the current view and continue here.",
             ActionButtonRole::Accent,
             Action::ConfirmTakeover,
             Action::CancelTakeover,
         ),
         SessionReviewKind::Terminate => (
+            "Terminate session?",
             "Terminate",
             "This ends the shell and stops programs running in it.",
             ActionButtonRole::DangerOutline,
@@ -449,16 +453,31 @@ fn show_session_action_review(
     let mut action = None;
     let modal = egui::Modal::new(id).show(context, |ui| {
         super::confirmations::prepare_confirmation(ui, context, 400.0);
-        ui.heading(format!("{label} {name} on {host_name}?"));
-        ui.label(summary);
-        let cancel = action_button(ui, ActionButtonRole::Secondary, "Cancel");
+        let actions = [
+            FooterAction::new("Cancel", ActionButtonRole::Secondary),
+            FooterAction::new(label, role).enabled(!busy),
+        ];
+        let body_height = (ui.available_height()
+            - action_footer_height(ui, &actions)
+            - 8.0
+            - ui.spacing().item_spacing.y * 2.0)
+            .max(0.0);
+        egui::ScrollArea::vertical()
+            .max_height(body_height)
+            .show(ui, |ui| {
+                ui.heading(title);
+                ui.label(format!("{name} on {host_name}"));
+                ui.label(summary);
+            });
+        ui.add_space(8.0);
+        let [cancel, confirm_button] = action_footer(ui, actions);
         if !*cancel_focused {
             cancel.request_focus();
             *cancel_focused = true;
         }
         if cancel.clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape)) {
             action = Some(false);
-        } else if action_button_enabled(ui, !busy, role, label).clicked() {
+        } else if confirm_button.clicked() {
             action = Some(true);
         }
     });

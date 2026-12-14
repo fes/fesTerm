@@ -6,6 +6,9 @@ use crate::{
 };
 
 pub const ACTION_BUTTON_CORNER_RADIUS: f32 = 6.0;
+const ACTION_BUTTON_MIN_HEIGHT: f32 = 24.0;
+const ACTION_FOOTER_BUTTON_HEIGHT: f32 = 28.0;
+const ACTION_FOOTER_GAP: f32 = 8.0;
 
 /// Leaves a 16-point root gutter outside the modal's complete frame.
 pub fn modal_content_size(
@@ -83,8 +86,21 @@ pub fn action_button_sized(
     role: ActionButtonRole,
     label: &str,
 ) -> Response {
+    action_button_enabled_sized(ui, size, true, role, label)
+}
+
+pub fn action_button_enabled_sized(
+    ui: &mut Ui,
+    size: impl Into<egui::Vec2>,
+    enabled: bool,
+    role: ActionButtonRole,
+    label: &str,
+) -> Response {
     let size = size.into();
     scoped_action_button(ui, role, label, false, |ui, button| {
+        if !enabled {
+            ui.disable();
+        }
         ui.add_sized(size, button)
     })
 }
@@ -122,7 +138,7 @@ fn scoped_action_button(
                 ui,
                 egui::Button::new(if monospace { text.monospace() } else { text })
                     .corner_radius(ACTION_BUTTON_CORNER_RADIUS)
-                    .min_size(egui::vec2(0.0, 24.0)),
+                    .min_size(egui::vec2(0.0, ACTION_BUTTON_MIN_HEIGHT)),
             )
         })
         .inner;
@@ -135,6 +151,103 @@ fn scoped_action_button(
         );
     }
     response
+}
+
+/// Natural width of one action, also used where a toolbar chooses a compact layout.
+pub fn action_button_width(ui: &Ui, label: &str) -> f32 {
+    let label = ui.painter().layout_no_wrap(
+        label.into(),
+        egui::TextStyle::Button.resolve(ui.style()),
+        theme::TEXT_PRIMARY,
+    );
+    (label.size().x + 2.0 * ui.spacing().button_padding.x).ceil()
+}
+
+#[derive(Clone, Copy)]
+pub struct FooterAction<'a> {
+    pub label: &'a str,
+    pub role: ActionButtonRole,
+    pub enabled: bool,
+}
+
+impl<'a> FooterAction<'a> {
+    pub const fn new(label: &'a str, role: ActionButtonRole) -> Self {
+        Self {
+            label,
+            role,
+            enabled: true,
+        }
+    }
+
+    pub const fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+fn footer_width(ui: &Ui, label: &str) -> f32 {
+    // Leave room between the keyboard focus outline and adjacent buttons.
+    action_button_width(ui, label).max(64.0)
+}
+
+fn footer_stacks(ui: &Ui, actions: &[FooterAction<'_>]) -> bool {
+    let width = actions
+        .iter()
+        .map(|action| footer_width(ui, action.label))
+        .sum::<f32>()
+        + actions.len().saturating_sub(1) as f32 * ACTION_FOOTER_GAP;
+    width > ui.available_width()
+}
+
+/// Reserve exactly the space this footer needs before laying out a scrollable body.
+pub fn action_footer_height(ui: &Ui, actions: &[FooterAction<'_>]) -> f32 {
+    if actions.is_empty() {
+        0.0
+    } else if footer_stacks(ui, actions) {
+        actions.len() as f32 * ACTION_FOOTER_BUTTON_HEIGHT
+            + actions.len().saturating_sub(1) as f32 * ACTION_FOOTER_GAP
+    } else {
+        ACTION_FOOTER_BUTTON_HEIGHT
+    }
+}
+
+/// Renders actions in reading and focus order. On narrow surfaces the entire
+/// group stacks rather than orphaning the first or last choice on its own row.
+pub fn action_footer<const N: usize>(ui: &mut Ui, actions: [FooterAction<'_>; N]) -> [Response; N] {
+    let stacked = footer_stacks(ui, &actions);
+    let height = action_footer_height(ui, &actions);
+    let width = ui.available_width();
+    let row_width = actions
+        .iter()
+        .map(|action| footer_width(ui, action.label))
+        .sum::<f32>()
+        + N.saturating_sub(1) as f32 * ACTION_FOOTER_GAP;
+    let layout = if stacked {
+        egui::Layout::top_down(egui::Align::Min)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    };
+    ui.allocate_ui_with_layout(egui::vec2(width, height), layout, |ui| {
+        ui.spacing_mut().item_spacing = egui::Vec2::splat(ACTION_FOOTER_GAP);
+        if !stacked && width > row_width {
+            ui.add_space(width - row_width);
+        }
+        actions.map(|action| {
+            let width = if stacked {
+                width
+            } else {
+                footer_width(ui, action.label)
+            };
+            action_button_enabled_sized(
+                ui,
+                egui::vec2(width, ACTION_FOOTER_BUTTON_HEIGHT),
+                action.enabled,
+                action.role,
+                action.label,
+            )
+        })
+    })
+    .inner
 }
 
 #[derive(Clone, Copy)]
@@ -259,5 +372,51 @@ mod tests {
             modal_content_size(egui::Vec2::splat(10.0), &frame, egui::Vec2::splat(400.0)),
             egui::Vec2::ZERO
         );
+    }
+}
+
+#[cfg(test)]
+mod footer_tests {
+    use super::*;
+
+    #[test]
+    fn action_footer_keeps_every_choice_in_its_allocated_bounds() {
+        let actions = [
+            FooterAction::new("Cancel", ActionButtonRole::Secondary),
+            FooterAction::new("Discard changes", ActionButtonRole::DangerOutline),
+            FooterAction::new("Save", ActionButtonRole::Accent).enabled(false),
+        ];
+        for (width, stacked) in [(500.0, false), (180.0, true)] {
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 200.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    let bounds = ui.available_rect_before_wrap();
+                    assert_eq!(footer_stacks(ui, &actions), stacked);
+                    let height = action_footer_height(ui, &actions);
+                    let [cancel, discard, save] = action_footer(ui, actions);
+                    for button in [&cancel, &discard, &save] {
+                        assert!(bounds.contains_rect(button.rect), "{:?}", button.rect);
+                        assert!(button.rect.bottom() <= bounds.top() + height + 1.0);
+                    }
+                    assert!(!save.enabled());
+                    assert!((save.rect.right() - bounds.right()).abs() <= 8.0);
+                    if stacked {
+                        assert!(cancel.rect.bottom() < discard.rect.top());
+                        assert!(discard.rect.bottom() < save.rect.top());
+                    } else {
+                        assert!(cancel.rect.right() < discard.rect.left());
+                        assert!(discard.rect.right() < save.rect.left());
+                    }
+                },
+            );
+            output.textures_delta.clear();
+        }
     }
 }

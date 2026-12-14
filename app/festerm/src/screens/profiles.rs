@@ -45,6 +45,7 @@ enum ProfilesScreenMode {
     ConfirmDelete {
         identifier: String,
         references: usize,
+        focus_cancel: bool,
     },
 }
 
@@ -2503,6 +2504,7 @@ pub(crate) fn show_profiles(
                                             identifier: item.identifier.clone(),
                                             references: configuration
                                                 .workspace_tab_references(&item.identifier),
+                                            focus_cancel: true,
                                         });
                                     }
                                     ProfileTableAction::LauncherCrossover(_) => unreachable!(
@@ -2666,9 +2668,10 @@ pub(crate) fn show_profiles(
                             ui.colored_label(theme::STATUS_ERROR, error);
                         }
                         ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            if ui.add_enabled(draft.pending_save.is_none(),
-                                egui::Button::new("Save")).clicked() {
+                        {
+                            let (cancel, save) =
+                                profile_editor_actions(ui, draft.pending_save.is_none());
+                            if save.clicked() {
                                 match draft.build() {
                                     Ok(profile) => {
                                         if draft.expose || draft.original_hosting.is_some() {
@@ -2703,10 +2706,10 @@ pub(crate) fn show_profiles(
                                     }
                                 }
                             }
-                            if ui.button("Cancel").clicked() {
+                            if cancel.clicked() {
                                 next_mode = Some(ProfilesScreenMode::List);
                             }
-                        });
+                        }
                         });
                 });
             });
@@ -2998,8 +3001,9 @@ pub(crate) fn show_profiles(
                             ui.colored_label(theme::STATUS_ERROR, error);
                         }
                         ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            if ui.button("Save").clicked() {
+                        {
+                            let (cancel, save) = profile_editor_actions(ui, true);
+                            if save.clicked() {
                                 draft.key_import.changed();
                                 let trimmed_name = draft.name.trim();
                                 if ssh_profile_name_collides(
@@ -3035,10 +3039,10 @@ pub(crate) fn show_profiles(
                                     Err(error) => draft.error = Some(error),
                                 }
                             }
-                            if ui.button("Cancel").clicked() {
+                            if cancel.clicked() {
                                 next_mode = Some(ProfilesScreenMode::List);
                             }
-                        });
+                        }
                     });
             });
         }
@@ -3194,11 +3198,12 @@ pub(crate) fn show_profiles(
                                 ui.colored_label(theme::STATUS_ERROR, error);
                             }
                             ui.add_space(12.0);
-                            ui.horizontal(|ui| {
-                                if ui.button("Cancel").clicked() {
+                            {
+                                let (cancel, save) = profile_editor_actions(ui, true);
+                                if cancel.clicked() {
                                     next_mode = Some(ProfilesScreenMode::List);
                                 }
-                                if ui.button("Save").clicked() {
+                                if save.clicked() {
                                     match draft.build() {
                                         Ok(profile) => {
                                             command = Some(if draft.password.is_empty() {
@@ -3216,7 +3221,7 @@ pub(crate) fn show_profiles(
                                         Err(error) => draft.error = Some(error),
                                     }
                                 }
-                            });
+                            }
                         });
             });
             });
@@ -3251,8 +3256,9 @@ pub(crate) fn show_profiles(
                     ui.colored_label(theme::STATUS_ERROR, error.as_str());
                 }
                 ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Save").clicked() {
+                {
+                    let (cancel, save) = profile_editor_actions(ui, true);
+                    if save.clicked() {
                         match draft.build_profile() {
                             Ok(profile) => {
                                 command = Some(AppCommand::SaveProfile { profile });
@@ -3261,16 +3267,17 @@ pub(crate) fn show_profiles(
                             Err(error) => draft.error = Some(error),
                         }
                     }
-                    if ui.button("Cancel").clicked() {
+                    if cancel.clicked() {
                         next_mode = Some(ProfilesScreenMode::List);
                     }
-                });
+                }
             });
             });
         }
         ProfilesScreenMode::ConfirmDelete {
             identifier,
             references,
+            focus_cancel,
         } => {
             ui.vertical(|ui| {
                 ui.add_space(24.0);
@@ -3287,14 +3294,25 @@ pub(crate) fn show_profiles(
                     );
                 }
                 ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Delete").clicked() {
-                        command = Some(AppCommand::DeleteProfile {
-                            identifier: identifier.clone(),
-                        });
-                        next_mode = Some(ProfilesScreenMode::List);
-                    }
-                });
+                let [cancel, delete] = action_footer(
+                    ui,
+                    [
+                        FooterAction::new("Cancel", ActionButtonRole::Secondary),
+                        FooterAction::new("Delete", ActionButtonRole::DangerOutline)
+                            .enabled(*references == 0),
+                    ],
+                );
+                if std::mem::take(focus_cancel) {
+                    cancel.request_focus();
+                }
+                if cancel.clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                    next_mode = Some(ProfilesScreenMode::List);
+                } else if delete.clicked() {
+                    command = Some(AppCommand::DeleteProfile {
+                        identifier: identifier.clone(),
+                    });
+                    next_mode = Some(ProfilesScreenMode::List);
+                }
             });
         }
     }
@@ -3312,6 +3330,17 @@ pub(crate) fn show_profiles(
     }
     ui.data_mut(|data| data.insert_temp(state_id, state));
     command
+}
+
+fn profile_editor_actions(ui: &mut Ui, save_enabled: bool) -> (egui::Response, egui::Response) {
+    let [cancel, save] = action_footer(
+        ui,
+        [
+            FooterAction::new("Cancel", ActionButtonRole::Secondary),
+            FooterAction::new("Save", ActionButtonRole::Accent).enabled(save_enabled),
+        ],
+    );
+    (cancel, save)
 }
 
 #[cfg(test)]
@@ -6092,6 +6121,28 @@ mod tests {
     }
 
     #[test]
+    fn profile_delete_confirmation_gives_cancel_initial_keyboard_focus() {
+        let profile = Profile::local("dev-shell", "/bin/zsh", Vec::new(), None).unwrap();
+        let mut harness = profiles_harness_at_size(
+            Configuration::new(vec![profile]).unwrap(),
+            egui::vec2(360.0, 240.0),
+        );
+        harness.run();
+
+        click_profile_action(&mut harness, "dev-shell", "Delete");
+        assert!(harness.get_by_label("Cancel").is_focused());
+
+        harness.key_press(egui::Key::Enter);
+        harness.run();
+
+        assert!(harness.state().command.is_none());
+        assert!(harness.query_by_label("Delete profile?").is_none());
+        assert!(harness
+            .query_by_label("More actions for dev-shell")
+            .is_some());
+    }
+
+    #[test]
     fn ssh_profile_editor_panel_stays_compact_instead_of_stretching_to_fill_the_window() {
         // Regression test for a panel that, when its scroll area filled
         // "available height" reported by the surrounding layout, either
@@ -6139,9 +6190,10 @@ mod tests {
         // The bound guards against stretching to the 900px window, not an
         // exact height: the card is free to grow by a row or two as its
         // content changes, and did when the destination pane gained its
-        // notation toggle.
+        // notation toggle. Allow one action-row height for the common footer,
+        // while the separate scrollbar check still requires the form to fit.
         assert!(
-            save_bottom < 600.0,
+            save_bottom < 630.0,
             "the editor card must size to its content, but Save ended at {save_bottom} \
              in a 900px-tall window"
         );

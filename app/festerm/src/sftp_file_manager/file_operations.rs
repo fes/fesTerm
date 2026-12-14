@@ -1,4 +1,5 @@
 use super::*;
+use festerm_ui_egui::controls::{action_footer, ActionButtonRole, FooterAction};
 
 /// One paint's presentation metadata, never a source of operation paths.
 pub(super) struct PathLabels {
@@ -373,16 +374,24 @@ impl SftpFileManagerTab {
                 }
                 if let Some(error) = &draft.admission_error { ui.colored_label(theme::STATUS_ERROR, format!("Not started: {error}")); }
                 if !current { ui.colored_label(theme::STATUS_ERROR, "The folder, selection or connection changed. Cancel, refresh and review again."); }
-                ui.horizontal(|ui| {
-                    let button = ui.button("Cancel");
-                    if deleting && draft.focus_initial { button.request_focus(); }
-                    cancel = button.clicked();
-                    let valid_name = match &draft.request.operation {
-                        Operation::CreateDirectory(name) => festerm_ssh::validate_sftp_child_name(name).is_ok(),
-                        Operation::Delete(_) => true,
-                    };
-                    confirm = ui.add_enabled(current && valid_name, egui::Button::new(if deleting { "Delete permanently" } else { "Create" })).clicked();
-                });
+                let valid_name = match &draft.request.operation {
+                    Operation::CreateDirectory(name) => festerm_ssh::validate_sftp_child_name(name).is_ok(),
+                    Operation::Delete(_) => true,
+                };
+                let action = if deleting {
+                    FooterAction::new("Delete permanently", ActionButtonRole::DangerOutline)
+                } else {
+                    FooterAction::new("Create", ActionButtonRole::Accent)
+                }.enabled(current && valid_name);
+                let [cancel_button, confirm_button] = action_footer(
+                    ui,
+                    [FooterAction::new("Cancel", ActionButtonRole::Secondary), action],
+                );
+                if deleting && draft.focus_initial {
+                    cancel_button.request_focus();
+                }
+                cancel = cancel_button.clicked();
+                confirm = confirm_button.clicked();
             });
         draft.focus_initial = false;
         if confirm && self.file_review_current(&draft) {

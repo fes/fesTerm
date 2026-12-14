@@ -3199,6 +3199,21 @@ long and duplicate chip identities, dense menus, non-Latin fallback, and
 letterform ambiguity. Evidence from that review may replace the bundled face
 without changing the semantic typography roles or terminal-font contract.
 
+### Shared form actions and short viewports
+
+Desktop connection forms, ordinary profile editors, document save controls
+and reviewed destructive operations use the shared action roles. Confirmation
+footers keep the choices together, right aligned in reading order when they
+fit and stacked as a group when space is tight. Focus is painted by the action
+component. The document close prompt reserves the footer before scrolling its
+explanation and preserves its focused Save action.
+
+At short heights, Open File preserves usable directory rows and access to
+sort controls. About keeps update and dismissal actions reachable while its
+details scroll. On mobile, dictation gives the draft a bounded editable scroll
+region with an independent action row. The unsaved-document sheet keeps its
+choices above the active keyboard boundary while its message scrolls.
+
 ## Terminal Typography
 
 ### Goals

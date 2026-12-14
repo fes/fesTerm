@@ -8,7 +8,10 @@
 
 use eframe::egui;
 use festerm_config::InterfaceSettings;
-use festerm_ui_egui::controls::{action_button, modal_content_size, ActionButtonRole};
+use festerm_ui_egui::controls::{
+    action_button, action_footer, action_footer_height, modal_content_size, ActionButtonRole,
+    FooterAction,
+};
 use festerm_ui_egui::theme;
 
 use crate::overlay_state::{
@@ -49,16 +52,7 @@ pub(super) fn dialog_action(
     role: ActionButtonRole,
     label: &str,
 ) -> egui::Response {
-    let response = action_button(ui, role, label);
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            response.rect.expand(2.0),
-            6.0,
-            egui::Stroke::new(2.0, theme::BORDER_ACTIVE),
-            egui::StrokeKind::Outside,
-        );
-    }
-    response
+    action_button(ui, role, label)
 }
 
 impl FesTermApp {
@@ -632,99 +626,51 @@ impl FesTermApp {
                 .backdrop_color(egui::Color32::from_black_alpha(160)),
             |ui| {
                 prepare_confirmation(ui, context, 560.0);
-                confirmation_body(ui, |ui| {
-                    ui.add_space(4.0);
-                    ui.heading(format!("Save changes to {}?", pending.title));
-                    ui.add_space(10.0);
-                    ui.separator();
-                    ui.add_space(12.0);
-                    ui.label(
-                        "This is the last view of this document. Unsaved changes will be lost.",
-                    );
-                    ui.add_space(14.0);
-                    #[cfg(test)]
-                    let display_origin = pending
-                        .gallery_display_origin
-                        .as_deref()
-                        .unwrap_or(&pending.origin);
-                    #[cfg(not(test))]
-                    let display_origin = &pending.origin;
-                    ui.label(
-                        egui::RichText::new(display_origin)
-                            .monospace()
-                            .size(12.0)
-                            .color(theme::TEXT_SECONDARY),
-                    );
-                });
-                ui.add_space(12.0);
-                // The row is given its height rather than asked for one. A
-                // vertically centred right-to-left layout inside a dialog
-                // that has no height of its own has nothing to centre
-                // against, and grows by a few points every frame: the prompt
-                // creeps taller until its question has scrolled off the top
-                // of the screen and only the buttons are left.
-                ui.allocate_ui_with_layout(
-                    egui::vec2(ui.available_width(), DIALOG_BUTTON_HEIGHT),
-                    egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
-                    |ui| {
-                        let save_button = ui.add(
-                            egui::Button::new(
-                                egui::RichText::new("Save")
-                                    .strong()
-                                    .color(theme::TEXT_ON_ACCENT),
-                            )
-                            .fill(theme::ACCENT_ACTION)
-                            .min_size(egui::vec2(84.0, 28.0)),
+                let actions = [
+                    FooterAction::new("Cancel", ActionButtonRole::Secondary),
+                    FooterAction::new("Discard changes", ActionButtonRole::DangerOutline),
+                    FooterAction::new("Save", ActionButtonRole::Accent),
+                ];
+                let body_height = (ui.available_height()
+                    - action_footer_height(ui, &actions)
+                    - 12.0
+                    - 4.0
+                    - ui.spacing().item_spacing.y * 3.0)
+                    .max(0.0);
+                egui::ScrollArea::vertical()
+                    .max_height(body_height)
+                    .show(ui, |ui| {
+                        ui.add_space(4.0);
+                        ui.heading(format!("Save changes to {}?", pending.title));
+                        ui.add_space(10.0);
+                        ui.separator();
+                        ui.add_space(12.0);
+                        ui.label(
+                            "This is the last view of this document. Unsaved changes will be lost.",
                         );
-                        if !pending.save_focus_requested {
-                            save_button.request_focus();
-                        }
-                        // Which action Return reaches is drawn as a ring, not as
-                        // a fill colour, so the default is still obvious to a
-                        // reader who cannot tell the two buttons apart by hue.
-                        if save_button.has_focus() {
-                            ui.painter().rect_stroke(
-                                save_button.rect.expand(2.0),
-                                6.0,
-                                egui::Stroke::new(2.0, theme::BORDER_ACTIVE),
-                                egui::StrokeKind::Outside,
-                            );
-                        }
-                        if save_button.clicked() {
-                            save = true;
-                        }
-                        ui.add_space(8.0);
-                        // Bordered rather than bare, so the destructive action is
-                        // as plainly a button as the one beside it. Its weight and
-                        // its heavier border, not its colour, are what mark it as
-                        // the one that throws work away.
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new("Discard changes")
-                                        .strong()
-                                        .color(theme::STATUS_ERROR),
-                                )
-                                .stroke(egui::Stroke::new(1.5, theme::STATUS_ERROR))
-                                .min_size(egui::vec2(132.0, 28.0)),
-                            )
-                            .clicked()
-                        {
-                            discard = true;
-                        }
-                        ui.add_space(8.0);
-                        if ui
-                            .add(
-                                egui::Button::new("Cancel")
-                                    .stroke(egui::Stroke::new(1.0, theme::BORDER_SUBTLE))
-                                    .min_size(egui::vec2(84.0, 28.0)),
-                            )
-                            .clicked()
-                        {
-                            cancel = true;
-                        }
-                    },
-                );
+                        ui.add_space(14.0);
+                        #[cfg(test)]
+                        let display_origin = pending
+                            .gallery_display_origin
+                            .as_deref()
+                            .unwrap_or(&pending.origin);
+                        #[cfg(not(test))]
+                        let display_origin = &pending.origin;
+                        ui.label(
+                            egui::RichText::new(display_origin)
+                                .monospace()
+                                .size(12.0)
+                                .color(theme::TEXT_SECONDARY),
+                        );
+                    });
+                ui.add_space(12.0);
+                let [cancel_button, discard_button, save_button] = action_footer(ui, actions);
+                if !pending.save_focus_requested {
+                    save_button.request_focus();
+                }
+                cancel |= cancel_button.clicked();
+                discard = discard_button.clicked();
+                save = save_button.clicked();
                 ui.add_space(4.0);
             },
         );

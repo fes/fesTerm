@@ -1098,24 +1098,58 @@ impl DocumentHost {
         let mut cancel = false;
         let mut save = false;
         let saving = self.registry.view(view).is_ok_and(|entry| entry.saving());
-        let sheet = widgets::bottom_sheet(ctx, "document-dirty-close", bounds, |ui| {
-            cancel |= widgets::sheet_title(ui, "Unsaved document", None);
-            widgets::footnote(ui, &label);
-            ui.label("Save changes before closing this view?");
-            if let Some(notice) = &self.notice {
-                ui.add(egui::Label::new(egui::RichText::new(notice).color(color::DANGER)).wrap());
-            }
-            save = widgets::button(
-                ui,
-                ButtonKind::Primary,
-                if saving { "Saving..." } else { "Save" },
-                !saving,
-            )
-            .clicked();
-            discard =
-                widgets::button(ui, ButtonKind::Destructive, "Discard changes", !saving).clicked();
-            cancel |= widgets::button(ui, ButtonKind::Secondary, "Cancel", true).clicked();
-        });
+        let mut header_close = false;
+        let sheet = widgets::bottom_sheet_with_footer(
+            ctx,
+            "document-dirty-close",
+            bounds,
+            |ui| {
+                header_close = widgets::sheet_title(ui, "Unsaved document", None);
+                widgets::footnote(ui, &label);
+                ui.label("Save changes before closing this view?");
+                if let Some(notice) = &self.notice {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(notice).color(color::DANGER)).wrap(),
+                    );
+                }
+            },
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let spacing = ui.spacing().item_spacing.x;
+                    let width = ui.available_width();
+                    let discard_width = 132.0;
+                    let remaining = width - discard_width - 2.0 * spacing - 2.0;
+                    let cancel_width = (remaining * 0.5).clamp(62.0, 112.0);
+                    let save_width = (remaining - cancel_width).clamp(54.0, 112.0);
+                    // Align a compact action group to the right when extra room is available.
+                    ui.add_space((remaining - cancel_width - save_width).max(0.0));
+                    cancel = widgets::button_sized(
+                        ui,
+                        ButtonKind::Secondary,
+                        "Cancel",
+                        true,
+                        egui::vec2(cancel_width, space::BUTTON_HEIGHT),
+                    )
+                    .clicked();
+                    discard = widgets::button_sized(
+                        ui,
+                        ButtonKind::Destructive,
+                        "Discard changes",
+                        !saving,
+                        egui::vec2(discard_width, space::BUTTON_HEIGHT),
+                    )
+                    .clicked();
+                    save = widgets::button_sized(
+                        ui,
+                        ButtonKind::Primary,
+                        if saving { "Saving..." } else { "Save" },
+                        !saving,
+                        egui::vec2(save_width, space::BUTTON_HEIGHT),
+                    )
+                    .clicked();
+                });
+            },
+        );
         if save {
             self.save(view);
             if self.registry.view(view).is_ok_and(|entry| entry.saving()) {
@@ -1123,7 +1157,7 @@ impl DocumentHost {
             }
         } else if discard {
             self.close_view(view, true, ctx);
-        } else if cancel || sheet.dismissed {
+        } else if cancel || header_close || sheet.dismissed {
             self.close = None;
             self.save_close = None;
         }

@@ -78,6 +78,69 @@ fn dictation_review_text_has_consistent_inset_padding_at_compact_and_phone_sizes
 }
 
 #[test]
+fn long_dictation_draft_is_clipped_above_the_reachable_send_action() {
+    use crate::terminal_keyboard::KeyboardKind;
+    use festerm_ios_window::DictationPhase;
+
+    let mut app = app(true);
+    app.choose_keyboard(KeyboardKind::HoldSymbols);
+    let view = app.documents.active.unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(320.0, 568.0))
+        .build_ui_state(
+            |ui, app: &mut MobileApp| app.show_with_occlusion(ui, 0.0),
+            app,
+        );
+    harness.run();
+    focus(&mut harness, view, 0);
+    let context = harness.ctx.clone();
+    harness.state_mut().begin_dictation(&context);
+    let transcript = "Review the deployment notes before continuing.\n".repeat(50);
+    harness
+        .state()
+        .dictation
+        .as_ref()
+        .unwrap()
+        .with_text(|draft| {
+            draft.phase = DictationPhase::Review;
+            draft.text.clone_from(&transcript);
+        });
+    harness.run();
+    let send = harness.get_by_label("Send").rect();
+    let keyboard = harness.get_by_label("Space").rect();
+    assert!(send.left() >= 0.0 && send.right() <= 320.0);
+    assert!(send.height() >= 44.0 && send.bottom() < keyboard.top());
+    let draft = harness
+        .output()
+        .shapes
+        .iter()
+        .find(|clipped| {
+            matches!(&clipped.shape, egui::epaint::Shape::Text(text)
+                if text.galley.text() == transcript)
+        })
+        .expect("the long draft is painted through a viewport");
+    assert!(
+        draft.clip_rect.bottom() < send.top(),
+        "draft clip {:?} must end above Send {send:?}",
+        draft.clip_rect
+    );
+    harness.get_by_label("Send").click();
+    harness.run();
+    let entry = harness.state().documents.registry.view(view).unwrap();
+    assert_eq!(
+        entry
+            .text()
+            .text()
+            .matches("Review the deployment notes")
+            .count(),
+        50,
+        "Send inserts the whole draft, including scrolled text"
+    );
+    assert!(!harness.state().dictation_open());
+    assert_eq!(harness.state().sink.diagnostics.byte_count, 0);
+}
+
+#[test]
 fn mic_transition_commits_same_frame_native_text_before_binding_or_resuming() {
     let pending = Rc::new(RefCell::new(Vec::new()));
     let mic = Rc::new(Cell::new(false));
@@ -826,6 +889,68 @@ fn document_last_dirty_close_prompts_without_background_keyboard_edits() {
         1,
         "closing a document never closes the terminal"
     );
+}
+
+#[test]
+fn dirty_document_close_actions_stay_above_landscape_keyboard_occlusion() {
+    for (width, height) in [(844.0, 390.0), (320.0, 568.0)] {
+        let mut app = app(true);
+        let view = app.documents.active.unwrap();
+        let tab = app.documents.views[0].tab;
+        let target = app.documents.registry.target(view, 0..0).unwrap();
+        app.documents
+            .registry
+            .replace(&target, &target, "unsaved ")
+            .unwrap();
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(width, height))
+            .build_ui_state(
+                |ui, app: &mut MobileApp| app.show_with_occlusion(ui, 0.35),
+                app,
+            );
+        harness.run();
+        harness.state_mut().close_tab(tab);
+        harness.run();
+        harness.state_mut().documents.notice =
+            Some("The document is still open after the previous save attempt. ".repeat(15));
+        harness.run();
+        let cancel = harness.get_by_label("Cancel").rect();
+        let discard = harness.get_by_label("Discard changes").rect();
+        let save = harness
+            .get_all_by_label("Save")
+            .map(|node| node.rect())
+            .max_by(|left, right| left.width().total_cmp(&right.width()))
+            .unwrap();
+        for rect in [cancel, discard, save] {
+            assert!(
+                rect.top() >= 0.0 && rect.bottom() <= height * 0.65 + 1.0,
+                "{rect:?}"
+            );
+            assert!(rect.left() >= 0.0 && rect.right() <= width, "{rect:?}");
+            assert_eq!(
+                rect.top(),
+                cancel.top(),
+                "all modal actions fit in the footer"
+            );
+        }
+        assert!(
+            harness.output().shapes.iter().any(|clipped| {
+                matches!(&clipped.shape, egui::epaint::Shape::Text(text)
+                    if text.galley.text() == "Discard changes")
+            }),
+            "the destructive label fits without truncation"
+        );
+
+        harness.get_by_label("Cancel").click();
+        harness.run();
+        assert!(harness.state().documents.close.is_none());
+        assert!(harness.state().documents.registry.view(view).is_ok());
+        harness.state_mut().close_tab(tab);
+        harness.run();
+        harness.get_by_label("Discard changes").click();
+        harness.run();
+        assert!(harness.state().documents.registry.view(view).is_err());
+    }
 }
 
 #[test]
