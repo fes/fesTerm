@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "40f1daa3a6f1323219590998bd7c5704027111f88051f0444367e1660ab1749b"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "4b589169350a847b657b6c1b0bf48a6c56a9e3e72150f3aeb9ea58020e4e1da0"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the mobile lifecycle, saved-host resume gates, file admission invariants, and the Android IME/privacy boundary for the shared terminal runtime.
+This domain owns the shared mobile runtime lifecycle, saved-host resume gates, file admission invariants, and the Android IME/privacy boundary for terminal sessions.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
@@ -12,8 +12,8 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 
 Use for: When the app boots, resumes, or suspends before the first shell draws.
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the event loop, lock bridge, and native app before the first UI frame.
-- [`NativeLifecycle`](../../app/festerm-mobile/src/lib.rs) — Defers auth prompts and applies real background suspension to active epoch state.
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the winit event loop, lock bridge, and native app before drawing.
+- [`NativeLifecycle`](../../app/festerm-mobile/src/lib.rs) — Defers auth prompts and applies real background suspensions to active state.
 
 Evidence:
 - [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Proves deferred suspension and background retirement happen without repaint.

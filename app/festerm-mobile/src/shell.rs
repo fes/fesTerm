@@ -11,6 +11,8 @@ use super::widgets::{
     ButtonKind, Dot, RowSpec, TabItem, Trailing,
 };
 use eframe::egui::{self, CornerRadius, Margin, Rect, Sense, Stroke, Ui};
+#[cfg(all(feature = "live-ssh", unix))]
+use festerm_ui_egui::controls::select;
 use festerm_ui_egui::icon::Icon;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -1029,19 +1031,19 @@ pub(super) fn recording_export_controls(
         PlaybackSpeed::Quadruple => "4x",
         PlaybackSpeed::Octuple => "8x",
     };
-    egui::ComboBox::from_id_salt("recording-playback-speed")
-        .selected_text(speed_label(settings.speed))
-        .show_ui(ui, |ui| {
-            for speed in [
-                PlaybackSpeed::Half,
-                PlaybackSpeed::Normal,
-                PlaybackSpeed::Double,
-                PlaybackSpeed::Quadruple,
-                PlaybackSpeed::Octuple,
-            ] {
-                ui.selectable_value(&mut settings.speed, speed, speed_label(speed));
-            }
-        });
+    let combo = egui::ComboBox::from_id_salt("recording-playback-speed")
+        .selected_text(speed_label(settings.speed));
+    select(ui, combo, |ui| {
+        for speed in [
+            PlaybackSpeed::Half,
+            PlaybackSpeed::Normal,
+            PlaybackSpeed::Double,
+            PlaybackSpeed::Quadruple,
+            PlaybackSpeed::Octuple,
+        ] {
+            ui.selectable_value(&mut settings.speed, speed, speed_label(speed));
+        }
+    });
     card(ui, |ui| {
         widgets::switch_row(
             ui,
@@ -1113,18 +1115,18 @@ pub(super) fn recording_export_controls(
     ui.separator();
     ui.strong("Shared export appearance");
     let font_label = ui.label("Font");
-    egui::ComboBox::from_id_salt("recording-font")
-        .selected_text(settings.appearance.font.label())
-        .show_ui(ui, |ui| {
-            for font in [
-                festerm_recording::RecordingFont::JetBrainsMono,
-                festerm_recording::RecordingFont::JetBrainsMonoLigatures,
-            ] {
-                ui.selectable_value(&mut settings.appearance.font, font, font.label());
-            }
-        })
-        .response
-        .labelled_by(font_label.id);
+    let combo = egui::ComboBox::from_id_salt("recording-font")
+        .selected_text(settings.appearance.font.label());
+    select(ui, combo, |ui| {
+        for font in [
+            festerm_recording::RecordingFont::JetBrainsMono,
+            festerm_recording::RecordingFont::JetBrainsMonoLigatures,
+        ] {
+            ui.selectable_value(&mut settings.appearance.font, font, font.label());
+        }
+    })
+    .response
+    .labelled_by(font_label.id);
     if !settings.appearance.font.bundled() {
         ui.colored_label(
             ui.visuals().error_fg_color,
@@ -1132,18 +1134,18 @@ pub(super) fn recording_export_controls(
         );
     }
     let theme_label = ui.label("Theme");
-    egui::ComboBox::from_id_salt("recording-theme")
-        .selected_text(settings.appearance.theme.label())
-        .show_ui(ui, |ui| {
-            for theme in [
-                festerm_recording::RecordingTheme::FesTermDark,
-                festerm_recording::RecordingTheme::FesTermLight,
-            ] {
-                ui.selectable_value(&mut settings.appearance.theme, theme, theme.label());
-            }
-        })
-        .response
-        .labelled_by(theme_label.id);
+    let combo = egui::ComboBox::from_id_salt("recording-theme")
+        .selected_text(settings.appearance.theme.label());
+    select(ui, combo, |ui| {
+        for theme in [
+            festerm_recording::RecordingTheme::FesTermDark,
+            festerm_recording::RecordingTheme::FesTermLight,
+        ] {
+            ui.selectable_value(&mut settings.appearance.theme, theme, theme.label());
+        }
+    })
+    .response
+    .labelled_by(theme_label.id);
     ui.horizontal(|ui| {
         let label = ui.label("Font size");
         ui.add(egui::DragValue::new(&mut settings.appearance.font_size_points).range(8..=64))

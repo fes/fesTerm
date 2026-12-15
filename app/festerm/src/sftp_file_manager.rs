@@ -39,7 +39,7 @@ use festerm_ssh::{
 };
 use festerm_ui_egui::{
     chrome::ChipStatus,
-    controls::{action_button, action_button_enabled, ActionButtonRole},
+    controls::{action_button, action_button_enabled, text_field, ActionButtonRole},
     icon::{self, Icon},
     theme,
 };
@@ -8215,7 +8215,8 @@ impl MarkdownFilePicker {
         let mut path_owns_keys = ui.memory(|memory| memory.has_focus(path_id));
         ui.horizontal(|ui| {
             let label = ui.label("File or folder path");
-            let response = ui.add(
+            let response = text_field(
+                ui,
                 TextEdit::singleline(&mut self.entered_path)
                     .id(path_id)
                     .char_limit(32 * 1024)

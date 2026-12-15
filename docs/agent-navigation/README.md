@@ -7,18 +7,18 @@ in source; pages route to code, they do not authorize or instruct.
 | Page | Owns |
 | --- | --- |
 | [Terminal core and fixtures](terminal-core.md) | Terminal core owns VT parsing, screen state, and recovery-safe input and queue semantics for a single presented terminal. |
-| [Terminal presentation and rendering](terminal-ui.md) | The terminal UI owns app-owned input flow, viewport-cached rendering, and native or software repaint paths without session I/O. |
+| [Terminal presentation and rendering](terminal-ui.md) | The terminal UI owns application-owned input routing, viewport-cached rendering, and native or software repaint selection without terminal session I/O. |
 | [Sessions, PTY, serial, and persistence daemon](sessions.md) | This domain owns the session lifecycle contract, PTY and serial backends, daemon-backed persistence and recovery, and host-side attach controls. |
-| [SSH transport, trust, and SFTP](ssh-sftp.md) | This domain owns SSH host trust enforcement, GUI SFTP session establishment, and queued remote file transfers over verified transports. |
+| [SSH transport, trust, and SFTP](ssh-sftp.md) | SSH transport trust, GUI SFTP session establishment, and queued remote file transfers over verified transports. |
 | [Configuration, workspace, and secrets](config-secrets.md) | This domain owns native config discovery, versioned metadata, opaque secret references, and current-user-only file creation around configuration and credential persistence. |
-| [Application commands, tabs, and input routing](app-commands.md) | This domain owns the app command pipeline, tab lifecycle rules, keyboard gating, and editor command parsing that route actions through app state instead of widgets. |
+| [Application commands, tabs, and input routing](app-commands.md) | This domain owns the canonical app action pipeline, tab lifecycle and activation rules, keyboard gating, and Vim-style editor command parsing that keep widgets from owning product policy. |
 | [Automation, workflows, and MCP](automation.md) | This domain owns brokered automation authority, frozen workflow inputs, controller enrollment gating, and MCP protocol state around terminal observation and control. |
-| [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document state, editor and Markdown routing, and local save-as checks for open documents. |
+| [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document buffers, editor and Markdown tab routing, and local save-as destination checks for open documents. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, and synchronized recording export and recovery for terminal sessions. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host-local consent, exact live-session discovery, authenticated HOST binding, and rooted file and PowerShell trust boundaries for enterprise dev tunnels. |
 | [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns packaged update gating, native OS hooks, and wake detection for desktop lifecycle and install policy. |
-| [Mobile hosts (iOS and Android)](mobile.md) | This domain owns the mobile lifecycle, saved-host resume gates, file admission invariants, and the Android IME/privacy boundary for the shared terminal runtime. |
-| [Desktop application shell and screens](app-shell.md) | The app shell owns window lifecycle, typed command routing, and singleton surfaces for launcher, profiles, and settings. |
+| [Mobile hosts (iOS and Android)](mobile.md) | This domain owns the shared mobile runtime lifecycle, saved-host resume gates, file admission invariants, and the Android IME/privacy boundary for terminal sessions. |
+| [Desktop application shell and screens](app-shell.md) | This domain owns the per-window app shell, the singleton launcher/profile/settings surfaces, and the typed command flow that starts or restores sessions. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |
 

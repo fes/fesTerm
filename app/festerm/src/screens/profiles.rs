@@ -7,7 +7,7 @@ use super::destination::{
 use super::path_autocomplete::{local_executable_field, local_working_directory_field};
 use super::*;
 use crate::secret_input::{clear_secret_widget, new_secret_widget_id, SecretText};
-use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
+use festerm_ui_egui::controls::{action_button, action_button_enabled, select, ActionButtonRole};
 
 mod host_files;
 #[cfg(feature = "experimental-dev-tunnels")]
@@ -1738,12 +1738,12 @@ pub(super) fn serial_enum_combo<T: Copy + PartialEq + SerialEnumLabels>(
         let label = ui.label(label);
         pad_to_label_lane(ui, &label);
         let combo = egui::ComboBox::from_id_salt(("serial_enum_combo", label.id))
-            .selected_text(current.label())
-            .show_ui(ui, |ui| {
-                for (variant, variant_label) in T::all() {
-                    ui.selectable_value(current, variant, variant_label);
-                }
-            });
+            .selected_text(current.label());
+        let combo = select(ui, combo, |ui| {
+            for (variant, variant_label) in T::all() {
+                ui.selectable_value(current, variant, variant_label);
+            }
+        });
         combo.response.labelled_by(label.id);
     });
 }
@@ -2179,10 +2179,10 @@ pub(crate) fn show_profiles(
                     ui.add_space(14.0);
                     ssh_section_heading(ui, "GitHub account");
                     let selected = draft.account.as_deref().and_then(|key| configuration.account(key));
-                    egui::ComboBox::from_id_salt(("profile_tunnel_account", tab_id))
+                    let combo = egui::ComboBox::from_id_salt(("profile_tunnel_account", tab_id))
                         .selected_text(selected.map(|account| format!("GitHub · {}", account.login()))
-                            .unwrap_or_else(|| no_account_label(configuration.accounts()).into()))
-                        .show_ui(ui, |ui| {
+                            .unwrap_or_else(|| no_account_label(configuration.accounts()).into()));
+                    select(ui, combo, |ui| {
                             ui.selectable_value(&mut draft.account, None, no_account_label(configuration.accounts()));
                             for account in configuration.accounts() {
                                 ui.selectable_value(

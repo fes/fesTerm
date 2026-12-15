@@ -25,7 +25,8 @@ use festerm_ssh::{
 };
 use festerm_ui_egui::{
     controls::{
-        self, action_button, action_button_enabled, action_footer, ActionButtonRole, FooterAction,
+        self, action_button, action_button_enabled, action_footer, select, ActionButtonRole,
+        FooterAction,
     },
     icon,
     icon::Icon,
@@ -2498,26 +2499,26 @@ fn show_dev_tunnel_form(
                 .account
                 .as_deref()
                 .and_then(|key| configuration.account(key));
-            egui::ComboBox::from_id_salt(("launcher_tunnel_account", tab_id))
+            let combo = egui::ComboBox::from_id_salt(("launcher_tunnel_account", tab_id))
                 .selected_text(
                     selected
                         .map(|account| format!("GitHub · {}", account.login()))
                         .unwrap_or_else(|| no_account_label(configuration.accounts()).to_owned()),
-                )
-                .show_ui(ui, |ui| {
+                );
+            select(ui, combo, |ui| {
+                ui.selectable_value(
+                    &mut form.account,
+                    None,
+                    no_account_label(configuration.accounts()),
+                );
+                for account in configuration.accounts() {
                     ui.selectable_value(
                         &mut form.account,
-                        None,
-                        no_account_label(configuration.accounts()),
+                        Some(account.identifier().to_owned()),
+                        format!("GitHub · {}", account.login()),
                     );
-                    for account in configuration.accounts() {
-                        ui.selectable_value(
-                            &mut form.account,
-                            Some(account.identifier().to_owned()),
-                            format!("GitHub · {}", account.login()),
-                        );
-                    }
-                });
+                }
+            });
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 if launcher_text_button(ui, "Add GitHub account", None, false).clicked() {

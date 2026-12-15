@@ -7045,6 +7045,17 @@ one row in this registry and one checkbox in the umbrella issue. When a manual
 check becomes automated, update this registry and the owning test plan in the
 same change.
 
+## Shared form controls
+
+At desktop normal and minimum supported window sizes, compare the path in Open
+File, the File name in Save As, and the Directory name in Files. Tab through the
+fields and dropdowns. Verify labels, focus, and the dropdown's selected value
+with a screen reader. With the mobile keyboard shown, type into the Files
+filter, switch panes, and review the GitHub account dropdown and its options.
+Portable tests cover field identity, themed painting, and picker keyboard
+routing. Native screen-reader, keyboard, and small-screen visual checks
+remain manual.
+
 ## Shared actions at small window sizes
 
 Desktop (LAUNCH-02/06/09/11, PROF-02/03, WIN-05/06, EDIT-04/14, HOST-03,

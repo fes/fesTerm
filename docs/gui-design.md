@@ -26,6 +26,19 @@ under `images/gui-mockups/source/`; the adjacent PNG remains the comparison
 artifact. Rasterization must preserve the baseline logical viewport and may
 not silently change prose-owned behavior.
 
+## Form fields and dropdowns
+
+Use the shared form control for ordinary desktop text inputs and the mobile
+field widget for touch forms. Associate each input with a visible label or
+provide an accessible name for compact filters. The screen supplies the
+field ID, input rules, and submit actions. A literal path, a file name, and a
+connection address can share a field style while each uses its own validation.
+
+Desktop and mobile dropdowns use the shared selection control. It reads the
+field surface and control radius from the active theme and exposes keyboard
+focus. Screens supply the selected value and options. A popup whose entries
+perform actions, such as a Files overflow menu, uses the menu controls.
+
 ## Smart terminal selection
 
 Issue #397 is an explicitly owner-requested additive feature, not a change to

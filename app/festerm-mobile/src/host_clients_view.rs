@@ -4,6 +4,7 @@ use crate::widgets::{
     button, button_sized, card as surface_card, focusable_button, footnote, labelled, paint_fit,
     section_header, ButtonKind,
 };
+use festerm_ui_egui::controls::select;
 
 // HOST fields must publish the same native document as ordinary mobile forms.
 // Bare TextEdit selects the fallback system IME without the field edit bridge.
@@ -432,36 +433,35 @@ impl MobileApp {
                                             .unwrap_or_else(|| "Select account".into());
                                         ui.horizontal(|ui| {
                                             let width = (ui.available_width() - 12.0) / 2.0;
-                                            egui::ComboBox::from_id_salt("host-account")
-                                                .selected_text(&selected)
-                                                .width(width)
-                                                .show_ui(ui, |ui| {
-                                                    ui.set_style(crate::theme::apply(ui.style()));
-                                                    ui.set_min_width(width);
-                                                    ui.spacing_mut().item_spacing.y = 4.0;
-                                                    ui.spacing_mut().interact_size.y = 44.0;
-                                                    for (index, account) in
-                                                        accounts.iter().enumerate()
-                                                    {
-                                                        if ui
-                                                            .selectable_label(
-                                                                current == Some(index),
-                                                                format!("@{}", account.login),
-                                                            )
-                                                            .clicked()
-                                                        {
-                                                            action =
-                                                                Some(Action::FindAccount(index));
-                                                        }
-                                                    }
-                                                    ui.separator();
+                                            let combo =
+                                                egui::ComboBox::from_id_salt("host-account")
+                                                    .selected_text(&selected)
+                                                    .width(width);
+                                            select(ui, combo, |ui| {
+                                                ui.set_style(crate::theme::apply(ui.style()));
+                                                ui.set_min_width(width);
+                                                ui.spacing_mut().item_spacing.y = 4.0;
+                                                ui.spacing_mut().interact_size.y = 44.0;
+                                                for (index, account) in accounts.iter().enumerate()
+                                                {
                                                     if ui
-                                                        .selectable_label(false, "Manage accounts…")
+                                                        .selectable_label(
+                                                            current == Some(index),
+                                                            format!("@{}", account.login),
+                                                        )
                                                         .clicked()
                                                     {
-                                                        action = Some(Action::Settings);
+                                                        action = Some(Action::FindAccount(index));
                                                     }
-                                                });
+                                                }
+                                                ui.separator();
+                                                if ui
+                                                    .selectable_label(false, "Manage accounts…")
+                                                    .clicked()
+                                                {
+                                                    action = Some(Action::Settings);
+                                                }
+                                            });
                                             if let Some(index) = current {
                                                 let enabled = !self.hosts.busy();
                                                 if labelled(

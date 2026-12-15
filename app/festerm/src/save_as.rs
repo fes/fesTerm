@@ -16,7 +16,7 @@ use festerm_ssh::{
     SftpDirectoryItem, SftpDirectorySnapshot, SftpEntryType, SftpPath, SftpPathMetadata,
 };
 use festerm_ui_egui::{
-    controls::{action_footer, ActionButtonRole, FooterAction},
+    controls::{action_footer, text_field, ActionButtonRole, FooterAction},
     theme,
 };
 
@@ -529,7 +529,8 @@ impl SaveAsPicker {
                         .color(theme::TEXT_SECONDARY),
                 );
                 ui.add_space(8.0);
-                ui.add(
+                text_field(
+                    ui,
                     TextEdit::singleline(&mut self.file_name)
                         .id(egui::Id::new("save_as_file_name"))
                         .desired_width(f32::INFINITY)

@@ -1,7 +1,7 @@
 use super::*;
 use crate::screens::{settings_note, settings_toggle_row_enabled};
 use festerm_ui_egui::{
-    controls::{action_button, action_button_enabled, ActionButtonRole},
+    controls::{action_button, action_button_enabled, select, ActionButtonRole},
     theme,
 };
 
@@ -142,10 +142,10 @@ pub(crate) fn show(
             }
             if bound.is_none() && view.accounts.len() > 1 {
                 ui.label("GitHub account");
-                egui::ComboBox::from_id_salt("local_host_github_account")
+                let combo = egui::ComboBox::from_id_salt("local_host_github_account")
                     .selected_text(selected.map(|account| format!("@{}", account.login))
-                        .unwrap_or_else(|| "Choose an account".into()))
-                    .show_ui(ui, |ui| {
+                        .unwrap_or_else(|| "Choose an account".into()));
+                select(ui, combo, |ui| {
                         for account in &view.accounts {
                             if account.account_id == 0 { continue; }
                             ui.selectable_value(&mut draft.account, account.account_id.to_string(),
@@ -263,9 +263,9 @@ pub(crate) fn show(
                             .map_or_else(|| default.into(), |root| {
                                 festerm_sftp::path::display_name(&root.to_string_lossy())
                             });
-                        egui::ComboBox::from_id_salt("host-files-start-location")
-                            .selected_text(selected)
-                            .show_ui(ui, |ui| {
+                        let combo = egui::ComboBox::from_id_salt("host-files-start-location")
+                            .selected_text(selected);
+                        select(ui, combo, |ui| {
                                 ui.selectable_value(&mut draft.files.start_root, None, default);
                                 for (index, root) in roots.iter().enumerate() {
                                     ui.selectable_value(

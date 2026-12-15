@@ -124,10 +124,13 @@ pub(super) fn labeled_text_edit(
             .hint_text(options.hint)
             .password(options.password)
             .desired_width(width);
-        ui.add(match options.char_limit {
-            Some(limit) => edit.char_limit(limit),
-            None => edit,
-        })
+        festerm_ui_egui::controls::text_field(
+            ui,
+            match options.char_limit {
+                Some(limit) => edit.char_limit(limit),
+                None => edit,
+            },
+        )
     };
     let response = match options.style {
         FieldStyle::Stacked => {
