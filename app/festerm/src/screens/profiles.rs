@@ -2819,7 +2819,7 @@ pub(crate) fn show_profiles(
                                 )
                                 .show(ui, false);
                                 ui.add_space(10.0);
-                                ssh_section_heading(ui, "Source address");
+                                ssh_section_heading(ui, "Local IP address");
                                 show_local_bind_draft(
                                     ui,
                                     &mut draft.local_bind,
@@ -3933,7 +3933,7 @@ mod tests {
         harness.get_by_label("Name").focus();
         harness.get_by_label("Name").type_text("hosted-shell");
         harness.run_ok();
-        harness.get_by_label("Use a durable local session").click();
+        harness.get_by_label("Keep this session running").click();
         harness.run_ok();
         assert!(harness
             .query_by_label("Make this profile available on the computer's remote host")
@@ -5674,7 +5674,7 @@ mod tests {
         harness.get_by_label("Name").focus();
         harness.get_by_label("Name").type_text("durable-local");
         harness.run_ok();
-        harness.get_by_label("Use a durable local session").click();
+        harness.get_by_label("Keep this session running").click();
         harness.run_ok();
         harness.get_by_label("Save").scroll_to_me();
         harness.run_ok();
@@ -5719,7 +5719,7 @@ mod tests {
         harness.get_by_label("Name").focus();
         harness.get_by_label("Name").type_text("shared");
         harness.run_ok();
-        harness.get_by_label("Use a durable local session").click();
+        harness.get_by_label("Keep this session running").click();
         harness.run_ok();
         harness.get_by_label("Save").scroll_to_me();
         harness.run_ok();
@@ -5766,7 +5766,7 @@ mod tests {
         harness.get_by_label("Name").focus();
         harness.get_by_label("Name").type_text("detected-tmux");
         harness.run_ok();
-        harness.get_by_label("Use a durable local session").click();
+        harness.get_by_label("Keep this session running").click();
         harness.run_ok();
         harness.get_by_label("Save").scroll_to_me();
         harness.run_ok();
@@ -5841,7 +5841,7 @@ mod tests {
         harness.run_ok();
 
         open_new_profile(&mut harness, "Local");
-        harness.get_by_label("Use a durable local session").click();
+        harness.get_by_label("Keep this session running").click();
         harness.run_ok();
         harness.get_by_label("Name").focus();
         harness.get_by_label("Name").type_text("Build Box");
@@ -6379,7 +6379,7 @@ mod tests {
             harness.get_by_label(label).type_text(value);
             harness.run();
         }
-        harness.get_by_label("Use a durable remote session").click();
+        harness.get_by_label("Keep this session running").click();
         harness.run();
         harness.get_by_label("Save").scroll_to_me();
         harness.run();
@@ -6417,7 +6417,7 @@ mod tests {
         harness.run();
 
         click_profile_action(&mut harness, "prod", "Edit");
-        harness.get_by_label("Use a durable remote session").click();
+        harness.get_by_label("Keep this session running").click();
         harness.run();
         harness.get_by_label("Save").scroll_to_me();
         harness.run();
@@ -6463,13 +6463,13 @@ mod tests {
         harness.run();
 
         assert_eq!(
-            harness.get_by_label("Bind host").value().as_deref(),
+            harness.get_by_label("Listening address").value().as_deref(),
             Some("127.0.0.1")
         );
 
         for (label, value) in [
-            ("Bind port", "8080"),
-            ("Destination host", "app.internal"),
+            ("Listening port", "8080"),
+            ("Destination address", "app.internal"),
             ("Destination port", "80"),
         ] {
             harness.get_by_label(label).focus();
@@ -6745,8 +6745,8 @@ mod tests {
         harness.get_by_label("Add port forward").click();
         harness.run();
         for (label, value) in [
-            ("Bind port", "0"),
-            ("Destination host", "app.internal"),
+            ("Listening port", "0"),
+            ("Destination address", "app.internal"),
             ("Destination port", "80"),
         ] {
             harness.get_by_label(label).focus();

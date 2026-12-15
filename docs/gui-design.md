@@ -2013,15 +2013,17 @@ the same public-metadata tooltip; ordinary selection and account scope are uncha
 
 Desktop uses a host list beside the selected host's session list. Mobile uses
 a host list and a focused host-detail view, with a clear return to the list.
-On a failed mobile connection, **Retry host connection** is the main action;
+On a failed mobile connection, **Retry connection** is the main action;
 **Back** returns to normal discovery even if the saved profile changed. Do not
 add a second host-selection button in recovery. **Details & recovery** keeps
 full diagnostics, the locator and advanced owner setup under **Connection
-details**. Once host context is verified, **Review saved session requests**
+details**. Once host context is verified, **Review unfinished requests**
 opens the existing protected create/end-request review; this is not terminal
 history and does not repeat a request. Keep implementation and storage-policy
-explanations in documentation, while retaining the existing explicit review
-and confirmation controls for individual actions.
+explanations in documentation. Show the saved request and its known outcome
+before technical IDs. Clearing a saved retry keeps the original host request
+and running sessions intact. Each action still requires explicit review and
+confirmation.
 On the mobile Profiles screen, **Dev Tunnel hosts…** stays immediately above the bottom tab
 bar, outside the scrollable saved-profile list and within the safe area, using
 the same horizontal padding as the list.
@@ -4429,9 +4431,10 @@ Explicit Apply settings, repair confirmation and their failure retries pin the
 submitted settings and use the same displayed-policy fence, including when they
 must first refresh an unknown scope. Ordinary desired-state retries preserve
 their original maintenance behavior.
-The confirmation shows the recorded and target component versions, the reason
-for review, and the names of changed settings. Its interruption notice uses body
-text and its heading is distinct from the permission list. Diagnose is disabled
+The confirmation leads with the access interruption, followed by the reviewed
+account, permissions, and names of changed settings. **Repair details** holds
+the recorded and target component versions and the reason for review. **Refresh
+status** reads host state. Retrying setup explicitly names the change. Diagnose is disabled
 while a confirmation is open; Not now leaves a Cancelled status instead of
 silently erasing the repair outcome. Guided status replaces the generic enabled
 line. Shared action buttons draw a two-point external keyboard-focus outline

@@ -8213,7 +8213,7 @@ impl AppState {
                     self.hosted_open_error =
                         Some((target, format!("Could not open the hosted profile: {error}")));
                 }
-                Err(error) if still_requested => self.resume_error = Some(format!("Could not reattach: {error} No replacement shell was started. Refresh Running Sessions and try again.")),
+                Err(error) if still_requested => self.resume_error = Some(format!("Couldn’t reconnect to this session. No new shell was started. Refresh Running Sessions and try again.\n\nDetails: {error}")),
                 _ => {},
             }
             self.discovery.refresh();
@@ -16110,7 +16110,7 @@ mod tests {
             .resume_error
             .as_ref()
             .unwrap()
-            .contains("No replacement shell"));
+            .contains("No new shell was started"));
     }
 
     /// Discovery runs `tmux ls`, `screen -ls`, and a daemon probe every two

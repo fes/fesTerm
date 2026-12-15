@@ -270,7 +270,7 @@ impl EditorState {
                 ("Password", "Saved".to_owned())
             }
             (AuthMode::Password, _) => ("Password", "Set a password".to_owned()),
-            (AuthMode::Ask, _) => ("Ask each time", "Password prompt".to_owned()),
+            (AuthMode::Ask, _) => ("Ask for password", String::new()),
         }
     }
 }
@@ -617,15 +617,12 @@ fn ssh_fields(
     if kind == ProfileKind::Sftp {
         text_field(
             ui,
-            "Start folder (optional)",
+            "Start folder",
             &mut state.start_dir,
             "/srv/app or ~/projects",
             width,
         );
-        footnote(
-            ui,
-            "Opens a file browser on this host over SFTP. Leave empty to start in your home folder.",
-        );
+        footnote(ui, "Leave blank to open your home folder.");
     }
     if caps.remote_session_choice && kind == ProfileKind::Ssh {
         ui.vertical(|ui| {
@@ -687,7 +684,7 @@ pub fn authentication_sheet(
         segmented(
             ui,
             &[
-                (None, "Ask each time"),
+                (None, "Ask for password"),
                 (None, "Password"),
                 (None, "SSH key"),
             ],

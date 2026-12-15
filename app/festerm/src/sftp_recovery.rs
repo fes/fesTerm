@@ -354,7 +354,7 @@ impl super::FesTermApp {
                                     ui.label(format!("Publication may have involved: {path}"));
                                 }
                                 if row.active {
-                                    ui.label("An upload owner is still active; this report cannot be acknowledged yet.");
+                                    ui.label("The upload is still running. Check again after it finishes.");
                                 }
                                 ui.horizontal_wrapped(|ui| {
                                     if action_button(ui, ActionButtonRole::Secondary, "Copy report").clicked() {
@@ -376,7 +376,7 @@ impl super::FesTermApp {
                                         ui,
                                         !row.active && view.pending.is_none(),
                                         ActionButtonRole::Secondary,
-                                        "Acknowledge report…",
+                                        "Dismiss report…",
                                     ).clicked() {
                                         view.confirmation = Some(row.report.id.clone());
                                     }
@@ -386,21 +386,15 @@ impl super::FesTermApp {
                     });
                 if let Some(id) = view.confirmation.clone() {
                     ui.separator();
-                    ui.label("Acknowledging removes only this local report. Inspect or copy the paths first. No remote file will be deleted or resumed.");
+                    ui.label("This removes the report from this device. Any temporary file stays on the server. Inspect the remote location or copy the paths before dismissing.");
                     ui.horizontal_wrapped(|ui| {
-                        if action_button(
-                            ui,
-                            ActionButtonRole::DangerOutline,
-                            "Acknowledge and forget report",
-                        )
-                        .clicked()
+                        if action_button(ui, ActionButtonRole::DangerOutline, "Dismiss report")
+                            .clicked()
                         {
                             action =
                                 Some(crate::tabs::AppCommand::AcknowledgeInterruptedUpload { id });
                         }
-                        if action_button(ui, ActionButtonRole::Secondary, "Cancel acknowledgement")
-                            .clicked()
-                        {
+                        if action_button(ui, ActionButtonRole::Secondary, "Cancel").clicked() {
                             view.confirmation = None;
                         }
                     });
@@ -589,7 +583,7 @@ mod tests {
             .dispatch(crate::tabs::AppCommand::ReviewInterruptedUploads, &context);
         wait_view(&mut harness);
         harness.run_steps(3);
-        harness.get_by_label("Acknowledge report…").click();
+        harness.get_by_label("Dismiss report…").click();
         harness.run_steps(1);
         assert_eq!(
             ledger.list().unwrap().len(),
@@ -597,9 +591,7 @@ mod tests {
             "confirmation is not acknowledgement"
         );
         harness.run_steps(3);
-        harness
-            .get_by_label("Acknowledge and forget report")
-            .click();
+        harness.get_by_label("Dismiss report").click();
         harness.run_steps(1);
         wait_view(&mut harness);
         assert!(ledger.list().unwrap().is_empty());

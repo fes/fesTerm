@@ -1443,6 +1443,9 @@ fn state_label(row: &TransferRow) -> (String, egui::Color32) {
     match row.state {
         RowState::Queued => ("Queued".to_owned(), color::TEXT_MUTED),
         RowState::Active => ("Transferring".to_owned(), color::ACCENT_TEXT),
+        RowState::Awaiting if row.conflict.is_some() => {
+            ("File already exists".to_owned(), color::WARNING)
+        }
         RowState::Awaiting => ("Needs a decision".to_owned(), color::WARNING),
         RowState::Done => ("Done".to_owned(), color::SUCCESS),
         RowState::Skipped => ("Skipped".to_owned(), color::TEXT_MUTED),
@@ -1475,15 +1478,10 @@ pub(crate) fn transfers_sheet(
     let rows = session.rows.clone();
     let active = rows.iter().filter(|row| !row.state.finished()).count();
     let outcome = bottom_sheet(ctx, "transfers", bounds, |ui| {
-        let title = if rows.is_empty() {
-            "Transfers".to_owned()
-        } else {
-            format!("Transfers {}", rows.len())
-        };
-        close |= sheet_title(ui, &title, Some("Done"));
+        close |= sheet_title(ui, "Transfers", Some("Done"));
         if session.has_background_transfers() {
             open_background_queue =
-                button(ui, ButtonKind::Secondary, "Transfer queue", true).clicked();
+                button(ui, ButtonKind::Secondary, "Background transfers", true).clicked();
         }
         if let Some(notice) = session.notice.as_deref() {
             footnote(ui, notice);
@@ -1541,8 +1539,8 @@ pub(crate) fn transfers_sheet(
                             }
                         });
                         let target = match row.direction {
-                            Direction::Upload => format!("Remote · {}", row.target),
-                            Direction::Download => row.target.clone(),
+                            Direction::Upload => format!("Upload to {}", row.target),
+                            Direction::Download => format!("Download to {}", row.target),
                         };
                         ui.add(
                             egui::Label::new(
@@ -1839,7 +1837,7 @@ pub(crate) fn conflict_sheet(ctx: &egui::Context, bounds: Rect, session: &mut Fi
         return;
     };
     let location = match row.direction {
-        Direction::Upload => format!("Remote · {}", row.target),
+        Direction::Upload => format!("Upload to {}", row.target),
         Direction::Download => super::platform_text("On this iPhone", "On this device").to_owned(),
     };
     let mut remember = session.remember;

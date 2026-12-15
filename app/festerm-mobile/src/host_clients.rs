@@ -850,7 +850,7 @@ impl HostUi {
             original.recipe.id == review.recipe.id && !original.intent.is_presented()
         }) {
             return Err(
-                "An original action is retained. Review it in Details & recovery before retrying."
+                "A previous request is saved. Review it under Details & recovery before retrying."
                     .into(),
             );
         }
@@ -1090,7 +1090,7 @@ impl HostUi {
                 });
             if !unchanged_saved_target {
                 return Err(
-                    "Choose an existing session, or enable Create session if missing.".into(),
+                    "Choose an existing session, or allow fesTerm to start one when needed.".into(),
                 );
             }
             if !matches!(recipe.behavior, ConnectionBehavior::AttachOnly { .. }) {
@@ -1787,7 +1787,7 @@ impl MobileApp {
             .any(|original| original.recipe.id == recipe.id && !original.intent.is_presented())
         {
             return Err(
-                "An original action is retained. Review it in Details & recovery before retrying."
+                "A previous request is saved. Review it under Details & recovery before retrying."
                     .into(),
             );
         }
@@ -3852,7 +3852,7 @@ impl MobileApp {
                 })
             {
                 return Err(
-                    "Review the retained original in Details & recovery before retrying.".into(),
+                    "Review the saved request under Details & recovery before retrying.".into(),
                 );
             }
             let account = self.host_account().ok_or("Sign in from Settings first.")?;
@@ -4379,7 +4379,7 @@ impl MobileApp {
             && crate::widgets::button(
                 ui,
                 crate::widgets::ButtonKind::Secondary,
-                "Review saved session requests",
+                "Review unfinished requests",
                 !self.hosts.busy(),
             )
             .clicked()
@@ -4404,8 +4404,16 @@ impl MobileApp {
             }
         }
         for (index, original) in self.hosts.ends.iter().enumerate() {
+            let name = self.hosts.inventory.as_ref().and_then(|inventory| {
+                inventory
+                    .sessions
+                    .iter()
+                    .find(|session| &session.target == original.intent.target())
+                    .map(|session| session.name.as_str())
+            });
             let (review, forget) = display::end_original(
                 ui,
+                name,
                 original.intent.target(),
                 original.intent.operation(),
                 original.intent.is_issued(),

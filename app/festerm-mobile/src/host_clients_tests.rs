@@ -344,7 +344,7 @@ fn files_host_picker_never_offers_editable_locator_or_manual_pairing() {
     assert!(harness.query_by_label("Connect this device").is_none());
     harness.get_by_label("Details & recovery").click();
     harness.run_steps(3);
-    assert!(harness.query_by_label("Host locator").is_none());
+    assert!(harness.query_by_label("Host connection ID").is_none());
     assert!(harness.query_by_label("Check protected history").is_none());
     assert!(harness.query_by_label("Import public profiles").is_none());
 }
@@ -363,14 +363,14 @@ fn mobile_host_timeout_recovery_uses_discovery_and_hides_technical_details() {
         .with_size(egui::vec2(390.0, 844.0))
         .build_ui_state(|ui, app: &mut MobileApp| app.show_hosts(ui.ctx()), app);
     harness.run_steps(3);
-    harness.get_by_label("Host timed out. Try again.");
-    harness.get_by_label("Retry host connection");
+    harness.get_by_label("The host didn’t respond in time.");
+    harness.get_by_label("Retry connection");
     harness.get_by_label("Details & recovery").click();
     harness.run_steps(3);
     for removed in [
         "Review another host",
         "Check protected history",
-        "Review saved session requests",
+        "Review unfinished requests",
         "Advanced owner connection…",
         diagnostic,
     ] {
@@ -434,7 +434,7 @@ fn mobile_host_saved_requests_remain_available_with_verified_context() {
     harness.run_steps(3);
     harness.get_by_label("Details & recovery").click();
     harness.run_steps(3);
-    harness.get_by_label("Review saved session requests");
+    harness.get_by_label("Review unfinished requests");
     assert!(harness.state().hosts.pending.is_none());
     assert!(harness.state().hosts.worker.is_none());
 }
@@ -771,7 +771,7 @@ fn mobile_host_saved_connect_never_automatically_retries_retained_original() {
     let error = app
         .continue_saved_originals(&egui::Context::default())
         .unwrap_err();
-    assert!(error.contains("original action is retained"));
+    assert!(error.contains("A previous request is saved"));
     assert!(app.hosts.saved_connect.is_none());
     assert_eq!(app.hosts.originals.len(), 1);
     assert!(app.hosts.pending.is_none() && app.hosts.worker.is_none());
@@ -1279,7 +1279,7 @@ fn mobile_host_quick_create_history_continuation_requires_review_of_retained_ori
         .creation_intent(&context, recipe, account.clone())
         .unwrap();
     let error = app.hosts.finish_quick_check(&account).err().unwrap();
-    assert!(error.contains("original action is retained"));
+    assert!(error.contains("A previous request is saved"));
     assert!(!app.hosts.launch && app.hosts.quick_check.is_none());
     assert_eq!(app.hosts.originals.len(), 1);
     assert!(Arc::ptr_eq(&original, &app.hosts.originals[0].intent));
@@ -1332,7 +1332,15 @@ impl MobileApp {
             }),
             false,
         );
-        let _ = display::end_original(ui, &target, &end_operation, true, false, false);
+        let _ = display::end_original(
+            ui,
+            Some("Retained shell"),
+            &target,
+            &end_operation,
+            true,
+            false,
+            false,
+        );
         if let Some(end) = gallery.forget_end {
             let id = if end {
                 OriginalId::End(end_operation)
@@ -1464,7 +1472,7 @@ impl MobileApp {
                 fixture.hosts.clear_review();
             }
             "hosts-unavailable" => {
-                fixture.hosts.error = Some("Host timed out. Try again.".into());
+                fixture.hosts.error = Some("The host didn’t respond in time.".into());
             }
             "hosts-unknown" => {
                 let inventory = fixture.hosts.inventory.as_mut().unwrap();
@@ -4765,7 +4773,7 @@ fn mobile_ordinary_host_expansion_runs_once_and_old_host_has_no_manual_fallback(
         .with_size(egui::vec2(390.0, 844.0))
         .build_ui_state(|ui, app: &mut MobileApp| app.show_hosts(ui.ctx()), app);
     harness.run_steps(2);
-    harness.get(By::new().label("Retry host connection"));
+    harness.get(By::new().label("Retry connection"));
     assert!(harness.query_by_label("Prepare this device").is_none());
     assert!(harness
         .query_by_label("Independent host fingerprint")

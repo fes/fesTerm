@@ -173,8 +173,7 @@ impl DesktopRecording {
                         Dialog::Start { draft, selected, include_new } => {
                             ui.heading("Record terminal sessions");
                             ui.label("Selected sessions start and stop together and export as separate silent MP4 files on one shared timeline.");
-                            ui.label("Only visible terminal state and terminal output are recorded; local keyboard and clipboard input are not captured. Output can still contain echoed secrets, titles, paths, links or clipboard sequences.");
-                            ui.label("Selected background tabs continue to be recorded. Reconnected sessions require explicit inclusion.");
+                            ui.label("Records terminal screens and output, including selected background tabs. Output may contain echoed passwords or pasted text. Keyboard and clipboard input are never read directly.");
                             ui.label("Export folders may be cloud-backed and copied outside fesTerm.");
                             ui.label("Private source and staging files are excluded from system backups where supported; third-party backup software may still copy them.");
                             #[cfg(target_os = "linux")]
@@ -190,11 +189,12 @@ impl DesktopRecording {
                                     if checked { selected.insert(choice.id); } else { selected.remove(&choice.id); }
                                 }
                             }
-                            ui.checkbox(include_new, "Also include new sessions I open while recording");
+                            ui.checkbox(include_new, "Include new sessions");
                             if *include_new {
                                 ui.label("If a new session cannot be safely included, the recording stops incomplete.");
                             }
-                            ui.checkbox(&mut draft.delete_source_after_export, "Delete the private source after every MP4 is published");
+                            ui.label("Choose a reconnected session again to include it.");
+                            ui.checkbox(&mut draft.delete_source_after_export, "Delete the saved recording after all videos export");
                             ui.separator();
                             ui.collapsing("One-recording export options", |ui| {
                                 settings(ui, draft, PickerTarget::Start, picker_busy, true, &mut action);
@@ -360,9 +360,9 @@ fn settings(
     ui.text_edit_singleline(&mut settings.directory_template);
     ui.label("MP4 filename template");
     ui.text_edit_singleline(&mut settings.session_template);
-    ui.label(
-        "Tokens: {recording_id}, {date}, {time}, and {session_index} (required in MP4 names).",
-    );
+    ui.collapsing("Naming options", |ui| {
+        ui.label("Use {recording_id}, {date}, or {time} in either name. Include {session_index} in the MP4 filename.");
+    });
     match settings.validate().and_then(|validated| {
         let id = RecordingId::parse("00112233445566778899aabbccddeeff")
             .map_err(|error| error.to_string())?;

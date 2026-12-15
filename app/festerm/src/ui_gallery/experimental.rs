@@ -502,7 +502,7 @@ fn remote_scene(scene: &str) -> Harness<'static, SettingsViewModel> {
         "share-eligible" => &["Choose a running session"],
         "share-recovery" => &["Reviewed session / Recovery"],
         "account-picker" => &[],
-        _ if details => &["Details"],
+        _ if details => &["Details", "Technical details"],
         _ => &[],
     };
     for label in expand {

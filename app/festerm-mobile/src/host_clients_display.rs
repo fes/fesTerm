@@ -10,18 +10,39 @@ pub(super) fn creation_original(
     issued: Option<IssuedOperation>,
     can_forget: bool,
 ) -> (bool, bool) {
-    ui.label(format!("Retained original {name} · logical {logical} · issued {issued:?}; explicit original-action review only"));
+    ui.strong(format!("Start “{name}”"));
+    ui.label(if issued.is_some() {
+        "Result unknown"
+    } else {
+        "Ready for review"
+    });
+    egui::CollapsingHeader::new("Technical details")
+        .id_salt((
+            "saved-start-details",
+            logical,
+            issued.as_ref().map(|issued| &issued.id),
+        ))
+        .show(ui, |ui| {
+            ui.label(format!("Session ID: {logical}"));
+            if let Some(issued) = &issued {
+                ui.label(format!(
+                    "Request ID: {} · epoch {}",
+                    issued.id,
+                    issued.epoch.get()
+                ));
+            }
+        });
     let review = inline_button(
         ui,
         ButtonKind::Secondary,
-        &format!("Review retained original: {name}"),
+        &format!("Review start request for {name}"),
         true,
     )
     .clicked();
     let forget = inline_button(
         ui,
         ButtonKind::Destructive,
-        "Forget this local Create retry history...",
+        "Clear saved start retry…",
         can_forget,
     )
     .clicked();
@@ -30,25 +51,41 @@ pub(super) fn creation_original(
 
 pub(super) fn end_original(
     ui: &mut egui::Ui,
+    name: Option<&str>,
     target: &Target,
     operation: &OperationId,
     issued: bool,
     resolved: bool,
     can_forget: bool,
 ) -> (bool, bool) {
-    ui.label(format!("Original End {} · generation {} · operation {} · issued={} confirmed-ended={}; protected capture required before sending",
-        target.logical, target.generation.get(), operation, issued, resolved));
-    let review = inline_button(
-        ui,
-        ButtonKind::Secondary,
-        "Review original End / retry",
-        !resolved,
-    )
-    .clicked();
+    if let Some(name) = name {
+        ui.strong(format!("End “{name}”"));
+    } else {
+        ui.strong("End session");
+    }
+    ui.label(if resolved {
+        "Session ended"
+    } else if issued {
+        "Result unknown"
+    } else {
+        "Ready for review"
+    });
+    egui::CollapsingHeader::new("Technical details")
+        .id_salt(("saved-end-details", operation))
+        .show(ui, |ui| {
+            ui.label(format!(
+                "Session ID: {} · generation {}",
+                target.logical,
+                target.generation.get()
+            ));
+            ui.label(format!("Request ID: {operation}"));
+        });
+    let review =
+        inline_button(ui, ButtonKind::Secondary, "Review end request", !resolved).clicked();
     let forget = inline_button(
         ui,
         ButtonKind::Destructive,
-        "Forget this local End retry history...",
+        "Clear saved end retry…",
         can_forget,
     )
     .clicked();
@@ -75,44 +112,31 @@ pub(super) fn forget_review(
     confirmed: &mut bool,
 ) -> (bool, bool) {
     ui.separator();
-    ui.heading("Forget local retry history - NOT End session");
-    ui.label(format!(
-        "Account github:{} · original {:?}",
-        display.account, display.id
-    ));
-    if let Some(logical) = display.logical {
-        ui.label(format!("Logical session {logical}"));
-    }
-    if let Some(target) = display.target {
-        ui.label(format!(
-            "Captured native generation {}",
-            target.generation.get()
-        ));
-    }
-    ui.label(format!(
-        "Privacy epoch {} · request generation {}",
-        display.epoch, display.generation
-    ));
-    ui.label("The protected host/installation/principal above are fixed. Only this local checkpoint is selected. Other originals are preserved.");
-    ui.label("The remote session may still be running and its action may still complete. Forget does NOT End, detach, revoke, prove absence, retry or authorize a replacement. Other clients are not revoked.");
-    ui.checkbox(
-        confirmed,
-        "I explicitly abandon only this original's local retry history",
-    );
-    let confirm = inline_button(
-        ui,
-        ButtonKind::Destructive,
-        "Confirm local Forget once",
-        *confirmed,
-    )
-    .clicked();
-    let cancel = inline_button(
-        ui,
-        ButtonKind::Secondary,
-        "Cancel local Forget (keep history)",
-        true,
-    )
-    .clicked();
+    ui.heading("Clear saved retry?");
+    ui.label("This clears the saved retry on this device. The original request may still finish on the host.");
+    ui.label("Clearing leaves running sessions, other devices, and other saved requests alone. Check the host before starting another request.");
+    egui::CollapsingHeader::new("Technical details")
+        .id_salt("clear-retry-details")
+        .show(ui, |ui| {
+            ui.label(format!(
+                "Account github:{} · original {:?}",
+                display.account, display.id
+            ));
+            if let Some(logical) = display.logical {
+                ui.label(format!("Session ID: {logical}"));
+            }
+            if let Some(target) = display.target {
+                ui.label(format!("Session generation: {}", target.generation.get()));
+            }
+            ui.label(format!(
+                "Privacy epoch {} · request generation {}",
+                display.epoch, display.generation
+            ));
+        });
+    ui.checkbox(confirmed, "Clear this saved retry from this device");
+    let confirm =
+        inline_button(ui, ButtonKind::Destructive, "Clear saved retry", *confirmed).clicked();
+    let cancel = inline_button(ui, ButtonKind::Secondary, "Cancel", true).clicked();
     (confirm, cancel)
 }
 

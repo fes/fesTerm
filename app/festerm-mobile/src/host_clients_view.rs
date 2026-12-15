@@ -250,7 +250,7 @@ fn notice(error: &str) -> &str {
     if error.contains("Sign in") || error.contains("sign-in") {
         "Sign in again from Settings."
     } else if error.contains("timed out") || error.contains("timeout") {
-        "Host timed out. Try again."
+        "The host didn’t respond in time."
     } else if error.contains("creation") && error.contains("denied") {
         "This host does not allow new sessions."
     } else {
@@ -553,10 +553,10 @@ impl MobileApp {
                                                     ui.label(&self.hosts.locator);
                                                 }
                                             } else {
-                                                ui.label("Host locator");
+                                                ui.label("Host connection ID");
                                                 host_field(
                                                     ui,
-                                                    "Host locator",
+                                                    "Host connection ID",
                                                     egui::TextEdit::singleline(
                                                         &mut self.hosts.locator,
                                                     ),
@@ -629,7 +629,7 @@ impl MobileApp {
                 ui.spacing_mut().item_spacing.y = 12.0;
                 ui.heading("Take over session?");
                 ui.label(format!("{} on {}", review.name, review.host_name));
-                ui.label("Disconnect the current view and continue here.");
+                ui.label("Move control to this device. The shell will keep running.");
                 let cancel = focusable_button(ui, ButtonKind::Secondary, "Cancel", true);
                 if !review.cancel_focused {
                     cancel.request_focus();
@@ -710,8 +710,8 @@ impl MobileApp {
         }
         if self.hosts.ordinary_selected && self.hosts.inventory.is_none() {
             if busy {
-                ui.label("Loading authorized sessions…");
-            } else if primary(ui, "Retry host connection", true) {
+                ui.label("Loading shared sessions…");
+            } else if primary(ui, "Retry connection", true) {
                 *action = Some(Action::Ordinary);
             }
             return;
@@ -722,7 +722,7 @@ impl MobileApp {
                 ui,
                 "On the host, open Settings > Dev Tunnels > Remote access > Advanced · manually pair an owner device.",
             );
-            if self.hosts.selected.is_some() && primary(ui, "Load protected approval", !busy) {
+            if self.hosts.selected.is_some() && primary(ui, "Use saved approval", !busy) {
                 *action = Some(Action::Load);
             }
             ui.collapsing("Connect this device", |ui| {
@@ -733,9 +733,10 @@ impl MobileApp {
                     &mut self.hosts.fingerprint,
                     &mut self.hosts.prerequisite,
                 );
+                footnote(ui, "Compare the fingerprint and pairing details with those shown on the verified host.");
                 ui.checkbox(
                     &mut self.hosts.trust,
-                    "I independently verified this host, account and owner binding",
+                    "I verified the host, GitHub account, and pairing details",
                 );
                 if primary(ui, "Prepare this device", self.hosts.trust && !busy) {
                     *action = Some(Action::Prepare);
@@ -771,7 +772,7 @@ impl MobileApp {
             return;
         }
         if self.hosts.inventory.is_none() {
-            if primary(ui, "List authorized sessions", !busy) {
+            if primary(ui, "Show shared sessions", !busy) {
                 *action = Some(Action::Resolve);
             }
             return;
@@ -985,7 +986,7 @@ impl MobileApp {
                 egui::CollapsingHeader::new("Launch details")
                     .open(requires_launch_review(recipe).then_some(true))
                     .show(ui, |ui| {
-                        ui.label(format!("Logical session · {}", recipe.logical_session));
+                        ui.label(format!("Session ID · {}", recipe.logical_session));
                         ui.label(format!(
                             "Shell · {}",
                             recipe.launch.shell.as_deref().unwrap_or("host default")
@@ -1188,10 +1189,10 @@ impl MobileApp {
                 .unwrap_or_else(|| format!("GitHub account {account_id} · sign in from Settings"));
             ui.label(format!("Host · {host}"));
             ui.label(login);
-            ui.collapsing("Bound identity", |ui| {
+            ui.collapsing("Connection details", |ui| {
                 ui.label(format!("Host ID · {}", recipe.host.id));
                 ui.label(format!("GitHub account ID · {account_id}"));
-                ui.label(format!("Logical session · {}", recipe.logical_session));
+                ui.label(format!("Session ID · {}", recipe.logical_session));
             });
         }
         if secondary(ui, "Choose another host…", !self.hosts.busy()) {
@@ -1206,7 +1207,7 @@ impl MobileApp {
         );
         ui.checkbox(
             &mut self.hosts.create_if_missing,
-            "Create session if missing",
+            "Start a session if none is running",
         );
         if self.hosts.create_if_missing {
             ui.label("Session name");
@@ -1240,7 +1241,7 @@ impl MobileApp {
             } else {
                 footnote(
                     ui,
-                    "The saved session identity is kept. List authorized sessions to choose another.",
+                    "The saved session identity is kept. Show shared sessions to choose another.",
                 );
             }
         }

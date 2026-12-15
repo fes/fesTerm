@@ -955,14 +955,12 @@ fn prepare_host_gallery(
         "hosts-owner" => Some("Independent host fingerprint"),
         "hosts-receipt" => Some("Owner public key"),
         "hosts-import" => Some("I reviewed this public metadata"),
-        "hosts-recovery" => Some("Review saved session requests"),
-        "hosts-timeout" => Some("Host timed out. Try again."),
+        "hosts-recovery" => Some("Review unfinished requests"),
+        "hosts-timeout" => Some("The host didn’t respond in time."),
         "hosts-originals" => {
             Some("Synthetic public display only; no protected checkpoint or HOST action exists.")
         }
-        "hosts-forget-create" | "hosts-forget-end" => {
-            Some("Forget local retry history - NOT End session")
-        }
+        "hosts-forget-create" | "hosts-forget-end" => Some("Clear saved retry?"),
         "hosts-end" => Some("Terminate Retained shell on Lab host?"),
         _ => None,
     };
@@ -1048,25 +1046,36 @@ fn gallery_host_review_states_render_current_widgets_without_dispatch() {
                         .is_disabled());
                 }
                 "hosts-recovery" => {
-                    harness.get_by_label("Review saved session requests");
+                    harness.get_by_label("Review unfinished requests");
                 }
                 "hosts-originals" => {
                     harness
-                        .get_by_label("Review retained original: Synthetic retained shell")
+                        .get_by_label("Review start request for Synthetic retained shell")
                         .click();
                     harness.run_steps(3);
                 }
                 "hosts-forget-create" | "hosts-forget-end" => {
                     harness
-                        .get_by_label(
-                            "I explicitly abandon only this original's local retry history",
-                        )
+                        .get_by_label("Clear this saved retry from this device")
                         .click();
                     harness.run_steps(3);
                     assert!(harness
-                        .get_by_label("Confirm local Forget once")
+                        .get_by_label("Clear saved retry")
                         .accesskit_node()
                         .is_disabled());
+                    harness
+                        .get_all_by_label("Technical details")
+                        .last()
+                        .unwrap()
+                        .click();
+                    harness.run_steps(3);
+                    assert_eq!(
+                        harness
+                            .query_all_by_label("Session ID: 00000000-0000-4000-8000-000000000007")
+                            .count(),
+                        1,
+                        "opening the clear-retry details must leave the saved start details closed",
+                    );
                 }
                 "hosts-end" => {
                     harness.get_by_label("Cancel");
@@ -1091,7 +1100,7 @@ fn gallery_host_review_states_render_current_widgets_without_dispatch() {
                     harness.get_by_label("Expand Build Mac · festerm-build-mac-2b8d40e6.euw");
                 }
                 "hosts-loading-sessions" => {
-                    harness.get_by_label("Loading authorized sessions…");
+                    harness.get_by_label("Loading shared sessions…");
                 }
                 "hosts-connecting-profile" => {
                     harness.get_by_label("Connecting saved profile…");
@@ -1217,8 +1226,21 @@ fn gallery_surface_catalog_renders_without_native_services() {
                 "recording-consent" => {
                     harness.get_by_label("Record terminal sessions");
                 }
-                "recording-library-confirm" | "recording-library-source-confirm" => {
-                    harness.get_by_label("Confirm recording action");
+                "recording-library-confirm" => {
+                    harness.get_by_label("Delete unused export options?");
+                    harness.get_by_label("Delete options");
+                }
+                "recording-library-source-confirm" => {
+                    harness.get_by_label("Delete saved recording?");
+                    harness.get_by_label("Delete recording");
+                }
+                "recording-library-staging-confirm" => {
+                    harness.get_by_label("Delete temporary videos?");
+                    harness.get_by_label("Delete temporary videos");
+                }
+                "recording-library-journal-confirm" => {
+                    harness.get_by_label("Dismiss export notice?");
+                    harness.get_by_label("Dismiss notice");
                 }
                 "signin-copied" => {
                     harness.get_by_label("Code copied. Paste it into GitHub.");

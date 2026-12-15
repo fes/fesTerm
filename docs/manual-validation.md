@@ -7045,6 +7045,23 @@ one row in this registry and one checkbox in the umbrella issue. When a manual
 check becomes automated, update this registry and the owning test plan in the
 same change.
 
+## Recovery and recording wording
+
+On a narrow desktop window, open Remote access with a status or storage
+failure. Verify that Refresh status reads current state. In the repair review,
+check that the interruption, account, and permission changes are visible before
+opening Repair details. Open Technical details to verify that the version and
+runtime observations remain available.
+
+On mobile, open an unfinished start or end request. Verify that the action and
+known outcome are understandable with Technical details closed. Cancel the
+clear-retry confirmation and verify that the request remains. In the recording
+library, compare the prompts for deleting a saved recording, deleting temporary
+videos, and dismissing an export notice. Check that the filename example updates
+with edits and that Naming options explains the session index. The UI harness
+covers action labels and confirmations. Native screen-reader and copy
+comprehension checks remain manual.
+
 ## Shared form controls
 
 At desktop normal and minimum supported window sizes, compare the path in Open

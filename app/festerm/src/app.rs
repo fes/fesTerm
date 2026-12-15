@@ -6343,7 +6343,7 @@ impl FesTermApp {
                         ui.add_space(4.0);
                         ui.label(
                             egui::RichText::new(
-                                "New rows default to loopback (127.0.0.1). Edit the bind host explicitly to widen exposure.",
+                                "New forwards listen on 127.0.0.1 by default. Choosing another listening address can expose the port to other computers.",
                             )
                             .size(11.0)
                             .color(theme::TEXT_SECONDARY),
@@ -6351,22 +6351,22 @@ impl FesTermApp {
                         ui.add_space(8.0);
                         ui.add_enabled_ui(available, |ui| {
                             ui.horizontal(|ui| {
-                                ui.label("Direction");
+                                ui.label("Listen on");
                                 ui.radio_value(
                                     &mut manager.draft.direction,
                                     ConfigPortForwardDirection::Local,
-                                    "Local",
+                                    "This computer",
                                 );
                                 ui.radio_value(
                                     &mut manager.draft.direction,
                                     ConfigPortForwardDirection::Remote,
-                                    "Remote",
+                                    "SSH server",
                                 );
                             });
                             ui.horizontal(|ui| {
                                 let label = ui.add(
                                     egui::Label::new(
-                                        egui::RichText::new("Bind host")
+                                        egui::RichText::new("Listening address")
                                             .color(theme::TEXT_SECONDARY),
                                     )
                                     .selectable(false),
@@ -6385,7 +6385,7 @@ impl FesTermApp {
                             ui.horizontal(|ui| {
                                 let label = ui.add(
                                     egui::Label::new(
-                                        egui::RichText::new("Bind port")
+                                        egui::RichText::new("Listening port")
                                             .color(theme::TEXT_SECONDARY),
                                     )
                                     .selectable(false),
@@ -6400,7 +6400,7 @@ impl FesTermApp {
                             ui.horizontal(|ui| {
                                 let label = ui.add(
                                     egui::Label::new(
-                                        egui::RichText::new("Destination host")
+                                        egui::RichText::new("Destination address")
                                             .color(theme::TEXT_SECONDARY),
                                     )
                                     .selectable(false),
@@ -12058,7 +12058,10 @@ mod tests {
     #[test]
     fn profiles_repaints_reuse_the_composition_root_provider_default() {
         for (provider, label) in [
-            (PersistenceProviderKind::FestermSessiond, "fesTerm native"),
+            (
+                PersistenceProviderKind::FestermSessiond,
+                "Built-in (fesTerm)",
+            ),
             (PersistenceProviderKind::Tmux, "tmux"),
             (PersistenceProviderKind::Screen, "GNU screen"),
         ] {
@@ -12076,7 +12079,7 @@ mod tests {
             harness.run();
             harness.get_by_label("Local").click();
             harness.run();
-            harness.get_by_label("Use a durable local session").click();
+            harness.get_by_label("Keep this session running").click();
             harness.run();
             harness.run_steps(5);
             assert_eq!(
