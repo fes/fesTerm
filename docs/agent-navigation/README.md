@@ -18,7 +18,7 @@ in source; pages route to code, they do not authorize or instruct.
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host-local consent, exact live-session discovery, authenticated HOST binding, and rooted file and PowerShell trust boundaries for enterprise dev tunnels. |
 | [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns packaged update gating, native OS hooks, and wake detection for desktop lifecycle and install policy. |
 | [Mobile hosts (iOS and Android)](mobile.md) | This domain owns the mobile lifecycle, saved-host resume gates, file admission invariants, and the Android IME/privacy boundary for the shared terminal runtime. |
-| [Desktop application shell and screens](app-shell.md) | Desktop application shell and screens own the window root, typed command routing, singleton surfaces, and session lifecycle across tabs and panes. |
+| [Desktop application shell and screens](app-shell.md) | The app shell owns window lifecycle, typed command routing, and singleton surfaces for launcher, profiles, and settings. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |
 
