@@ -2455,7 +2455,9 @@ async fn native_authenticated_runtime_routes_two_ssh_terminals_without_cross_ses
                         Err(
                             crate::host_client::Failure::Control(Error::Refused(Refusal::Busy))
                             | crate::host_client::Failure::Attachment {
-                                stage: crate::host_client::AttachStage::Snapshot,
+                                stage:
+                                    crate::host_client::AttachStage::Capabilities
+                                    | crate::host_client::AttachStage::Snapshot,
                                 error: Error::Refused(Refusal::Busy),
                             },
                         ) => {
