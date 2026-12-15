@@ -729,7 +729,10 @@ mod tests {
             gallery.path(&SftpPath::local(
                 "/var/folders/private-gallery/reviewed.txt"
             )),
-            "/review-fixtures/Local/reviewed.txt"
+            format!(
+                "/review-fixtures/Local{}reviewed.txt",
+                std::path::MAIN_SEPARATOR
+            )
         );
         assert_eq!(path, original, "view labels never replace operation paths");
     }
