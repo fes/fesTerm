@@ -9,7 +9,7 @@ use festerm_config::{
 };
 use festerm_ui_egui::{
     chrome::ChipLayout,
-    controls::{action_button, action_button_enabled, ActionButtonRole},
+    controls::{action_button, action_button_enabled, select, ActionButtonRole},
     icon::{self, Icon},
     theme,
 };
@@ -438,23 +438,23 @@ pub(crate) fn show_settings(ui: &mut Ui, settings: SettingsViewModel) -> Option<
                                     });
                                 },
                                 |ui| {
-                                    egui::ComboBox::from_id_salt("terminal-font-family")
+                                    let combo = egui::ComboBox::from_id_salt("terminal-font-family")
                                         .selected_text(terminal_font_label(selected_font))
-                                        .width(160.0)
-                                        .show_ui(ui, |ui| {
-                                            for font in [
-                                                TerminalFontPreference::JetBrainsMono,
-                                                TerminalFontPreference::IosevkaTerm,
-                                                TerminalFontPreference::JuliaMono,
-                                                TerminalFontPreference::MapleMono,
-                                            ] {
-                                                ui.selectable_value(
-                                                    &mut selected_font,
-                                                    font,
-                                                    terminal_font_label(font),
-                                                );
-                                            }
-                                        });
+                                        .width(160.0);
+                                    select(ui, combo, |ui| {
+                                        for font in [
+                                            TerminalFontPreference::JetBrainsMono,
+                                            TerminalFontPreference::IosevkaTerm,
+                                            TerminalFontPreference::JuliaMono,
+                                            TerminalFontPreference::MapleMono,
+                                        ] {
+                                            ui.selectable_value(
+                                                &mut selected_font,
+                                                font,
+                                                terminal_font_label(font),
+                                            );
+                                        }
+                                    });
                                 },
                             );
                             if selected_font != terminal_font {
@@ -859,14 +859,14 @@ pub(crate) fn show_settings(ui: &mut Ui, settings: SettingsViewModel) -> Option<
                                         until space is available. Decoder-private and renderer memory are not capped.");
                                 },
                                 |ui| {
-                                    egui::ComboBox::from_id_salt("image-memory-budget")
+                                    let combo = egui::ComboBox::from_id_salt("image-memory-budget")
                                         .selected_text(selected.label())
-                                        .width(160.0)
-                                        .show_ui(ui, |ui| {
-                                            for budget in ImageMemoryBudgetPreference::ALL {
-                                                ui.selectable_value(&mut selected, budget, budget.label());
-                                            }
-                                        })
+                                        .width(160.0);
+                                    select(ui, combo, |ui| {
+                                        for budget in ImageMemoryBudgetPreference::ALL {
+                                            ui.selectable_value(&mut selected, budget, budget.label());
+                                        }
+                                    })
                                         .response
                                         .widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, ui.is_enabled(), "Image memory budget"));
                                 },
@@ -1364,30 +1364,30 @@ fn javascript_program_storage_row(
             },
             |ui| {
                 let selected = setting.max_bytes();
-                egui::ComboBox::from_id_salt(("javascript-storage-limit", setting.digest()))
+                let combo = egui::ComboBox::from_id_salt(("javascript-storage-limit", setting.digest()))
                     .selected_text(match selected {
                         4096 => "4 KiB",
                         8192 => "8 KiB",
                         _ => "12 KiB",
-                    })
-                    .show_ui(ui, |ui| {
-                        for bytes in [4096, 8192, 12_288] {
-                            let selected_label = match bytes {
-                                4096 => "4 KiB",
-                                8192 => "8 KiB",
-                                _ => "12 KiB",
-                            };
-                            if ui
-                                .selectable_label(selected == bytes, selected_label)
-                                .clicked()
-                                && selected != bytes
-                            {
-                                *command = Some(AppCommand::SetJavaScriptProgramStorage(
-                                    setting.clone().with_max_bytes(bytes),
-                                ));
-                            }
-                        }
                     });
+                select(ui, combo, |ui| {
+                    for bytes in [4096, 8192, 12_288] {
+                        let selected_label = match bytes {
+                            4096 => "4 KiB",
+                            8192 => "8 KiB",
+                            _ => "12 KiB",
+                        };
+                        if ui
+                            .selectable_label(selected == bytes, selected_label)
+                            .clicked()
+                            && selected != bytes
+                        {
+                            *command = Some(AppCommand::SetJavaScriptProgramStorage(
+                                setting.clone().with_max_bytes(bytes),
+                            ));
+                        }
+                    }
+                });
             },
         );
         ui.add_space(SETTINGS_ROW_GAP);
@@ -1438,19 +1438,18 @@ fn workflow_source_review(ui: &mut Ui, bundle: &festerm_automation_js::snapshot:
                 page: 0,
             };
         }
-        egui::ComboBox::from_label("Source module")
-            .selected_text(&cursor.module)
-            .show_ui(ui, |ui| {
-                for module in &snapshot.manifest.modules {
-                    if ui
-                        .selectable_label(cursor.module == *module, module)
-                        .clicked()
-                    {
-                        cursor.module.clone_from(module);
-                        cursor.page = 0;
-                    }
+        let combo = egui::ComboBox::from_label("Source module").selected_text(&cursor.module);
+        select(ui, combo, |ui| {
+            for module in &snapshot.manifest.modules {
+                if ui
+                    .selectable_label(cursor.module == *module, module)
+                    .clicked()
+                {
+                    cursor.module.clone_from(module);
+                    cursor.page = 0;
                 }
-            });
+            }
+        });
         let source = &snapshot.modules[&cursor.module];
         let (page, pages, _) = workflow_source_page(source, cursor.page);
         cursor.page = page;
@@ -1774,19 +1773,19 @@ fn workflow_run_settings(
         .target
         .and_then(|target| view.targets.iter().find(|(item, _)| *item == target))
         .map_or("Choose a local terminal", |(_, label)| label.as_str());
-    egui::ComboBox::from_id_salt(("workflow-run-target", bundle.digest()))
-        .selected_text(selected)
-        .show_ui(ui, |ui| {
-            for (target, label) in &view.targets {
-                if ui
-                    .selectable_label(form.target == Some(*target), label)
-                    .clicked()
-                {
-                    form.target = Some(*target);
-                    form.reviewed = false;
-                }
+    let combo = egui::ComboBox::from_id_salt(("workflow-run-target", bundle.digest()))
+        .selected_text(selected);
+    select(ui, combo, |ui| {
+        for (target, label) in &view.targets {
+            if ui
+                .selectable_label(form.target == Some(*target), label)
+                .clicked()
+            {
+                form.target = Some(*target);
+                form.reviewed = false;
             }
-        });
+        }
+    });
     if view.targets.is_empty() {
         ssh_paragraph(ui, "No local shell terminal is open.");
     }

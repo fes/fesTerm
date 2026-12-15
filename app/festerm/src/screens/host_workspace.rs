@@ -4,7 +4,7 @@ use super::*;
 use crate::app::{Reauthentication, ReauthenticationOrigin, RequestFailure};
 use festerm_config::host_recipes::{AccountReference, HostHint, HostReference, PublicRecipe};
 use festerm_tunnel_client::service::TunnelSummary;
-use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
+use festerm_ui_egui::controls::{action_button, action_button_enabled, select, ActionButtonRole};
 
 #[derive(Clone, Debug)]
 pub(crate) struct HostChoice {
@@ -601,77 +601,77 @@ pub(crate) fn show_profile_host_picker(
     ui.add_enabled_ui(enabled, |ui| {
         let combo = egui::ComboBox::from_id_salt(("recipe_host", tab))
             .width(ui.available_width())
-            .selected_text(selected_label.unwrap_or("Select a host…"))
-            .show_ui(ui, |ui| {
-                if configuration.accounts().is_empty() {
-                    ui.label(
-                        egui::RichText::new("Add a GitHub account in Settings.")
-                            .color(theme::TEXT_MUTED),
-                    );
+            .selected_text(selected_label.unwrap_or("Select a host…"));
+        let combo = select(ui, combo, |ui| {
+            if configuration.accounts().is_empty() {
+                ui.label(
+                    egui::RichText::new("Add a GitHub account in Settings.")
+                        .color(theme::TEXT_MUTED),
+                );
+            }
+            for (index, account) in configuration.accounts().iter().enumerate() {
+                let Some(row) = state
+                    .accounts
+                    .iter()
+                    .find(|row| row.account == account.identifier())
+                else {
+                    continue;
+                };
+                if index > 0 {
+                    ui.add_space(4.0);
+                    ui.separator();
                 }
-                for (index, account) in configuration.accounts().iter().enumerate() {
-                    let Some(row) = state
-                        .accounts
-                        .iter()
-                        .find(|row| row.account == account.identifier())
-                    else {
-                        continue;
+                ui.label(
+                    egui::RichText::new(format!("@{}", account.login()))
+                        .size(11.0)
+                        .strong()
+                        .color(theme::TEXT_SECONDARY),
+                );
+                let entries = picker_entries(row, account, &remembered, configuration);
+                if entries.is_empty() {
+                    let note = if row.request.is_some() || row.queued {
+                        "Refreshing…"
+                    } else if row.hosts.is_some() {
+                        "No hosts found."
+                    } else {
+                        "Not refreshed yet."
                     };
-                    if index > 0 {
-                        ui.add_space(4.0);
-                        ui.separator();
-                    }
-                    ui.label(
-                        egui::RichText::new(format!("@{}", account.login()))
-                            .size(11.0)
-                            .strong()
-                            .color(theme::TEXT_SECONDARY),
-                    );
-                    let entries = picker_entries(row, account, &remembered, configuration);
-                    if entries.is_empty() {
-                        let note = if row.request.is_some() || row.queued {
-                            "Refreshing…"
-                        } else if row.hosts.is_some() {
-                            "No hosts found."
-                        } else {
-                            "Not refreshed yet."
-                        };
-                        ui.label(egui::RichText::new(note).color(theme::TEXT_MUTED));
-                    }
-                    for entry in entries {
-                        let key = (entry.choice.account.clone(), entry.choice.locator.clone());
-                        ui.push_id(key, |ui| {
-                            let current = entry
-                                .choice
-                                .reference
-                                .as_ref()
-                                .is_some_and(|reference| Some(reference) == selected);
-                            if ui
-                                .selectable_label(current, &entry.choice.name)
-                                .on_hover_text(format!("Dev Tunnel: {}", entry.choice.locator))
-                                .clicked()
-                            {
-                                pick = Some(match entry.remembered {
-                                    Some(host) => ProfileHostPick::Bind(host),
-                                    None => {
-                                        let request = egui::Id::new(uuid::Uuid::new_v4());
-                                        state.request = Some(request);
-                                        state.reauthentication_generation = None;
-                                        state.feedback = None;
-                                        ProfileHostPick::Command(Box::new(
-                                            AppCommand::ReviewDevTunnelHost {
-                                                tab_id: tab,
-                                                request,
-                                                host: entry.choice,
-                                            },
-                                        ))
-                                    }
-                                });
-                            }
-                        });
-                    }
+                    ui.label(egui::RichText::new(note).color(theme::TEXT_MUTED));
                 }
-            });
+                for entry in entries {
+                    let key = (entry.choice.account.clone(), entry.choice.locator.clone());
+                    ui.push_id(key, |ui| {
+                        let current = entry
+                            .choice
+                            .reference
+                            .as_ref()
+                            .is_some_and(|reference| Some(reference) == selected);
+                        if ui
+                            .selectable_label(current, &entry.choice.name)
+                            .on_hover_text(format!("Dev Tunnel: {}", entry.choice.locator))
+                            .clicked()
+                        {
+                            pick = Some(match entry.remembered {
+                                Some(host) => ProfileHostPick::Bind(host),
+                                None => {
+                                    let request = egui::Id::new(uuid::Uuid::new_v4());
+                                    state.request = Some(request);
+                                    state.reauthentication_generation = None;
+                                    state.feedback = None;
+                                    ProfileHostPick::Command(Box::new(
+                                        AppCommand::ReviewDevTunnelHost {
+                                            tab_id: tab,
+                                            request,
+                                            host: entry.choice,
+                                        },
+                                    ))
+                                }
+                            });
+                        }
+                    });
+                }
+            }
+        });
         combo.response.labelled_by(host_label);
     });
     if enabled {
@@ -849,23 +849,23 @@ fn show_sidebar(
     }
     let previous_selected = selected.clone();
     ui.small("GitHub account");
-    egui::ComboBox::from_id_salt(("host_sidebar_account", tab))
+    let combo = egui::ComboBox::from_id_salt(("host_sidebar_account", tab))
         .selected_text(
             configuration
                 .account(&selected)
                 .map(|account| format!("@{}", account.login()))
                 .unwrap_or_else(|| "Not signed in".to_owned()),
         )
-        .width(ui.available_width())
-        .show_ui(ui, |ui| {
-            for account in configuration.accounts() {
-                ui.selectable_value(
-                    &mut selected,
-                    account.identifier().to_owned(),
-                    format!("@{}", account.login()),
-                );
-            }
-        });
+        .width(ui.available_width());
+    select(ui, combo, |ui| {
+        for account in configuration.accounts() {
+            ui.selectable_value(
+                &mut selected,
+                account.identifier().to_owned(),
+                format!("@{}", account.login()),
+            );
+        }
+    });
     if configuration.accounts().is_empty() {
         ui.add_space(16.0);
         ui.strong("Hosts");

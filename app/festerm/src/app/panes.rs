@@ -1,5 +1,5 @@
 use festerm_ui_egui::controls::{
-    action_button, action_button_enabled, action_button_enabled_sized, action_button_sized,
+    action_button, action_button_enabled, action_button_enabled_sized, action_button_sized, select,
     ActionButtonRole,
 };
 
@@ -531,17 +531,17 @@ impl FesTermApp {
                             .filter(|tab| tab.id != movement.view && self.state.composable(tab.id))
                             .map(|tab| (tab.id, self.pane_label(tab.id)))
                             .collect::<Vec<_>>();
-                        egui::ComboBox::from_id_salt("pane-move-target")
-                            .selected_text(format!("Target: {}", self.pane_label(target)))
-                            .show_ui(ui, |ui| {
-                                for (view, label) in choices {
-                                    ui.selectable_value(
-                                        &mut self.pane_controls.target,
-                                        Some(view),
-                                        label,
-                                    );
-                                }
-                            });
+                        let combo = egui::ComboBox::from_id_salt("pane-move-target")
+                            .selected_text(format!("Target: {}", self.pane_label(target)));
+                        select(ui, combo, |ui| {
+                            for (view, label) in choices {
+                                ui.selectable_value(
+                                    &mut self.pane_controls.target,
+                                    Some(view),
+                                    label,
+                                );
+                            }
+                        });
                         let mut destination =
                             |ui: &mut egui::Ui, label: &str, choice: PaneDestination| {
                                 let error = match choice {

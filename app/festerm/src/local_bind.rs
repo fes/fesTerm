@@ -1,4 +1,4 @@
-use festerm_ui_egui::controls::{action_button, ActionButtonRole};
+use festerm_ui_egui::controls::{action_button, select, ActionButtonRole};
 
 use std::net::IpAddr;
 
@@ -205,19 +205,19 @@ fn show_local_bind_draft_with_discovery(
             );
         }
         if !draft.discovered.is_empty() {
-            egui::ComboBox::from_id_salt((id_salt, "addresses"))
-                .selected_text("Use discovered address…")
-                .show_ui(ui, |ui| {
-                    for item in &draft.discovered {
-                        if ui
-                            .button(format!("{} — {}", item.address, item.name))
-                            .clicked()
-                        {
-                            draft.address = item.address.to_string();
-                            draft.mode = LocalBindMode::Fixed;
-                        }
+            let combo = egui::ComboBox::from_id_salt((id_salt, "addresses"))
+                .selected_text("Use discovered address…");
+            select(ui, combo, |ui| {
+                for item in &draft.discovered {
+                    if ui
+                        .button(format!("{} — {}", item.address, item.name))
+                        .clicked()
+                    {
+                        draft.address = item.address.to_string();
+                        draft.mode = LocalBindMode::Fixed;
                     }
-                });
+                }
+            });
         }
         if let Err(error) = parse_local_bind_address(&draft.address) {
             ui.colored_label(theme::STATUS_ERROR, error);

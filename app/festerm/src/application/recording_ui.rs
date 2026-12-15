@@ -6,7 +6,7 @@ use festerm_recording::{
     RecordingSourceState, RecordingTheme, StreamId,
 };
 use festerm_recording_export::LibrarySnapshot;
-use festerm_ui_egui::controls::{action_button, action_button_enabled, ActionButtonRole};
+use festerm_ui_egui::controls::{action_button, action_button_enabled, select, ActionButtonRole};
 
 use super::{DesktopRecording, TabId, WindowId};
 
@@ -388,19 +388,19 @@ fn settings(
         }
     }
     ui.separator();
-    egui::ComboBox::from_id_salt("recording-speed")
-        .selected_text(speed_label(settings.speed))
-        .show_ui(ui, |ui| {
-            for speed in [
-                PlaybackSpeed::Half,
-                PlaybackSpeed::Normal,
-                PlaybackSpeed::Double,
-                PlaybackSpeed::Quadruple,
-                PlaybackSpeed::Octuple,
-            ] {
-                ui.selectable_value(&mut settings.speed, speed, speed_label(speed));
-            }
-        });
+    let combo =
+        egui::ComboBox::from_id_salt("recording-speed").selected_text(speed_label(settings.speed));
+    select(ui, combo, |ui| {
+        for speed in [
+            PlaybackSpeed::Half,
+            PlaybackSpeed::Normal,
+            PlaybackSpeed::Double,
+            PlaybackSpeed::Quadruple,
+            PlaybackSpeed::Octuple,
+        ] {
+            ui.selectable_value(&mut settings.speed, speed, speed_label(speed));
+        }
+    });
     ui.checkbox(
         &mut settings.compress_idle,
         "Compress gaps when all sessions are idle",
@@ -454,31 +454,31 @@ fn settings(
     ui.strong("Shared export appearance");
     ui.horizontal(|ui| {
         let font_label = ui.label("Font");
-        egui::ComboBox::from_id_salt("recording-font")
-            .selected_text(settings.appearance.font.label())
-            .show_ui(ui, |ui| {
-                for font in [
-                    RecordingFont::JetBrainsMono,
-                    RecordingFont::JetBrainsMonoLigatures,
-                    RecordingFont::IosevkaTerm,
-                    RecordingFont::JuliaMono,
-                    RecordingFont::MapleMono,
-                ] {
-                    ui.selectable_value(&mut settings.appearance.font, font, font.label());
-                }
-            })
-            .response
-            .labelled_by(font_label.id);
+        let combo = egui::ComboBox::from_id_salt("recording-font")
+            .selected_text(settings.appearance.font.label());
+        select(ui, combo, |ui| {
+            for font in [
+                RecordingFont::JetBrainsMono,
+                RecordingFont::JetBrainsMonoLigatures,
+                RecordingFont::IosevkaTerm,
+                RecordingFont::JuliaMono,
+                RecordingFont::MapleMono,
+            ] {
+                ui.selectable_value(&mut settings.appearance.font, font, font.label());
+            }
+        })
+        .response
+        .labelled_by(font_label.id);
         let theme_label = ui.label("Theme");
-        egui::ComboBox::from_id_salt("recording-theme")
-            .selected_text(settings.appearance.theme.label())
-            .show_ui(ui, |ui| {
-                for theme in [RecordingTheme::FesTermDark, RecordingTheme::FesTermLight] {
-                    ui.selectable_value(&mut settings.appearance.theme, theme, theme.label());
-                }
-            })
-            .response
-            .labelled_by(theme_label.id);
+        let combo = egui::ComboBox::from_id_salt("recording-theme")
+            .selected_text(settings.appearance.theme.label());
+        select(ui, combo, |ui| {
+            for theme in [RecordingTheme::FesTermDark, RecordingTheme::FesTermLight] {
+                ui.selectable_value(&mut settings.appearance.theme, theme, theme.label());
+            }
+        })
+        .response
+        .labelled_by(theme_label.id);
     });
     ui.horizontal(|ui| {
         let font_size = ui.label("Font size");

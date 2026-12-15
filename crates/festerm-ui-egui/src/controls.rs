@@ -250,6 +250,49 @@ pub fn action_footer<const N: usize>(ui: &mut Ui, actions: [FooterAction<'_>; N]
     .inner
 }
 
+/// Renders a form input with the platform theme's control shape. The caller
+/// supplies the editor so it keeps its own ID, limits, and keyboard behavior.
+pub fn text_field(ui: &mut Ui, edit: TextEdit<'_>) -> Response {
+    form_control(ui, |ui| ui.add(edit))
+}
+
+/// Renders a single-choice dropdown using the same surface as a text field.
+pub fn select<R>(
+    ui: &mut Ui,
+    combo: egui::ComboBox,
+    options: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    form_control(ui, |ui| {
+        let visuals = ui.visuals_mut();
+        let fill = visuals.text_edit_bg_color();
+        visuals.widgets.inactive.bg_fill = fill;
+        visuals.widgets.inactive.weak_bg_fill = fill;
+        let response = combo.show_ui(ui, options);
+        if response.response.has_focus() {
+            ui.painter().rect_stroke(
+                response.response.rect,
+                ui.visuals().menu_corner_radius,
+                ui.visuals().selection.stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+        response
+    })
+}
+
+fn form_control<R>(ui: &mut Ui, draw: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope(|ui| {
+        let visuals = ui.visuals_mut();
+        let radius = visuals.menu_corner_radius;
+        visuals.widgets.inactive.corner_radius = radius;
+        visuals.widgets.hovered.corner_radius = radius;
+        visuals.widgets.active.corner_radius = radius;
+        visuals.widgets.open.corner_radius = radius;
+        draw(ui)
+    })
+    .inner
+}
+
 #[derive(Clone, Copy)]
 pub struct SearchField<'a> {
     pub width: f32,
@@ -353,6 +396,43 @@ mod tests {
         };
         assert_eq!(rects[0], rects[1]);
         assert_eq!(outline.rect, rects[1].expand(2.0));
+    }
+
+    #[test]
+    fn form_fields_and_selects_share_the_theme_surface_without_changing_field_ids() {
+        let context = egui::Context::default();
+        let field_id = egui::Id::new("test form field");
+        let fill = Color32::from_rgb(30, 40, 50);
+        let radius = egui::CornerRadius::same(9);
+        let mut value = String::new();
+
+        let mut output = context.run_ui(egui::RawInput::default(), |ui| {
+            ui.visuals_mut().text_edit_bg_color = Some(fill);
+            ui.visuals_mut().menu_corner_radius = radius;
+            let inactive = ui.visuals().widgets.inactive;
+            let edit = text_field(ui, TextEdit::singleline(&mut value).id(field_id));
+            assert_eq!(edit.id, field_id);
+            select(
+                ui,
+                egui::ComboBox::from_id_salt("test select").selected_text("First option"),
+                |ui| ui.label("First option"),
+            );
+            assert_eq!(ui.visuals().widgets.inactive, inactive);
+        });
+        output.textures_delta.clear();
+
+        assert_eq!(
+            output
+                .shapes
+                .iter()
+                .filter(|shape| matches!(
+                    &shape.shape,
+                    egui::Shape::Rect(rectangle) if rectangle.fill == fill
+                        && rectangle.corner_radius == radius
+                ))
+                .count(),
+            2
+        );
     }
 
     #[test]

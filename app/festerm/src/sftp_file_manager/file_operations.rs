@@ -1,5 +1,5 @@
 use super::*;
-use festerm_ui_egui::controls::{action_footer, ActionButtonRole, FooterAction};
+use festerm_ui_egui::controls::{action_footer, text_field, ActionButtonRole, FooterAction};
 
 /// One paint's presentation metadata, never a source of operation paths.
 pub(super) struct PathLabels {
@@ -351,8 +351,11 @@ impl SftpFileManagerTab {
                 ui.label(format!("Folder: {}", labels.path(&draft.request.directory)));
                 match &mut draft.request.operation {
                     Operation::CreateDirectory(name) => {
-                        let field = ui.add(TextEdit::singleline(name).hint_text("Directory name").char_limit(255));
-                        field.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, "Directory name"));
+                        let label = ui.label("Directory name");
+                        let field = text_field(
+                            ui,
+                            TextEdit::singleline(name).char_limit(255).desired_width(f32::INFINITY),
+                        ).labelled_by(label.id);
                         if draft.focus_initial { field.request_focus(); }
                         if !name.is_empty() && festerm_ssh::validate_sftp_child_name(name).is_err() {
                             ui.colored_label(theme::STATUS_ERROR, "Enter a single valid folder name without leading/trailing whitespace, path separators or reserved names.");

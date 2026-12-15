@@ -370,13 +370,15 @@ fn filter_field_id(local: bool) -> egui::Id {
 
 fn pane_filter(ui: &mut Ui, pane: &mut Pane) {
     let local = pane.fs.kind() == festerm_sftp::PaneKind::Local;
-    let response = ui.add(
-        egui::TextEdit::singleline(&mut pane.filter)
-            .id(filter_field_id(local))
-            .hint_text("Filter this folder")
-            .desired_width((ui.available_width() - space::MD).max(0.0))
-            .char_limit(80),
-    );
+    let width = (ui.available_width() - space::MD).max(0.0);
+    let edit = egui::TextEdit::singleline(&mut pane.filter)
+        .hint_text("Filter this folder")
+        .desired_width(width)
+        .margin(egui::Margin::symmetric(14, 8))
+        .char_limit(80);
+    let response = super::widgets::local_text_edit(ui, filter_field_id(local), edit, false, false)
+        .response
+        .response;
     super::widgets::name_field(
         response,
         if local {

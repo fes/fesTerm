@@ -6,6 +6,7 @@ use festerm_config::host_recipes::{
     LogicalSessionId, MetadataCommand, MetadataOutcome, PublicRecipe, Recipe, RecipeError,
     RecipeId, MAX_PORTABLE_BYTES,
 };
+use festerm_ui_egui::controls::select;
 
 const REVIEW_NOTICE: &str =
     "Execution review required. Host/account identity and trust have not been verified here. Imported metadata never grants authority.";
@@ -493,25 +494,22 @@ fn session_name_combo(
                 "Select a session…"
             } else {
                 &draft.session_name
-            })
-            .show_ui(ui, |ui| {
-                if sessions.is_empty() {
-                    ui.label("Select the host to list sessions.");
-                }
-                for session in sessions {
-                    ui.push_id(&session.target.logical, |ui| {
-                        if ui
-                            .selectable_label(
-                                draft.logical == session.target.logical,
-                                &session.name,
-                            )
-                            .clicked()
-                        {
-                            draft.bind_session(session);
-                        }
-                    });
-                }
             });
+        let combo = select(ui, combo, |ui| {
+            if sessions.is_empty() {
+                ui.label("Select the host to list sessions.");
+            }
+            for session in sessions {
+                ui.push_id(&session.target.logical, |ui| {
+                    if ui
+                        .selectable_label(draft.logical == session.target.logical, &session.name)
+                        .clicked()
+                    {
+                        draft.bind_session(session);
+                    }
+                });
+            }
+        });
         combo.response.labelled_by(label);
     }
     ui.add_space(8.0);
@@ -701,9 +699,9 @@ impl HostRecipesState {
                             field(ui, "Remote shell (blank: host default)", &mut draft.shell);
                             field(ui, "Arguments (JSON string array)", &mut draft.arguments);
                             field(ui, "Remote working directory (blank: host default)", &mut draft.cwd);
-                            egui::ComboBox::from_id_salt("recipe_connection_behavior")
-                            .selected_text(behavior_label(&draft.behavior))
-                            .show_ui(ui, |ui| {
+                            let combo = egui::ComboBox::from_id_salt("recipe_connection_behavior")
+                                .selected_text(behavior_label(&draft.behavior));
+                            select(ui, combo, |ui| {
                                 for behavior in [
                                     ConnectionBehavior::ChooseSession,
                                     ConnectionBehavior::ResumeOrCreate,

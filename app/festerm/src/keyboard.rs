@@ -1,6 +1,7 @@
 //! Application-key matching and Settings presentation; protocol bytes stay in core.
 use eframe::egui::{self, Key, Modifiers, Sense, Stroke, UiBuilder, WidgetInfo, WidgetType};
 use festerm_config::{Chord, KeyboardAction as Action, KeyboardBindings, KeyboardScope as Scope};
+use festerm_ui_egui::controls::select;
 use festerm_ui_egui::{
     controls::{self, ActionButtonRole},
     icon,
@@ -994,14 +995,14 @@ pub fn show_editor(
             let search_response = show_search_field(ui, &mut editor.search, search_width);
             search = Some(search_response);
             ui.add_space(12.0);
-            egui::ComboBox::from_id_salt("keyboard-filter")
+            let combo = egui::ComboBox::from_id_salt("keyboard-filter")
                 .width(filter_width)
-                .selected_text(editor.filter.title())
-                .show_ui(ui, |ui| {
-                    for filter in Filter::ALL {
-                        ui.selectable_value(&mut editor.filter, filter, filter.title());
-                    }
-                });
+                .selected_text(editor.filter.title());
+            select(ui, combo, |ui| {
+                for filter in Filter::ALL {
+                    ui.selectable_value(&mut editor.filter, filter, filter.title());
+                }
+            });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // Enabled only when something is actually overridden, but always present:
                 // hiding it entirely left users unable to tell whether a reset exists.
