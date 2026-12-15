@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "4732f85e113228ba7687da82480b1ed25bce4a16919d535d26f4b09abc08c07d"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "dfdddd781537e510cc33058ea48d567af5aee871e927d25aa1180fe9414bc0ca"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -21,7 +21,7 @@ Evidence:
 
 Caveats:
 - Ask mode must resolve before the backend profile is built.
-- Automatic mode must not inject any source bind address.
+- Automatic mode must not inject a source bind address.
 - Discovery must ignore unsupported routes silently instead of accepting them.
 
 ## Host consent gating
@@ -30,7 +30,7 @@ Use for: Enabling or restoring a saved host profile before a tunnel can start.
 
 - [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Validates desktop consent, filesystem policy, and startup gates.
 - [`Store`](../../crates/festerm-host-setup/src/lifecycle.rs) — Authorizes foreground settings and reserves the exact enable ticket.
-- [`request_enable`](../../crates/festerm-host-setup/src/lifecycle.rs) — Binds an approved configuration to the current epoch and installation.
+- [`request_enable`](../../crates/festerm-host-setup/src/lifecycle.rs) — Binds the approved configuration to the current epoch and installation.
 
 Evidence:
 - [`host_enable_requires_exact_foreground_settings_and_binds_the_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — Rejects drift and binds the approved ticket before provisioning.
