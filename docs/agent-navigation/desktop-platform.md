@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "6927562495a9c8c2128a0c16e0aaca13728ebe750e155a073091cee88660768e"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "643f1e1cbea7c51d1698b302c687de611c46711803da6b35b4cd640b06904ce9"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns packaged update gating, native OS hooks, and wake detection for desktop lifecycle and install policy.
+Desktop platform integration owns packaged update gating, native OS hooks, and resume wake monitoring for macOS, Linux, and Windows desktop lifecycle and install policy.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -29,7 +29,7 @@ Caveats:
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
 - [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY and native viewport smoke flow in the app loop.
-- [`test_child_path`](../../app/festerm/src/native_smoke.rs) — Finds the PTY child binary the smoke flow must launch.
+- [`test_child_path`](../../app/festerm/src/native_smoke.rs) — Locates the PTY child binary the smoke flow must launch.
 
 Evidence:
 - [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — OS-input smoke requires PTY input and focus, not startup text alone.
