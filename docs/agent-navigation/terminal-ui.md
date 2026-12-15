@@ -1,19 +1,19 @@
-<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "a2c10b31e83d659e8017f06d9ffb8d48f2e7b79359588f4e64455acbddb82ee0"} -->
+<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "63ab58a86b2c1203f29a0cbbd9bb4166d77bf4fa633c02d81279e52eef388623"} -->
 # Terminal presentation and rendering
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-The terminal UI owns app-owned input flow, viewport-cached rendering, and native or software repaint paths without session I/O.
+The terminal UI owns application-owned input routing, viewport-cached rendering, and native or software repaint selection without terminal session I/O.
 
 Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-design.md](../../docs/gui-design.md)
 
 ## Input routing
 
-Use for: When key, paste, focus, or mouse events must reach the terminal core without session I/O.
+Use for: When keys, paste, focus, or mouse events must reach the terminal core without session I/O.
 
 - [`EncodedInputSink`](../../crates/festerm-ui-egui/src/input.rs) — Application-owned sink for encoded bytes and route diagnostics.
-- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware event routing from UI into the terminal core and sink.
+- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware event routing from UI into the core and sink.
 
 Evidence:
 - [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Hot-path routing emits bytes without core or view reallocations.
@@ -40,7 +40,7 @@ Caveats:
 
 ## Native painting
 
-Use for: When the app chooses the Windows Direct2D path instead of ordinary egui painting for terminal frames.
+Use for: When the app selects the Windows Direct2D path instead of ordinary egui painting for terminal frames.
 
 - [`install_from_environment`](../../app/festerm/src/direct2d.rs) — Gates native Direct2D only for eligible Windows Dx12 frame formats.
 - [`CompositionSelection`](../../app/festerm/src/direct2d.rs) — Chooses native composition, host-copy, and retained-frame capabilities.

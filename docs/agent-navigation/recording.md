@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "recording", "generator": "2", "model": "mai-code-1.1-flash", "sources": "b03a90529e100e2b9ac91676be07a45ad01b0ffcc36c6b2ee31b7c9556d468ab"} -->
+<!-- agent-navigation: {"domain": "recording", "generator": "2", "model": "mai-code-1.1-flash", "sources": "481029d9258eaaa905cfaf8b538c608034e1dc9b49103811d052bd5d10e81a13"} -->
 # Terminal recording and export
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -37,7 +37,7 @@ Evidence:
 
 Caveats:
 - Monitor loss must stop capture rather than continue in the background.
-- Opt-out cancels both active starts and active capture without deleting retained sources.
+- Opt-out cancels active starts and active capture without deleting retained sources.
 - The guard binds before output is accepted or the source is rolled back.
 
 ## Export stage

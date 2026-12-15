@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "f35bfabb56ee13bc389fbd0430312bd4c6331ef96cbda08645c7138f77953163"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "4732f85e113228ba7687da82480b1ed25bce4a16919d535d26f4b09abc08c07d"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -8,28 +8,46 @@ This domain owns host-local consent, exact live-session discovery, authenticated
 
 Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experiment.md), [docs/dev-tunnel-files-protocol.md](../../docs/dev-tunnel-files-protocol.md), [docs/remote-observation-protocol.md](../../docs/remote-observation-protocol.md), [docs/powershell-enterprise.md](../../docs/powershell-enterprise.md), [docs/host-release-artifacts.md](../../docs/host-release-artifacts.md), [docs/adr/0084-host-based-dev-tunnels.md](../../docs/adr/0084-host-based-dev-tunnels.md)
 
-## Host Consent
+## Local bind selection
 
-Use for: When enabling or restoring a saved host profile before a tunnel can start.
+Use for: Choosing a socket source IP before SSH or tunnel connection setup.
 
-- [`Store`](../../crates/festerm-host-setup/src/lifecycle.rs) — Authorizes foreground settings and reserves the exact enable ticket.
-- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Validates desktop consent, filesystem policy, and startup gates.
+- [`LocalBindDraft`](../../app/festerm/src/local_bind.rs) — Tracks mode, manual address, and discovered candidate source IPs.
+- [`parse_local_bind_address`](../../app/festerm/src/local_bind.rs) — Rejects wildcard, multicast, link-local, and mapped addresses.
+- [`show_local_bind_draft_with_discovery`](../../app/festerm/src/local_bind.rs) — Presents the UI and filters discovered addresses before apply.
 
 Evidence:
-- [`host_enable_requires_exact_foreground_settings_and_binds_the_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — Rejects drift and binds the approved ticket.
-- [`host_provisioning_refuses_settings_that_drift_from_the_approved_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — Prevents forged provisioning after approval.
+- [`malformed_and_scoped_source_addresses_are_rejected_before_connecting`](../../app/festerm/src/local_bind.rs) — Rejects invalid and scoped source addresses before connection.
+
+Caveats:
+- Ask mode must resolve before the backend profile is built.
+- Automatic mode must not inject any source bind address.
+- Discovery must ignore unsupported routes silently instead of accepting them.
+
+## Host consent gating
+
+Use for: Enabling or restoring a saved host profile before a tunnel can start.
+
+- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Validates desktop consent, filesystem policy, and startup gates.
+- [`Store`](../../crates/festerm-host-setup/src/lifecycle.rs) — Authorizes foreground settings and reserves the exact enable ticket.
+- [`request_enable`](../../crates/festerm-host-setup/src/lifecycle.rs) — Binds an approved configuration to the current epoch and installation.
+
+Evidence:
+- [`host_enable_requires_exact_foreground_settings_and_binds_the_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — Rejects drift and binds the approved ticket before provisioning.
+- [`host_provisioning_refuses_settings_that_drift_from_the_approved_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — Prevents forged provisioning after approval by checking drift.
 
 Caveats:
 - Settings must be re-confirmed after drift before runtime continues.
-- Local start checks refuse stale or unknown authority instead of silently reusing state.
+- Local start checks refuse stale or unknown authority instead of reusing state.
 - Filesystem policy is gated on explicit provider-authorized remote access.
 
-## Session Discovery
+## Session discovery
 
-Use for: When choosing which exact host endpoint and live session inventory item is selected.
+Use for: Choosing the exact host endpoint and live session inventory item.
 
 - [`NativeSession`](../../app/festerm/src/discovery.rs) — Retains each runtime root and hosted-source identity exactly.
-- [`Discovery`](../../app/festerm/src/discovery.rs) — Coalesces polling and publishes only real inventory changes.
+- [`Inventory`](../../app/festerm/src/discovery.rs) — Coalesces native and hosted discovery while preserving distinct runtime roots.
+- [`Discovery`](../../app/festerm/src/discovery.rs) — Publishes only real inventory changes and refreshes the background worker.
 
 Evidence:
 - [`native_inventory_keeps_same_name_sessions_in_their_exact_roots`](../../app/festerm/src/discovery.rs) — Keeps same-name sessions in distinct runtime roots and tags.
@@ -39,32 +57,32 @@ Caveats:
 - Discovery emits real changes, not stale snapshots.
 - Hosted-runtime roots are intentionally split from default native roots.
 
-## HOST Identity
+## HOST session identity
 
-Use for: When a client authenticates a host and opens a terminal or file channel.
+Use for: Authenticating a selected host before opening a terminal or file channel.
 
-- [`ApprovedContext`](../../crates/festerm-tunnel-bridge/src/host_client.rs) — Revalidates protected approval and the chosen binding before network access.
+- [`ApprovedContext`](../../crates/festerm-tunnel-bridge/src/host_client.rs) — Revalidates approval and binding before any network access.
 - [`HostSession`](../../crates/festerm-tunnel-bridge/src/host_client/session.rs) — Presents a live session only after adoption and confirmed activation.
 
 Evidence:
-- [`selected_host_session_presents_only_after_frontend_adoption_and_confirmed_activation`](../../crates/festerm-tunnel-bridge/src/host_client/session_tests.rs) — Session appears only after adoption and confirmed activation.
+- [`selected_host_session_presents_only_after_frontend_adoption_and_confirmed_activation`](../../crates/festerm-tunnel-bridge/src/host_client/session_tests.rs) — Session appears only after adoption and activation are confirmed.
 
 Caveats:
 - A control proof never authorizes a sibling terminal or file channel.
 - Binding must match the approved host, account, endpoint, and fingerprint.
-- Takeover and reclaim semantics are gated by explicit host consent.
+- Takeover and reclaim are gated by explicit host consent.
 
-## Trust Boundaries
+## Trust boundaries
 
-Use for: When file or PowerShell access must stay inside the selected host-rooted trust boundary.
+Use for: Keeping file or PowerShell access inside the selected host-rooted trust boundary.
 
 - [`Filesystem`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Opens only rooted directories and blocks escape writes in the local namespace.
-- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — Runs structured PSRP over an explicit SSH subsystem instead of a PTY or shell.
+- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — Runs structured PSRP over an explicit SSH subsystem, not PTY or shell.
 
 Evidence:
-- [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — Round-trips PSRP over a clear SSH subsystem without a PTY fallback.
+- [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — Round-trips PSRP over a clear SSH subsystem without PTY fallback.
 
 Caveats:
 - Mutations must stay inside the validated root and allowed locations.
-- No shell or PTY fallback is accepted after the SSH subsystem path is chosen.
+- No shell or PTY fallback is accepted once the SSH subsystem path is chosen.
 - Either side fails closed when the trusted path or SSH channel is not proven.
