@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "6927562495a9c8c2128a0c16e0aaca13728ebe750e155a073091cee88660768e"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "db68b970bbe0c394cae65da1fb31e525045929513e1e5f60b45e9c900531591c"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns packaged update gating, native OS hooks, and wake detection for desktop lifecycle and install policy.
+Desktop platform integration owns packaged update gating, native OS hooks, and wake detection for install policy and desktop lifecycle events.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -60,7 +60,7 @@ Caveats:
 
 Use for: Which resume events wake the app or count as a loss?
 
-- [`classify_prepare_for_sleep`](../../crates/festerm-linux-power/src/lib.rs) — Linux resume is wake; suspend and unknown values are ignored.
+- [`classify_prepare_for_sleep`](../../crates/festerm-linux-power/src/lib.rs) — Linux resume is wake and suspend or unknown values are ignored.
 - [`classify_windows_power_event`](../../crates/festerm-windows-power/src/lib.rs) — Windows resume broadcasts map to the wake edge used by the app.
 
 Evidence:
@@ -69,5 +69,5 @@ Evidence:
 
 Caveats:
 - Resume is wake; suspend is intentionally ignored.
-- Linux depends on systemd-logind and an active desktop session.
+- Linux depends on logind and an active desktop session.
 - Windows and Linux wake paths are separate and not interchangeable.

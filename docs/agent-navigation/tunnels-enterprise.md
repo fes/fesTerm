@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "4732f85e113228ba7687da82480b1ed25bce4a16919d535d26f4b09abc08c07d"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "c800d2ce228708e50ef10d0691febdf8de4bdea75186cf3c1f5f34b88cd079da"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -12,9 +12,9 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 
 Use for: Choosing a socket source IP before SSH or tunnel connection setup.
 
-- [`LocalBindDraft`](../../app/festerm/src/local_bind.rs) — Tracks mode, manual address, and discovered candidate source IPs.
+- [`LocalBindDraft`](../../app/festerm/src/local_bind.rs) — Tracks mode, manual address, and discovered source candidates.
 - [`parse_local_bind_address`](../../app/festerm/src/local_bind.rs) — Rejects wildcard, multicast, link-local, and mapped addresses.
-- [`show_local_bind_draft_with_discovery`](../../app/festerm/src/local_bind.rs) — Presents the UI and filters discovered addresses before apply.
+- [`show_local_bind_draft_with_discovery`](../../app/festerm/src/local_bind.rs) — Shows the UI, refreshes addresses, and filters unsupported routes.
 
 Evidence:
 - [`malformed_and_scoped_source_addresses_are_rejected_before_connecting`](../../app/festerm/src/local_bind.rs) — Rejects invalid and scoped source addresses before connection.
@@ -30,11 +30,11 @@ Use for: Enabling or restoring a saved host profile before a tunnel can start.
 
 - [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Validates desktop consent, filesystem policy, and startup gates.
 - [`Store`](../../crates/festerm-host-setup/src/lifecycle.rs) — Authorizes foreground settings and reserves the exact enable ticket.
-- [`request_enable`](../../crates/festerm-host-setup/src/lifecycle.rs) — Binds an approved configuration to the current epoch and installation.
+- [`request_enable`](../../crates/festerm-host-setup/src/lifecycle.rs) — Binds the approved configuration to the current epoch and installation.
 
 Evidence:
 - [`host_enable_requires_exact_foreground_settings_and_binds_the_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — Rejects drift and binds the approved ticket before provisioning.
-- [`host_provisioning_refuses_settings_that_drift_from_the_approved_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — Prevents forged provisioning after approval by checking drift.
+- [`host_provisioning_refuses_settings_that_drift_from_the_approved_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — Prevents forged provisioning by checking drift against the approved ticket.
 
 Caveats:
 - Settings must be re-confirmed after drift before runtime continues.
@@ -50,14 +50,14 @@ Use for: Choosing the exact host endpoint and live session inventory item.
 - [`Discovery`](../../app/festerm/src/discovery.rs) — Publishes only real inventory changes and refreshes the background worker.
 
 Evidence:
-- [`native_inventory_keeps_same_name_sessions_in_their_exact_roots`](../../app/festerm/src/discovery.rs) — Keeps same-name sessions in distinct runtime roots and tags.
+- [`native_inventory_keeps_same_name_sessions_in_their_exact_roots`](../../app/festerm/src/discovery.rs) — Keeps same-name sessions in distinct runtime roots and labels.
 
 Caveats:
 - Selection must match the exact host label and current binding.
 - Discovery emits real changes, not stale snapshots.
 - Hosted-runtime roots are intentionally split from default native roots.
 
-## HOST session identity
+## Host session identity
 
 Use for: Authenticating a selected host before opening a terminal or file channel.
 
