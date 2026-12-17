@@ -208,9 +208,11 @@ state with the native host, not terminal ownership. The native suspension
 callback clears unfinished SSH prompts and passwords on actual background
 without waiting for a UI frame. On iOS an established direct SSH connection
 can stay open across short app switches if its socket survives. Temporary
-system alerts pause rendering and input until the app is active again. Android
-keeps its existing direct SSH teardown. After a dropped socket, an explicit
-plain SSH reconnect starts a fresh shell.
+system alerts pause rendering and input until the app is active again. Every
+iOS activation schedules a native redraw, including after an alert, so a
+repaint discarded during inactivity cannot leave the privacy shield visible.
+Android keeps its existing direct SSH teardown. After a dropped socket, an
+explicit plain SSH reconnect starts a fresh shell.
 
 Terminal focus, accessory keys and gestures yield to connection/auth controls
 and otherwise preserve the approved persistent keyboard and directional helper.
