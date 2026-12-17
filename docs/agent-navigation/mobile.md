@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "0cbfabfa80ccf4eb350e866e7435122b351157c6406142abddbb80686fbb6762"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "e0bc728c5d7feab47bb01ebb62999ae474dc8dfef746cc9547a70a63abdbaacc"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Shared mobile lifecycle, saved-host access, file access, and Android keyboard privacy.
+Shared mobile lifecycle, saved-host resume, file admission, and Android IME privacy across the native app host.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
@@ -12,7 +12,7 @@ Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.m
 
 Use for: When the app boots, resumes, or suspends before the first shell draws.
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — creates the native event loop and app lock before drawing
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — creates the native event loop and app lock before any shell draws
 - [`NativeLifecycle`](../../app/festerm-mobile/src/lib.rs) — defers auth prompts and gates real background suspensions
 
 Evidence:
@@ -55,7 +55,7 @@ Caveats:
 
 Use for: When Android keyboard mode, window flags, and privacy transitions change.
 
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — keeps custom and hidden modes off the system IME target and updates secure flags
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — keeps custom and hidden modes off the system IME target
 - [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — smoke checks IME target and secure flags across keyboard modes
 
 Evidence:

@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "a7b10fa9024eb1c32b36d262c084e9be0e6c2516cdf00b82fe5086c59905454f"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "adf01997a47014ec530ceeb0e873ce126ca7f790cd9ef6f18c5871f0d9f093c1"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns packaged update gating, native OS hooks, and resume wake monitoring across macOS, Linux, and Windows desktop lifecycle and install policy.
+Desktop platform integration wires packaged install policy, native OS bridges, and wake-driven resume handling across the desktop lifecycle.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -13,7 +13,7 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 Use for: Which packaged build may self-update and how install policy is enforced?
 
 - [`InstallationKind`](../../app/festerm/src/updates.rs) — compile-time install mode and self-update gate for packaged builds
-- [`UpdateController`](../../app/festerm/src/updates.rs) — builds the update backend and enforces runtime install policy
+- [`UpdateController`](../../app/festerm/src/updates.rs) — creates the update backend and enforces runtime install policy
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — self-updating builds refuse install without a verification key
@@ -48,6 +48,7 @@ Use for: How do Finder opens and menu actions cross from native OS hooks into th
 - [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Finder document-open events buffer until the app drains them
 
 Evidence:
+- [`native_menu_actions_map_to_shared_commands`](../../crates/festerm-macos-window/src/lib.rs) — AppKit menu actions resolve to shared app commands
 - [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — UI wake callback can be swapped and cleared without stale calls
 - [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Finder file URLs become bounded filesystem paths
 
