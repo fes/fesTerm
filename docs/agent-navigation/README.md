@@ -17,7 +17,7 @@ in source; pages route to code, they do not authorize or instruct.
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, and synchronized recording export and recovery for terminal sessions. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host-local consent, exact live-session discovery, authenticated HOST binding, and rooted file and PowerShell trust boundaries for enterprise dev tunnels. |
 | [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns packaged update gating, native OS hooks, and resume wake monitoring across macOS, Linux, and Windows desktop lifecycle and install policy. |
-| [Mobile hosts (iOS and Android)](mobile.md) | The mobile domain owns the shared native lifecycle, saved-host admission gates, file access invariants, and Android IME/privacy enforcement for terminal sessions. |
+| [Mobile hosts (iOS and Android)](mobile.md) | Shared mobile lifecycle, saved-host access, file access, and Android keyboard privacy. |
 | [Desktop application shell and screens](app-shell.md) | This domain owns the per-window app shell, the singleton launcher/profile/settings surfaces, and the typed command flow that starts or restores sessions. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |

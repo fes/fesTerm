@@ -4,7 +4,7 @@
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-The mobile domain owns the shared native lifecycle, saved-host admission gates, file access invariants, and Android IME/privacy enforcement for terminal sessions.
+Shared mobile lifecycle, saved-host access, file access, and Android keyboard privacy.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
