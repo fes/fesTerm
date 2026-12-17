@@ -45,7 +45,11 @@ struct MobileHost<'a> {
 
 impl ApplicationHandler<eframe::UserEvent> for MobileHost<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.lifecycle.resumed() {
+        let resume_after_suspension = self.lifecycle.resumed();
+        // A repaint queued while inactive may already have been discarded by
+        // this host. egui can coalesce another request until a frame runs, so
+        // let eframe schedule a fresh native redraw on every iOS activation.
+        if resume_after_suspension || cfg!(target_os = "ios") {
             self.app.resumed(event_loop);
         }
         if let Some(context) = self.repaint.get() {
