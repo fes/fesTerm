@@ -4889,6 +4889,94 @@ fn connect_timeout_message(local_bind_address: Option<IpAddr>) -> String {
     }
 }
 
+#[derive(Clone, Copy)]
+enum PasswordAuthMethod {
+    Password,
+    KeyboardInteractive,
+}
+
+/// Some OpenSSH servers offer only keyboard-interactive (PAM) for a password.
+/// Choose the method before sending credentials and keep it across retries.
+async fn authenticate_ssh_password(
+    handle: &mut russh::client::Handle<SshClientHandler>,
+    username: &str,
+    password: &str,
+    method: &mut Option<PasswordAuthMethod>,
+) -> Result<russh::client::AuthResult, russh::Error> {
+    use russh::{
+        client::{AuthResult, KeyboardInteractiveAuthResponse},
+        MethodKind,
+    };
+
+    let method = match *method {
+        Some(method) => method,
+        None => {
+            let advertised = handle.authenticate_none(username).await?;
+            let AuthResult::Failure {
+                remaining_methods,
+                partial_success: false,
+            } = &advertised
+            else {
+                return Ok(advertised);
+            };
+            let chosen = if !remaining_methods.contains(&MethodKind::Password)
+                && remaining_methods.contains(&MethodKind::KeyboardInteractive)
+            {
+                PasswordAuthMethod::KeyboardInteractive
+            } else {
+                PasswordAuthMethod::Password
+            };
+            *method = Some(chosen);
+            chosen
+        }
+    };
+    if matches!(method, PasswordAuthMethod::Password) {
+        return handle.authenticate_password(username, password).await;
+    }
+
+    let mut reply = handle
+        .authenticate_keyboard_interactive_start(username, None)
+        .await?;
+    let mut answered_password = false;
+    // A server can send informational requests with no prompts. Bound those,
+    // and never reuse the account password for a subsequent factor.
+    for round in 0..=4 {
+        let answers = match reply {
+            KeyboardInteractiveAuthResponse::Success => return Ok(AuthResult::Success),
+            KeyboardInteractiveAuthResponse::Failure {
+                remaining_methods,
+                partial_success,
+            } => {
+                return Ok(AuthResult::Failure {
+                    remaining_methods,
+                    partial_success,
+                })
+            }
+            KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } if round < 4 => {
+                match prompts.as_slice() {
+                    [] => Vec::new(),
+                    [prompt]
+                        if !answered_password
+                            && !prompt.echo
+                            && prompt.prompt.trim().eq_ignore_ascii_case("Password:") =>
+                    {
+                        answered_password = true;
+                        vec![password.to_owned()]
+                    }
+                    _ => return Err(russh::Error::NotAuthenticated),
+                }
+            }
+            KeyboardInteractiveAuthResponse::InfoRequest { .. } => {
+                return Err(russh::Error::NotAuthenticated)
+            }
+        };
+        reply = handle
+            .authenticate_keyboard_interactive_respond_zeroizing(Zeroizing::new(answers))
+            .await?;
+    }
+    Err(russh::Error::NotAuthenticated)
+}
+
 /// Establishes one fresh transport. Every invocation creates a new handler;
 /// its host-key callback begins a new gate sequence and emits a new prompt.
 #[allow(clippy::too_many_arguments)]
@@ -4956,10 +5044,16 @@ async fn establish_connection(
         }
     };
 
+    let mut password_method = None;
     let authentication_result = match authentication {
         WorkerAuthentication::Password(password) => {
             wait_for_ssh_operation(
-                handle.authenticate_password_zeroizing(profile.username(), password.clone()),
+                authenticate_ssh_password(
+                    &mut handle,
+                    profile.username(),
+                    password,
+                    &mut password_method,
+                ),
                 command_receiver,
                 shared,
                 host_key_gate,
@@ -4979,7 +5073,12 @@ async fn establish_connection(
                 }
             };
             let result = wait_for_ssh_operation(
-                handle.authenticate_password(profile.username(), &password),
+                authenticate_ssh_password(
+                    &mut handle,
+                    profile.username(),
+                    &password,
+                    &mut password_method,
+                ),
                 command_receiver,
                 shared,
                 host_key_gate,
@@ -5117,7 +5216,12 @@ async fn establish_connection(
                     }
                 };
                 let result = wait_for_ssh_operation(
-                    handle.authenticate_password(profile.username(), &password),
+                    authenticate_ssh_password(
+                        &mut handle,
+                        profile.username(),
+                        &password,
+                        &mut password_method,
+                    ),
                     command_receiver,
                     shared,
                     host_key_gate,
@@ -5127,9 +5231,10 @@ async fn establish_connection(
                 let retry_exhausted = attempt >= MAX_INTERACTIVE_PASSWORD_ATTEMPTS;
                 match &result {
                     WorkerWait::Completed(Ok(auth)) if auth.success() => break result,
-                    WorkerWait::Completed(Ok(_)) | WorkerWait::Completed(Err(_))
-                        if !retry_exhausted =>
-                    {
+                    WorkerWait::Completed(Ok(russh::client::AuthResult::Failure {
+                        partial_success: false,
+                        ..
+                    })) if !retry_exhausted => {
                         attempt += 1;
                         previous_attempt_failed = true;
                     }
@@ -5428,10 +5533,16 @@ async fn establish_authenticated_handle(
         }
     };
 
+    let mut password_method = None;
     let authentication_result = match authentication {
         WorkerAuthentication::Password(password) => {
             wait_for_ssh_operation(
-                handle.authenticate_password_zeroizing(profile.username(), password.clone()),
+                authenticate_ssh_password(
+                    &mut handle,
+                    profile.username(),
+                    password,
+                    &mut password_method,
+                ),
                 command_receiver,
                 shared,
                 host_key_gate,
@@ -5449,7 +5560,12 @@ async fn establish_authenticated_handle(
                 }
             };
             let result = wait_for_ssh_operation(
-                handle.authenticate_password(profile.username(), &password),
+                authenticate_ssh_password(
+                    &mut handle,
+                    profile.username(),
+                    &password,
+                    &mut password_method,
+                ),
                 command_receiver,
                 shared,
                 host_key_gate,
@@ -5577,7 +5693,12 @@ async fn establish_authenticated_handle(
                     }
                 };
                 let result = wait_for_ssh_operation(
-                    handle.authenticate_password(profile.username(), &password),
+                    authenticate_ssh_password(
+                        &mut handle,
+                        profile.username(),
+                        &password,
+                        &mut password_method,
+                    ),
                     command_receiver,
                     shared,
                     host_key_gate,
@@ -5587,9 +5708,10 @@ async fn establish_authenticated_handle(
                 let retry_exhausted = attempt >= MAX_INTERACTIVE_PASSWORD_ATTEMPTS;
                 match &result {
                     WorkerWait::Completed(Ok(auth)) if auth.success() => break result,
-                    WorkerWait::Completed(Ok(_)) | WorkerWait::Completed(Err(_))
-                        if !retry_exhausted =>
-                    {
+                    WorkerWait::Completed(Ok(russh::client::AuthResult::Failure {
+                        partial_success: false,
+                        ..
+                    })) if !retry_exhausted => {
                         attempt += 1;
                         previous_attempt_failed = true;
                     }

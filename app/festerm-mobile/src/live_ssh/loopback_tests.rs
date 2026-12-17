@@ -7,6 +7,7 @@ use egui_kittest::{kittest::Queryable, Harness};
 use russh::server::{self, Server as _};
 use russh::{Channel, ChannelId};
 use std::{
+    borrow::Cow,
     cell::Cell,
     net::{SocketAddr, TcpListener},
     rc::Rc,
@@ -31,15 +32,15 @@ struct Observed {
     input_verified: bool,
 }
 
-struct FixtureServer(Arc<Mutex<Observed>>);
-struct FixtureHandler(Arc<Mutex<Observed>>);
+struct FixtureServer(Arc<Mutex<Observed>>, Option<&'static str>);
+struct FixtureHandler(Arc<Mutex<Observed>>, Option<&'static str>);
 
 impl server::Server for FixtureServer {
     type Handler = FixtureHandler;
 
     fn new_client(&mut self, peer: Option<SocketAddr>) -> Self::Handler {
         assert!(peer.is_some_and(|peer| peer.ip().is_loopback()));
-        FixtureHandler(self.0.clone())
+        FixtureHandler(self.0.clone(), self.1)
     }
 }
 
@@ -57,6 +58,9 @@ impl server::Handler for FixtureHandler {
         user: &str,
         password: &str,
     ) -> Result<server::Auth, Self::Error> {
+        if self.1.is_some() {
+            return Ok(server::Auth::UnsupportedMethod);
+        }
         let mut observed = self.0.lock().expect("fixture observations");
         observed.password_attempts += 1;
         if user == USER && password == PASSWORD {
@@ -64,6 +68,37 @@ impl server::Handler for FixtureHandler {
         } else {
             observed.rejected_passwords += 1;
             Ok(server::Auth::reject())
+        }
+    }
+
+    async fn auth_keyboard_interactive<'a>(
+        &'a mut self,
+        user: &str,
+        _: &str,
+        response: Option<server::Response<'a>>,
+    ) -> Result<server::Auth, Self::Error> {
+        let Some(prompt) = self.1 else {
+            return Ok(server::Auth::UnsupportedMethod);
+        };
+        match response {
+            None => Ok(server::Auth::Partial {
+                name: "".into(),
+                instructions: "".into(),
+                prompts: Cow::Owned(vec![(Cow::Borrowed(prompt), false)]),
+            }),
+            Some(mut response) => {
+                self.0.lock().unwrap().password_attempts += 1;
+                if user == USER
+                    && response
+                        .next()
+                        .is_some_and(|answer| answer.as_ref() == PASSWORD.as_bytes())
+                    && response.next().is_none()
+                {
+                    Ok(server::Auth::Accept)
+                } else {
+                    Ok(server::Auth::reject())
+                }
+            }
         }
     }
 
@@ -162,6 +197,10 @@ struct Loopback {
 
 impl Loopback {
     fn start() -> Self {
+        Self::with_keyboard_prompt(None)
+    }
+
+    fn with_keyboard_prompt(prompt: Option<&'static str>) -> Self {
         // Keep ownership of the bound port while moving it into the runtime.
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind owned loopback");
         listener
@@ -173,6 +212,11 @@ impl Loopback {
             .expect("ephemeral fixture host key");
         let config = Arc::new(server::Config {
             keys: vec![key],
+            methods: if prompt.is_some() {
+                [russh::MethodKind::KeyboardInteractive].as_slice().into()
+            } else {
+                russh::MethodSet::all()
+            },
             auth_rejection_time: Duration::ZERO,
             auth_rejection_time_initial: Some(Duration::ZERO),
             inactivity_timeout: Some(Duration::from_secs(20)),
@@ -191,7 +235,7 @@ impl Loopback {
                 runtime.block_on(async move {
                     let listener = tokio::net::TcpListener::from_std(listener)
                         .expect("fixture runtime listener");
-                    let mut server = FixtureServer(server_observed);
+                    let mut server = FixtureServer(server_observed, prompt);
                     let running = server.run_on_socket(config, &listener);
                     let handle = running.handle();
                     tokio::spawn(async move {
@@ -266,6 +310,7 @@ impl Drop for Loopback {
     }
 }
 
+#[track_caller]
 fn until(mut ready: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !ready() {
@@ -279,6 +324,54 @@ fn visible_text(app: &MobileApp) -> String {
         .filter_map(|row| app.terminal.row_text(row))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+#[test]
+fn mobile_loopback_uses_keyboard_interactive_password_but_never_answers_an_otp_prompt() {
+    for (prompt, expected_shells) in [("Password: ", 1), ("One-time code: ", 0)] {
+        let fixture = Loopback::with_keyboard_prompt(Some(prompt));
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(390.0, 844.0))
+            .build_ui_state(|ui, app: &mut MobileApp| app.show(ui), fixture.app(false));
+        until(|| {
+            harness.step();
+            harness.query_by_label("Trust & Connect").is_some()
+        });
+        harness.get_by_label("Trust & Connect").click();
+        until(|| {
+            harness.step();
+            harness.query_by_label("Authenticate").is_some()
+        });
+        harness.run_steps(4);
+        harness.event(egui::Event::Text(PASSWORD.into()));
+        harness.run_steps(4);
+        assert_eq!(
+            harness
+                .state()
+                .sink
+                .live
+                .connection
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .password
+                .0
+                .len(),
+            PASSWORD.len(),
+            "the prompt owns keyboard text"
+        );
+        harness.get_by_label("Authenticate").click();
+        until(|| {
+            harness.step();
+            let connection = harness.state().sink.live.connection.borrow();
+            connection
+                .as_ref()
+                .is_some_and(|live| live.input_enabled() || live.ssh_error().is_some())
+        });
+        let observed = fixture.observed.lock().unwrap();
+        assert_eq!(observed.password_attempts, expected_shells, "{prompt}");
+        assert_eq!(observed.shells, expected_shells, "{prompt}");
+    }
 }
 
 #[test]
@@ -316,15 +409,24 @@ fn mobile_loopback_ssh_connects_after_explicit_trust_and_password_retry() {
             .is_some_and(|live| live.password_prompt.is_some())
     });
     assert_eq!(fixture.observed.lock().unwrap().password_attempts, 0);
-    {
-        let mut live = harness.state().sink.live.connection.borrow_mut();
-        live.as_mut()
+    harness.run_steps(4);
+    harness.event(egui::Event::Text("wrong-fixture-password".into()));
+    harness.run_steps(4);
+    assert_eq!(
+        harness
+            .state()
+            .sink
+            .live
+            .connection
+            .borrow()
+            .as_ref()
             .unwrap()
             .password
             .0
-            .push_str("wrong-fixture-password");
-    }
-    harness.run_steps(4);
+            .len(),
+        "wrong-fixture-password".len(),
+        "password field must accept the focused input"
+    );
     harness.get_by_label("Authenticate").click();
     harness.run_steps(4);
     until(|| {
@@ -342,13 +444,29 @@ fn mobile_loopback_ssh_connects_after_explicit_trust_and_password_retry() {
     assert_eq!(fixture.observed.lock().unwrap().rejected_passwords, 1);
     assert_eq!(fixture.observed.lock().unwrap().shells, 0);
     {
-        let mut live = harness.state().sink.live.connection.borrow_mut();
-        let live = live.as_mut().unwrap();
+        let live = harness.state().sink.live.connection.borrow();
+        let live = live.as_ref().unwrap();
         assert!(live.password.0.is_empty());
         assert!(!live.input_enabled());
-        live.password.0.push_str(PASSWORD);
     }
     harness.run_steps(4);
+    harness.event(egui::Event::Text(PASSWORD.into()));
+    harness.run_steps(4);
+    assert_eq!(
+        harness
+            .state()
+            .sink
+            .live
+            .connection
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .password
+            .0
+            .len(),
+        PASSWORD.len(),
+        "password field must accept the focused input"
+    );
     harness.get_by_label("Authenticate").click();
     harness.run_steps(4);
     until(|| {

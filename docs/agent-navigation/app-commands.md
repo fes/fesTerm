@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "3f2d074c7a81452dc036e5f31acc750c49ad804c7c0b0b694452872edf3cf0e9"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "826ac1d0cb45f052967d0cf77662106fae2f1813fbdb46fb17586a6d15a9ac1b"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -17,8 +17,8 @@ Use for: Which app intent is the canonical mutation path for widgets and shortcu
 - [`AppState`](../../app/festerm/src/tabs.rs) — Window-owned tab stack and active selection for command results
 
 Evidence:
-- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close path prefers opener history over neighbor fallback
-- [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — Fallback chooses the left neighbor when history is empty
+- [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close path prefers opener history over neighbour fallback
+- [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — Fallback chooses the left neighbour when history is empty
 
 Caveats:
 - Widgets do not own tab policy.
