@@ -213,7 +213,7 @@ impl Session {
                                     }
                                 };
                                 // write responses
-                                enc.client_send_auth_response(&responses)?;
+                                enc.client_send_auth_response(&responses.0)?;
                                 return Ok(());
                             }
 

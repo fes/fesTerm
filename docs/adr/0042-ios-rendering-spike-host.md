@@ -205,10 +205,12 @@ storage remains Unsupported on iOS; no memory/plaintext persistence fallback
 is introduced. Cancellation and replacement retire prompts and transport
 ownership. A main-thread suspension handle shares only the live connection
 state with the native host, not terminal ownership. The native suspension
-callback clears plain-SSH prompts/passwords and retires plain-SSH transport without waiting for
-a UI frame or synchronous worker shutdown. Resetting the offline fixture
-preserves this callback binding. Reconnection is explicit and starts a fresh shell;
-neither always-live background sockets nor remote process survival is promised.
+callback clears unfinished SSH prompts and passwords on actual background
+without waiting for a UI frame. On iOS an established direct SSH connection
+can stay open across short app switches if its socket survives. Temporary
+system alerts pause rendering and input until the app is active again. Android
+keeps its existing direct SSH teardown. After a dropped socket, an explicit
+plain SSH reconnect starts a fresh shell.
 
 Terminal focus, accessory keys and gestures yield to connection/auth controls
 and otherwise preserve the approved persistent keyboard and directional helper.
