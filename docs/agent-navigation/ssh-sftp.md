@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "ssh-sftp", "generator": "2", "model": "mai-code-1.1-flash", "sources": "2d9dbb70aeaab7d447475a6d9404b6a1f762709c59f3abd8c12f6f73221b2a57"} -->
+<!-- agent-navigation: {"domain": "ssh-sftp", "generator": "2", "model": "mai-code-1.1-flash", "sources": "10a66c8dcf5cfed4704f8e84aecbab6b62f6821712c1b337742d5dc438648ac1"} -->
 # SSH transport, trust, and SFTP
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-SSH transport trust, GUI SFTP session establishment, and queued remote file transfers over verified transports.
+This domain owns authenticated SSH transport setup, host-key trust gates, queued SFTP transfers, and verified remote-file capability binding across the GUI and terminal paths.
 
 Canonical docs: [docs/sftp-ui-design.md](../../docs/sftp-ui-design.md)
 
@@ -13,10 +13,10 @@ Canonical docs: [docs/sftp-ui-design.md](../../docs/sftp-ui-design.md)
 Use for: Before a shell or SFTP session can proceed, verify the canonical host and decide whether to trust a displayed key.
 
 - [`HostIdentity`](../../crates/festerm-ssh/src/lib.rs) — Canonical SSH host and port identity used for trust lookups and persisted keys.
-- [`SshSession`](../../crates/festerm-ssh/src/lib.rs) — Owns worker lifetime, auth flow, and the host-key gate across reconnects.
+- [`SshSession`](../../crates/festerm-ssh/src/lib.rs) — Owns worker lifetime, auth flow, and host-key gate across reconnects.
 
 Evidence:
-- [`controlled_openssh_interactive_password_interoperability`](../../crates/festerm-ssh/tests/openssh_interop.rs) — Shows the host-key prompt arrives before password handling in the OpenSSH path.
+- [`controlled_openssh_interactive_password_interoperability`](../../crates/festerm-ssh/tests/openssh_interop.rs) — Shows host-key prompt arrives before password handling in the OpenSSH path.
 
 Caveats:
 - Trust is keyed by canonical host and port, so mismatches are easy to miss.
@@ -25,10 +25,10 @@ Caveats:
 
 ## gui sftp connect
 
-Use for: When the GUI opens one raw SFTP session while keeping a dedicated runtime alive through trust prompts.
+Use for: The GUI opens one raw SFTP session while keeping a dedicated runtime alive through trust prompts.
 
 - [`connect_gui_sftp_session`](../../crates/festerm-ssh/src/lib.rs) — Creates a dedicated connect thread and waits for trust before exposing a session.
-- [`GuiSftpSessionConnectOutcome`](../../crates/festerm-ssh/src/lib.rs) — Initial state of a GUI SFTP connect attempt, with an optional trust pause.
+- [`GuiSftpSessionConnectOutcome`](../../crates/festerm-ssh/src/lib.rs) — Initial state of a GUI SFTP connect attempt, with optional trust pause.
 
 Evidence:
 - [`gui_sftp_reviewed_link_metadata_and_remove_preserve_its_target`](../../crates/festerm-ssh/tests/live_remote_files.rs) — Shows GUI SFTP can be accepted, inspected, and reused after trust resolution.
@@ -40,7 +40,7 @@ Caveats:
 
 ## transfer queue
 
-Use for: When a GUI transfer batch needs deterministic queueing, collision handling, and publication certainty.
+Use for: A GUI transfer batch needs deterministic queueing, collision handling, and publication certainty.
 
 - [`SftpTransferRequest`](../../crates/festerm-ssh/src/sftp_transfer.rs) — Validates local and remote path pairs before admitting work into the queue.
 - [`SftpTransferManager`](../../crates/festerm-ssh/src/sftp_transfer.rs) — Owns queue admission, collision review, batch ordering, and event publication.
@@ -53,9 +53,9 @@ Caveats:
 - Uncertain output is preserved without claiming delete authority or successful publication.
 - The queue reserves one replacement-review admission at a time.
 
-## app remote sftp
+## remote file reads
 
-Use for: When a GUI tab reads remote files or reopens a remote pane only after trust is resolved.
+Use for: A GUI tab reads remote contents or reopens a remote pane only after trust is resolved.
 
 - [`connect_remote_session`](../../app/festerm/src/sftp_file_manager.rs) — Bridges profile auth and host-key resolution into the GUI SFTP path.
 - [`RemoteFileCapability`](../../app/festerm/src/remote_files.rs) — Binds a live remote read to a verified transport and endpoint identity.
