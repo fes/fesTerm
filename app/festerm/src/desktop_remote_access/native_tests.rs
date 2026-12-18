@@ -1318,7 +1318,17 @@ fn desktop_remote_access_removed_host_checks_native_replacement_before_journal_r
     .unwrap();
     assert_eq!(report.scope, Scope::Present(snapshot.clone().into()));
     assert!(report.release.is_none());
-    assert!(report.failure.is_none());
+    // Elevated Windows runners cannot inspect native service records. Their
+    // removal report must retain the storage refusal so the maintenance
+    // journal cannot be retired on a guess.
+    #[cfg(windows)]
+    if let Err(error) = festerm_windows_security::current_user_service_context() {
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(report.failure, Some(Failure::PrivateStorage));
+        assert_eq!(store.snapshot().unwrap(), snapshot);
+        return;
+    }
+    assert_eq!(report.failure, None);
     let directory = storage::private_directory(&path, false).unwrap();
     drop(storage::open_private_file(&directory, Path::new("native-service.lock"), true).unwrap());
     storage::replace_private(&directory, Path::new("native-service-update.json"), b"{").unwrap();
