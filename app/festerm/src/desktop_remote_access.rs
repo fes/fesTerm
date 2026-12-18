@@ -21,7 +21,7 @@ use eframe::egui;
 use festerm_host_setup::{
     cloud::CleanupContext,
     diagnostics::HostSetupDiagnostic,
-    lifecycle::{OrdinaryAccess, Phase, Settings, Snapshot, Startup},
+    lifecycle::{OrdinaryAccess, Origin, Phase, Settings, Snapshot, Startup},
 };
 use std::{
     path::PathBuf,
@@ -435,6 +435,7 @@ pub enum Operation {
     Update,
     Disable,
     Uninstall,
+    RestoreHost,
     Share(ShareStep),
 }
 
@@ -456,6 +457,10 @@ impl Operation {
                 | Self::Disable
                 | Self::Uninstall
         )
+    }
+
+    fn uses_bundle(self) -> bool {
+        matches!(self, Self::Enable | Self::Update | Self::RestoreHost)
     }
 }
 
@@ -589,6 +594,8 @@ pub enum Failure {
     NoNativeObservation,
     UpdateBlocked,
     UpdateIncomplete,
+    RestoreTunnelAbsent,
+    RestoreNativeUnconfirmed,
     InvalidDraft,
     CloudUncertain,
 }
@@ -599,6 +606,8 @@ impl Failure {
             self,
             Self::Reconciliation
                 | Self::CloudUncertain
+                | Self::RestoreTunnelAbsent
+                | Self::RestoreNativeUnconfirmed
                 | Self::Maintenance(
                     MaintenanceIssue::Interrupted
                         | MaintenanceIssue::HostChanged
@@ -651,6 +660,8 @@ impl Failure {
             Self::UpdateIncomplete => {
                 "Host update did not complete. Keep access off and review Recovery."
             }
+            Self::RestoreTunnelAbsent => "The saved tunnel no longer exists. Review cleanup instead.",
+            Self::RestoreNativeUnconfirmed => "Windows could not verify a safe task restore. Remote access stays off.",
             Self::InvalidDraft => "Check the host settings before reviewing.",
         }
     }
@@ -684,6 +695,8 @@ impl Failure {
             Self::SessionChanged => "The selected profile, native session or generation changed. Nothing was shared, stopped or restarted.",
             Self::NoNativeObservation => "No native registration receipt was published. Status has no manager observation; this is not fabricated native absence.",
             Self::UpdateIncomplete => "Retain the original signed bundle and replacement operation. Refresh update status and retry only that same target; no automatic rollback, cache repair or reenable occurred.",
+            Self::RestoreTunnelAbsent => "The original account confirmed that this tunnel is absent. Restore needs the original tunnel; use Review cleanup to finish removing this host.",
+            Self::RestoreNativeUnconfirmed => "The removed task, prior update, or replacement task could not be verified. No task is overwritten or started. Refresh status and review again.",
             Self::UpdateBlocked => "Updating requires a bound disabled host, a newer current-build signed bundle and the same recorded update intent. Finish an interrupted update with its original signed bundle; do not reinstall or repair the cache.",
             Self::InvalidDraft => "A field exceeds its bounded input limit. Shorten it before review.",
             Self::CloudUncertain => "Cloud access is denied, offline or uncertain. Retain the protected receipt and access fence; retry explicitly with the original account. There is no verified removal target.",
@@ -774,6 +787,9 @@ pub enum RepairStatus {
     Cleaning,
     CleanupReview,
     CleanupComplete,
+    CleanupChoices,
+    Restoring,
+    RestoredOff,
     Ready,
     Off,
     ReviewRequired,
@@ -792,6 +808,9 @@ impl RepairStatus {
                 "Cloud cleanup still needs provider review. No resource was deleted."
             }
             Self::CleanupComplete => "The host is removed. Remote access stays off.",
+            Self::CleanupChoices => "Choose whether to restore this host or finish removing it.",
+            Self::Restoring => "Verifying the existing tunnel and restoring the Windows task. Access stays off.",
+            Self::RestoredOff => "Host restored with remote access off. Retry your saved local profiles, or turn on remote access separately.",
             Self::Ready => {
                 "Checks complete. Last reported: listening; endpoint reachability is not verified."
             }
@@ -836,7 +855,7 @@ impl BundleStatus {
     fn label(self) -> &'static str {
         match self {
             Self::Idle => {
-                "Not requested. Only explicit Enable or Update confirmation acquires a bundle."
+                "Not requested. Only explicit Enable, Update or Restore confirmation acquires a bundle."
             }
             Self::Acquiring => {
                 "Acquiring / verifying exact current host bundle on the bounded worker…"
@@ -928,6 +947,17 @@ impl View {
             Some(RunState::Failed) => "Remote access is enabled. Last reported: failed.",
             None => "Remote access is enabled. No current host report is available.",
         }
+    }
+
+    fn can_review_cleanup_restore(&self) -> bool {
+        cfg!(windows)
+            && matches!((&self.scope, &self.cleanup),
+                (Scope::Present(snapshot), Some(context))
+                    if snapshot.origin == Origin::Desktop
+                        && snapshot.phase == Phase::CleanupPending
+                        && snapshot.binding.is_some()
+                        && context.installation == snapshot.installation
+                        && context.epoch == snapshot.epoch)
     }
 
     fn update_eligible(&self) -> bool {
@@ -1506,8 +1536,10 @@ impl Controller {
                 } else if operation == Operation::Enable && !self.view.draft.valid_files() {
                     self.view.review = None;
                     self.view.failure = Some(Failure::FileAccessReview);
-                } else if operation == Operation::DiscardBoundEnable
-                    && self.view.bound_enable_discard.is_none()
+                } else if (operation == Operation::DiscardBoundEnable
+                    && self.view.bound_enable_discard.is_none())
+                    || (operation == Operation::RestoreHost
+                        && !self.view.can_review_cleanup_restore())
                 {
                     self.view.review = None;
                     self.view.failure = Some(Failure::Reconciliation);
@@ -1545,6 +1577,14 @@ impl Controller {
                     match operation {
                         Operation::Enable => self.view.access_requested = Some(true),
                         Operation::Disable | Operation::Uninstall => self.fence_access_request(),
+                        Operation::RestoreHost => {
+                            if !self.view.can_review_cleanup_restore() {
+                                self.view.failure = Some(Failure::ScopeChanged);
+                                return;
+                            }
+                            self.fence_access_request();
+                            self.automatic_resume = None;
+                        }
                         _ => {}
                     }
                     if self.view.repair_status == Some(RepairStatus::ReviewRequired) {
@@ -1556,6 +1596,9 @@ impl Controller {
                     {
                         self.view.repair_status = Some(RepairStatus::Cleaning);
                     }
+                    if operation == Operation::RestoreHost {
+                        self.view.repair_status = Some(RepairStatus::Restoring);
+                    }
                     let operation = match operation {
                         Operation::ApplyAccess(desired) => {
                             self.draft_edited = true;
@@ -1566,6 +1609,9 @@ impl Controller {
                         operation => operation,
                     };
                     self.start(operation, false, context);
+                    if operation == Operation::RestoreHost && !self.view.busy {
+                        self.view.repair_status = Some(RepairStatus::Blocked);
+                    }
                 }
             }
             Action::ReviewShare(target) => {
@@ -1839,7 +1885,7 @@ impl Controller {
             bound_enable_discard: self.view.bound_enable_discard.clone(),
         };
         self.view.cleanup_verified_for_manual_review = false;
-        if matches!(operation, Operation::Enable | Operation::Update) {
+        if operation.uses_bundle() {
             self.view.bundle_status = BundleStatus::Acquiring;
         }
         if !fence && !matches!(operation, Operation::Share(_)) {
@@ -1922,7 +1968,7 @@ impl Controller {
         self.view.device_opened = None;
         self.device_actions = super::tunnel_browser::DeviceActions::default();
         self.view.failure = Some(Failure::Cancelled);
-        if matches!(pending.operation, Operation::Enable | Operation::Update) {
+        if pending.operation.uses_bundle() {
             self.view.bundle_status = BundleStatus::Cancelled;
         }
         if needs_fence && self.fence.is_none() {
@@ -2007,7 +2053,7 @@ impl Controller {
                     self.view.device_copied = None;
                     self.view.device_opened = None;
                     self.device_actions = super::tunnel_browser::DeviceActions::default();
-                    if matches!(pending.operation, Operation::Enable | Operation::Update) {
+                    if pending.operation.uses_bundle() {
                         self.view.bundle_status = match &result {
                             Ok(report) if report.failure == Some(Failure::Cancelled) => {
                                 BundleStatus::Cancelled
@@ -2183,6 +2229,18 @@ impl Controller {
                                     },
                                 );
                             }
+                            if self.view.repair_status == Some(RepairStatus::Restoring) {
+                                self.view.repair_status = Some(
+                                    if self.view.failure.is_none()
+                                        && matches!(&self.view.scope, Scope::Present(snapshot)
+                                            if snapshot.phase == Phase::Disabled)
+                                    {
+                                        RepairStatus::RestoredOff
+                                    } else {
+                                        RepairStatus::Blocked
+                                    },
+                                );
+                            }
                             if self.view.repair_status == Some(RepairStatus::Applying) {
                                 self.view.repair_status = Some(if self.view.failure.is_some() {
                                     RepairStatus::Blocked
@@ -2224,18 +2282,20 @@ impl Controller {
                                     Operation::ApplyAccess(_) | Operation::ApplyReviewedAccess(_)
                                 )
                                 || matches!(error, Failure::Observation { .. })
-                                || pending.operation == Operation::Enable
-                                    && matches!(
-                                        error,
-                                        Failure::Busy
-                                            | Failure::Timeout
-                                            | Failure::NativeTimeout
-                                            | Failure::PrivateStorage
-                                            | Failure::NativeObservationUnqualified
-                                            | Failure::ScopeChanged
-                                            | Failure::Reconciliation
-                                            | Failure::CloudUncertain
-                                    )
+                                || matches!(
+                                    pending.operation,
+                                    Operation::Enable | Operation::RestoreHost
+                                ) && matches!(
+                                    error,
+                                    Failure::Busy
+                                        | Failure::Timeout
+                                        | Failure::NativeTimeout
+                                        | Failure::PrivateStorage
+                                        | Failure::NativeObservationUnqualified
+                                        | Failure::ScopeChanged
+                                        | Failure::Reconciliation
+                                        | Failure::CloudUncertain
+                                )
                             {
                                 self.view.scope = Scope::Unobserved;
                                 self.view.owner_binding = None;
@@ -2255,6 +2315,7 @@ impl Controller {
                                     RepairStatus::Restarting
                                         | RepairStatus::Applying
                                         | RepairStatus::Cleaning
+                                        | RepairStatus::Restoring
                                 )
                             ) {
                                 self.view.repair_status = Some(RepairStatus::Blocked);
@@ -2385,6 +2446,10 @@ impl Controller {
         if !matches!(request.expected, Scope::Unobserved) && request.expected != self.view.scope {
             self.view.failure = Some(Failure::ScopeChanged);
             self.view.repair_status = Some(RepairStatus::Blocked);
+            return;
+        }
+        if self.view.can_review_cleanup_restore() {
+            self.view.repair_status = Some(RepairStatus::CleanupChoices);
             return;
         }
         let step = if self.view.failure.is_none()

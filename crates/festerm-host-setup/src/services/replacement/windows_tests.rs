@@ -9,6 +9,7 @@ struct Scheduler {
     calls: Vec<NativeRequest>,
     fail_create_before: bool,
     fail_create_after: bool,
+    cancel_on_create: Option<tokio_util::sync::CancellationToken>,
     fail_remove_after: bool,
     revoke_create: bool,
     fail_query: bool,
@@ -47,15 +48,24 @@ impl CommandRunner for Model {
                         serde_json::from_slice(&std::fs::read(self.directory.join(JOURNAL))?)?;
                     let active: Registration =
                         serde_json::from_slice(&std::fs::read(self.directory.join(RECORD))?)?;
-                    assert_eq!(journal.state, ReplacementState::Applying);
-                    assert_eq!(journal.new.resource, *name);
-                    assert!(journal.new.native_submitted);
-                    assert!(journal.new.native_snapshot.is_none());
-                    assert_eq!(
-                        active, journal.old,
-                        "old active receipt changed before Create"
-                    );
-                    assert_eq!(journal.new.native_expected.as_ref(), Some(xml));
+                    if journal.state == ReplacementState::Applying {
+                        assert_eq!(journal.new.resource, *name);
+                        assert!(journal.new.native_submitted);
+                        assert!(journal.new.native_snapshot.is_none());
+                        assert_eq!(
+                            active, journal.old,
+                            "old active receipt changed before Create"
+                        );
+                        assert_eq!(journal.new.native_expected.as_ref(), Some(xml));
+                    } else {
+                        let scope = self.store.snapshot()?;
+                        assert!(!journal.pending());
+                        assert_eq!(scope.phase, Phase::CleanupPending);
+                        assert_eq!(scope.epoch, active.epoch);
+                        assert_eq!(active.resource, *name);
+                        assert!(active.native_submitted && active.native_snapshot.is_none());
+                        assert_eq!(active.native_expected.as_ref(), Some(xml));
+                    }
                 }
                 if state.fail_create_before {
                     state.fail_create_before = false;
@@ -65,6 +75,9 @@ impl CommandRunner for Model {
                 state
                     .tasks
                     .insert(name.clone(), (xml.clone(), security.clone(), 3));
+                if let Some(cancel) = state.cancel_on_create.take() {
+                    cancel.cancel();
+                }
                 if state.revoke_create {
                     state.revoke_create = false;
                     self.store.revoke()?;
@@ -945,6 +958,214 @@ fn install_legacy_desktop_managed(f: &Fixture, services: &Services<'_, Model>) -
         .confirm_stopped(stopped.epoch, stopped.binding.as_ref().unwrap())
         .unwrap();
     f.store.snapshot().unwrap()
+}
+
+fn removed_desktop_task(fixture: &Fixture, services: &Services<'_, Model>) -> Snapshot {
+    install_legacy_desktop_managed(fixture, services);
+    assert_eq!(
+        fixture.update(services).unwrap().state,
+        ReplacementState::Committed
+    );
+    fixture.store.request_cleanup().unwrap();
+    let expected = fixture.store.snapshot().unwrap();
+    assert_eq!(
+        services.cleanup(expected.epoch).unwrap().process,
+        ProcessState::Absent
+    );
+    services.runner.state.borrow_mut().calls.clear();
+    expected
+}
+
+#[test]
+fn windows_cleanup_restore_preserves_catalog_and_reuses_registered_task_on_enable() {
+    use festerm_host_protocol::{LogicalSessionId, Recipe};
+    use festerm_sessiond::host_control::SessionControl;
+    let fixture = desktop_worker_update_fixture();
+    let services = fixture.services();
+    let expected = removed_desktop_task(&fixture, &services);
+    let history = services.replacement().unwrap().unwrap();
+    let durable = services.state.join("daemon");
+    let sessions =
+        SessionControl::with_helper(&durable, &std::env::current_exe().unwrap()).unwrap();
+    sessions
+        .set_profile(
+            LogicalSessionId::new(),
+            "11111111-1111-4111-8111-111111111111",
+            "Saved local shell",
+            Recipe::default(),
+            true,
+        )
+        .unwrap();
+    let catalog = durable.join("host-sessions.json");
+    let before = std::fs::read(&catalog).unwrap();
+    let protected = fixture.preserved();
+    let restored = services
+        .restore_cleanup_registration(
+            &fixture.next,
+            &expected,
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .unwrap();
+    assert_eq!(restored, fixture.store.snapshot().unwrap());
+    assert_eq!(restored.phase, Phase::Disabled);
+    assert_eq!(restored.epoch, expected.epoch + 1);
+    assert_eq!(restored.binding, expected.binding);
+    assert_eq!(restored.settings, expected.settings);
+    assert!(restored.pending_ticket().is_none());
+    assert_eq!(std::fs::read(&catalog).unwrap(), before);
+    assert_eq!(fixture.preserved(), protected);
+    assert_eq!(services.replacement().unwrap().unwrap(), history);
+    assert_eq!(services.status().unwrap().process, ProcessState::Stopped);
+    assert_eq!(creates(&services), 1);
+    assert!(
+        services.reopen_stage(restored.epoch).is_err(),
+        "no remote start stage while off"
+    );
+    let record = services.registration().unwrap().1.unwrap();
+    fixture.next.revalidate_registration(&record).unwrap();
+    assert!(fixture.next.sessiond_path().unwrap().is_file());
+    assert_eq!(
+        services
+            .release_metadata()
+            .unwrap()
+            .unwrap()
+            .recorded_version,
+        crate::VERSION
+    );
+
+    let ticket = fixture
+        .store
+        .request_desktop_enable_if_current(&restored, &restored.settings)
+        .unwrap();
+    let binding = restored.binding.unwrap();
+    fixture.store.record_provisioned(&ticket, binding).unwrap();
+    services
+        .install_with_recovery(&fixture.next, ticket.epoch())
+        .unwrap();
+    assert_eq!(
+        creates(&services),
+        1,
+        "fresh Enable reuses the repaired task"
+    );
+}
+
+#[test]
+fn windows_cleanup_restore_retries_only_the_reserved_task_after_interruption() {
+    for case in ["before", "after", "cancel"] {
+        let fixture = desktop_worker_update_fixture();
+        let services = fixture.services();
+        let expected = removed_desktop_task(&fixture, &services);
+        let cancel = tokio_util::sync::CancellationToken::new();
+        match case {
+            "before" => services.runner.state.borrow_mut().fail_create_before = true,
+            "after" => services.runner.state.borrow_mut().fail_create_after = true,
+            "cancel" => services.runner.state.borrow_mut().cancel_on_create = Some(cancel.clone()),
+            _ => unreachable!(),
+        }
+        assert!(services
+            .restore_cleanup_registration(&fixture.next, &expected, &cancel)
+            .is_err());
+        assert_eq!(fixture.store.snapshot().unwrap(), expected);
+        let reservation = services.registration().unwrap().1.unwrap();
+        let restored = services
+            .restore_cleanup_registration(
+                &fixture.next,
+                &expected,
+                &tokio_util::sync::CancellationToken::new(),
+            )
+            .unwrap();
+        assert_eq!(restored.phase, Phase::Disabled);
+        assert_eq!(creates(&services), if case == "before" { 2 } else { 1 });
+        for call in &services.runner.state.borrow().calls {
+            match call {
+                NativeRequest::Task {
+                    name,
+                    action: TaskAction::Create(xml),
+                } => {
+                    assert_eq!(name, &reservation.resource);
+                    assert_eq!(Some(xml), reservation.native_expected.as_ref());
+                }
+                request => assert!(!matches!(
+                    request,
+                    NativeRequest::Task {
+                        action: TaskAction::Remove,
+                        ..
+                    }
+                )),
+            }
+        }
+    }
+}
+
+#[test]
+fn windows_cleanup_restore_refuses_unconfirmed_native_or_obsolete_scope() {
+    for case in [
+        "foreign",
+        "unavailable",
+        "pending update",
+        "removed",
+        "stale",
+        "live runtime",
+    ] {
+        let fixture = desktop_worker_update_fixture();
+        let services = fixture.services();
+        let mut expected = removed_desktop_task(&fixture, &services);
+        let mut runtime = None;
+        match case {
+            "foreign" => {
+                let old = services.replacement().unwrap().unwrap().old;
+                services.runner.state.borrow_mut().tasks.insert(
+                    old.resource,
+                    ("foreign task".into(), "foreign security".into(), 3),
+                );
+            }
+            "unavailable" => services.runner.state.borrow_mut().fail_query = true,
+            "pending update" => {
+                let mut history = services.replacement().unwrap().unwrap();
+                history.state = ReplacementState::Applying;
+                services
+                    .save_replacement(&history, expected.epoch, expected.phase)
+                    .unwrap();
+            }
+            "removed" => {
+                fixture
+                    .store
+                    .confirm_removed(expected.epoch, expected.binding.as_ref().unwrap())
+                    .unwrap();
+                expected = fixture.store.snapshot().unwrap();
+            }
+            "stale" => expected.epoch -= 1,
+            "live runtime" => {
+                let dir = storage::private_directory(&services.state, false).unwrap();
+                runtime = Some(
+                    Lease::exclusive(
+                        storage::open_private_file(&dir, Path::new("host-runtime.lock"), true)
+                            .unwrap(),
+                    )
+                    .unwrap(),
+                );
+            }
+            _ => unreachable!(),
+        }
+        let before = fixture.store.snapshot().unwrap();
+        let registration = services.registration().unwrap().1;
+        let tasks = services.runner.state.borrow().tasks.clone();
+        assert!(
+            services
+                .restore_cleanup_registration(
+                    &fixture.next,
+                    &expected,
+                    &tokio_util::sync::CancellationToken::new(),
+                )
+                .is_err(),
+            "{case}"
+        );
+        assert_eq!(fixture.store.snapshot().unwrap(), before, "{case}");
+        assert_eq!(services.registration().unwrap().1, registration, "{case}");
+        assert_eq!(services.runner.state.borrow().tasks, tasks, "{case}");
+        assert_eq!(creates(&services), 0, "{case}");
+        drop(runtime);
+    }
 }
 
 #[test]

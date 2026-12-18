@@ -679,6 +679,90 @@ impl<'a, R: CommandRunner> Services<'a, R> {
         self.install_reserved_policy(stage, epoch, false)
     }
 
+    fn prepare_registration(
+        &self,
+        stage: &TrustedStage,
+        snapshot: &Snapshot,
+        recovery: bool,
+    ) -> io::Result<Registration> {
+        if recovery && stage.version() != crate::VERSION {
+            return Err(refused("host.native_recovery_current_helpers_required"));
+        }
+        let mut record = Registration {
+            version: if recovery { 4 } else { 2 },
+            installation: snapshot.installation.clone(),
+            origin: snapshot.origin,
+            binding: snapshot
+                .binding
+                .clone()
+                .ok_or_else(|| refused("host.service_binding_required"))?,
+            epoch: snapshot.epoch,
+            settings: snapshot.settings.clone(),
+            platform: self.context.platform,
+            user: self.context.user.clone(),
+            resource: definitions::resource(snapshot, snapshot.epoch),
+            executable: stage.path.clone(),
+            digest: stage.digest.clone(),
+            windows_managed: None,
+            provenance: Some(stage.provenance_path().to_owned()),
+            state: self.state.clone(),
+            definition: String::new(),
+            reservation: uuid::Uuid::new_v4().to_string(),
+            native_expected: None,
+            native_submitted: false,
+            native_snapshot: None,
+            native_security: None,
+            retiring_definition: false,
+            removed: false,
+        };
+        if recovery
+            && self.context.platform == Platform::Windows
+            && snapshot.origin == Origin::Desktop
+        {
+            record.version = 6;
+            record.windows_managed = Some(stage.windows_managed_execution()?);
+        }
+        record.definition = definitions::render(&record)?;
+        if self.context.platform == Platform::Windows {
+            let prepared = self.task(&record, TaskAction::Prepare(record.definition.clone()))?;
+            record.native_expected = Some(
+                prepared
+                    .xml
+                    .ok_or_else(|| refused("host.service_task_reservation_unconfirmed"))?,
+            );
+            record.native_security = Some(
+                prepared
+                    .security
+                    .ok_or_else(|| refused("host.service_task_reservation_unconfirmed"))?,
+            );
+        }
+        Ok(record)
+    }
+
+    fn create_windows_task(&self, record: &mut Registration) -> io::Result<()> {
+        let before = record.clone();
+        let created = self.task(
+            record,
+            TaskAction::Create(
+                record
+                    .native_expected
+                    .clone()
+                    .ok_or_else(|| refused("host.service_task_reservation_unconfirmed"))?,
+            ),
+        )?;
+        record.native_snapshot = Some(
+            created
+                .xml
+                .ok_or_else(|| refused("host.service_task_creation_unconfirmed"))?,
+        );
+        record.native_security = Some(
+            created
+                .security
+                .ok_or_else(|| refused("host.service_task_creation_unconfirmed"))?,
+        );
+        self.remember_created_task(&before, record)
+    }
+
     fn install_reserved_policy(
         &self,
         stage: &TrustedStage,
@@ -691,9 +775,6 @@ impl<'a, R: CommandRunner> Services<'a, R> {
         stage.revalidate()?;
         let (_, prior) = self.reconciled_registration()?;
         let new = prior.is_none();
-        if new && recovery && stage.version() != crate::VERSION {
-            return Err(refused("host.native_recovery_current_helpers_required"));
-        }
         let mut record = if let Some(record) = prior {
             if record.executable != stage.path
                 || record.digest != stage.digest
@@ -705,55 +786,7 @@ impl<'a, R: CommandRunner> Services<'a, R> {
             stage.revalidate_registration(&record)?;
             record
         } else {
-            let mut record = Registration {
-                version: if recovery { 4 } else { 2 },
-                installation: snapshot.installation.clone(),
-                origin: snapshot.origin,
-                binding: snapshot
-                    .binding
-                    .clone()
-                    .ok_or_else(|| refused("host.service_binding_required"))?,
-                epoch,
-                settings: snapshot.settings.clone(),
-                platform: self.context.platform,
-                user: self.context.user.clone(),
-                resource: definitions::resource(&snapshot, epoch),
-                executable: stage.path.clone(),
-                digest: stage.digest.clone(),
-                windows_managed: None,
-                provenance: Some(stage.provenance_path().to_owned()),
-                state: self.state.clone(),
-                definition: String::new(),
-                reservation: uuid::Uuid::new_v4().to_string(),
-                native_expected: None,
-                native_submitted: false,
-                native_snapshot: None,
-                native_security: None,
-                retiring_definition: false,
-                removed: false,
-            };
-            if recovery
-                && self.context.platform == Platform::Windows
-                && snapshot.origin == Origin::Desktop
-            {
-                record.version = 6;
-                record.windows_managed = Some(stage.windows_managed_execution()?);
-            }
-            record.definition = definitions::render(&record)?;
-            if self.context.platform == Platform::Windows {
-                let prepared =
-                    self.task(&record, TaskAction::Prepare(record.definition.clone()))?;
-                record.native_expected = Some(
-                    prepared
-                        .xml
-                        .ok_or_else(|| refused("host.service_task_reservation_unconfirmed"))?,
-                );
-                record.native_security = Some(
-                    prepared
-                        .security
-                        .ok_or_else(|| refused("host.service_task_reservation_unconfirmed"))?,
-                );
-            }
+            let record = self.prepare_registration(stage, &snapshot, recovery)?;
             self.with_record(|directory, current| {
                 if current != &snapshot {
                     return Err(refused("host.service_stale_or_unapproved_operation"));
@@ -801,25 +834,7 @@ impl<'a, R: CommandRunner> Services<'a, R> {
                     record.native_submitted = true;
                     self.save(&record, epoch, Phase::Provisioned)?;
                     self.fence(epoch, Phase::Provisioned)?;
-                    let before = record.clone();
-                    let created =
-                        self.task(
-                            &record,
-                            TaskAction::Create(record.native_expected.clone().ok_or_else(
-                                || refused("host.service_task_reservation_unconfirmed"),
-                            )?),
-                        )?;
-                    record.native_snapshot = Some(
-                        created
-                            .xml
-                            .ok_or_else(|| refused("host.service_task_creation_unconfirmed"))?,
-                    );
-                    record.native_security = Some(
-                        created
-                            .security
-                            .ok_or_else(|| refused("host.service_task_creation_unconfirmed"))?,
-                    );
-                    self.remember_created_task(&before, &record)?;
+                    self.create_windows_task(&mut record)?;
                 }
             }
         }

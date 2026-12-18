@@ -26,6 +26,103 @@ fn cleanup_scope() -> Scope {
     Scope::Present(snapshot)
 }
 
+#[cfg(windows)]
+#[test]
+fn guided_cleanup_restore_requires_confirmation_and_keeps_remote_off() {
+    use egui_kittest::{kittest::Queryable, Harness};
+
+    let original = cleanup_scope();
+    let expected = original.clone();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let recorded = calls.clone();
+    let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+        recorded.lock().unwrap().push(request.operation);
+        assert_eq!(request.expected, expected);
+        let Scope::Present(snapshot) = &expected else {
+            unreachable!()
+        };
+        match request.operation {
+            Operation::Refresh => Ok(Report {
+                scope: expected.clone(),
+                failure: Some(Failure::Maintenance(MaintenanceIssue::Interrupted)),
+                cleanup: Some(CleanupContext {
+                    installation: snapshot.installation.clone(),
+                    epoch: snapshot.epoch,
+                    account_id: 42,
+                    cluster: "fixture".into(),
+                    tunnel_id: "fixture".into(),
+                    ownership_label: "fixture".into(),
+                    incarnation: "fixture".into(),
+                }),
+                ..Report::default()
+            }),
+            Operation::RestoreHost => {
+                let mut restored = (**snapshot).clone();
+                restored.phase = Phase::Disabled;
+                restored.epoch += 1;
+                Ok(Report {
+                    scope: Scope::Present(restored.into()),
+                    ..Report::default()
+                })
+            }
+            _ => panic!("restore review cannot trigger another host action"),
+        }
+    })));
+    controller.view.scope = original;
+    controller.view.access_requested = Some(true);
+    let context = egui::Context::default();
+    controller.action(Action::DiagnoseAndRepair, &context);
+    drain(&mut controller, &context);
+    assert_eq!(
+        controller.view.repair_status,
+        Some(RepairStatus::CleanupChoices)
+    );
+    assert!(controller.view.review.is_none());
+    controller.action(Action::Review(Operation::RestoreHost), &context);
+    assert_eq!(controller.view.review, Some(Operation::RestoreHost));
+    controller.action(Action::Dismiss, &context);
+    controller.action(Action::Confirm, &context);
+    assert_eq!(*calls.lock().unwrap(), [Operation::Refresh]);
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1000.0, 1200.0))
+        .build_ui_state(
+            |ui, state: &mut (View, Option<Action>)| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if let Some(action) = show(ui, &state.0, &[]) {
+                        state.1 = Some(action);
+                    }
+                });
+            },
+            (controller.view.clone(), None),
+        );
+    harness.get_by_label("Review cleanup…");
+    harness.get_by_label("Review restore…").click();
+    harness.run();
+    assert!(matches!(
+        harness.state().1,
+        Some(Action::Review(Operation::RestoreHost))
+    ));
+    controller.action(harness.state_mut().1.take().unwrap(), &context);
+    harness.state_mut().0 = controller.view.clone();
+    harness.run();
+    harness.get_by_label("Restore this host?");
+    harness.get_by_label("Restore with access off").click();
+    harness.run();
+    assert!(matches!(harness.state().1, Some(Action::Confirm)));
+    controller.action(harness.state_mut().1.take().unwrap(), &context);
+    drain(&mut controller, &context);
+    assert_eq!(
+        *calls.lock().unwrap(),
+        [Operation::Refresh, Operation::RestoreHost]
+    );
+    assert_eq!(
+        controller.view.repair_status,
+        Some(RepairStatus::RestoredOff)
+    );
+    assert_eq!(controller.view.access_status(), Some(false));
+    assert!(controller.view.cleanup.is_none());
+}
+
 #[test]
 fn guided_repair_cleanup_pending_requires_exact_review_and_never_disables_or_starts() {
     for desired in [false, true] {

@@ -265,6 +265,21 @@ impl<R: CommandRunner> Services<'_, R> {
         Ok(())
     }
 
+    #[cfg(all(feature = "cloud", feature = "host-runtime"))]
+    pub(super) fn require_cleanup_replacement_absent(&self) -> io::Result<()> {
+        if let Some(record) = self.replacement()? {
+            if record.pending() {
+                return Err(refused("host.service_cleanup_restore_unconfirmed"));
+            }
+            for receipt in [&record.old, &record.new] {
+                if self.observe(receipt)? != ProcessState::Absent {
+                    return Err(refused("host.service_cleanup_restore_unconfirmed"));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Read only bounded, private release metadata; never calls a native manager,
     /// publisher, vault, current-version launcher or a replacement operation.
     pub fn release_metadata(&self) -> io::Result<Option<ReleaseMetadata>> {

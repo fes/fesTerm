@@ -63,6 +63,7 @@ impl std::fmt::Display for Error {
             Self::Stale=>"The saved profile, recipe or host authority changed. No sibling shell was started.",
             Self::Unavailable=>"The protected profile or authenticated native helper is unavailable. No fallback shell was started.",
             Self::SettingsPending=>"The saved host settings have not finished applying to the native helper. Apply the remote access settings in Settings > Dev Tunnels, then retry. Existing sessions are retained; no fallback shell was started.",
+            Self::CleanupPending if cfg!(windows)=>"Dev Tunnel cleanup is pending. Open Settings > Dev Tunnels > Diagnose & repair to review restoring the host or finishing cleanup. This saved local profile cannot start while cleanup is pending. No fallback shell was started.",
             Self::CleanupPending=>"Dev Tunnel cleanup is pending. Open Settings > Dev Tunnels > Diagnose & repair and retry cleanup. This saved local profile cannot start while cleanup is pending. No fallback shell was started.",
             Self::HostRemoved=>"This saved profile belongs to a removed host and cannot start. Create a separate local profile to start a shell. No fallback shell was started.",
             Self::Busy=>"The exact profile operation is still busy. No replacement shell was started.",
@@ -473,6 +474,64 @@ mod tests {
         ] {
             assert_eq!(helper_error(error), Error::Unavailable);
         }
+    }
+
+    #[test]
+    fn restored_disabled_host_admits_original_saved_profile_without_remote_enable() {
+        let (root, store, vault) = setup();
+        let state = root.path().join("s");
+        let owners = fixture_owners(&store, vault);
+        let logical = LogicalSessionId::new();
+        let recipe = Recipe::default();
+        let daemon = state.join("daemon");
+        let sessions =
+            SessionControl::with_helper(&daemon, &std::env::current_exe().unwrap()).unwrap();
+        let revision = sessions
+            .set_profile(
+                logical.clone(),
+                "11111111-1111-4111-8111-111111111111",
+                "Saved local shell",
+                recipe.clone(),
+                true,
+            )
+            .unwrap();
+        store.revoke().unwrap();
+        let stopped = store.snapshot().unwrap();
+        store
+            .confirm_stopped(stopped.epoch, stopped.binding.as_ref().unwrap())
+            .unwrap();
+        store.request_cleanup().unwrap();
+        let pending = store.snapshot().unwrap();
+        let before = daemon_files(&daemon);
+        let lookup = || {
+            ensure_using(
+                &owners,
+                &state,
+                request(&logical, &recipe, revision, true, false),
+                &AtomicBool::new(false),
+                |_| panic!("lookup never launches a helper"),
+            )
+            .err()
+        };
+        assert_eq!(lookup(), Some(Error::CleanupPending));
+        // Model the completed native restore; the Scheduler tests verify its registration.
+        store
+            .complete_desktop_cleanup_restore(&pending, |_, _| Ok(()))
+            .unwrap();
+        assert_eq!(lookup(), Some(Error::StartRequired));
+        let result = ensure_using_with_start_check(
+            &owners,
+            &state,
+            request(&logical, &recipe, revision, true, true),
+            &AtomicBool::new(false),
+            |expected| {
+                assert_eq!(expected.phase, Phase::Disabled);
+                Err(Error::StartContextUnavailable)
+            },
+            || Ok(false),
+        );
+        assert_eq!(result.err(), Some(Error::StartContextUnavailable));
+        assert_eq!(daemon_files(&daemon), before);
     }
 
     #[test]

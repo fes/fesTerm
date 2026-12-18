@@ -1839,16 +1839,85 @@ impl<'a> CloudHostAdapter<'a> {
         secrets: &dyn SecretStore,
     ) -> io::Result<Cleanup> {
         let _operation = self.operation()?;
-        let mut record = self.load()?;
         let snapshot = self.store.snapshot()?;
-        if snapshot.phase != Phase::CleanupPending {
+        let (observed, context) = self
+            .observe_cleanup(&snapshot, cancel, network, secrets)
+            .await?;
+        match observed {
+            Observation::Present(_) => {
+                Ok(Cleanup::GenerationConditionalDeleteUnavailable { context })
+            }
+            Observation::Absent => {
+                self.store.confirm_removed(
+                    snapshot.epoch,
+                    snapshot
+                        .binding
+                        .as_ref()
+                        .ok_or_else(|| refused("host.cloud_binding_changed"))?,
+                )?;
+                Ok(Cleanup::Removed)
+            }
+        }
+    }
+
+    #[cfg(all(feature = "host-runtime", feature = "native-services"))]
+    pub(crate) async fn with_retained_cleanup_tunnel<T>(
+        &self,
+        expected: &Snapshot,
+        cancel: &CancellationToken,
+        restore: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        let network = NativeNetwork::new()?;
+        let secrets = self
+            .secret_store()
+            .map_err(|_| refused("host.secure_store_unavailable"))?;
+        self.with_retained_cleanup_tunnel_using(expected, cancel, &network, &*secrets, restore)
+            .await
+    }
+
+    #[cfg(all(feature = "host-runtime", feature = "native-services"))]
+    async fn with_retained_cleanup_tunnel_using<T>(
+        &self,
+        expected: &Snapshot,
+        cancel: &CancellationToken,
+        network: &impl Network,
+        secrets: &dyn SecretStore,
+        restore: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        // Keep cleanup and other cloud writers out through the local commit.
+        let _operation = self.operation()?;
+        if expected.origin != Origin::Desktop {
+            return Err(refused("host.desktop_consent_required"));
+        }
+        match self
+            .observe_cleanup(expected, cancel, network, secrets)
+            .await?
+            .0
+        {
+            Observation::Present(_) => restore(),
+            Observation::Absent => Err(refused("host.cleanup_restore_tunnel_absent")),
+        }
+    }
+
+    async fn observe_cleanup(
+        &self,
+        expected: &Snapshot,
+        cancel: &CancellationToken,
+        network: &impl Network,
+        secrets: &dyn SecretStore,
+    ) -> io::Result<(Observation, CleanupContext)> {
+        if expected.phase != Phase::CleanupPending {
             return Err(refused("host.cleanup_not_requested"));
         }
+        if self.store.snapshot()? != *expected {
+            return Err(refused("host.foreground_scope_changed"));
+        }
+        let mut record = self.load()?;
         let exact = record
             .receipt
             .clone()
             .ok_or_else(|| refused("host.cloud_receipt_missing"))?;
-        if snapshot.binding.as_ref() != Some(&binding(&record, &exact)) {
+        if expected.binding.as_ref() != Some(&binding(&record, &exact)) {
             return Err(refused("host.cloud_binding_changed"));
         }
         let identity = self
@@ -1865,18 +1934,11 @@ impl<'a> CloudHostAdapter<'a> {
         if cancel.is_cancelled() {
             return Err(refused("host.cloud_cancelled"));
         }
-        let context = self.cleanup_context(&snapshot, Some(&record))?;
-        match observed {
-            Observation::Present(receipt) if receipt == exact => {
-                Ok(Cleanup::GenerationConditionalDeleteUnavailable { context })
-            }
-            Observation::Present(_) => Err(refused("host.cloud_generation_changed")),
-            Observation::Absent => {
-                self.store
-                    .confirm_removed(snapshot.epoch, &binding(&record, &exact))?;
-                Ok(Cleanup::Removed)
-            }
+        let context = self.cleanup_context(expected, Some(&record))?;
+        if matches!(&observed, Observation::Present(receipt) if receipt != &exact) {
+            return Err(refused("host.cloud_generation_changed"));
         }
+        Ok((observed, context))
     }
 
     async fn load_identity(
@@ -4853,6 +4915,75 @@ mod tests {
             assert_ne!(store.snapshot().unwrap().phase, Phase::Removed, "{refusal}");
             assert_eq!(network.state.borrow().sign_ins, 1);
             assert_eq!(network.state.borrow().creates, 1);
+        }
+    }
+
+    #[cfg(all(feature = "host-runtime", feature = "native-services"))]
+    #[tokio::test(start_paused = true)]
+    async fn host_cloud_restore_requires_authenticated_original_tunnel() {
+        for case in [
+            "present", "absent", "changed", "offline", "account", "raced", "removed",
+        ] {
+            let (root, store, secrets) = fixture_for_origin(Origin::Desktop);
+            let adapter = CloudHostAdapter::fixture(&store);
+            let approval = foreground(&adapter);
+            let network = FixtureNetwork::new(&store);
+            let cancel = CancellationToken::new();
+            adapter
+                .sign_in_with(&approval, &cancel, |_| {}, &network, &secrets)
+                .await
+                .unwrap();
+            adapter
+                .provision_with(&approval, &cancel, &network, &secrets)
+                .await
+                .unwrap();
+            crate::controller::fixture_disable(&store, &root.path().join("host")).unwrap();
+            store.request_cleanup().unwrap();
+            let expected = store.snapshot().unwrap();
+            let original = adapter.load().unwrap();
+            match case {
+                "present" => {}
+                "absent" => network.state.borrow_mut().created = None,
+                "changed" => {
+                    network.state.borrow_mut().created.as_mut().unwrap().created =
+                        "2026-11-10T00:00:00Z".into();
+                }
+                "offline" => network.state.borrow_mut().observe_error = Some(AccountError::Network),
+                "account" => network.state.borrow_mut().account_change_on_observe = true,
+                "raced" => network.state.borrow_mut().revoke_observe = true,
+                "removed" => store
+                    .confirm_removed(expected.epoch, expected.binding.as_ref().unwrap())
+                    .unwrap(),
+                _ => unreachable!(),
+            }
+            let before = store.snapshot().unwrap();
+            let result = adapter
+                .with_retained_cleanup_tunnel_using(&before, &cancel, &network, &secrets, || {
+                    assert_eq!(
+                        case, "present",
+                        "unverified cloud evidence reached native restore"
+                    );
+                    assert!(
+                        adapter.operation().is_err(),
+                        "cloud cleanup must not race publication"
+                    );
+                    Ok(())
+                })
+                .await;
+            assert_eq!(result.is_ok(), case == "present", "{case}");
+            if case == "absent" {
+                assert_eq!(
+                    result.unwrap_err().to_string(),
+                    "host.cleanup_restore_tunnel_absent"
+                );
+            }
+            if case != "raced" {
+                assert_eq!(store.snapshot().unwrap(), before);
+            }
+            assert!(adapter.load().unwrap() == original);
+            assert_eq!(network.state.borrow().sign_ins, 1);
+            assert_eq!(network.state.borrow().creates, 1);
+            assert_eq!(network.state.borrow().host_tokens, 0);
         }
     }
 

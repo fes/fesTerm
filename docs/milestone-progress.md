@@ -1,5 +1,18 @@
 # Milestone Progress Narrative
 
+## Restoring a Windows host before cloud removal finishes
+
+The cleanup retry could confirm the Windows task was gone and the original
+cloud tunnel still existed, yet leave no way back to the saved host. A saved
+catalog profile also refused to start in that state.
+Windows Desktop repair now offers a separate review to keep the verified tunnel
+and recreate only its signed local task. The host returns to Off, so the
+original saved profile can be started locally without making anything remote.
+Remote use still needs separate Enable consent. The repair preserves the old
+identity and catalog, never deletes or provisions a tunnel, and cannot undo a
+confirmed removal. Automated account, native-manager and catalog tests cover
+the recovery boundary; signed Windows/provider qualification is separate.
+
 ## Making remote-access repair visible without expanding consent
 
 The normal host page exposed setup diagnostics under Details but left users

@@ -126,6 +126,8 @@ fn completion_failure_code(error: Failure) -> &'static str {
         Failure::NoNativeObservation => "no_native_observation",
         Failure::UpdateBlocked => "update_blocked",
         Failure::UpdateIncomplete => "update_incomplete",
+        Failure::RestoreTunnelAbsent => "restore_tunnel_absent",
+        Failure::RestoreNativeUnconfirmed => "restore_native_unconfirmed",
         Failure::InvalidDraft => "invalid_draft",
         Failure::CloudUncertain => "cloud_uncertain",
     }
@@ -544,6 +546,21 @@ fn bundle_scope(request: &Request, cancel: &CancellationToken) -> Result<(), Fai
     match request.operation {
         Operation::Enable => enable_scope(request, cancel),
         Operation::Update => update_scope(request, cancel),
+        Operation::RestoreHost => {
+            if cancel.is_cancelled() {
+                return Err(Failure::Cancelled);
+            }
+            if !cfg!(windows) {
+                return Err(Failure::PlatformPrerequisite);
+            }
+            if !matches!(&request.expected, Scope::Present(snapshot)
+                if snapshot.origin == Origin::Desktop
+                    && snapshot.phase == Phase::CleanupPending && snapshot.binding.is_some())
+            {
+                return Err(Failure::Reconciliation);
+            }
+            verify(observed(&request.root)?.as_ref(), &request.expected)
+        }
         _ => Err(Failure::InvalidDraft),
     }
 }
@@ -570,6 +587,12 @@ fn failure(error: io::Error) -> Failure {
     // Error details can contain credential diagnostics or resource URLs. Only
     // classify them; never forward native/cloud error strings to a widget.
     let detail = error.to_string();
+    if detail == "host.cleanup_restore_tunnel_absent" {
+        return Failure::RestoreTunnelAbsent;
+    }
+    if detail == "host.service_cleanup_restore_unconfirmed" {
+        return Failure::RestoreNativeUnconfirmed;
+    }
     if error.kind() == io::ErrorKind::Other
         && detail == "host.service_native_timeout"
         && !error
@@ -1077,6 +1100,9 @@ impl Backend for Native {
         if request.operation == Operation::AbandonMaintenance {
             return super::automatic::abandon(request, cancel, progress);
         }
+        if request.operation == Operation::RestoreHost {
+            return super::automatic::restore_cleanup(request, cancel, progress);
+        }
         if matches!(
             request.operation,
             Operation::ApplyAccess(_) | Operation::ApplyReviewedAccess(_)
@@ -1246,7 +1272,7 @@ impl Native {
             }
             verify(observed(&request.root)?.as_ref(), &request.expected)?;
         }
-        let artifact = if matches!(request.operation, Operation::Enable | Operation::Update) {
+        let artifact = if request.operation.uses_bundle() {
             Some(prepare_bundle(&request, cancel, &progress, acquire)?)
         } else {
             None
@@ -1300,7 +1326,7 @@ impl Native {
             if cancel.is_cancelled() {
                 return Err(Failure::Cancelled);
             }
-            if matches!(request.operation, Operation::Enable | Operation::Update) {
+            if request.operation.uses_bundle() {
                 bundle_scope(&request, cancel)?;
             }
             self.perform(
@@ -1746,6 +1772,30 @@ impl Native {
                     }
                     result.cleanup = Some(context);
                     result.cleanup_verified_for_manual_review = true;
+                }
+                Ok(result)
+            }
+            Operation::RestoreHost => {
+                let Scope::Present(expected) = &request.expected else {
+                    return Err(Failure::ScopeChanged);
+                };
+                let stage = stage.ok_or(Failure::SignedBundle)?;
+                let runtime = runtime()?;
+                let restored = run_async(
+                    &runtime,
+                    cancel,
+                    diagnostic,
+                    controller::restore_desktop_cleanup(
+                        store,
+                        &request.root,
+                        stage,
+                        expected,
+                        cancel,
+                    ),
+                )?;
+                let result = report(Some(store), &request.root)?;
+                if !matches!(&result.scope, Scope::Present(current) if **current == restored) {
+                    return Err(Failure::ScopeChanged);
                 }
                 Ok(result)
             }
