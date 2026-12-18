@@ -60,10 +60,34 @@ pub(crate) fn show(
     if let Some(status) = view.repair_status {
         ui.label(status.label());
     }
+    let cleanup_pending =
+        matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::CleanupPending);
+    if cleanup_pending {
+        settings_note(ui, "Saved local profiles cannot start while host cleanup is pending. Retry cleanup; if the cloud tunnel still exists, independently review it with the provider. Remote access stays off.");
+        if view.cleanup_verified_for_manual_review {
+            settings_note(ui, "Open Cloud cleanup / Recovery below for the last authenticated receipt. Verify the current account and tunnel there before any provider action.");
+        }
+        if view.review.is_none()
+            && !view.busy
+            && !view
+                .failure
+                .is_some_and(|failure| !failure.cleanup_retryable())
+            && action_button(ui, ActionButtonRole::Secondary, "Review cleanup…").clicked()
+        {
+            action = Some(Action::Review(Operation::Uninstall));
+        }
+    }
     if let Some(failure) = view.failure {
         ui.colored_label(theme::STATUS_ERROR, failure.notice());
+        if failure == Failure::Maintenance(MaintenanceIssue::Interrupted) {
+            settings_note(
+                ui,
+                "Signing in again does not clear this request; it is not replayed automatically.",
+            );
+        }
         if view.repair_status.is_none()
             && !view.busy
+            && !cleanup_pending
             && action_button(ui, ActionButtonRole::Secondary, "Try again").clicked()
         {
             action = Some(Action::RetryAutomatic);
@@ -76,9 +100,15 @@ pub(crate) fn show(
             ui.label(
                 if matches!(
                     view.repair_status,
-                    Some(RepairStatus::Checking | RepairStatus::Restarting)
+                    Some(
+                        RepairStatus::Checking | RepairStatus::Restarting | RepairStatus::Cleaning
+                    )
                 ) {
-                    "Running repair checks…"
+                    if view.repair_status == Some(RepairStatus::Cleaning) {
+                        "Retrying cleanup for this exact host…"
+                    } else {
+                        "Running repair checks…"
+                    }
                 } else if requested {
                     "Setting up remote access…"
                 } else {
@@ -524,7 +554,7 @@ pub(crate) fn show(
             let review = ui.group(|ui| {
                 let (title, confirm_label) = if operation == Operation::RecoverProfileMetadata && matches!(view.metadata_recovery, MetadataRecoveryState::Pending(_)) {
                     ("Resume profile recovery?", "Resume recovery")
-                } else { confirmation_labels(operation, &draft) };
+                } else { confirmation_labels(operation, &draft, cleanup_pending) };
                 if matches!(operation, Operation::ApplyAccess(_)) { ui.heading(title); }
                 else { ui.strong(title); }
                 if operation == Operation::Reconcile {
@@ -643,7 +673,13 @@ pub(crate) fn show(
                         ui.label("Revoke first, drain host leases and stop remote exposure. Persistent shells are NOT stopped or restarted.");
                     }
                     Operation::Uninstall => {
-                        ui.label("Fence and remove only this exact native registration. Cloud cleanup can remain pending and require independent manual provider review. No unconditional DELETE is issued.");
+                        if cleanup_pending {
+                            ui.label("Retry cleanup for this exact host. Its native registration may already be removed; retry checks it without reinstalling.");
+                            ui.label("If the recorded cloud tunnel still exists, it is not deleted automatically. Review it independently with the provider; only authenticated absence can mark the host removed.");
+                            ui.label("Remote access stays off. Saved local profiles cannot start while cleanup is pending; existing shells are not stopped.");
+                        } else {
+                            ui.label("Fence and remove only this exact native registration. Cloud cleanup can remain pending and require independent manual provider review. No unconditional DELETE is issued.");
+                        }
                     }
                     Operation::Share(_) => {
                         ui.label("Use the exact-session sharing review below. This installation review cannot authorize sharing.");
@@ -951,7 +987,11 @@ fn field(ui: &mut egui::Ui, label: &str, value: &mut String) {
 
 // Presentation labels only. The reviewed operation and protected backend scope
 // are carried unchanged by the existing Review/Confirm command path.
-fn confirmation_labels(operation: Operation, draft: &Draft) -> (&'static str, &'static str) {
+fn confirmation_labels(
+    operation: Operation,
+    draft: &Draft,
+    cleanup_pending: bool,
+) -> (&'static str, &'static str) {
     match operation {
         Operation::InspectProfileMetadata => ("Review saved profiles?", "Review profiles"),
         Operation::RecoverProfileMetadata => ("Recover saved profiles?", "Recover profiles"),
@@ -970,6 +1010,7 @@ fn confirmation_labels(operation: Operation, draft: &Draft) -> (&'static str, &'
         Operation::Start => ("Start remote access?", "Start host"),
         Operation::Update => ("Update host components?", "Update host"),
         Operation::Disable => ("Disable remote access?", "Disable access"),
+        Operation::Uninstall if cleanup_pending => ("Retry host cleanup?", "Retry cleanup"),
         Operation::Uninstall => ("Remove this host?", "Remove host"),
         Operation::Share(_) => ("Review session sharing?", "Continue"),
         Operation::ApplyAccess(_) | Operation::ApplyReviewedAccess(_) => {

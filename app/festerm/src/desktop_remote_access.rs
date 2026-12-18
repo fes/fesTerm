@@ -512,6 +512,51 @@ impl ObservationBoundary {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MaintenanceIssue {
+    Interrupted,
+    ScopeChanged,
+    HostChanged,
+    ReleaseChanged,
+    TargetVersionChanged,
+    Invalid,
+}
+
+impl MaintenanceIssue {
+    fn notice(self) -> &'static str {
+        match self {
+            Self::Interrupted => "A previous host setup or update was interrupted. Open Diagnose & repair to review the exact host.",
+            Self::ScopeChanged => "The saved maintenance request belongs to a different host. No operation was resumed.",
+            Self::HostChanged => "The host changed since its saved maintenance request. Open Diagnose & repair to review the current host.",
+            Self::ReleaseChanged => "The recorded host components changed since the saved maintenance request. Open Diagnose & repair before continuing.",
+            Self::TargetVersionChanged => "The saved maintenance request targeted another app version. Open Diagnose & repair before continuing.",
+            Self::Invalid => "The saved maintenance request could not be read safely. Keep access off and review Recovery.",
+        }
+    }
+
+    fn message(self) -> &'static str {
+        match self {
+            Self::Interrupted => "A saved maintenance step may have completed or may still need recovery. fesTerm does not replay it or assume it succeeded. Use Diagnose & repair to review the current host. Signing in again does not clear this request.",
+            Self::ScopeChanged => "The installation, binding or origin differs from the saved maintenance request. fesTerm did not adopt another host or clear the saved request. Refresh and review the exact installation.",
+            Self::HostChanged => "The same host no longer matches the saved lifecycle snapshot. fesTerm did not resume or discard the saved request. Review the current host before another operation.",
+            Self::ReleaseChanged => "The recorded native component provenance differs from the saved maintenance request. fesTerm did not resume or discard it; review the current host and recorded version.",
+            Self::TargetVersionChanged => "The saved maintenance request names a different app version. fesTerm did not resume or discard it; review the current host before another operation.",
+            Self::Invalid => "The protected maintenance record is invalid or unreadable. It was retained; fesTerm did not infer an outcome or clear it. Review Recovery without deleting protected files.",
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Self::Interrupted => "maintenance_interrupted",
+            Self::ScopeChanged => "maintenance_scope_changed",
+            Self::HostChanged => "maintenance_host_changed",
+            Self::ReleaseChanged => "maintenance_release_changed",
+            Self::TargetVersionChanged => "maintenance_target_version_changed",
+            Self::Invalid => "maintenance_invalid",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Failure {
     Busy,
     Observation {
@@ -538,6 +583,7 @@ pub enum Failure {
     OwnerApproval,
     PlatformPrerequisite,
     Reconciliation,
+    Maintenance(MaintenanceIssue),
     ShareCapability,
     SessionChanged,
     NoNativeObservation,
@@ -548,6 +594,19 @@ pub enum Failure {
 }
 
 impl Failure {
+    fn cleanup_retryable(self) -> bool {
+        matches!(
+            self,
+            Self::Reconciliation
+                | Self::CloudUncertain
+                | Self::Maintenance(
+                    MaintenanceIssue::Interrupted
+                        | MaintenanceIssue::HostChanged
+                        | MaintenanceIssue::ReleaseChanged
+                        | MaintenanceIssue::TargetVersionChanged
+                )
+        )
+    }
     pub fn notice(self) -> &'static str {
         match self {
             Self::Observation { .. } => {
@@ -572,6 +631,7 @@ impl Failure {
             Self::SignedBundle => "Host component verification failed. Nothing was installed.",
             Self::CloudUncertain => "Host setup could not finish. Review Recovery before retrying.",
             Self::Reconciliation => "Cleanup is incomplete. Keep access off and review Recovery.",
+            Self::Maintenance(issue) => issue.notice(),
             Self::PrivateStorage => "Protected host storage is unavailable. Review Recovery.",
             Self::FileAccessReview => {
                 "Disable remote access, then review the file folder and permissions."
@@ -619,6 +679,7 @@ impl Failure {
             Self::OwnerApproval => "Review the public owner key and its independently confirmed fingerprint. Access and creation permissions require separate approval.",
             Self::PlatformPrerequisite => "The signed native helper or selected startup policy is not qualified on this platform. Do not bypass admission or enable a different OS service.",
             Self::Reconciliation => "Cleanup or revocation is incomplete. Keep access fenced; refresh and retry the exact installation. Do not delete resources from an uncertain receipt.",
+            Self::Maintenance(issue) => issue.message(),
             Self::ShareCapability => "This shell has no authenticated connected-local source capability. Older or remote helpers remain unsupported; metadata, a PID or a guessed runtime directory cannot grant sharing.",
             Self::SessionChanged => "The selected profile, native session or generation changed. Nothing was shared, stopped or restarted.",
             Self::NoNativeObservation => "No native registration receipt was published. Status has no manager observation; this is not fabricated native absence.",
@@ -710,6 +771,9 @@ pub enum RepairStatus {
     Checking,
     Applying,
     Restarting,
+    Cleaning,
+    CleanupReview,
+    CleanupComplete,
     Ready,
     Off,
     ReviewRequired,
@@ -723,6 +787,11 @@ impl RepairStatus {
             Self::Checking => "Checking the existing host and its protected settings…",
             Self::Applying => "Applying the reviewed repairs and checking the host…",
             Self::Restarting => "Restarting the approved host and checking its reported state…",
+            Self::Cleaning => "Retrying cleanup for this exact host…",
+            Self::CleanupReview => {
+                "Cloud cleanup still needs provider review. No resource was deleted."
+            }
+            Self::CleanupComplete => "The host is removed. Remote access stays off.",
             Self::Ready => {
                 "Checks complete. Last reported: listening; endpoint reachability is not verified."
             }
@@ -1128,6 +1197,14 @@ impl Controller {
         self.startup_maintenance_pending = false;
         self.awaiting_account = false;
         self.readiness_observation = None;
+        if matches!(&self.view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::CleanupPending)
+        {
+            self.view.access_requested = Some(false);
+            if self.view.failure.is_none() {
+                self.view.failure = Some(Failure::Reconciliation);
+            }
+            return;
+        }
         if matches!(self.view.scope, Scope::Unobserved) {
             self.automatic_requested = Some(desired);
             self.start(Operation::Refresh, false, context);
@@ -1257,6 +1334,7 @@ impl Controller {
                 self.view.review = None;
             }
         }
+        let previous_failure = self.view.failure;
         self.view.failure = None;
         match action {
             Action::InspectProfileMetadata => {
@@ -1297,6 +1375,11 @@ impl Controller {
                 self.apply_access_with_policy(desired, true, context);
             }
             Action::RetryAutomatic => {
+                if matches!(&self.view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::CleanupPending)
+                {
+                    self.action(Action::DiagnoseAndRepair, context);
+                    return;
+                }
                 let desired = self
                     .view
                     .access_requested
@@ -1407,6 +1490,15 @@ impl Controller {
                 self.start(Operation::Refresh, false, context);
             }
             Action::Review(operation) => {
+                let cleanup_pending = operation == Operation::Uninstall
+                    && matches!(&self.view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::CleanupPending);
+                if cleanup_pending
+                    && previous_failure.is_some_and(|failure| !failure.cleanup_retryable())
+                {
+                    self.view.review = None;
+                    self.view.failure = previous_failure;
+                    return;
+                }
                 if operation.metadata_only()
                     || matches!(operation, Operation::ApplyReviewedAccess(_))
                 {
@@ -1431,6 +1523,9 @@ impl Controller {
                         self.view.access_requested = Some(false);
                     }
                     self.view.review = Some(operation);
+                    if cleanup_pending {
+                        self.view.failure = previous_failure;
+                    }
                 }
             }
             Action::Confirm => {
@@ -1461,6 +1556,11 @@ impl Controller {
                     if self.view.repair_status == Some(RepairStatus::ReviewRequired) {
                         self.view.repair_status = matches!(operation, Operation::ApplyAccess(_))
                             .then_some(RepairStatus::Applying);
+                    }
+                    if operation == Operation::Uninstall
+                        && matches!(&self.view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::CleanupPending)
+                    {
+                        self.view.repair_status = Some(RepairStatus::Cleaning);
                     }
                     let operation = match operation {
                         Operation::ApplyAccess(desired) => {
@@ -2058,6 +2158,20 @@ impl Controller {
                                 None
                             };
                             self.view.failure = report.failure;
+                            if self.view.repair_status == Some(RepairStatus::Cleaning) {
+                                self.view.repair_status = Some(
+                                    if matches!(&self.view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Removed)
+                                    {
+                                        RepairStatus::CleanupComplete
+                                    } else if self.view.cleanup_verified_for_manual_review
+                                        && matches!(&self.view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::CleanupPending)
+                                    {
+                                        RepairStatus::CleanupReview
+                                    } else {
+                                        RepairStatus::Blocked
+                                    },
+                                );
+                            }
                             if self.view.repair_status == Some(RepairStatus::Applying) {
                                 self.view.repair_status = Some(if self.view.failure.is_some() {
                                     RepairStatus::Blocked
@@ -2126,7 +2240,11 @@ impl Controller {
                             self.view.failure = Some(error);
                             if matches!(
                                 self.view.repair_status,
-                                Some(RepairStatus::Restarting | RepairStatus::Applying)
+                                Some(
+                                    RepairStatus::Restarting
+                                        | RepairStatus::Applying
+                                        | RepairStatus::Cleaning
+                                )
                             ) {
                                 self.view.repair_status = Some(RepairStatus::Blocked);
                             }
@@ -2179,6 +2297,13 @@ impl Controller {
                             self.view.failure,
                             Some(
                                 Failure::Reconciliation
+                                    | Failure::Maintenance(
+                                        MaintenanceIssue::Interrupted
+                                            | MaintenanceIssue::HostChanged
+                                            | MaintenanceIssue::ReleaseChanged
+                                            | MaintenanceIssue::TargetVersionChanged
+                                            | MaintenanceIssue::Invalid
+                                    )
                                     | Failure::Observation {
                                         boundary: ObservationBoundary::RunHistory,
                                         ..
@@ -2252,7 +2377,10 @@ impl Controller {
             self.view.repair_status = Some(RepairStatus::Blocked);
             return;
         }
-        let step = if self.view.failure.is_none() && self.automatic_resume.is_some() {
+        let step = if self.view.failure.is_none()
+            && self.automatic_resume.is_some()
+            && !matches!(&self.view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::CleanupPending)
+        {
             // Retained maintenance needs consent to its original bounded path,
             // not a new restart inferred from the current observation.
             Ok(Some(Operation::ApplyAccess(request.desired)))

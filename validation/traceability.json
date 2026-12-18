@@ -4024,14 +4024,18 @@
         "DIAG-*"
       ],
       "requirements": [
-        "docs/gui-design.md#diagnostic-content"
+        "docs/gui-design.md#diagnostic-content",
+        "docs/adr/0091-automatic-host-maintenance-and-live-profile-sharing.md#decision"
       ],
       "decisions": [
         "ADR-0009",
         "ADR-0084",
-        "ADR-0025"
+        "ADR-0025",
+        "ADR-0091"
       ],
       "automated_tests": [
+        "guided_repair_cleanup_is_visible_without_details_and_confirms_only_exact_retry",
+        "maintenance_refresh_classifies_retained_work_without_replaying_or_exposing_versions",
         "desktop_remote_access_native_preserves_only_typed_diagnostic_before_classification",
         "desktop_remote_access_native_diagnostic_matches_new_owned_enable_epoch_not_replacement",
         "desktop_remote_access_diagnostic_result_clears_on_changed_draft_and_successful_refresh",
@@ -7255,6 +7259,9 @@
         "docs/adr/0084-host-based-dev-tunnels.md#3-host-settings-and-state",
         "docs/adr/0084-host-based-dev-tunnels.md#7-desktop-host-setup-and-sharing",
         "docs/adr/0084-host-based-dev-tunnels.md#8-headless-installation-and-common-management",
+        "docs/adr/0091-automatic-host-maintenance-and-live-profile-sharing.md#decision",
+        "docs/gui-design.md#desktop-host-component-updates",
+        "docs/manual-validation.md#automatic-host-maintenance-and-live-export-adr-0091",
         "docs/headless-host.md#in-process-cloud-adapter-shared-clilibrary-api",
         "docs/headless-host.md#shared-desktopendpoint-integration-api",
         "docs/native-host-services.md#shared-lifecycle-api",
@@ -7290,6 +7297,15 @@
       ],
       "automated_tests": [
         "desktop_remote_access_native_deadline_is_distinct_from_operator_cancel_and_backend_failure",
+        "guided_repair_cleanup_pending_requires_exact_review_and_never_disables_or_starts",
+        "guided_repair_cleanup_removal_finishes_without_reenable_or_profile_start",
+        "guided_repair_cleanup_refuses_foreign_private_busy_and_invalid_evidence",
+        "cleanup_pending_retry_and_access_switch_never_queue_ordinary_disable_or_enable",
+        "maintenance_removed_retires_only_matching_metadata_after_native_settlement",
+        "automatic_cleanup_pending_never_rewinds_to_disable_or_rewrites_maintenance",
+        "automatic_removed_host_off_is_idempotent_without_rewriting_maintenance",
+        "desktop_remote_access_removed_host_checks_native_replacement_before_journal_retirement",
+        "local_profile_cleanup_and_removed_phases_are_actionable_without_reservation",
         "guided_repair_preserves_off_and_never_installs_an_absent_host",
         "guided_repair_restarts_only_an_unchanged_approved_stopped_host",
         "guided_repair_requires_confirmation_for_upgrades_and_permission_edits",

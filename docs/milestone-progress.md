@@ -26,6 +26,22 @@ and assistive-technology qualification remain separate evidence.
 The UI review also recorded an existing shared accent-button contrast shortfall
 for a separate visual-system follow-up rather than introducing local overrides.
 
+## Keeping interrupted upgrades out of a cleanup rewind
+
+An interrupted maintenance request could remain in flight after a host reached
+CleanupPending. Ordinary Off could then select Disable again, and a saved local
+profile hid the cleanup phase behind a generic helper failure. Remote access now
+names interrupted, foreign and changed maintenance evidence without exposing
+provenance, and offers exact foreground cleanup review outside Details. Only
+Uninstall/cleanup can retry that phase; access and shell creation remain fenced.
+If the cloud resource is still present, independent provider review remains
+separate and nothing is deleted automatically. A matching maintenance journal
+can retire after authenticated removal and native replacement settlement; a
+removed host is never recreated or silently substituted for a local profile.
+Deterministic controller, private-journal and catalog tests cover those
+boundaries; actual installed cloud cleanup and native qualification remain
+separate evidence.
+
 ## Making stopped saved sessions actionable at startup
 
 Workspace restore correctly refused to create a missing host-managed shell, but

@@ -48,6 +48,8 @@ pub enum Error {
     Stale,
     Unavailable,
     SettingsPending,
+    CleanupPending,
+    HostRemoved,
     Busy,
     StartRequired,
     StartContextBlocked,
@@ -61,6 +63,8 @@ impl std::fmt::Display for Error {
             Self::Stale=>"The saved profile, recipe or host authority changed. No sibling shell was started.",
             Self::Unavailable=>"The protected profile or authenticated native helper is unavailable. No fallback shell was started.",
             Self::SettingsPending=>"The saved host settings have not finished applying to the native helper. Apply the remote access settings in Settings > Dev Tunnels, then retry. Existing sessions are retained; no fallback shell was started.",
+            Self::CleanupPending=>"Dev Tunnel cleanup is pending. Open Settings > Dev Tunnels > Diagnose & repair and retry cleanup. This saved local profile cannot start while cleanup is pending. No fallback shell was started.",
+            Self::HostRemoved=>"This saved profile belongs to a removed host and cannot start. Create a separate local profile to start a shell. No fallback shell was started.",
             Self::Busy=>"The exact profile operation is still busy. No replacement shell was started.",
             Self::StartRequired=>"This profile has no running generation. An explicit local Connect is required to start it.",
             Self::StartContextBlocked=>"This Windows launch context cannot start an independent saved session. Open fesTerm normally to start it. Existing running sessions can still be attached.",
@@ -108,12 +112,32 @@ fn local_request<'a>(request: &'a Request<'a>) -> LocalProfileRequest<'a> {
     }
 }
 
+fn phase_error(snapshot: &Snapshot) -> Result<(), Error> {
+    if snapshot.origin != Origin::Desktop {
+        return Err(Error::Unavailable);
+    }
+    match snapshot.phase {
+        Phase::CleanupPending => Err(Error::CleanupPending),
+        Phase::Removed => Err(Error::HostRemoved),
+        Phase::Disabled | Phase::Provisioned => Ok(()),
+        _ => Err(Error::Unavailable),
+    }
+}
+
 pub fn ensure(
     store: &Store,
     state: &Path,
     request: Request<'_>,
     cancel: &AtomicBool,
 ) -> Result<Target, Error> {
+    if cancel.load(Ordering::Acquire) {
+        return Err(Error::Cancelled);
+    }
+    request
+        .expected_recipe
+        .validate()
+        .map_err(|_| Error::Stale)?;
+    phase_error(&store.snapshot().map_err(|_| Error::Unavailable)?)?;
     let owners = store.owner_enrollment().map_err(|_| Error::Unavailable)?;
     ensure_using(&owners, state, request, cancel, |expected| {
         Services::current_user(store, state)
@@ -160,14 +184,7 @@ fn ensure_using_with_start_check(
     let initial = owners
         .local_session_policy_noninteractive(state)
         .map_err(|_| Error::Unavailable)?;
-    if initial.installation.origin != Origin::Desktop
-        || !matches!(
-            initial.installation.phase,
-            Phase::Disabled | Phase::Provisioned
-        )
-    {
-        return Err(Error::Unavailable);
-    }
+    phase_error(&initial.installation)?;
     let expected = initial.installation.clone();
     let owner = initial.enrollment.clone();
     drop(initial);
@@ -455,6 +472,88 @@ mod tests {
             )),
         ] {
             assert_eq!(helper_error(error), Error::Unavailable);
+        }
+    }
+
+    #[test]
+    fn local_profile_cleanup_and_removed_phases_are_actionable_without_reservation() {
+        for phase in [Phase::CleanupPending, Phase::Removed] {
+            for allow_start in [false, true] {
+                let (root, store, vault) = setup();
+                let state = root.path().join("s");
+                let owners = fixture_owners(&store, vault);
+                let logical = LogicalSessionId::new();
+                let recipe = Recipe::default();
+                let daemon = state.join("daemon");
+                let sessions =
+                    SessionControl::with_helper(&daemon, &std::env::current_exe().unwrap())
+                        .unwrap();
+                let revision = sessions
+                    .set_profile(
+                        logical.clone(),
+                        "11111111-1111-4111-8111-111111111111",
+                        "Local",
+                        recipe.clone(),
+                        true,
+                    )
+                    .unwrap();
+                store.revoke().unwrap();
+                let stopped = store.snapshot().unwrap();
+                store
+                    .confirm_stopped(stopped.epoch, stopped.binding.as_ref().unwrap())
+                    .unwrap();
+                store.request_cleanup().unwrap();
+                if phase == Phase::Removed {
+                    let pending = store.snapshot().unwrap();
+                    store
+                        .confirm_removed(pending.epoch, pending.binding.as_ref().unwrap())
+                        .unwrap();
+                }
+                let before = daemon_files(&daemon);
+                assert_eq!(
+                    ensure(
+                        &store,
+                        &state,
+                        request(&logical, &recipe, revision, true, allow_start),
+                        &AtomicBool::new(false)
+                    )
+                    .err(),
+                    Some(if phase == Phase::CleanupPending {
+                        Error::CleanupPending
+                    } else {
+                        Error::HostRemoved
+                    }),
+                );
+                let result = ensure_using_with_start_check(
+                    &owners,
+                    &state,
+                    request(&logical, &recipe, revision, true, allow_start),
+                    &AtomicBool::new(false),
+                    |_| panic!("fenced host must not resolve helper"),
+                    || panic!("fenced host must not run start checks"),
+                );
+                assert_eq!(
+                    result.err(),
+                    Some(if phase == Phase::CleanupPending {
+                        Error::CleanupPending
+                    } else {
+                        Error::HostRemoved
+                    })
+                );
+                assert_eq!(daemon_files(&daemon), before);
+                let error = if phase == Phase::CleanupPending {
+                    Error::CleanupPending
+                } else {
+                    Error::HostRemoved
+                };
+                let message = error.to_string();
+                assert!(message.contains("No fallback shell was started"));
+                assert!(message.contains(if phase == Phase::CleanupPending {
+                    "Settings > Dev Tunnels > Diagnose & repair"
+                } else {
+                    "Create a separate local profile"
+                }));
+            }
         }
     }
 

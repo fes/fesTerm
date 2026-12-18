@@ -16,6 +16,212 @@ where
     }
 }
 
+fn cleanup_scope() -> Scope {
+    let Scope::Present(mut snapshot) = provisioned_scope() else {
+        unreachable!()
+    };
+    let current = Arc::make_mut(&mut snapshot);
+    current.phase = Phase::CleanupPending;
+    current.epoch += 2;
+    Scope::Present(snapshot)
+}
+
+#[test]
+fn guided_repair_cleanup_pending_requires_exact_review_and_never_disables_or_starts() {
+    for desired in [false, true] {
+        for failure in [
+            None,
+            Some(Failure::Reconciliation),
+            Some(Failure::CloudUncertain),
+            Some(Failure::Maintenance(MaintenanceIssue::Interrupted)),
+            Some(Failure::Maintenance(MaintenanceIssue::HostChanged)),
+            Some(Failure::Maintenance(MaintenanceIssue::ReleaseChanged)),
+            Some(Failure::Maintenance(MaintenanceIssue::TargetVersionChanged)),
+        ] {
+            let original = cleanup_scope();
+            let expected = original.clone();
+            let calls = Arc::new(Mutex::new(Vec::new()));
+            let recorded = calls.clone();
+            let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+                recorded.lock().unwrap().push(request.operation);
+                assert_eq!(request.expected, expected);
+                if request.operation == Operation::Uninstall {
+                    let Scope::Present(snapshot) = &expected else {
+                        unreachable!()
+                    };
+                    return Ok(Report {
+                        scope: expected.clone(),
+                        failure,
+                        cleanup: Some(CleanupContext {
+                            installation: snapshot.installation.clone(),
+                            epoch: snapshot.epoch,
+                            account_id: 42,
+                            cluster: "fixture".into(),
+                            tunnel_id: "fixture".into(),
+                            ownership_label: "fixture".into(),
+                            incarnation: "fixture".into(),
+                        }),
+                        cleanup_verified_for_manual_review: true,
+                        ..Report::default()
+                    });
+                }
+                assert_eq!(request.operation, Operation::Refresh);
+                Ok(Report {
+                    scope: expected.clone(),
+                    failure,
+                    ..Report::default()
+                })
+            })));
+            controller.view.scope = original;
+            controller.view.access_requested = Some(desired);
+            let context = egui::Context::default();
+            controller.action(Action::DiagnoseAndRepair, &context);
+            drain(&mut controller, &context);
+            assert_eq!(*calls.lock().unwrap(), [Operation::Refresh]);
+            assert_eq!(controller.view.review, Some(Operation::Uninstall));
+            assert_eq!(
+                controller.view.repair_status,
+                Some(RepairStatus::ReviewRequired)
+            );
+            assert_eq!(controller.view.failure, failure);
+            controller.action(Action::Confirm, &context);
+            assert_eq!(controller.view.repair_status, Some(RepairStatus::Cleaning));
+            drain(&mut controller, &context);
+            assert_eq!(
+                *calls.lock().unwrap(),
+                [Operation::Refresh, Operation::Uninstall]
+            );
+            assert_eq!(
+                controller.view.repair_status,
+                Some(RepairStatus::CleanupReview)
+            );
+            assert!(controller.view.cleanup_verified_for_manual_review);
+            assert_eq!(controller.view.access_status(), Some(false));
+        }
+    }
+}
+
+#[test]
+fn guided_repair_cleanup_removal_finishes_without_reenable_or_profile_start() {
+    let original = cleanup_scope();
+    let expected = original.clone();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let recorded = calls.clone();
+    let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+        recorded.lock().unwrap().push(request.operation);
+        assert_eq!(request.expected, expected);
+        let mut scope = expected.clone();
+        if request.operation == Operation::Uninstall {
+            let Scope::Present(snapshot) = &mut scope else {
+                unreachable!()
+            };
+            Arc::make_mut(snapshot).phase = Phase::Removed;
+        } else {
+            assert_eq!(request.operation, Operation::Refresh);
+        }
+        Ok(Report {
+            scope,
+            ..Report::default()
+        })
+    })));
+    controller.view.scope = original;
+    let context = egui::Context::default();
+    controller.action(Action::DiagnoseAndRepair, &context);
+    drain(&mut controller, &context);
+    assert_eq!(controller.view.review, Some(Operation::Uninstall));
+    controller.action(Action::Confirm, &context);
+    drain(&mut controller, &context);
+    assert_eq!(
+        *calls.lock().unwrap(),
+        [Operation::Refresh, Operation::Uninstall]
+    );
+    assert_eq!(
+        controller.view.repair_status,
+        Some(RepairStatus::CleanupComplete)
+    );
+    assert_eq!(controller.view.access_status(), Some(false));
+    assert!(controller.view.failure.is_none());
+}
+
+#[test]
+fn guided_repair_cleanup_refuses_foreign_private_busy_and_invalid_evidence() {
+    for failure in [
+        Failure::ScopeChanged,
+        Failure::PrivateStorage,
+        Failure::Busy,
+        Failure::Maintenance(MaintenanceIssue::ScopeChanged),
+        Failure::Maintenance(MaintenanceIssue::Invalid),
+    ] {
+        let original = cleanup_scope();
+        let expected = original.clone();
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let recorded = calls.clone();
+        let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+            recorded.lock().unwrap().push(request.operation);
+            assert_eq!(request.operation, Operation::Refresh);
+            Ok(Report {
+                scope: expected.clone(),
+                failure: Some(failure),
+                ..Report::default()
+            })
+        })));
+        controller.view.scope = original;
+        let context = egui::Context::default();
+        controller.action(Action::DiagnoseAndRepair, &context);
+        drain(&mut controller, &context);
+        assert_eq!(*calls.lock().unwrap(), [Operation::Refresh]);
+        assert_eq!(controller.view.failure, Some(failure));
+        assert_eq!(controller.view.repair_status, Some(RepairStatus::Blocked));
+        assert!(controller.view.review.is_none());
+        controller.action(Action::Review(Operation::Uninstall), &context);
+        assert_eq!(controller.view.failure, Some(failure));
+        assert!(controller.view.review.is_none());
+        assert_eq!(*calls.lock().unwrap(), [Operation::Refresh]);
+    }
+}
+
+#[test]
+fn cleanup_pending_retry_and_access_switch_never_queue_ordinary_disable_or_enable() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let recorded = calls.clone();
+    let original = cleanup_scope();
+    let expected = original.clone();
+    let mut controller = fixture(Arc::new(AutomaticFake(move |request: Request| {
+        recorded.lock().unwrap().push(request.operation);
+        assert_eq!(request.operation, Operation::Refresh);
+        Ok(Report {
+            scope: expected.clone(),
+            ..Report::default()
+        })
+    })));
+    controller.view.scope = original;
+    let context = egui::Context::default();
+    for action in [Action::RequestAccess(false), Action::RequestAccess(true)] {
+        controller.action(action, &context);
+        drain(&mut controller, &context);
+        assert!(calls.lock().unwrap().is_empty());
+        assert_eq!(controller.view.access_status(), Some(false));
+        assert_eq!(controller.view.failure, Some(Failure::Reconciliation));
+    }
+    controller.action(Action::RetryAutomatic, &context);
+    drain(&mut controller, &context);
+    assert_eq!(*calls.lock().unwrap(), [Operation::Refresh]);
+    assert_eq!(controller.view.review, Some(Operation::Uninstall));
+    assert_eq!(
+        controller.view.repair_status,
+        Some(RepairStatus::ReviewRequired)
+    );
+    controller.action(Action::Dismiss, &context);
+    controller.view.failure = Some(Failure::Maintenance(MaintenanceIssue::Interrupted));
+    controller.action(Action::Review(Operation::Uninstall), &context);
+    assert_eq!(controller.view.review, Some(Operation::Uninstall));
+    assert_eq!(
+        controller.view.failure,
+        Some(Failure::Maintenance(MaintenanceIssue::Interrupted))
+    );
+    assert_eq!(*calls.lock().unwrap(), [Operation::Refresh]);
+}
+
 #[test]
 fn guided_repair_preserves_off_and_never_installs_an_absent_host() {
     for observed in [false, true] {

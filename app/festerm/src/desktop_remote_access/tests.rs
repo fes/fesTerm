@@ -217,6 +217,72 @@ fn guided_repair_is_visible_without_details_and_exposes_reviewed_permissions() {
     assert!(matches!(harness.state().1, Some(Action::Cancel)));
 }
 
+#[test]
+fn guided_repair_cleanup_is_visible_without_details_and_confirms_only_exact_retry() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    let Scope::Present(mut snapshot) = provisioned_scope() else {
+        unreachable!()
+    };
+    Arc::make_mut(&mut snapshot).phase = Phase::CleanupPending;
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1000.0, 1200.0))
+        .build_ui_state(
+            |ui, state: &mut (View, Option<Action>)| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if let Some(action) = show(ui, &state.0, &[]) {
+                        state.1 = Some(action);
+                    }
+                });
+            },
+            (
+                View {
+                    scope: Scope::Present(snapshot),
+                    failure: Some(Failure::Maintenance(MaintenanceIssue::Interrupted)),
+                    ..View::default()
+                },
+                None,
+            ),
+        );
+    harness.run();
+    harness.get_by_label("Diagnose & repair");
+    harness.get_by_label("A previous host setup or update was interrupted. Open Diagnose & repair to review the exact host.");
+    harness.get_by_label("Saved local profiles cannot start while host cleanup is pending. Retry cleanup; if the cloud tunnel still exists, independently review it with the provider. Remote access stays off.");
+    harness.get_by_label(
+        "Signing in again does not clear this request; it is not replayed automatically.",
+    );
+    assert!(harness.query_by_label("Try again").is_none());
+    assert!(harness
+        .query_by_label("Review Uninstall / retry cleanup…")
+        .is_none());
+    harness.get_by_label("Review cleanup…").click();
+    harness.run();
+    assert!(matches!(
+        harness.state().1,
+        Some(Action::Review(Operation::Uninstall))
+    ));
+    harness.state_mut().0.review = Some(Operation::Uninstall);
+    harness.state_mut().0.repair_status = Some(RepairStatus::ReviewRequired);
+    harness.run();
+    harness.get_by_label("Retry host cleanup?");
+    harness.get_by_label("If the recorded cloud tunnel still exists, it is not deleted automatically. Review it independently with the provider; only authenticated absence can mark the host removed.");
+    harness.get_by_label("Retry cleanup").click();
+    harness.run();
+    assert!(matches!(harness.state().1, Some(Action::Confirm)));
+    harness.state_mut().0.review = None;
+    for failure in [
+        Failure::ScopeChanged,
+        Failure::PrivateStorage,
+        Failure::Busy,
+        Failure::Maintenance(MaintenanceIssue::ScopeChanged),
+        Failure::Maintenance(MaintenanceIssue::Invalid),
+    ] {
+        harness.state_mut().0.failure = Some(failure);
+        harness.run();
+        harness.get_by_label("Diagnose & repair");
+        assert!(harness.query_by_label("Review cleanup…").is_none());
+    }
+}
+
 impl<F> Backend for Fake<F>
 where
     F: Fn(Request, &CancellationToken) -> Result<Report, Failure> + Send + Sync,

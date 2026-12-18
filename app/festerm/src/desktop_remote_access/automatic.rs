@@ -50,16 +50,17 @@ impl Journal {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(_) => return Err(Failure::PrivateStorage),
         };
-        let intent: Intent = serde_json::from_slice(&bytes).map_err(|_| Failure::Reconciliation)?;
+        let intent: Intent = serde_json::from_slice(&bytes)
+            .map_err(|_| Failure::Maintenance(MaintenanceIssue::Invalid))?;
         intent
             .approved
             .validate()
-            .map_err(|_| Failure::Reconciliation)?;
+            .map_err(|_| Failure::Maintenance(MaintenanceIssue::Invalid))?;
         if intent.schema != 1
             || intent.target_version.is_empty()
             || intent.target_version.len() > 32
         {
-            return Err(Failure::Reconciliation);
+            return Err(Failure::Maintenance(MaintenanceIssue::Invalid));
         }
         Ok(Some(intent))
     }
@@ -87,14 +88,52 @@ fn exact(intent: &Intent, report: &Report) -> bool {
         && release_identity(report) == intent.release
 }
 
+fn issue(intent: &Intent, report: &Report) -> Option<MaintenanceIssue> {
+    let Scope::Present(snapshot) = &report.scope else {
+        return Some(MaintenanceIssue::ScopeChanged);
+    };
+    if !same_identity(&intent.expected, snapshot) {
+        Some(MaintenanceIssue::ScopeChanged)
+    } else if intent.in_flight {
+        Some(MaintenanceIssue::Interrupted)
+    } else if **snapshot != intent.expected {
+        Some(MaintenanceIssue::HostChanged)
+    } else if intent.target_version != festerm_host_setup::VERSION {
+        Some(MaintenanceIssue::TargetVersionChanged)
+    } else if release_identity(report) != intent.release {
+        Some(MaintenanceIssue::ReleaseChanged)
+    } else {
+        None
+    }
+}
+
 pub(super) fn refresh_report(root: &Path, mut report: Report) -> Result<Report, Failure> {
     // Maintenance metadata is separate from the freshly protected host scope.
     // A damaged private record must not erase the exact target for revocation.
     let annotated = (|| {
         if let Some(journal) = Journal::open(root)? {
             if let Some(intent) = journal.read()? {
-                if !exact(&intent, &report) || intent.in_flight {
-                    return Err(Failure::Reconciliation);
+                if matches!(&report.scope, Scope::Present(snapshot) if
+                    snapshot.phase == Phase::Removed
+                        && snapshot.binding.is_some()
+                        && same_identity(&intent.expected, snapshot))
+                {
+                    if report.failure.is_some() {
+                        return Ok(None);
+                    }
+                    // The lifecycle tombstone is proof of authenticated cloud
+                    // absence and native cleanup. It cannot enable a host or
+                    // start a shell; only this matching maintenance record can go.
+                    // Release metadata is normally absent once the native
+                    // registration is removed; a known pending replacement still fences it.
+                    if report.release.is_some() {
+                        settled_release(&report)?;
+                    }
+                    journal.clear()?;
+                    return Ok(None);
+                }
+                if let Some(issue) = issue(&intent, &report) {
+                    return Err(Failure::Maintenance(issue));
                 }
                 return Ok(Some(intent.desired));
             }
@@ -233,6 +272,13 @@ fn execute_with(
                         boundary: ObservationBoundary::RunHistory,
                         ..
                     } | Failure::Reconciliation
+                        | Failure::Maintenance(
+                            MaintenanceIssue::Interrupted
+                                | MaintenanceIssue::HostChanged
+                                | MaintenanceIssue::ReleaseChanged
+                                | MaintenanceIssue::TargetVersionChanged
+                                | MaintenanceIssue::Invalid
+                        )
                 )
             ))
     {
@@ -242,6 +288,18 @@ fn execute_with(
     // outdated view into permission to mutate an unrelated installation.
     if current.scope != request.expected {
         return Err(Failure::ScopeChanged);
+    }
+    if matches!(&current.scope, Scope::Present(snapshot) if snapshot.phase == Phase::CleanupPending)
+    {
+        if current.failure.is_none() {
+            current.failure = Some(Failure::Reconciliation);
+        }
+        return Ok(current);
+    }
+    if !desired
+        && matches!(&current.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Removed)
+    {
+        return Ok(current);
     }
     let journal = match Journal::open(&request.root) {
         Ok(journal) => journal,
@@ -309,7 +367,9 @@ fn execute_with(
             return Ok(current);
         }
         if !exact(retained, &current) || retained.in_flight {
-            current.failure = Some(Failure::Reconciliation);
+            current.failure = Some(
+                issue(retained, &current).map_or(Failure::Reconciliation, Failure::Maintenance),
+            );
             return Ok(current);
         }
         if reviewed
@@ -465,6 +525,7 @@ fn revoke_with_damaged_metadata(
             current.failure,
             Some(
                 Failure::Reconciliation
+                    | Failure::Maintenance(MaintenanceIssue::Invalid)
                     | Failure::Observation {
                         boundary: ObservationBoundary::RunHistory,
                         ..
@@ -488,6 +549,12 @@ fn apply_settings(draft: &mut Draft, settings: &Settings) {
 }
 
 pub(super) fn repair_step(view: &View, desired: bool) -> Result<Option<Operation>, Failure> {
+    if matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::CleanupPending) {
+        return match view.failure {
+            Some(failure) if !failure.cleanup_retryable() => Err(failure),
+            _ => Ok(Some(Operation::Uninstall)),
+        };
+    }
     if let Some(failure) = view.failure {
         return match failure {
             Failure::Reconciliation | Failure::CloudUncertain if matches!(&view.scope, Scope::Present(snapshot) if matches!(snapshot.phase, Phase::EnableRequested | Phase::Reconciling)) => {
@@ -566,6 +633,12 @@ fn next_operation(
         Scope::Unobserved => return Err(Failure::RefreshFirst),
         Scope::Present(snapshot) => snapshot,
     };
+    if snapshot.phase == Phase::CleanupPending {
+        return Err(Failure::Reconciliation);
+    }
+    if snapshot.phase == Phase::Removed && !desired {
+        return Ok(None);
+    }
     if !desired && snapshot.phase != Phase::Disabled {
         return Ok(Some(Operation::Disable));
     }
@@ -677,6 +750,258 @@ mod tests {
             release: report.release.clone(),
             last_run: report.last_run,
             ..Report::default()
+        }
+    }
+
+    fn retained(state: &Report) -> Intent {
+        let Scope::Present(snapshot) = &state.scope else {
+            panic!("snapshot");
+        };
+        Intent {
+            schema: 1,
+            desired: true,
+            expected: (**snapshot).clone(),
+            approved: snapshot.settings.clone(),
+            release: release_identity(state),
+            target_version: festerm_host_setup::VERSION.into(),
+            in_flight: false,
+        }
+    }
+
+    fn pending_replacement(
+        state: festerm_host_setup::services::ReplacementState,
+    ) -> festerm_host_setup::services::ReplacementReport {
+        festerm_host_setup::services::ReplacementReport {
+            operation: "original-update".into(),
+            from_version: "0.0.1".into(),
+            to_version: festerm_host_setup::VERSION.into(),
+            state,
+            previous_provenance: None,
+            candidate_provenance: None,
+            candidate_executable: PathBuf::from("fixture-host"),
+            candidate_bundle_sha256: "a".repeat(64),
+            meaning: "fixture",
+        }
+    }
+
+    #[test]
+    fn maintenance_refresh_classifies_retained_work_without_replaying_or_exposing_versions() {
+        for (case, issue) in [
+            ("interrupted", MaintenanceIssue::Interrupted),
+            ("host", MaintenanceIssue::HostChanged),
+            ("foreign", MaintenanceIssue::ScopeChanged),
+            ("release", MaintenanceIssue::ReleaseChanged),
+            ("target", MaintenanceIssue::TargetVersionChanged),
+        ] {
+            let directory = storage::private_test_directory();
+            let (_, mut state) = fixture(directory.path(), false, festerm_host_setup::VERSION);
+            let mut intent = retained(&state);
+            if case == "interrupted" {
+                intent.in_flight = true;
+                let Scope::Present(snapshot) = &mut state.scope else {
+                    unreachable!()
+                };
+                let snapshot = Arc::make_mut(snapshot);
+                snapshot.phase = Phase::CleanupPending;
+                snapshot.epoch += 2;
+            } else if case == "host" {
+                let Scope::Present(snapshot) = &mut state.scope else {
+                    unreachable!()
+                };
+                Arc::make_mut(snapshot).epoch += 1;
+            } else if case == "foreign" {
+                let Scope::Present(snapshot) = &mut state.scope else {
+                    unreachable!()
+                };
+                Arc::make_mut(snapshot).binding.as_mut().unwrap().account = "github:99".into();
+            } else if case == "release" {
+                intent.release = "private-release-path".into();
+            } else {
+                intent.target_version = "99.99.99".into();
+            }
+            Journal::open(directory.path())
+                .unwrap()
+                .unwrap()
+                .write(&intent)
+                .unwrap();
+            let private = storage::private_directory(directory.path(), false).unwrap();
+            let before = storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap();
+            let refreshed = refresh_report(directory.path(), report_copy(&state)).unwrap();
+            assert_eq!(refreshed.scope, state.scope, "{case}");
+            assert_eq!(
+                refreshed.failure,
+                Some(Failure::Maintenance(issue)),
+                "{case}"
+            );
+            assert_eq!(refreshed.automatic_desired, None, "{case}");
+            assert!(!issue.notice().contains("99.99.99"));
+            assert!(!issue.message().contains("private-release-path"));
+            assert_eq!(
+                storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap(),
+                before
+            );
+        }
+    }
+
+    #[test]
+    fn maintenance_removed_retires_only_matching_metadata_after_native_settlement() {
+        use festerm_host_setup::services::ReplacementState;
+        for case in [
+            "settled",
+            "missing_release",
+            "older_target",
+            "not_in_flight",
+            "foreign_installation",
+            "foreign_binding",
+            "foreign_origin",
+            "unbound",
+            "prepared",
+            "applying",
+            "observation",
+            "cleanup_pending",
+        ] {
+            let directory = storage::private_test_directory();
+            let (_, mut state) = fixture(directory.path(), false, festerm_host_setup::VERSION);
+            let mut intent = retained(&state);
+            intent.in_flight = case != "not_in_flight";
+            if case == "older_target" {
+                intent.target_version = "0.0.1".into();
+            }
+            Journal::open(directory.path())
+                .unwrap()
+                .unwrap()
+                .write(&intent)
+                .unwrap();
+            let private = storage::private_directory(directory.path(), false).unwrap();
+            let before = storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap();
+            let Scope::Present(snapshot) = &mut state.scope else {
+                unreachable!()
+            };
+            let snapshot = Arc::make_mut(snapshot);
+            snapshot.phase = if case == "cleanup_pending" {
+                Phase::CleanupPending
+            } else {
+                Phase::Removed
+            };
+            snapshot.epoch += 2;
+            match case {
+                "foreign_installation" => snapshot.installation = uuid::Uuid::new_v4().to_string(),
+                "foreign_binding" => {
+                    snapshot.binding.as_mut().unwrap().account = "github:99".into()
+                }
+                "foreign_origin" => snapshot.origin = Origin::Headless,
+                "unbound" => snapshot.binding = None,
+                _ => {}
+            }
+            if case == "missing_release" {
+                state.release = None;
+            } else if matches!(case, "prepared" | "applying") {
+                state.release.as_mut().unwrap().replacement =
+                    Some(pending_replacement(if case == "prepared" {
+                        ReplacementState::Prepared
+                    } else {
+                        ReplacementState::Applying
+                    }));
+            } else if case == "observation" {
+                state.failure = Some(Failure::Observation {
+                    boundary: ObservationBoundary::Scope,
+                    kind: io::ErrorKind::WouldBlock,
+                });
+            }
+            let report = refresh_report(
+                directory.path(),
+                Report {
+                    scope: state.scope.clone(),
+                    release: state.release.clone(),
+                    failure: state.failure,
+                    ..Report::default()
+                },
+            )
+            .unwrap();
+            let cleared = matches!(
+                case,
+                "settled" | "missing_release" | "older_target" | "not_in_flight"
+            );
+            assert_eq!(report.automatic_desired, None, "{case}");
+            let journal = Journal::open(directory.path()).unwrap().unwrap();
+            assert_eq!(journal.read().unwrap().is_none(), cleared, "{case}");
+            if !cleared {
+                assert_eq!(
+                    storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap(),
+                    before,
+                    "{case}"
+                );
+            }
+            assert_eq!(
+                report.failure,
+                match case {
+                    "foreign_installation" | "foreign_binding" | "foreign_origin" | "unbound" =>
+                        Some(Failure::Maintenance(MaintenanceIssue::ScopeChanged)),
+                    "prepared" | "applying" => Some(Failure::UpdateIncomplete),
+                    "observation" => state.failure,
+                    "cleanup_pending" => Some(Failure::Maintenance(MaintenanceIssue::Interrupted)),
+                    _ => None,
+                },
+                "{case}"
+            );
+        }
+    }
+
+    #[test]
+    fn automatic_cleanup_pending_never_rewinds_to_disable_or_rewrites_maintenance() {
+        for desired in [false, true] {
+            for recorded in [false, true] {
+                let directory = storage::private_test_directory();
+                let (mut request, mut state) =
+                    fixture(directory.path(), false, festerm_host_setup::VERSION);
+                let private = storage::private_directory(directory.path(), false).unwrap();
+                if recorded {
+                    let mut intent = retained(&state);
+                    intent.in_flight = true;
+                    Journal::open(directory.path())
+                        .unwrap()
+                        .unwrap()
+                        .write(&intent)
+                        .unwrap();
+                }
+                let before = (recorded)
+                    .then(|| storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap());
+                let Scope::Present(snapshot) = &mut state.scope else {
+                    unreachable!()
+                };
+                let snapshot = Arc::make_mut(snapshot);
+                snapshot.phase = Phase::CleanupPending;
+                snapshot.epoch += 2;
+                request.expected = state.scope.clone();
+                request.operation = Operation::ApplyAccess(desired);
+                let (progress, _) = mpsc::sync_channel(8);
+                let mut calls = Vec::new();
+                let result = execute_with(
+                    request.clone(),
+                    &CancellationToken::new(),
+                    progress,
+                    |step, _, _| {
+                        calls.push(step.operation);
+                        Ok(report_copy(&state))
+                    },
+                )
+                .unwrap();
+                assert_eq!(calls, [Operation::Refresh]);
+                assert_eq!(result.failure, Some(Failure::Reconciliation));
+                assert_eq!(
+                    next_operation(desired, &request.draft, &state),
+                    Err(Failure::Reconciliation)
+                );
+                let journal = Journal::open(directory.path()).unwrap().unwrap();
+                if let Some(before) = before {
+                    assert_eq!(
+                        storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap(),
+                        before
+                    );
+                } else {
+                    assert!(journal.read().unwrap().is_none());
+                }
+            }
         }
     }
 
@@ -1022,7 +1347,10 @@ mod tests {
                         assert!(intent.desired);
                     }
                     let refreshed = refresh_report(directory.path(), report_copy(&state)).unwrap();
-                    assert_eq!(refreshed.failure, Some(Failure::Reconciliation));
+                    assert_eq!(
+                        refreshed.failure,
+                        Some(Failure::Maintenance(MaintenanceIssue::Interrupted))
+                    );
                     assert_eq!(refreshed.automatic_desired, None);
                     let mut restart = request;
                     restart.expected = state.scope.clone();
@@ -1040,7 +1368,10 @@ mod tests {
                     )
                     .unwrap();
                     assert_eq!(restart_calls, [Operation::Refresh]);
-                    assert_eq!(reopened.failure, Some(Failure::Reconciliation));
+                    assert_eq!(
+                        reopened.failure,
+                        Some(Failure::Maintenance(MaintenanceIssue::Interrupted))
+                    );
                     assert_eq!(reopened.automatic_desired, None);
                     assert_eq!(
                         storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap(),
@@ -1247,9 +1578,14 @@ mod tests {
             let checkpoint = storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap();
             let refreshed = refresh_report(directory.path(), report_copy(&state)).unwrap();
             assert_eq!(refreshed.scope, state.scope, "{changed}");
+            let issue = match changed {
+                "release" => MaintenanceIssue::ReleaseChanged,
+                "target_version" => MaintenanceIssue::TargetVersionChanged,
+                _ => MaintenanceIssue::ScopeChanged,
+            };
             assert_eq!(
                 refreshed.failure,
-                Some(Failure::Reconciliation),
+                Some(Failure::Maintenance(issue)),
                 "{changed}"
             );
             assert_eq!(refreshed.automatic_desired, None, "{changed}");
@@ -1275,7 +1611,11 @@ mod tests {
                 assert_eq!(calls, [Operation::Refresh], "{changed}");
                 if desired {
                     let result = result.unwrap();
-                    assert_eq!(result.failure, Some(Failure::Reconciliation), "{changed}");
+                    assert_eq!(
+                        result.failure,
+                        Some(Failure::Maintenance(issue)),
+                        "{changed}"
+                    );
                     assert_eq!(result.automatic_desired, None, "{changed}");
                 } else {
                     assert!(matches!(result, Err(Failure::ScopeChanged)), "{changed}");
@@ -1337,7 +1677,10 @@ mod tests {
                 .unwrap();
         }
         let refresh = refresh_report(directory.path(), report_copy(&state)).unwrap();
-        assert_eq!(refresh.failure, Some(Failure::Reconciliation));
+        assert_eq!(
+            refresh.failure,
+            Some(Failure::Maintenance(MaintenanceIssue::Interrupted))
+        );
         assert_eq!(refresh.automatic_desired, None);
         let (progress, _) = mpsc::sync_channel(8);
         let mut calls = Vec::new();
@@ -1352,7 +1695,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(calls, [Operation::Refresh]);
-        assert_eq!(result.failure, Some(Failure::Reconciliation));
+        assert_eq!(
+            result.failure,
+            Some(Failure::Maintenance(MaintenanceIssue::Interrupted))
+        );
         {
             let journal = Journal::open(directory.path()).unwrap().unwrap();
             let mut intent = journal.read().unwrap().unwrap();
@@ -1361,7 +1707,10 @@ mod tests {
             journal.write(&intent).unwrap();
         }
         let refresh = refresh_report(directory.path(), report_copy(&state)).unwrap();
-        assert_eq!(refresh.failure, Some(Failure::Reconciliation));
+        assert_eq!(
+            refresh.failure,
+            Some(Failure::Maintenance(MaintenanceIssue::HostChanged))
+        );
         assert_eq!(refresh.automatic_desired, None);
     }
 
@@ -1418,12 +1767,54 @@ mod tests {
             next_operation(true, &request.draft, &report),
             Err(Failure::Reconciliation)
         );
+        assert_eq!(next_operation(false, &request.draft, &report), Ok(None));
         report.scope = Scope::Unobserved;
         assert_eq!(
             next_operation(true, &request.draft, &report),
             Err(Failure::RefreshFirst)
         );
     }
+
+    #[test]
+    fn automatic_removed_host_off_is_idempotent_without_rewriting_maintenance() {
+        let directory = storage::private_test_directory();
+        let (mut request, mut state) =
+            fixture(directory.path(), false, festerm_host_setup::VERSION);
+        let mut intent = retained(&state);
+        intent.in_flight = true;
+        Journal::open(directory.path())
+            .unwrap()
+            .unwrap()
+            .write(&intent)
+            .unwrap();
+        let private = storage::private_directory(directory.path(), false).unwrap();
+        let before = storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap();
+        let Scope::Present(snapshot) = &mut state.scope else {
+            unreachable!()
+        };
+        Arc::make_mut(snapshot).phase = Phase::Removed;
+        request.expected = state.scope.clone();
+        request.operation = Operation::ApplyAccess(false);
+        let (progress, _) = mpsc::sync_channel(8);
+        let mut calls = Vec::new();
+        let result = execute_with(
+            request,
+            &CancellationToken::new(),
+            progress,
+            |step, _, _| {
+                calls.push(step.operation);
+                Ok(report_copy(&state))
+            },
+        )
+        .unwrap();
+        assert_eq!(calls, [Operation::Refresh]);
+        assert!(result.failure.is_none());
+        assert_eq!(
+            storage::read_private(&private, Path::new(RECORD), LIMIT).unwrap(),
+            before
+        );
+    }
+
     #[test]
     fn maintenance_abandon_requires_same_disabled_host_and_finished_native_update() {
         for case in [
@@ -1598,6 +1989,7 @@ mod tests {
         for warning in [
             None,
             Some(Failure::Reconciliation),
+            Some(Failure::Maintenance(MaintenanceIssue::Invalid)),
             Some(Failure::Observation {
                 boundary: ObservationBoundary::RunHistory,
                 kind: io::ErrorKind::WouldBlock,
@@ -1611,7 +2003,10 @@ mod tests {
             storage::replace_private(&private, Path::new(RECORD), corrupt).unwrap();
             let observed = refresh_report(directory.path(), report_copy(&state)).unwrap();
             assert_eq!(observed.scope, state.scope);
-            assert_eq!(observed.failure, Some(Failure::Reconciliation));
+            assert_eq!(
+                observed.failure,
+                Some(Failure::Maintenance(MaintenanceIssue::Invalid))
+            );
             assert_eq!(observed.automatic_desired, None);
             request.operation = Operation::ApplyAccess(false);
             request.draft.files.enabled = true;
@@ -1643,7 +2038,10 @@ mod tests {
             assert!(
                 matches!(result.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Disabled)
             );
-            assert_eq!(result.failure, Some(Failure::Reconciliation));
+            assert_eq!(
+                result.failure,
+                Some(Failure::Maintenance(MaintenanceIssue::Invalid))
+            );
             assert_eq!(result.automatic_desired, None);
             assert_eq!(
                 storage::read_private(&private, Path::new(RECORD), LIMIT)
