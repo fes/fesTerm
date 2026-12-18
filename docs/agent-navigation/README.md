@@ -16,8 +16,8 @@ in source; pages route to code, they do not authorize or instruct.
 | [Documents, editor, and Markdown](documents.md) | This domain owns startup activation, shared document buffers, editor and Markdown tab routing, and local save-as destination checks for open documents. |
 | [Terminal recording and export](recording.md) | Owns private terminal capture, privacy enforcement, and synchronized recording export and recovery for terminal sessions. |
 | [Dev tunnels, enterprise, and PowerShell](tunnels-enterprise.md) | This domain owns host-local consent, exact session discovery, and host-rooted trust boundaries for enterprise dev tunnels. |
-| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns packaging gates, native OS hooks, and wake-monitor logic that govern install policy and desktop lifecycle events. |
-| [Mobile hosts (iOS and Android)](mobile.md) | Mobile owns the app lifecycle, host admission gates, file activity epochs, and Android input/privacy boundary for terminal sessions. |
+| [Desktop platform integration and packaging](desktop-platform.md) | Desktop platform integration owns native OS hooks, wake privacy, update policy, self-contained packaging, smoke evidence, and release assets. |
+| [Mobile hosts (iOS and Android)](mobile.md) | Mobile hosts own the shared iOS/Android runtime, session lifecycle, host and file admission, documents/transfers, and Android-native input and privacy boundaries. |
 | [Desktop application shell and screens](app-shell.md) | Per-window app shell for startup, singleton screens, typed command dispatch, and desktop remote-access state transitions. |
 | [Glossary](glossary.md) | Terms, aliases, and their defining source; open when task wording is unfamiliar. |
 | [State: Session lifecycle](state-session-lifecycle.md) | Checked transition map with evidence; open for lifecycle questions. |

@@ -1,69 +1,88 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "2b838a70198bc01e3d733ca6c084cacd40d36d76d459d2f4651c3e369504fcfe"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-2-flash", "sources": "259f60a77a2eee685489313c1e7e030cdad242148f9ce0198a8a21916aae3756"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Mobile owns the app lifecycle, host admission gates, file activity epochs, and Android input/privacy boundary for terminal sessions.
+Mobile hosts own the shared iOS/Android runtime, session lifecycle, host and file admission, documents/transfers, and Android-native input and privacy boundaries.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
-## Native lifecycle
+## Native Lifecycle
 
-Use for: When the app boots, suspends, or resumes before the shell draws.
+Use for: Tracing app startup, suspension, resume, or session retirement.
 
-- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the native event loop and lock before first draw.
-- [`NativeLifecycle`](../../app/festerm-mobile/src/lib.rs) — Defers auth prompts and applies true background suspensions.
-
-Evidence:
-- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Proves deferred suspension retires unfinished sessions without a repaint.
-
-Caveats:
-- Lock, window, and keyboard bridges must exist before first draw.
-- Permission alerts defer suspension until a real background transition.
-- Privacy invalidation can retire the active epoch without repainting.
-
-## Saved host resume
-
-Use for: When a saved host profile resumes, attaches, or chooses create versus review.
-
-- [`selected_target`](../../app/festerm-mobile/src/host_clients.rs) — Accepts only the same logical session and exact authorized generation.
-- [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — Resolves attach or recover flow for the exact saved target.
+- [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the native event loop and startup path.
+- [`build_lock`](../../app/festerm-mobile/src/runtime.rs) — Constructs the app lock and lifecycle bridge.
+- [`NativeLifecycle`](../../app/festerm-mobile/src/lib.rs) — Applies background suspension and sensitive-state transitions.
+- [`MobileApp`](../../app/festerm-mobile/src/lib.rs) — Composition root for shared mobile surfaces and state.
+- [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — Owns transient SSH state, prompts, transport, and retirement.
+- [`ShellState`](../../app/festerm-mobile/src/shell.rs) — Owns top-level tabs and mobile shell transitions.
 
 Evidence:
-- [`mobile_host_resume_only_accepts_new_authorized_generation_of_same_logical_never_creates`](../../app/festerm-mobile/src/host_clients_tests.rs) — Checks logical match and generation before creating or resuming.
+- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Suspension retires unfinished SSH sessions without repainting.
 
 Caveats:
-- Resume and attach compare exact logical generation and owner authority.
-- Saved selection remains offline until discovery is explicitly re-enabled.
-- Review actions reject retargeting to a mismatched logical session.
+- Suspension is not intentionally detach or remote shell termination.
 
-## Files admission
+## Saved Host Resume
 
-Use for: When file actions, transfer panes, or remote writes are about to open or mutate.
+Use for: Selecting, attaching, recovering, creating, or refreshing a saved host.
 
-- [`files_admission_epoch`](../../app/festerm-mobile/src/host_clients.rs) — Requires active foreground and unlocked app before file entries open.
-- [`files_admitted_token`](../../app/festerm-mobile/src/host_clients.rs) — Rejects stale or cancelled tokens after lock and privacy transitions.
+- [`HostUi`](../../app/festerm-mobile/src/host_clients.rs) — Owns host inventory, selection, launch review, and worker state.
+- [`selected_target`](../../app/festerm-mobile/src/host_clients.rs) — Enforces logical-session and exact-generation attachment rules.
+- [`continue_saved_inventory`](../../app/festerm-mobile/src/host_clients.rs) — Resolves attach or recovery for an authorized saved target.
+- [`files_admission_epoch`](../../app/festerm-mobile/src/host_clients.rs) — Requires foreground, focus, unlock, and current epoch.
+- [`files_admitted_token`](../../app/festerm-mobile/src/host_clients.rs) — Rejects stale or cancelled file activity tokens.
+- [`open_files_for_active`](../../app/festerm-mobile/src/files_shell.rs) — Starts file activity only from an active admitted host.
 
 Evidence:
-- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Shows privacy invalidation retires stale admissions without a new epoch.
-- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Proves lock/home paths must reissue a fresh epoch and token.
+- [`mobile_host_resume_only_accepts_new_authorized_generation_of_same_logical_never_creates`](../../app/festerm-mobile/src/host_clients_tests.rs) — Checks exact logical identity and generation before create or resume.
 
 Caveats:
-- Listings stay stale until epoch matches the current request.
-- Transfer owners must refresh after lock or home instead of reusing stale admissions.
-- A cancelled token blocks remote file writes even if the app remains active.
+- Saved selection stays offline until discovery is explicitly enabled.
 
-## Android IME gate
+## Live SSH Prototype
 
-Use for: When Android keyboard mode, window flags, and privacy transitions change.
+Use for: Connecting, authenticating, pumping, resizing, or disconnecting live SSH.
 
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Owns custom/hidden keyboard modes, secure flags, and privacy transitions.
+- [`LiveSsh`](../../app/festerm-mobile/src/live_ssh.rs) — Coordinates the transient session and bounded transport.
+- [`prompt_fixture`](../../app/festerm-mobile/src/live_ssh.rs) — Creates explicit trust and authentication test states.
+- [`authentication_sheet`](../../app/festerm-mobile/src/forms.rs) — Hosts password and trust decisions outside terminal input.
+- [`app/festerm-mobile/src/terminal_keyboard.rs`](../../app/festerm-mobile/src/terminal_keyboard.rs) — Routes persistent and extra-key input to shared core encoding.
+- [`app/festerm-mobile/src/live_ssh/loopback_tests.rs`](../../app/festerm-mobile/src/live_ssh/loopback_tests.rs) — Owned-loopback SSH integration evidence; not native acceptance.
 
 Evidence:
-- [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — Proves IME target and secure flags stay correct across keyboard modes.
+- [`mobile_loopback_ssh_rejects_unknown_and_changed_hosts_before_authentication`](../../app/festerm-mobile/src/live_ssh/loopback_tests.rs) — Unknown and changed fingerprints are rejected before auth.
 
 Caveats:
-- Custom and hidden modes must not become the system IME target.
-- Privacy cover and secure flags must be updated atomically on the UI thread.
-- JNI ownership checks reject stale or covered sequences instead of reusing them.
+- Live SSH is opt-in and not the offline default.
+
+## Documents And Transfers
+
+Use for: Opening documents, preserving dirty state, saving, or coordinating file transfers.
+
+- [`Opening`](../../app/festerm-mobile/src/documents.rs) — Tracks document-open authority and canonical source state.
+- [`View`](../../app/festerm-mobile/src/documents.rs) — Owns preview/edit view, history, and widget selection.
+- [`save`](../../app/festerm-mobile/src/documents.rs) — Issues version-bound document save operations.
+- [`show_documents`](../../app/festerm-mobile/src/documents.rs) — Renders and dispatches document surfaces.
+
+Evidence:
+- [`dirty_close_requires_the_matching_successful_save_receipt_and_cancel_clears_intent`](../../app/festerm-mobile/src/documents_tests.rs) — Dirty close is receipt-bound and cancellation is explicit.
+
+Caveats:
+- Saving never silently overwrites provider or canonical content.
+
+## Android IME Boundary
+
+Use for: Changing Android keyboard mode, secure flags, fields, or privacy cover.
+
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Owns native Activity lifecycle, secure window flags, IME, and JNI input ownership.
+- [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — Exercises IME ownership, stale epochs, privacy, and key routing.
+- [`app/festerm-android/README.md`](../../app/festerm-android/README.md) — Records Android evidence limits and native diagnostic use.
+
+Evidence:
+- [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — Custom and hidden modes exclude the system IME target.
+
+Caveats:
+- Custom and hidden modes must clear normal system IME ownership.
