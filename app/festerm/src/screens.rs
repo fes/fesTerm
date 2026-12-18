@@ -1839,14 +1839,14 @@ fn show_durable_session_controls(
 ) {
     let (heading, toggle_label, description) = match target {
         DurableSessionTarget::Local => (
-            "Durable local session",
-            "Use a durable local session",
-            "Keep the named shell in fesTerm's local daemon, or use tmux/GNU screen.",
+            "Keep session running",
+            "Keep this session running",
+            "Reconnect to the same shell after disconnecting.",
         ),
         DurableSessionTarget::Remote => (
-            "Durable remote session",
-            "Use a durable remote session",
-            "Attach to the named remote tmux or screen session, creating it when needed.",
+            "Keep session running",
+            "Keep this session running",
+            "Reconnect to the same shell after disconnecting. The SSH server needs tmux or GNU Screen.",
         ),
     };
     // Both layouts share one toggle meaning; only the arrangement of the
@@ -1883,12 +1883,13 @@ fn show_durable_session_controls(
     }
 
     ui.add_space(6.0);
+    ui.label("Session provider");
     ui.horizontal(|ui| {
         if matches!(target, DurableSessionTarget::Local)
             && ui
                 .radio(
                     draft.provider == PersistenceProviderKind::FestermSessiond,
-                    "fesTerm native",
+                    "Built-in (fesTerm)",
                 )
                 .clicked()
         {
@@ -1967,11 +1968,9 @@ fn show_port_forward_drafts(
 ) {
     ui.horizontal(|ui| {
         ui.label(
-            egui::RichText::new(
-                "New rows start on 127.0.0.1 and apply when this connection starts.",
-            )
-            .size(11.0)
-            .color(theme::TEXT_SECONDARY),
+            egui::RichText::new("New forwards listen on 127.0.0.1 by default.")
+                .size(11.0)
+                .color(theme::TEXT_SECONDARY),
         );
         if action_button(ui, ActionButtonRole::Secondary, "Add port forward").clicked() {
             port_forwards.push(SshPortForwardDraft::default());
@@ -2005,37 +2004,37 @@ fn show_port_forward_drafts(
                 });
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.label("Direction");
+                    ui.label("Listen on");
                     ui.radio_value(
                         &mut forward.direction,
                         SshPortForwardDirection::Local,
-                        "Local",
+                        "This computer",
                     );
                     ui.radio_value(
                         &mut forward.direction,
                         SshPortForwardDirection::Remote,
-                        "Remote",
+                        "SSH server",
                     );
                 });
                 profile_text_edit_with_id(
                     ui,
                     tab_id,
                     (id_namespace, "bind_host", index),
-                    "Bind host",
+                    "Listening address",
                     &mut forward.bind_host,
                 );
                 profile_text_edit_with_id(
                     ui,
                     tab_id,
                     (id_namespace, "bind_port", index),
-                    "Bind port",
+                    "Listening port",
                     &mut forward.bind_port,
                 );
                 profile_text_edit_with_id(
                     ui,
                     tab_id,
                     (id_namespace, "destination_host", index),
-                    "Destination host",
+                    "Destination address",
                     &mut forward.destination_host,
                 );
                 profile_text_edit_with_id(
@@ -2045,6 +2044,14 @@ fn show_port_forward_drafts(
                     "Destination port",
                     &mut forward.destination_port,
                 );
+                ui.small(match forward.direction {
+                    SshPortForwardDirection::Local => {
+                        "The SSH server looks up the destination address."
+                    }
+                    SshPortForwardDirection::Remote => {
+                        "This computer looks up the destination address."
+                    }
+                });
             },
         );
     }
@@ -2302,7 +2309,6 @@ fn show_ssh_form(
             let submit_with_enter = destination_enter | authentication.submit_with_enter;
 
             ui.add_space(14.0);
-            ssh_section_heading(ui, "Source address");
             show_local_bind_draft(
                 ui,
                 &mut form.local_bind,
@@ -2682,7 +2688,6 @@ fn show_sftp_form(
             }
 
             ui.add_space(10.0);
-            ssh_section_heading(ui, "Source address");
             show_local_bind_draft(
                 ui,
                 &mut form.local_bind,
@@ -6220,7 +6225,7 @@ mod tests {
             .click();
         harness.run();
 
-        harness.get_by_label("Use a durable remote session").click();
+        harness.get_by_label("Keep this session running").click();
         harness.run();
         assert!(harness.query_by_label("tmux").is_some());
         assert!(harness.query_by_label("GNU screen").is_some());

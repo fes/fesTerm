@@ -272,7 +272,7 @@ impl super::MobileApp {
         let mut action_error = ctx.data(|data| data.get_temp::<String>(action_error_id));
         let outcome = super::widgets::bottom_sheet(ctx, "background-transfers", bounds, |ui| {
             use super::widgets::{button, card, footnote, sheet_title, ButtonKind};
-            close |= sheet_title(ui, "Transfer queue", Some("Done"));
+            close |= sheet_title(ui, "Background transfers", Some("Done"));
             let rows = owner.rows();
             if rows.is_empty() {
                 action_error = None;

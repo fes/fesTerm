@@ -640,7 +640,7 @@ fn settings_screen(
             widgets::switch_row(ui, "Background transfers", Some("Continue file transfers when switching apps, within system and lock limits."), &mut enabled, false);
             if enabled != state.background_transfers_enabled { actions.push(ShellAction::SetBackgroundTransfers(enabled)); }
             footnote(ui, "Changes apply after reconnecting Files. Transfers already started keep running.");
-            if button(ui, ButtonKind::Secondary, "Transfer queue", true).clicked() { actions.push(ShellAction::OpenBackgroundTransfers); }
+            if button(ui, ButtonKind::Secondary, "View background transfers", true).clicked() { actions.push(ShellAction::OpenBackgroundTransfers); }
             });
         });
     }
@@ -715,10 +715,7 @@ fn settings_screen(
 }
 
 fn is_runtime_counter(name: &str) -> bool {
-    matches!(
-        name,
-        "Resumes" | "Suspensions" | "Memory warnings" | "Attempted input bytes"
-    )
+    matches!(name, "Resumes" | "Suspensions" | "Memory warnings")
 }
 
 fn diagnostics_screen(ui: &mut Ui, data: &ShellData<'_>, actions: &mut Vec<ShellAction>) {
@@ -734,7 +731,12 @@ fn diagnostics_screen(ui: &mut Ui, data: &ShellData<'_>, actions: &mut Vec<Shell
             .filter(|(name, _)| is_runtime_counter(name))
             .enumerate()
         {
-            let mut row = RowSpec::new(name);
+            let title = if name == "Resumes" {
+                "Times app returned to foreground"
+            } else {
+                name
+            };
+            let mut row = RowSpec::new(title);
             row.trailing = Trailing::Text(value);
             row.divider = index > 0;
             ui.add_enabled_ui(false, |ui| list_row(ui, &row));
@@ -929,7 +931,7 @@ fn recording_access(ui: &mut Ui, state: &mut ShellState, actions: &mut Vec<Shell
 
 #[cfg(all(feature = "live-ssh", unix))]
 fn recording_settings(ui: &mut Ui, state: &mut ShellState, actions: &mut Vec<ShellAction>) {
-    use festerm_recording::{ExportDestination, LocalStart, RecordingId, StreamId};
+    use festerm_recording::ExportDestination;
 
     if let Some(error) = &state.recording_error {
         footnote(ui, error);
@@ -966,45 +968,12 @@ fn recording_settings(ui: &mut Ui, state: &mut ShellState, actions: &mut Vec<She
             ui,
             "Exports in a cloud-backed folder may be copied outside fesTerm. On Android, a partly filled folder may be visible during export.",
         );
-        widgets::text_field(
-            ui,
-            "Recording folder name",
-            &mut settings.directory_template,
-            "recording-{recording_id}",
-            ui.available_width(),
-        );
-        widgets::text_field(
-            ui,
-            "MP4 filename",
-            &mut settings.session_template,
-            "session-{session_index}.mp4",
-            ui.available_width(),
-        );
-        footnote(
-            ui,
-            "Names may use {recording_id}, {date}, and {time}. MP4 filenames must also use {session_index}.",
-        );
-        match settings.validate() {
-            Ok(validated) => {
-                let id = RecordingId::parse("0123456789abcdef0123456789abcdef")
-                    .expect("example recording ID is valid");
-                let start =
-                    LocalStart::new(2026, 1, 2, 15, 4, 5).expect("example date is valid");
-                let stream = StreamId::from_index(1).expect("example stream is valid");
-                if let (Ok(directory), Ok(video)) = (
-                    validated.templates.directory(id, start),
-                    validated.templates.session(id, start, stream),
-                ) {
-                    footnote(ui, &format!("Example: {directory}/{video}"));
-                }
-            }
-            Err(error) => footnote(ui, &format!("Settings need attention: {error}")),
-        }
+        recording_names(ui, settings);
         recording_export_controls(ui, settings);
-        footnote(ui, "Private sources are kept after export; delete them explicitly in the recording library.");
+        footnote(ui, "Saved recordings stay in the recording library after export.");
         footnote(
             ui,
-            "All sessions share one pacing timeline. Retained sources contain terminal output, including possible secrets and control-sequence payloads. Third-party backup software may copy them.",
+            "Videos use the same playback timing. Saved recordings can contain sensitive terminal output, and third-party backups may copy them.",
         );
         let valid = settings.validate().is_ok();
         if button(ui, ButtonKind::Primary, "Save recording settings", valid).clicked() {
@@ -1013,6 +982,51 @@ fn recording_settings(ui: &mut Ui, state: &mut ShellState, actions: &mut Vec<She
         if button(ui, ButtonKind::Secondary, "Discard edits and reload", true).clicked() {
             actions.push(ShellAction::ReloadRecordingSettings);
         }
+    });
+}
+
+#[cfg(all(feature = "live-ssh", unix))]
+pub(super) fn recording_names(ui: &mut Ui, settings: &mut festerm_recording::RecordingSettings) {
+    use festerm_recording::{LocalStart, RecordingId, StreamId};
+
+    widgets::text_field(
+        ui,
+        "Recording folder name",
+        &mut settings.directory_template,
+        "recording-{recording_id}",
+        ui.available_width(),
+    );
+    widgets::text_field(
+        ui,
+        "MP4 filename",
+        &mut settings.session_template,
+        "session-{session_index}.mp4",
+        ui.available_width(),
+    );
+    match settings.validate() {
+        Ok(validated) => {
+            let id = RecordingId::parse("0123456789abcdef0123456789abcdef")
+                .expect("example recording ID is valid");
+            let start = LocalStart::new(2026, 1, 2, 15, 4, 5).expect("example date is valid");
+            let stream = StreamId::from_index(1).expect("example stream is valid");
+            if let (Ok(directory), Ok(video)) = (
+                validated.templates.directory(id, start),
+                validated.templates.session(id, start, stream),
+            ) {
+                footnote(ui, &format!("Example: {directory}/{video}"));
+            }
+        }
+        Err(error) => {
+            let message = if error.contains("the MP4 filename must contain {session_index}") {
+                "Include {session_index} in the MP4 filename so each video has a different name."
+            } else {
+                &error
+            };
+            ui.colored_label(ui.visuals().error_fg_color, message);
+        }
+    }
+    ui.collapsing("Naming options", |ui| {
+        footnote(ui, "Use {recording_id}, {date}, or {time} in either name. Include {session_index} in the MP4 filename.");
     });
 }
 

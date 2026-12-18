@@ -7356,6 +7356,7 @@
         "desktop_remote_access_runtime_history_requires_current_provisioned_epoch",
         "desktop_remote_access_normal_status_shows_recorded_state_and_checked_process_action",
         "desktop_remote_access_refresh_replaces_recorded_state_and_clears_previous_process_observation",
+        "desktop_remote_access_failure_actions_distinguish_observation_and_setup",
         "desktop_remote_access_input_and_missing_platform_context_fail_without_workers",
         "desktop_remote_access_window_drop_cancels_without_another_ui_frame",
         "desktop_remote_access_native_refuses_headless_corrupt_recordless_and_symlink_state",

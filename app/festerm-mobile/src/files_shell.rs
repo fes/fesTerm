@@ -1104,7 +1104,7 @@ mod tests {
             }
             harness.get_by_label("paused.txt");
             if !harness.state().shell.background_transfers_open {
-                harness.get_by_label("Transfer queue").click();
+                harness.get_by_label("Background transfers").click();
                 harness.run_steps(5);
             }
             assert!(harness.state().shell.background_transfers_open);

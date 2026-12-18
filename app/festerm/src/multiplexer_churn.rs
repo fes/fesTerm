@@ -214,7 +214,7 @@ fn screen_attachment_failure_keeps_launcher_and_existing_client(root: &std::path
         state.resume_error.is_some()
     });
     let error = state.resume_error.as_ref().unwrap();
-    assert!(error.contains("No replacement shell"));
+    assert!(error.contains("No new shell was started"));
     assert!(
         error.contains("controlled screen attachment failure"),
         "{error}"

@@ -348,7 +348,7 @@ impl MobileApp {
                 ui,
                 widgets::ButtonKind::Destructive,
                 if document {
-                    "Close document view"
+                    "Close tab"
                 } else {
                     "Close tab..."
                 },

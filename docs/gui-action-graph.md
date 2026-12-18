@@ -2005,7 +2005,7 @@ Search and New Profile introduce the table, with the compact Dev Tunnel profiles
 route below them. The distinct offline host/session recipe list remains reachable;
 the entry does not connect or change saved metadata.
 
-`HOST-04` / `HOST-06` additionally expose **Diagnose & repair** outside Details.
+`HOST-04` / `HOST-06` expose **Diagnose & repair** outside Details. **Refresh status** on an uncertain result starts a read-only observation. Labeled retries for enabling or turning off access use the existing reviewed operation path. Repair details keeps version and reason available behind the consent summary.
 One explicit request captures the protected host and current access choice,
 refreshes on the admitted worker, and automatically restarts only an unchanged
 approved stopped/failed host with the current recorded release and unchanged
