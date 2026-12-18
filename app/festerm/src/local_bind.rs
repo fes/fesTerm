@@ -146,10 +146,10 @@ fn show_local_bind_draft_with_discovery(
     id_salt: impl std::hash::Hash + std::fmt::Debug + Copy,
     mut discover: impl FnMut() -> Result<Vec<DiscoveredLocalAddress>, String>,
 ) {
-    ui.label(egui::RichText::new("Source address").color(theme::TEXT_PRIMARY));
+    crate::screens::ssh_section_heading(ui, "Local IP address");
     ui.horizontal_wrapped(|ui| {
         ui.radio_value(&mut draft.mode, LocalBindMode::Automatic, "Automatic");
-        ui.radio_value(&mut draft.mode, LocalBindMode::Fixed, "Fixed address");
+        ui.radio_value(&mut draft.mode, LocalBindMode::Fixed, "Use a specific IP");
         if allow_ask {
             ui.radio_value(
                 &mut draft.mode,
@@ -159,18 +159,12 @@ fn show_local_bind_draft_with_discovery(
         }
     });
     if draft.mode == LocalBindMode::Ask && !allow_ask {
-        ui.label("Choose a source address or Automatic for this connection.");
+        ui.label("Choose an IP address or Automatic for this connection.");
     }
-    ui.label(
-        egui::RichText::new(
-            "Binds only the socket source IP. It does not pin a network interface, VPN, route, or DNS path.",
-        )
-        .size(11.0)
-        .color(theme::TEXT_SECONDARY),
-    );
     if draft.mode == LocalBindMode::Fixed {
+        ui.small("This chooses the IP address to connect from. The system still handles VPN, routing, and DNS.");
         ui.horizontal_wrapped(|ui| {
-            let label = ui.label("Local source IP");
+            let label = ui.label("IP address");
             ui.add(
                 egui::TextEdit::singleline(&mut draft.address)
                     .id(ui.make_persistent_id((id_salt, "address")))
@@ -335,9 +329,10 @@ mod tests {
             (LocalBindDraft::from_policy(LocalBindPolicy::Ask), 0),
         );
         harness.run();
+        harness.get_by_label("LOCAL IP ADDRESS");
         assert!(harness.state().0.resolved().is_err());
         assert_eq!(harness.state().1, 0);
-        harness.get_by_label("Fixed address").click();
+        harness.get_by_label("Use a specific IP").click();
         harness.run();
         assert!(
             harness.state().0.resolved().is_err(),
@@ -347,11 +342,9 @@ mod tests {
         harness.get_by_label("Fixture enumeration failure; enter an address manually.");
         harness.run();
         assert_eq!(harness.state().1, 1);
-        harness.get_by_label("Local source IP").click();
+        harness.get_by_label("IP address").click();
         harness.run();
-        harness
-            .get_by_label("Local source IP")
-            .type_text("127.0.0.1");
+        harness.get_by_label("IP address").type_text("127.0.0.1");
         harness.run();
         assert_eq!(
             harness.state().0.resolved().unwrap(),

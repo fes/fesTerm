@@ -1250,7 +1250,7 @@ fn document_chip_close_from_terminal_uses_dirty_guard_and_blocks_background_inpu
     assert!(harness.state().confirm_close.is_none());
     assert!(harness.state().documents.close.is_none());
     assert!(harness.state().tab_menu.is_some());
-    harness.get_by_label("Close document view").click();
+    harness.get_by_label("Close tab").click();
     harness.run();
     assert_eq!(harness.state().documents.close, Some(view));
     let before = harness.state().sink.diagnostics.byte_count;

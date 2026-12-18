@@ -3733,7 +3733,7 @@ impl MobileApp {
             (forms::AuthMode::Ask, _) => SshAuth::Ask,
             (forms::AuthMode::Password, Some(auth @ SshAuth::Password { .. })) => auth,
             (forms::AuthMode::Password, _) => {
-                self.editor.error = Some("Set a password, or choose Ask each time".to_owned());
+                self.editor.error = Some("Set a password, or choose Ask for password".to_owned());
                 return None;
             }
             (forms::AuthMode::Key, Some(auth @ SshAuth::Key { .. })) => auth,
@@ -5273,13 +5273,16 @@ mod tests {
             harness.run();
             assert!(harness.state().shell.diagnostics_open);
             for label in [
-                "Resumes",
+                "Times app returned to foreground",
                 "Suspensions",
                 "Memory warnings",
-                "Attempted input bytes",
             ] {
                 harness.get_by_label(label);
             }
+            assert!(harness.query_by_label("Attempted input bytes").is_none());
+            harness.get_by_label("Technical details").click();
+            harness.run();
+            harness.get_by_label("Attempted input bytes");
             #[cfg(all(feature = "live-ssh", feature = "host-clients"))]
             {
                 let policy = &before
@@ -5287,9 +5290,6 @@ mod tests {
                     .find(|(name, _)| name == "Shell grace policy")
                     .unwrap()
                     .1;
-                assert!(harness.query_by_label(policy).is_none());
-                harness.get_by_label("Technical details").click();
-                harness.run();
                 harness.get_by_label(policy);
             }
             assert_eq!(harness.state().diagnostics(), before);
@@ -5298,7 +5298,9 @@ mod tests {
             assert!(!harness.state().shell.diagnostics_open);
             harness.get_by_label("fesTerm");
             harness.get_by_label("Diagnostics");
-            assert!(harness.query_by_label("Resumes").is_none());
+            assert!(harness
+                .query_by_label("Times app returned to foreground")
+                .is_none());
             assert!(harness.query_by_label("Shell grace policy").is_none());
             assert_eq!(harness.state().diagnostics(), before);
         }

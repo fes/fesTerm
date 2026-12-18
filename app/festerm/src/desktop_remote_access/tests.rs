@@ -196,6 +196,8 @@ fn guided_repair_is_visible_without_details_and_exposes_reviewed_permissions() {
         );
     harness.run();
     harness.get_by_label("Create additional shells: On");
+    harness.get_by_label("Repair details").click();
+    harness.run();
     harness.get_by_label(&format!(
         "Target host version: {}",
         festerm_host_setup::VERSION
@@ -250,7 +252,14 @@ fn guided_repair_cleanup_is_visible_without_details_and_confirms_only_exact_retr
     harness.get_by_label(
         "Signing in again does not clear this request; it is not replayed automatically.",
     );
-    assert!(harness.query_by_label("Try again").is_none());
+    let generic_actions = [
+        "Refresh status",
+        "Retry enabling access",
+        "Retry turning off access",
+    ];
+    for label in generic_actions {
+        assert!(harness.query_by_label(label).is_none());
+    }
     assert!(harness
         .query_by_label("Review Uninstall / retry cleanup…")
         .is_none());
@@ -269,6 +278,7 @@ fn guided_repair_cleanup_is_visible_without_details_and_confirms_only_exact_retr
     harness.run();
     assert!(matches!(harness.state().1, Some(Action::Confirm)));
     harness.state_mut().0.review = None;
+    harness.state_mut().0.repair_status = None;
     for failure in [
         Failure::ScopeChanged,
         Failure::PrivateStorage,
@@ -280,6 +290,9 @@ fn guided_repair_cleanup_is_visible_without_details_and_confirms_only_exact_retr
         harness.run();
         harness.get_by_label("Diagnose & repair");
         assert!(harness.query_by_label("Review cleanup…").is_none());
+        for label in generic_actions {
+            assert!(harness.query_by_label(label).is_none());
+        }
     }
 }
 
@@ -398,6 +411,39 @@ pub(super) fn provisioned_scope() -> Scope {
         )
         .unwrap();
     Scope::Present(store.snapshot().unwrap().into())
+}
+
+#[test]
+fn desktop_remote_access_failure_actions_distinguish_observation_and_setup() {
+    use egui_kittest::{kittest::Queryable, Harness};
+
+    for (failure, label) in [
+        (Failure::Timeout, "Refresh status"),
+        (Failure::AcquisitionUnavailable, "Retry enabling access"),
+    ] {
+        let mut harness = Harness::builder().build_ui_state(
+            |ui, state: &mut (View, Option<Action>)| {
+                if let Some(action) = show(ui, &state.0, &[]) {
+                    state.1 = Some(action);
+                }
+            },
+            (
+                View {
+                    failure: Some(failure),
+                    access_requested: Some(true),
+                    ..View::default()
+                },
+                None,
+            ),
+        );
+        harness.run();
+        harness.get_by_label(label).click();
+        harness.run();
+        match failure {
+            Failure::Timeout => assert!(matches!(harness.state().1, Some(Action::Refresh))),
+            _ => assert!(matches!(harness.state().1, Some(Action::RetryAutomatic))),
+        }
+    }
 }
 
 #[test]
@@ -932,7 +978,7 @@ fn desktop_remote_access_checkboxes_require_fresh_review_and_reach_host_settings
         for label in [
             "Allow connections through my GitHub account",
             "Allow remote clients to create shell sessions",
-            "Start at my sign-in (only where the native policy is qualified)",
+            "Start remote access when I sign in",
         ] {
             controller.action(Action::Review(Operation::Enable), &context);
             assert_eq!(controller.view.review, Some(Operation::Enable));
@@ -1824,7 +1870,7 @@ fn desktop_remote_access_unobserved_setup_renders_unknown_instead_of_disabled() 
             );
         harness.run();
         harness.get_by_label(harness.state().failure.unwrap().notice());
-        harness.get_by_label("Try again");
+        harness.get_by_label("Refresh status");
         assert!(harness
             .query_by_label("Setup pending. Remote access is not enabled yet.")
             .is_none());
@@ -2243,7 +2289,7 @@ fn desktop_remote_access_enable_confirmation_uses_task_copy_and_retains_disclosu
         harness.get_by_label("GitHub account: @lab-owner");
         harness.get_by_label("Create additional shells: Off");
         harness.get_by_label("Start automatically at sign-in: Off");
-        harness.get_by_label("You may be asked to sign in. Setup can create a Dev Tunnel. No shell sessions are created or shared by enabling access.");
+        harness.get_by_label("You may need to sign in. fesTerm may create a Dev Tunnel. You choose which sessions to share after setup.");
         assert!(harness
             .query_by_label("Confirm Enable for the exact observed installation and epoch?")
             .is_none());
@@ -2325,7 +2371,13 @@ fn desktop_remote_access_confirmation_keeps_bundle_mechanics_in_advanced() {
     let scope = harness.state().0.scope.clone();
     harness.get_by_label("Details").click();
     harness.run();
-    harness.get_by_label("Acquire and authenticate this exact current-version native host bundle from the official release. Missing assets block setup; no older/latest retry.");
+    assert!(harness
+        .query_by_label("Setup downloads and verifies the signed host bundle for this app version.")
+        .is_none());
+    harness.get_by_label("Technical details").click();
+    harness.run();
+    harness
+        .get_by_label("Setup downloads and verifies the signed host bundle for this app version.");
     assert!(
         harness.state().1.is_none(),
         "opening details never confirms work"
@@ -2496,9 +2548,7 @@ fn desktop_remote_access_update_view_shows_versions_blocked_state_and_confirmati
         "Host components: 0.0.1 → {}",
         festerm_host_setup::VERSION
     ));
-    let metadata_note =
-        "Recorded host version is metadata; signed components are verified again when updating.";
-    harness.get_by_label(metadata_note);
+    harness.get_by_label("Technical details");
     harness.get_by_label("Update host…").click();
     harness.run();
     assert!(matches!(
@@ -2516,7 +2566,14 @@ fn desktop_remote_access_update_view_shows_versions_blocked_state_and_confirmati
     harness.state_mut().0.scope = provisioned_scope();
     harness.run();
     harness.get_by_label("Disable remote access before updating the host.");
-    harness.get_by_label(metadata_note);
+    harness.get_by_label("Technical details").click();
+    harness.run();
+    harness.get_by_label(&format!(
+        "Official host bundle · {} · {} / {}",
+        festerm_host_setup::VERSION,
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    ));
     harness
         .state_mut()
         .0
@@ -3070,8 +3127,10 @@ fn desktop_remote_access_enable_timeout_clears_stale_scope_without_replay_and_re
         harness.query_by_label(Failure::Timeout.message()).is_none(),
         "main view keeps detailed deadline guidance in Recovery"
     );
-    harness.get_by_label("Try again");
+    harness.get_by_label("Refresh status");
     harness.get_by_label("Details").click();
+    harness.run();
+    harness.get_by_label("Technical details").click();
     harness.run();
     harness.get_by_label(Failure::Timeout.message());
     assert!(harness
@@ -3122,8 +3181,10 @@ fn desktop_remote_access_native_timeout_clears_stale_scope_without_replay_and_re
             .is_none(),
         "main view keeps detailed deadline guidance in Recovery"
     );
-    harness.get_by_label("Try again");
+    harness.get_by_label("Refresh status");
     harness.get_by_label("Details").click();
+    harness.run();
+    harness.get_by_label("Technical details").click();
     harness.run();
     harness.get_by_label(Failure::NativeTimeout.message());
     assert!(harness
@@ -3588,6 +3649,8 @@ fn desktop_remote_access_unqualified_disable_renders_status_guidance_without_rep
         .query_by_label(Failure::PrivateStorage.notice())
         .is_none());
     harness.get_by_label("Details").click();
+    harness.run();
+    harness.get_by_label("Technical details").click();
     harness.run();
     harness.get_by_label(Failure::NativeObservationUnqualified.message());
     assert!(harness

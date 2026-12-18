@@ -57,7 +57,7 @@ fn show_export_notice(
     widgets::inline_button(
         ui,
         widgets::ButtonKind::Secondary,
-        "Acknowledge export notice",
+        "Review dismissal…",
         true,
     )
     .clicked()
@@ -177,7 +177,7 @@ impl MobileApp {
             bounds,
             |ui| {
                 close = widgets::sheet_title(ui, "Recording library", Some("Close"));
-                ui.label("Sources and temporary videos can contain terminal output, including secrets and control-sequence payloads. They are private to fesTerm, but third-party backups may copy them.");
+                ui.label("Saved recordings and temporary videos may contain sensitive terminal output. Third-party backups may copy them.");
                 if let Some(status) = &self.recording_ui.status {
                     ui.label(status);
                 }
@@ -257,7 +257,7 @@ impl MobileApp {
                         } else {
                             ui.label("Saved export options are missing; this source cannot be exported here.");
                         }
-                        if widgets::inline_button(ui, widgets::ButtonKind::Destructive, "Delete source", true).clicked() {
+                        if widgets::inline_button(ui, widgets::ButtonKind::Destructive, "Delete recording…", true).clicked() {
                             action = Some(LibraryAction::Source(index));
                         }
                     });
@@ -291,12 +291,12 @@ impl MobileApp {
                         ui.separator();
                         let path = staging.path();
                         let name = path.file_name().unwrap_or_default().to_string_lossy();
-                        ui.strong("Interrupted private video staging");
+                        ui.strong("Temporary videos from interrupted export");
                         ui.label(name);
                         if widgets::inline_button(
                             ui,
                             widgets::ButtonKind::Destructive,
-                            "Delete private staging",
+                            "Delete temporary videos…",
                             true,
                         )
                         .clicked()
@@ -397,14 +397,46 @@ impl MobileApp {
         let Some(action) = &self.recording_ui.library_action else {
             return;
         };
-        let message = match action {
-            LibraryAction::Source(_) => "Permanently delete this private source? It cannot be recovered or re-exported. Published MP4s and provider folders are not removed.",
-            LibraryAction::Options(_) => "Delete the unused saved options for this unfinished recording?",
-            LibraryAction::Staging(_) => "Delete this interrupted private video staging directory? Unexpected or changed files are retained and reported.",
+        let (title, label, kind, message) = match action {
+            LibraryAction::Source(_) => (
+                "Delete saved recording?", "Delete recording", widgets::ButtonKind::Destructive,
+                "You won’t be able to export it again. Videos you already exported will stay in Files.",
+            ),
+            LibraryAction::Options(_) => (
+                "Delete unused export options?", "Delete options", widgets::ButtonKind::Destructive,
+                "This clears the saved export settings for this unfinished recording.",
+            ),
+            LibraryAction::Staging(_) => (
+                "Delete temporary videos?", "Delete temporary videos", widgets::ButtonKind::Destructive,
+                "fesTerm will report any unexpected or changed files it leaves in place.",
+            ),
             #[cfg(target_os = "android")]
-            LibraryAction::Journal(_) => "Acknowledge this export notice? No destination files or folders will be removed; check the selected Files folder yourself.",
+            LibraryAction::Journal(_) => (
+                "Dismiss export notice?", "Dismiss notice", widgets::ButtonKind::Primary,
+                "Check the export folder in Files for any videos. The folder and its files will stay in place.",
+            ),
             #[cfg(test)]
-            LibraryAction::GalleryJournal => "Acknowledge this export notice? No destination files or folders will be removed; check the selected Files folder yourself.",
+            LibraryAction::GalleryJournal => (
+                "Dismiss export notice?", "Dismiss notice", widgets::ButtonKind::Primary,
+                "Check the export folder in Files for any videos. The folder and its files will stay in place.",
+            ),
+        };
+        #[cfg(target_os = "android")]
+        let destination = match action {
+            LibraryAction::Journal(index) => self
+                .recording_ui
+                .library
+                .as_ref()
+                .and_then(|library| library.journals.get(*index))
+                .map(|journal| {
+                    let record = journal.record();
+                    record
+                        .directory()
+                        .map_or(record.requested_directory(), |entry| {
+                            entry.display_name.as_str()
+                        })
+                }),
+            _ => None,
         };
         let mut confirm = false;
         let mut close = false;
@@ -413,12 +445,15 @@ impl MobileApp {
             "recording-library-confirm",
             bounds,
             |ui| {
-                close = widgets::sheet_title(ui, "Confirm recording action", Some("Cancel"));
+                close = widgets::sheet_title(ui, title, Some("Cancel"));
                 ui.label(message);
+                #[cfg(target_os = "android")]
+                if let Some(destination) = destination {
+                    ui.label(format!("Export folder: {destination}"));
+                }
             },
             |ui| {
-                confirm = widgets::button(ui, widgets::ButtonKind::Destructive, "Confirm", true)
-                    .clicked();
+                confirm = widgets::button(ui, kind, label, true).clicked();
             },
         );
         #[cfg(test)]
@@ -504,7 +539,7 @@ impl MobileApp {
                 if retry.recovered {
                     ui.label("Only the validated prefix will be exported. Later output may be missing; the original incomplete source is retained. The export folder is marked recovered.");
                 }
-                ui.label("Replaying this private source exports its captured terminal output. Choose a destination you trust; cloud folders may sync outside fesTerm.");
+                ui.label("Exporting makes a copy of the recorded terminal output. A cloud folder may sync that copy to other devices.");
                 #[cfg(target_os = "android")]
                 ui.label("The export folder may be visible before every video has finished.");
                 if let Some(status) = &self.recording_ui.status {
@@ -529,25 +564,9 @@ impl MobileApp {
                         true,
                     )
                     .clicked();
-                    widgets::text_field(
-                        ui,
-                        "Recording folder name",
-                        &mut retry.settings.directory_template,
-                        "recording-{recording_id}",
-                        ui.available_width(),
-                    );
-                    widgets::text_field(
-                        ui,
-                        "MP4 filename",
-                        &mut retry.settings.session_template,
-                        "session-{session_index}.mp4",
-                        ui.available_width(),
-                    );
-                    if let Err(error) = retry.settings.validate() {
-                        ui.colored_label(ui.visuals().error_fg_color, error);
-                    }
+                    shell::recording_names(ui, &mut retry.settings);
                     shell::recording_export_controls(ui, &mut retry.settings);
-                    ui.label("The private source is kept after export until you delete it in the recording library.");
+                    ui.label("The recording stays in the library after export.");
                 });
             },
             |ui| {

@@ -1403,7 +1403,7 @@ impl super::MobileApp {
                                 if widgets::inline_button(
                                     ui,
                                     ButtonKind::Secondary,
-                                    "New view of this document",
+                                    "Open in another tab",
                                     true,
                                 )
                                 .clicked()
@@ -1414,7 +1414,7 @@ impl super::MobileApp {
                                 if widgets::inline_button(
                                     ui,
                                     ButtonKind::Secondary,
-                                    "Refresh source",
+                                    "Check for file changes",
                                     true,
                                 )
                                 .clicked()
@@ -1425,7 +1425,7 @@ impl super::MobileApp {
                                 if widgets::inline_button(
                                     ui,
                                     ButtonKind::Secondary,
-                                    "Close document view",
+                                    "Close tab",
                                     true,
                                 )
                                 .clicked()

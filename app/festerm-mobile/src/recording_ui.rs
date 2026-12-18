@@ -1,8 +1,10 @@
 use std::{collections::BTreeSet, path::PathBuf, sync::Arc, time::Duration};
 
+#[cfg(test)]
+use festerm_recording::LocalStart;
 use festerm_recording::{
-    Completion, ExportDestination, LocalStart, RecordingId, RecordingLease, RecordingManifest,
-    RecordingSettings, StreamId,
+    Completion, ExportDestination, RecordingId, RecordingLease, RecordingManifest,
+    RecordingSettings,
 };
 use festerm_recording_export::{
     ExportControl, ExportPreview, ExportTask, LibrarySnapshot, LibraryTask, PrepareTask,
@@ -549,14 +551,8 @@ impl MobileApp {
             bounds,
             |ui| {
                 close = widgets::sheet_title(ui, "Record terminal sessions", Some("Close"));
-                ui.label("The selected sessions start and stop together and export as separate silent MP4 files.");
-                ui.label("The visible screen and later terminal output are recorded, including background tabs. Echoed passwords, pasted text, and control sequences can be stored. Local keyboard and clipboard input are not read.");
-                ui.label("Recording stops and export cancellation is requested when the app becomes inactive, including for system dialogs.");
-                ui.label("Export folders can be synced or copied by other software. Private source files may also be copied by third-party backup software.");
-                #[cfg(target_os = "android")]
-                ui.label(
-                    "On Android, the export folder may be visible before all videos have finished.",
-                );
+                ui.label("Records the screen and output of selected sessions, including background tabs. Output may contain echoed passwords or pasted text. Keyboard and clipboard input are never read directly.");
+                ui.label("Recording stops when the app becomes inactive. If an export is running, fesTerm asks it to stop.");
                 if let Some(status) = &self.recording_ui.status {
                     ui.colored_label(ui.visuals().error_fg_color, status);
                 } else if !selected_live {
@@ -580,12 +576,12 @@ impl MobileApp {
                     }
                     ui.checkbox(
                         &mut self.recording_ui.draft.include_new,
-                        "Also include new sessions I open while recording",
+                        "Include new sessions",
                     );
                     if self.recording_ui.draft.include_new {
                         ui.label("If a new session cannot be safely included, the recording stops incomplete.");
                     }
-                    ui.label("Reconnecting an existing session still requires explicit inclusion.");
+                    ui.label("Choose a reconnected session again to include it.");
                     ui.separator();
                     ui.strong("Export for this recording");
                     let location = match &settings.destination {
@@ -604,47 +600,15 @@ impl MobileApp {
                     {
                         choose_folder = true;
                     }
-                    widgets::text_field(
-                        ui,
-                        "Recording folder name",
-                        &mut settings.directory_template,
-                        "recording-{recording_id}",
-                        ui.available_width(),
-                    );
-                    widgets::text_field(
-                        ui,
-                        "MP4 filename",
-                        &mut settings.session_template,
-                        "session-{session_index}.mp4",
-                        ui.available_width(),
-                    );
-                    ui.label("Names may use {recording_id}, {date}, and {time}; MP4 names must also use {session_index}.");
-                    match settings.validate() {
-                        Ok(validated) => {
-                            let id = RecordingId::parse("0123456789abcdef0123456789abcdef")
-                                .expect("example recording ID is valid");
-                            let local =
-                                LocalStart::new(2026, 1, 2, 15, 4, 5).expect("example date is valid");
-                            let stream = StreamId::from_index(1).expect("example stream is valid");
-                            if let (Ok(directory), Ok(video)) = (
-                                validated.templates.directory(id, local),
-                                validated.templates.session(id, local, stream),
-                            ) {
-                                ui.label(format!("Example: {directory}/{video}"));
-                            }
-                        }
-                        Err(error) => {
-                            ui.colored_label(
-                                ui.visuals().error_fg_color,
-                                format!("Recording options need attention: {error}"),
-                            );
-                        }
-                    }
+                    ui.label("Each session exports as a separate silent MP4. Cloud folders and third-party backups may copy videos or saved recordings.");
+                    #[cfg(target_os = "android")]
+                    ui.label("The export folder may appear before all videos finish.");
+                    shell::recording_names(ui, &mut settings);
                     ui.separator();
                     ui.strong("Shared playback pacing");
                     shell::recording_export_controls(ui, &mut settings);
-                    ui.label("The private source is kept after export until you delete it in the recording library.");
-                    ui.label("These choices apply only to this recording; saved Settings are unchanged.");
+                    ui.label("The recording stays in the library after export.");
+                    ui.label("These choices apply to this recording only.");
                 });
             },
             |ui| {

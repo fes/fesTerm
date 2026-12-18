@@ -41,7 +41,7 @@ pub(crate) fn show(
     if settings_toggle_row_enabled(
         ui,
         "Allow remote access to this computer",
-        "Share selected durable sessions through this host.",
+        "Connect to shared sessions on this computer.",
         requested,
         !view.busy || requested,
     ) {
@@ -88,9 +88,25 @@ pub(crate) fn show(
         if view.repair_status.is_none()
             && !view.busy
             && !cleanup_pending
-            && action_button(ui, ActionButtonRole::Secondary, "Try again").clicked()
+            && !matches!(failure, Failure::Maintenance(_))
         {
-            action = Some(Action::RetryAutomatic);
+            let (label, next) = match failure {
+                Failure::Observation { .. }
+                | Failure::NativeObservationUnqualified
+                | Failure::RefreshFirst
+                | Failure::ScopeChanged
+                | Failure::NativeTimeout
+                | Failure::Timeout
+                | Failure::Reconciliation
+                | Failure::CloudUncertain
+                | Failure::PrivateStorage
+                | Failure::UpdateIncomplete => ("Refresh status", Action::Refresh),
+                _ if requested => ("Retry enabling access", Action::RetryAutomatic),
+                _ => ("Retry turning off access", Action::RetryAutomatic),
+            };
+            if action_button(ui, ActionButtonRole::Secondary, label).clicked() {
+                action = Some(next);
+            }
         }
     } else if view.cancelling {
         ui.label("Stopping remote access…");
@@ -392,13 +408,6 @@ pub(crate) fn show(
         }
     }
 
-        if let Some(failure) = view.failure {
-            if let Some(detail) = failure.observation_detail() {
-                ui.small(detail);
-            }
-        }
-        diagnostics::show(ui, view.diagnostic, &view.runtime_history);
-
         if view.failure.is_some()
             && matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Disabled)
         {
@@ -407,49 +416,52 @@ pub(crate) fn show(
                 action = Some(Action::AbandonMaintenance);
             }
         }
-        ui.label(view.observation_label());
-        settings_note(ui, "Recorded host version is metadata; signed components are verified again when updating.");
-        if let Some(update) = view.release.as_ref().and_then(|release| release.replacement.as_ref()) {
-            let state = match update.state {
-                festerm_host_setup::services::ReplacementState::Prepared => "ready to apply",
-                festerm_host_setup::services::ReplacementState::Applying => "incomplete; retry the same update",
-                festerm_host_setup::services::ReplacementState::Committed => "completed",
-                festerm_host_setup::services::ReplacementState::Aborted => "aborted; review Recovery",
-            };
-            ui.label(format!("Update {} → {}: {state}", update.from_version, update.to_version));
-        }
-        settings_note(ui, "Selecting an account is not host authentication. Enable separately verifies the selected account and native-vault consent.");
-            if let Some(failure) = view.failure {
-                settings_note(ui, failure.message());
-            }
-        field(ui, "Friendly name", &mut draft.friendly_name);
+        field(ui, "Name shown on other devices", &mut draft.friendly_name);
         if settings_toggle_row_enabled(
             ui,
-            "Start at my sign-in (only where the native policy is qualified)",
-            "Default: manual startup; creation off. No pre-login option.",
+            "Start remote access when I sign in",
+            "Starts after you sign in to this computer.",
             draft.startup_at_sign_in,
             true,
         ) {
             draft.startup_at_sign_in = !draft.startup_at_sign_in;
         }
-        ui.label(format!(
-            "Official host bundle · {} · {} / {}",
-            festerm_host_setup::VERSION, std::env::consts::OS, std::env::consts::ARCH
-        ));
-        settings_note(ui, view.bundle_status.label());
-        settings_note(ui, if draft.manual_bundle {
-            "Explicit Advanced choice: verify the selected signed local bundle."
-        } else {
-            "Acquire and authenticate this exact current-version native host bundle from the official release. Missing assets block setup; no older/latest retry."
+        ui.collapsing("Technical details", |ui| {
+            if let Some(failure) = view.failure {
+                if let Some(detail) = failure.observation_detail() {
+                    ui.small(detail);
+                }
+                settings_note(ui, failure.message());
+            }
+            diagnostics::show(ui, view.diagnostic, &view.runtime_history);
+            ui.label(view.observation_label());
+            if let Some(update) = view.release.as_ref().and_then(|release| release.replacement.as_ref()) {
+                let state = match update.state {
+                    festerm_host_setup::services::ReplacementState::Prepared => "ready to apply",
+                    festerm_host_setup::services::ReplacementState::Applying => "incomplete; retry the same update",
+                    festerm_host_setup::services::ReplacementState::Committed => "completed",
+                    festerm_host_setup::services::ReplacementState::Aborted => "aborted; review Recovery",
+                };
+                ui.label(format!("Update {} → {}: {state}", update.from_version, update.to_version));
+            }
+            ui.label(format!(
+                "Official host bundle · {} · {} / {}",
+                festerm_host_setup::VERSION, std::env::consts::OS, std::env::consts::ARCH
+            ));
+            settings_note(ui, view.bundle_status.label());
+            settings_note(ui, if draft.manual_bundle {
+                "Setup verifies the signed bundle selected in Advanced."
+            } else {
+                "Setup downloads and verifies the signed host bundle for this app version."
+            });
+            if let Scope::Present(snapshot) = &view.scope {
+                ui.monospace(format!("Installation {} · epoch {} · {:?}",
+                    snapshot.installation, snapshot.epoch, snapshot.phase));
+            }
+            if let Some(process) = &view.process {
+                settings_note(ui, &format!("Host process: {process}. This does not confirm remote connections work."));
+            }
         });
-        if let Scope::Present(snapshot) = &view.scope {
-            ui.monospace(format!("Installation {} · epoch {} · {:?}",
-                snapshot.installation, snapshot.epoch, snapshot.phase));
-        }
-        if let Some(process) = &view.process {
-            settings_note(ui, &format!("Native process: {process}. Not endpoint readiness."));
-        }
-        ui.label("Enable acquires only this exact build's official native host bundle. No installer script runs from Settings.");
         if view.metadata_recovery_available() {
             ui.collapsing("Advanced · saved profile recovery", |ui| {
                 settings_note(ui, "Review saved profile records when first-time setup cannot open protected storage. Recovery keeps remote access off.");
@@ -578,8 +590,7 @@ pub(crate) fn show(
                     }
                     Operation::Enable | Operation::ApplyAccess(true) => {
                         if operation == Operation::ApplyAccess(true) {
-                            ui.label("Temporarily turn access off, update signed components if needed, and restore access with the permissions below. Existing shells and host identity stay unchanged.");
-                            repair_review_summary(ui, view, &draft, true);
+                            ui.label("Remote access will pause while fesTerm checks for updates. Your running shells stay open. You may need to sign in again.");
                         }
                         ui.label(format!("Host: {}", draft.friendly_name));
                         let account = view.accounts.iter()
@@ -628,16 +639,13 @@ pub(crate) fn show(
                             "Set up fesTerm's signed host component for your user on this computer."
                         });
                         }
-                        ui.label(if operation == Operation::ApplyAccess(true) {
-                            "You may need to sign in again. Repair does not create or share shells."
-                        } else {
-                            "You may be asked to sign in. Setup can create a Dev Tunnel. No shell sessions are created or shared by enabling access."
-                        });
+                        if operation == Operation::Enable {
+                            ui.label("You may need to sign in. fesTerm may create a Dev Tunnel. You choose which sessions to share after setup.");
+                        }
                         match draft.ordinary_access {
                             OrdinaryAccess::ProviderOwner => {
                                 if operation == Operation::ApplyAccess(true) {
-                                    ui.label("Clients signed in to this host's GitHub account may open shared sessions without device pairing.");
-                                    ui.label("Shared shells retain this computer's user privileges. A valid tunnel credential grants this access; creation requires the separate permission above.");
+                                    ui.label("People with access to this GitHub account or a valid tunnel credential can open shared sessions. They can run commands as your user on this computer.");
                                 } else {
                                 ui.label("Enable and start listening now. Starting automatically at OS sign-in remains a separate preference.");
                                 ui.label("Allow clients signed in to this host's GitHub account to list and open shared sessions without device pairing.");
@@ -647,6 +655,9 @@ pub(crate) fn show(
                             OrdinaryAccess::OwnerOnly => {
                                 ui.label("Account-based connections are disabled. Only separately paired owner devices can connect.");
                             }
+                        }
+                        if operation == Operation::ApplyAccess(true) {
+                            repair_review_summary(ui, view, &draft, true);
                         }
                     }
                     Operation::ObserveNative => {
@@ -921,13 +932,6 @@ fn cleanup(ui: &mut egui::Ui, view: &View) {
 }
 
 fn repair_review_summary(ui: &mut egui::Ui, view: &View, draft: &Draft, desired: bool) {
-    if let Some(release) = &view.release {
-        ui.label(format!("Recorded host version: {}", release.from_version()));
-    }
-    ui.label(format!(
-        "Target host version: {}",
-        festerm_host_setup::VERSION
-    ));
     let mut changed = Vec::new();
     if desired {
         match draft.settings() {
@@ -966,7 +970,15 @@ fn repair_review_summary(ui: &mut egui::Ui, view: &View, draft: &Draft, desired:
             }
         }
     }
-    ui.label(if view.release.as_ref().is_some_and(|release| release.update_available(festerm_host_setup::VERSION)) {
+    if !changed.is_empty() {
+        ui.label(format!("Requested changes: {}", changed.join(", ")));
+    }
+    ui.collapsing("Repair details", |ui| {
+        if let Some(release) = &view.release {
+            ui.label(format!("Recorded host version: {}", release.from_version()));
+        }
+        ui.label(format!("Target host version: {}", festerm_host_setup::VERSION));
+        ui.label(if view.release.as_ref().is_some_and(|release| release.update_available(festerm_host_setup::VERSION)) {
         "Reason: Recorded components are older than this app."
     } else if !desired && matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::Provisioned) {
         "Reason: Finish turning remote access off."
@@ -974,10 +986,8 @@ fn repair_review_summary(ui: &mut egui::Ui, view: &View, draft: &Draft, desired:
         "Reason: Requested settings differ from the protected host settings."
     } else {
         "Reason: An unfinished maintenance request needs confirmation."
+        });
     });
-    if !changed.is_empty() {
-        ui.label(format!("Requested changes: {}", changed.join(", ")));
-    }
 }
 
 fn field(ui: &mut egui::Ui, label: &str, value: &mut String) {
@@ -1014,7 +1024,7 @@ fn confirmation_labels(
         Operation::Uninstall => ("Remove this host?", "Remove host"),
         Operation::Share(_) => ("Review session sharing?", "Continue"),
         Operation::ApplyAccess(_) | Operation::ApplyReviewedAccess(_) => {
-            ("Apply remote-access repairs?", "Apply repairs")
+            ("Repair remote access?", "Apply repairs")
         }
         Operation::AbandonMaintenance => ("Keep remote access off?", "Keep access off"),
     }
