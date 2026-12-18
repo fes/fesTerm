@@ -1999,6 +1999,9 @@ impl Controller {
                 Err(TryRecvError::Empty) => None,
             };
             if let Some(result) = result {
+                let pending = slot
+                    .take()
+                    .expect("completed operation belongs to this slot");
                 if pending.generation == self.generation {
                     self.view.device_code = None;
                     self.view.device_copied = None;
@@ -2259,7 +2262,6 @@ impl Controller {
                         }
                     }
                 }
-                *slot = None;
             }
         }
         self.view.busy = self.pending.is_some() || self.fence.is_some();
