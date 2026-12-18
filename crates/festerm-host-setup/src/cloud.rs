@@ -91,7 +91,7 @@ pub(crate) fn transient_relay(stage: &'static str) -> io::Error {
     io::Error::other(TransientRelay(stage))
 }
 
-#[cfg(all(feature = "host-runtime", feature = "native-services"))]
+#[cfg(all(feature = "host-runtime", any(feature = "native-services", test)))]
 pub(crate) fn is_transient_relay(error: &io::Error) -> bool {
     crate::diagnostics::contains_source_type::<TransientRelay>(error)
 }

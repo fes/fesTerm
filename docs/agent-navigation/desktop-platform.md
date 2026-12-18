@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "69ff1b24a6a585e4fd43b86696fb42ace3431127535557034d863d2d9c40465b"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "90b8785890485dc23d86b35c79682fb0e2139ea858c343e4b226315fd24224e4"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns packaged update gates, native OS hooks, and wake detection for install policy and desktop lifecycle events.
+Desktop platform integration owns packaging gates, native OS hooks, and wake-monitor logic that govern install policy and desktop lifecycle events.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,8 +12,8 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build may self-update and how install policy is enforced?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install mode selects whether packaged builds can self-update.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Builds the update backend and enforces runtime install policy.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install mode selects whether packaged builds install updates.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Builds the updater backend and enforces runtime install policy.
 
 Evidence:
 - [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Self-updating builds refuse install without a verification key.
@@ -60,7 +60,7 @@ Caveats:
 
 Use for: Which resume events wake the app or count as a loss?
 
-- [`classify_prepare_for_sleep`](../../crates/festerm-linux-power/src/lib.rs) — Linux resume is wake and suspend or unknown values are ignored.
+- [`classify_prepare_for_sleep`](../../crates/festerm-linux-power/src/lib.rs) — Linux resume is wake; suspend and unknown values are ignored.
 - [`classify_windows_power_event`](../../crates/festerm-windows-power/src/lib.rs) — Windows resume broadcasts map to the wake edge used by the app.
 
 Evidence:

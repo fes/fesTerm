@@ -9033,6 +9033,16 @@ With older components or edited permissions, verify the visible Cancel-default
 review appears without opening Details, names interruption and every grant, and
 does not mutate before Confirm. Verify unknown native effects remain failures
 and exact-operation recovery never substitutes another signed release.
+For an interrupted upgrade that has reached CleanupPending, verify Diagnose
+shows the saved interruption without paths or release strings, and the top-level
+Review cleanup action opens Cancel-default confirmation without opening Details.
+Confirm retries only that exact host: it cannot Disable, Enable, Start or launch
+a saved local profile. If cloud presence remains, verify independent provider
+review is offered without a DELETE; if authenticated absence is verified, verify
+Removed and that the next launch neither enables a host nor starts a shell.
+Matching stale maintenance metadata may retire at that point; foreign or
+unreadable records remain. Controlled native/GUI and real-provider cleanup
+qualification remain separate from the deterministic routing and journal tests.
 DT-02 usability: Profiles shows Search/New Profile without a repeated heading;
 its compact Dev Tunnel profiles entry still opens the offline recipe list at
 wide and narrow desktop widths. Controller/structural cases are automated;

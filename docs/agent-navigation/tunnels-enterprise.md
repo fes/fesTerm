@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "71dc9810e316dd5fb90e0694ceb9ab4b2be8be1a6b93e37049b5faef57a36cb6"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "7b650ff2d45bfba15a138c7e92899056db3ba9e7780b6adaeb9c0c80318652e8"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -8,11 +8,11 @@ This domain owns host-local consent, exact session discovery, and host-rooted tr
 
 Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experiment.md), [docs/dev-tunnel-files-protocol.md](../../docs/dev-tunnel-files-protocol.md), [docs/remote-observation-protocol.md](../../docs/remote-observation-protocol.md), [docs/powershell-enterprise.md](../../docs/powershell-enterprise.md), [docs/host-release-artifacts.md](../../docs/host-release-artifacts.md), [docs/adr/0084-host-based-dev-tunnels.md](../../docs/adr/0084-host-based-dev-tunnels.md)
 
-## Local bind selection
+## Local bind
 
 Use for: When choosing the socket source IP before SSH or tunnel startup.
 
-- [`LocalBindDraft`](../../app/festerm/src/local_bind.rs) — Tracks mode, manual address, and discovered candidates.
+- [`LocalBindDraft`](../../app/festerm/src/local_bind.rs) — Draft and validation state for local source IP selections.
 - [`parse_local_bind_address`](../../app/festerm/src/local_bind.rs) — Rejects wildcard, multicast, link-local, and mapped addresses.
 
 Evidence:
@@ -23,7 +23,7 @@ Caveats:
 - Automatic mode must not inject a source bind address.
 - Discovery must ignore unsupported routes silently.
 
-## Host consent gating
+## Host consent
 
 Use for: When enabling or restoring a saved host profile before a tunnel can start.
 
@@ -53,12 +53,12 @@ Caveats:
 - Discovery emits real changes, not stale snapshots.
 - Hosted-runtime roots are intentionally split from default native roots.
 
-## Trust boundaries
+## PowerShell trust
 
 Use for: When keeping file or PowerShell access inside the host-rooted trust boundary.
 
-- [`crates/festerm-tunnel-bridge/src/filesystem.rs`](../../crates/festerm-tunnel-bridge/src/filesystem.rs) — Opens only rooted directories and blocks escape writes in the local namespace.
 - [`PowerShellEndpoint`](../../crates/festerm-powershell/src/lib.rs) — Holds the explicit SSH subsystem endpoint and bind address.
+- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — Runs structured PSRP over a bounded subsystem stream, not PTY or shell.
 
 Evidence:
 - [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — Proves PSRP stays on the explicit SSH subsystem without PTY fallback.
@@ -67,3 +67,20 @@ Caveats:
 - Mutations must stay inside the validated root and allowed locations.
 - No shell or PTY fallback is accepted once the subsystem path is chosen.
 - Either side fails closed when the trusted path or SSH channel is not proven.
+
+## Cloud setup
+
+Use for: When enabling a host through cloud identity, exact consent, and local helper gating.
+
+- [`CloudHostAdapter`](../../crates/festerm-host-setup/src/cloud.rs) — Desktop and headless cloud adapter with exact lifetime and scope checks.
+- [`ensure`](../../crates/festerm-host-setup/src/local_profiles.rs) — Starts or reuses a saved local profile only with exact lifecycle consent.
+- [`Manifest`](../../crates/festerm-host-setup/src/artifacts.rs) — Signed host or helper metadata that gates acceptable artifacts.
+
+Evidence:
+- [`host_owner_setup_missing_mac_helper_capability_refuses_before_ticket_or_sign_in`](../../crates/festerm-host-setup/src/cloud.rs) — Proves helper qualification and consent are checked before sign-in or launch.
+- [`local_profile_settings_mismatch_is_actionable_without_start_reservation`](../../crates/festerm-host-setup/src/local_profiles.rs) — Proves local profile startup rejects drift without creating a new reservation.
+
+Caveats:
+- The exact ticket and identity must match the current foreground settings.
+- Helper qualification and signed artifacts are separate from account authorization.
+- A startup check cannot create consent or repair a stale local profile.

@@ -1288,6 +1288,60 @@ fn desktop_remote_access_native_bad_runtime_logs_never_fail_refresh_or_change_sc
 }
 
 #[test]
+fn desktop_remote_access_removed_host_checks_native_replacement_before_journal_retirement() {
+    let root = storage::private_test_directory();
+    let path = root.path().join("desktop");
+    let store =
+        Store::create(&path, Origin::Desktop, Draft::default().settings().unwrap()).unwrap();
+    let ticket = store
+        .request_enable(&store.snapshot().unwrap().settings)
+        .unwrap();
+    let binding = festerm_host_setup::lifecycle::Binding {
+        host_id: "11111111-1111-4111-8111-111111111111".into(),
+        account: "github:42".into(),
+        qualified_tunnel: "fixture-cluster/fixture-tunnel".into(),
+        cloud_incarnation: "fixture-incarnation".into(),
+        host_key_fingerprint: "fixture-pin".into(),
+    };
+    store.record_provisioned(&ticket, binding.clone()).unwrap();
+    store.revoke().unwrap();
+    let stopped = store.snapshot().unwrap();
+    store.confirm_stopped(stopped.epoch, &binding).unwrap();
+    store.request_cleanup().unwrap();
+    let cleanup = store.snapshot().unwrap();
+    store.confirm_removed(cleanup.epoch, &binding).unwrap();
+    let snapshot = store.snapshot().unwrap();
+    assert_eq!(snapshot.phase, Phase::Removed);
+    let report = report_with_run_history(Some(&store), &path, |_| {
+        panic!("Removed must not read run history")
+    })
+    .unwrap();
+    assert_eq!(report.scope, Scope::Present(snapshot.clone().into()));
+    assert!(report.release.is_none());
+    // Elevated Windows runners cannot inspect native service records. Their
+    // removal report must retain the storage refusal so the maintenance
+    // journal cannot be retired on a guess.
+    #[cfg(windows)]
+    if let Err(error) = festerm_windows_security::current_user_service_context() {
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(report.failure, Some(Failure::PrivateStorage));
+        assert_eq!(store.snapshot().unwrap(), snapshot);
+        return;
+    }
+    assert_eq!(report.failure, None);
+    let directory = storage::private_directory(&path, false).unwrap();
+    drop(storage::open_private_file(&directory, Path::new("native-service.lock"), true).unwrap());
+    storage::replace_private(&directory, Path::new("native-service-update.json"), b"{").unwrap();
+    let report = report_with_run_history(Some(&store), &path, |_| {
+        panic!("Removed must not read run history")
+    })
+    .unwrap();
+    assert_eq!(report.scope, Scope::Present(snapshot.clone().into()));
+    assert_eq!(report.failure, Some(Failure::PrivateStorage));
+    assert_eq!(store.snapshot().unwrap(), snapshot);
+}
+
+#[test]
 fn desktop_remote_access_active_file_consent_changes_block_before_acquisition_or_effects() {
     let root = storage::private_test_directory();
     let path = root.path().join("desktop-files");

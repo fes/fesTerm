@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "dbdd196f8a2fa373bbfd06cf0f9e4c8bcf2a1f5ec7f1e85497451939253c9d39"} -->
+<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "2cae30cc647540cf246c0cf47c15f0bcbe7830bde8b401f23be29dd3f1571c34"} -->
 # Terminal presentation and rendering
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-The terminal UI owns viewport-cached rendering, application-owned input routing, and native or software repaint selection without terminal session I/O.
+The terminal UI owns viewport-cached rendering, application-owned input routing, and native or software repaint selection without session I/O.
 
 Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-design.md](../../docs/gui-design.md)
 
@@ -14,10 +14,10 @@ Use for: When keys, paste, focus, or mouse events must reach the terminal core w
 
 - [`EncodedInputSink`](../../crates/festerm-ui-egui/src/input.rs) — Application-owned sink for encoded terminal bytes and route diagnostics.
 - [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware UI-to-core routing that drains bytes into the app sink.
-- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Viewport and input adapter owns local terminal focus and event policy.
+- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Viewport and input adapter owns local focus and event policy.
 
 Evidence:
-- [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Shows warm-path routing emits bytes with no core or view allocations.
+- [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Warm-path routing emits bytes with no core or view allocations.
 
 Caveats:
 - UI never performs PTY or session I/O.
@@ -29,8 +29,8 @@ Caveats:
 Use for: When terminal output changes or viewport geometry shifts and visible rows must repaint without stale artifacts.
 
 - [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Caches visible row snapshots and invalidates stale rows on redraw.
-- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Owns viewport state and requests full redraws for stale geometry.
 - [`ResizeTracker`](../../crates/festerm-ui-egui/src/cache.rs) — Tracks requested terminal sizes and redraws after geometry changes.
+- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Owns viewport state and requests full redraws for stale geometry.
 
 Evidence:
 - [`full_redraw_rebuilds_unchanged_rows_and_preserves_terminal_and_view_state`](../../crates/festerm-ui-egui/src/view.rs) — Full redraw rebuilds all visible rows without mutating terminal state.
@@ -46,7 +46,7 @@ Use for: When the app selects the Windows Direct2D path instead of ordinary egui
 
 - [`install_from_environment`](../../app/festerm/src/direct2d.rs) — Gates native Direct2D only for eligible Windows Dx12 frame formats.
 - [`CompositionSelection`](../../app/festerm/src/direct2d.rs) — Chooses native composition, host-copy, and retained-frame capabilities.
-- [`eligible`](../../app/festerm/src/direct2d.rs) — Filters unsupported device/backend/format combinations before native paint.
+- [`eligible`](../../app/festerm/src/direct2d.rs) — Filters unsupported device, backend, and format combinations before native paint.
 
 Evidence:
 - [`integrated_direct2d_matches_terminal_pixels_and_translucent_fallback`](../../app/festerm/src/direct2d.rs) — Native output matches ordinary renderer pixels and fallback behavior.

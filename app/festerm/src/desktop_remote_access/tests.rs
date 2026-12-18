@@ -219,6 +219,83 @@ fn guided_repair_is_visible_without_details_and_exposes_reviewed_permissions() {
     assert!(matches!(harness.state().1, Some(Action::Cancel)));
 }
 
+#[test]
+fn guided_repair_cleanup_is_visible_without_details_and_confirms_only_exact_retry() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    let Scope::Present(mut snapshot) = provisioned_scope() else {
+        unreachable!()
+    };
+    Arc::make_mut(&mut snapshot).phase = Phase::CleanupPending;
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1000.0, 1200.0))
+        .build_ui_state(
+            |ui, state: &mut (View, Option<Action>)| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if let Some(action) = show(ui, &state.0, &[]) {
+                        state.1 = Some(action);
+                    }
+                });
+            },
+            (
+                View {
+                    scope: Scope::Present(snapshot),
+                    failure: Some(Failure::Maintenance(MaintenanceIssue::Interrupted)),
+                    ..View::default()
+                },
+                None,
+            ),
+        );
+    harness.run();
+    harness.get_by_label("Diagnose & repair");
+    harness.get_by_label("A previous host setup or update was interrupted. Open Diagnose & repair to review the exact host.");
+    harness.get_by_label("Saved local profiles cannot start while host cleanup is pending. Retry cleanup; if the cloud tunnel still exists, independently review it with the provider. Remote access stays off.");
+    harness.get_by_label(
+        "Signing in again does not clear this request; it is not replayed automatically.",
+    );
+    let generic_actions = [
+        "Refresh status",
+        "Retry enabling access",
+        "Retry turning off access",
+    ];
+    for label in generic_actions {
+        assert!(harness.query_by_label(label).is_none());
+    }
+    assert!(harness
+        .query_by_label("Review Uninstall / retry cleanup…")
+        .is_none());
+    harness.get_by_label("Review cleanup…").click();
+    harness.run();
+    assert!(matches!(
+        harness.state().1,
+        Some(Action::Review(Operation::Uninstall))
+    ));
+    harness.state_mut().0.review = Some(Operation::Uninstall);
+    harness.state_mut().0.repair_status = Some(RepairStatus::ReviewRequired);
+    harness.run();
+    harness.get_by_label("Retry host cleanup?");
+    harness.get_by_label("If the recorded cloud tunnel still exists, it is not deleted automatically. Review it independently with the provider; only authenticated absence can mark the host removed.");
+    harness.get_by_label("Retry cleanup").click();
+    harness.run();
+    assert!(matches!(harness.state().1, Some(Action::Confirm)));
+    harness.state_mut().0.review = None;
+    harness.state_mut().0.repair_status = None;
+    for failure in [
+        Failure::ScopeChanged,
+        Failure::PrivateStorage,
+        Failure::Busy,
+        Failure::Maintenance(MaintenanceIssue::ScopeChanged),
+        Failure::Maintenance(MaintenanceIssue::Invalid),
+    ] {
+        harness.state_mut().0.failure = Some(failure);
+        harness.run();
+        harness.get_by_label("Diagnose & repair");
+        assert!(harness.query_by_label("Review cleanup…").is_none());
+        for label in generic_actions {
+            assert!(harness.query_by_label(label).is_none());
+        }
+    }
+}
+
 impl<F> Backend for Fake<F>
 where
     F: Fn(Request, &CancellationToken) -> Result<Report, Failure> + Send + Sync,
@@ -230,6 +307,53 @@ where
         _: SyncSender<Progress>,
     ) -> Result<Report, Failure> {
         (self.0)(request, cancel)
+    }
+}
+
+#[test]
+fn desktop_remote_access_cleanup_retires_a_stale_enable_request() {
+    for operation in [Operation::Uninstall, Operation::Refresh] {
+        for phase in [Phase::CleanupPending, Phase::Removed] {
+            let before = provisioned_scope();
+            let mut after = before.clone();
+            let Scope::Present(snapshot) = &mut after else {
+                unreachable!();
+            };
+            Arc::make_mut(snapshot).phase = phase;
+            let expected = before.clone();
+            let observed = after.clone();
+            let mut controller = fixture(Arc::new(Fake(
+                move |request: Request, _: &CancellationToken| {
+                    assert_eq!(request.operation, operation);
+                    assert_eq!(request.expected, expected);
+                    Ok(Report {
+                        scope: observed.clone(),
+                        ..Report::default()
+                    })
+                },
+            )));
+            controller.view.scope = before;
+            controller.view.access_requested = Some(true);
+            controller.automatic_requested = Some(true);
+            let context = egui::Context::default();
+            if operation == Operation::Uninstall {
+                controller.action(Action::Review(operation), &context);
+                assert_eq!(controller.view.access_requested, Some(true));
+                controller.action(Action::Dismiss, &context);
+                assert_eq!(controller.view.access_requested, Some(true));
+                assert!(!controller.view.busy);
+                controller.action(Action::Review(operation), &context);
+                controller.action(Action::Confirm, &context);
+                assert_eq!(controller.view.access_requested, Some(false));
+            } else {
+                controller.action(Action::Refresh, &context);
+            }
+            drain(&mut controller, &context);
+            assert_eq!(controller.view.scope, after);
+            assert_eq!(controller.view.access_requested, Some(false));
+            assert!(controller.automatic_requested.is_none());
+            assert!(!controller.view.access_enabled());
+        }
     }
 }
 

@@ -120,6 +120,7 @@ fn completion_failure_code(error: Failure) -> &'static str {
         Failure::OwnerApproval => "owner_approval",
         Failure::PlatformPrerequisite => "platform_prerequisite",
         Failure::Reconciliation => "reconciliation",
+        Failure::Maintenance(issue) => issue.code(),
         Failure::ShareCapability => "share_capability",
         Failure::SessionChanged => "session_changed",
         Failure::NoNativeObservation => "no_native_observation",
@@ -790,10 +791,37 @@ fn report_with_run_history(
     };
     // Recorded version is display metadata, never old-bundle execution trust.
     // Missing/corrupt provenance must not block ordinary Disable or recovery.
-    let release = Services::current_user(store, root)
-        .and_then(|services| services.release_metadata())
-        .ok()
-        .flatten();
+    let (release, replacement_warning) = match Services::current_user(store, root) {
+        Ok(services) => {
+            let release = services.release_metadata().ok().flatten();
+            let replacement_warning = if snapshot.phase == Phase::Removed {
+                // Removed registrations intentionally omit release metadata.
+                // Read the separate native replacement journal before retiring
+                // matching maintenance metadata; never infer it is settled.
+                match services.replacement_status() {
+                    Ok(Some(update))
+                        if matches!(
+                            update.state,
+                            festerm_host_setup::services::ReplacementState::Prepared
+                                | festerm_host_setup::services::ReplacementState::Applying
+                        ) =>
+                    {
+                        Some(Failure::UpdateIncomplete)
+                    }
+                    Ok(_) => None,
+                    Err(error) => Some(observation_failure(error, ObservationBoundary::Scope)),
+                }
+            } else {
+                None
+            };
+            (release, replacement_warning)
+        }
+        Err(error) if snapshot.phase == Phase::Removed => (
+            None,
+            Some(observation_failure(error, ObservationBoundary::Scope)),
+        ),
+        Err(_) => (None, None),
+    };
     Ok(Report {
         release,
         bound_enable_discard,
@@ -801,7 +829,7 @@ fn report_with_run_history(
         runtime_history: controller::runtime_diagnostics::read(store, root),
         scope: Scope::Present(snapshot.into()),
         cleanup,
-        failure: warning,
+        failure: replacement_warning.or(warning),
         ..Report::default()
     })
 }
@@ -1059,9 +1087,10 @@ impl Backend for Native {
             return sharing::execute(request, step, cancel);
         }
         let refresh = request.operation == Operation::Refresh;
+        let uninstall = request.operation == Operation::Uninstall;
         let root = request.root.clone();
         let report = execute_step(request, cancel, progress)?;
-        if refresh {
+        if refresh || uninstall {
             super::automatic::refresh_report(&root, report)
         } else {
             Ok(report)

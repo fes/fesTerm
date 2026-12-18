@@ -2020,6 +2020,17 @@ Reviewed repair refuses a retained policy that differs from the displayed
 approval before any native effect or journal rewrite. Normal startup maintenance
 retains its existing original-policy behavior. A successful Start with stale
 terminal history enters finite observation instead of another Start.
+For `HOST-02`/`HOST-04`/`HOST-06`/`DIAG-01`, `CleanupPending` exposes an
+exact **Review cleanup…** action outside Details; diagnosis and retry cannot
+rewind to Disable, enable access or launch a saved local shell. Confirmation
+uses only Uninstall/cleanup for that exact host. Native removal may already be
+complete; if the cloud resource remains, independent provider review is
+required and no DELETE is sent. Typed interrupted/foreign/changed maintenance
+diagnostics never show raw provenance paths or replay original work. Matching
+maintenance metadata may retire after the removed tombstone and native
+replacement settlement, not after sign-in or an assumed cloud absence; foreign,
+corrupt and unsettled records survive. A removed host's saved local profile
+requires a separate local profile rather than a fallback shell.
 
 HOST-04/06 reviewed friendly-name changes use the existing automatic settings
 sequence. Stopped setup completion updates only the same authenticated

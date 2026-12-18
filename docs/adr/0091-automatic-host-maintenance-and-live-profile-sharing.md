@@ -31,6 +31,15 @@ while a prior worker drains. Corrupt maintenance metadata is retained as a
 diagnostic rather than preventing that exact protected reduction. Reviewed
 abandonment removes only maintenance metadata after proving the matching host is
 disabled, with no pending lifecycle or native replacement operation.
+After the exact host reaches `Removed`, a matching maintenance journal is
+retired on refresh or successful uninstall, including across app upgrades.
+The lifecycle tombstone proves native cleanup and authenticated cloud absence;
+an observed pending or unreadable native replacement still fences retirement.
+The host is not recreated, enabled or connected, and foreign or corrupt
+maintenance records stay intact. `CleanupPending` never reenters ordinary
+Disable: guided repair offers only the exact, foreground Uninstall/cleanup
+retry. A cloud resource that still exists remains pending and is never deleted
+automatically; the provider review is separate from authenticated absence.
 
 Permission edits remain drafts until Apply settings; typing a folder path must
 not repeatedly stop the host. Applying a policy change performs the necessary
@@ -56,6 +65,11 @@ Ordinary desired-state retries retain the original maintenance behavior.
 Reviewed maintenance yields after one exact successful Start, settling only its
 maintenance intent and leaving bounded read-only readiness to the controller.
 Missing or stale history cannot replay Start inside the maintenance worker.
+Interrupted, foreign, changed-host, changed-release and changed-target
+maintenance records are typed diagnostics, not replay authority or raw
+provenance paths. A local profile tied to a cleanup-pending host reports the
+exact repair route without launching a fallback shell; a removed host instead
+explains that a separate local profile is required.
 
 For a supported existing local persistent shell, profile export binds its
 authenticated source to the saved profile's logical identity. Profile Off/On
@@ -166,7 +180,7 @@ and may report that in-place profile sharing is unsupported.
   an already approved host; reversible exact-source profile publication; no
   duplicate shell when an existing shell is present. No broader OS permission,
   credential fallback, startup-at-login or cross-account grant is introduced.
-- **GUI/action edges affected:** `HOST-01`, `HOST-02`, `HOST-03`, `HOST-04`, `HOST-06`, `PROF-01`.
+- **GUI/action edges affected:** `HOST-01`, `HOST-02`, `HOST-03`, `HOST-04`, `HOST-06`, `DIAG-01`, `PROF-01`.
 - **Automated tests required:** Automatic controller/native sequencing,
   on-demand off/absent preservation, approved same-scope restart, reviewed
   upgrade/permission changes, missing history and retained-work refusal,
@@ -175,6 +189,11 @@ and may report that in-place profile sharing is unsupported.
   Reviewed policy mismatch must refuse without native effects or journal edits;
   successful Start with pre-start terminal history must observe finitely rather
   than repeat Start or leave an indefinite progress state.
+  Cleanup-pending diagnosis must offer only exact foreground Uninstall review;
+  it must not queue Disable, Enable, Start or a shell. Matching removed-host
+  journal retirement must preserve foreign, corrupt and unsettled native
+  replacement state and never enable a host. Saved local profiles must explain
+  cleanup/removed state without reserving or launching a replacement.
   Also cover explicit Off after failure, checkpoint/scope mismatch refusal, same-source
   Off/On and old-capability refusal, and Desktop/mobile live-profile dispatch
   and layout regressions, including narrow mobile one-row headers, full-width

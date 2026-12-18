@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "5fb41ee7d33599bccff1f0440de6e311937a0990475f7e4ccce2d5e34b1daaa1"} -->
+<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "64d3cdce2f8a99f364a173b0db1a97a0c86d87c269ca6db3ad7a0d07e836d221"} -->
 # Desktop application shell and screens
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the per-window app shell, singleton launcher/profile/settings surfaces, and the typed command flow that starts, restores, and renders terminal sessions and desktop remote-access setup.
+Per-window app shell for startup, singleton screens, typed command dispatch, and desktop remote-access state transitions.
 
 Canonical docs: [docs/gui-design.md](../../docs/gui-design.md), [docs/ui-state-narrative.md](../../docs/ui-state-narrative.md)
 
@@ -13,7 +13,7 @@ Canonical docs: [docs/gui-design.md](../../docs/gui-design.md), [docs/ui-state-n
 Use for: A new window opens or restores saved tabs from workspace state.
 
 - [`FesTermApp`](../../app/festerm/src/app.rs) — Per-window composition root and startup tab bootstrap.
-- [`AppState`](../../app/festerm/src/tabs.rs) — Always-nonempty tab model and session command policy.
+- [`AppState`](../../app/festerm/src/tabs.rs) — Always-nonempty tab model and session/command policy.
 
 Evidence:
 - [`startup_workspace_replaces_the_default_local_session`](../../app/festerm/src/app.rs) — Saved workspace tabs replace the launcher default.
@@ -29,11 +29,11 @@ Caveats:
 Use for: The user clicks New Session or chooses a launcher row and expects a validated launch command.
 
 - [`show_launcher`](../../app/festerm/src/screens.rs) — Renders launcher rows and emits typed launch commands.
-- [`AppCommand`](../../app/festerm/src/tabs.rs) — Single command model shared by launcher and session startup.
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — Shared launch model for launcher and session startup paths.
 
 Evidence:
-- [`key_file_import_launcher_routes_exactly_and_fences_edits_mode_destination_and_submit`](../../app/festerm/src/screens.rs) — Launcher form data resolves to one command without losing key edits.
-- [`docs/gui-design.md`](../../docs/gui-design.md) — Interaction conventions define the singleton launcher and launch model.
+- [`key_file_import_launcher_routes_exactly_and_fences_edits_mode_destination_and_submit`](../../app/festerm/src/screens.rs) — Launcher form data resolves to one command without losing edits.
+- [`docs/gui-design.md`](../../docs/gui-design.md) — Interaction convention: singleton launcher and launch model.
 
 Caveats:
 - Launcher rows are UI surfaces, not live session records.
@@ -44,11 +44,11 @@ Caveats:
 
 Use for: The user opens, edits, or saves a profile from the launcher or profiles surfaces.
 
-- [`show_profiles`](../../app/festerm/src/screens/profiles.rs) — Renders the list/editor and dispatches profile commands.
+- [`show_profiles`](../../app/festerm/src/screens/profiles.rs) — Renders the list and staged editor, dispatches profile commands.
 - [`ProfilesScreenMode`](../../app/festerm/src/screens/profiles.rs) — Current staged editor state for create and edit flows.
 
 Evidence:
-- [`profiles_new_local_profile_flow_returns_a_save_profile_command`](../../app/festerm/src/screens/profiles.rs) — Creating a valid local profile yields a SaveProfile command.
+- [`profiles_new_local_profile_flow_returns_a_save_profile_command`](../../app/festerm/src/screens/profiles.rs) — Valid local profile creation yields a SaveProfile command.
 - [`docs/ui-state-narrative.md`](../../docs/ui-state-narrative.md) — Profile editing is staged, then committed via typed save commands.
 
 Caveats:
@@ -65,7 +65,7 @@ Use for: The user opens Settings and toggles or drills into nested preferences.
 
 Evidence:
 - [`settings_main_page_sections_follow_the_documented_order`](../../app/festerm/src/screens/settings.rs) — Layout matches the documented navigation flow.
-- [`docs/gui-design.md`](../../docs/gui-design.md) — Settings navigation is singleton-driven and must remain model-backed.
+- [`docs/gui-design.md`](../../docs/gui-design.md) — Settings navigation is singleton-driven and model-backed.
 
 Caveats:
 - Settings is a singleton surface, not a session tab.
@@ -82,7 +82,7 @@ Use for: The user enables, repairs, or shares a local session through the app sh
 
 Evidence:
 - [`desktop_remote_access_share_and_unshare_never_substitute_pid_or_metadata_authority`](../../app/festerm/src/desktop_remote_access/tests.rs) — Sharing actions remain exact and do not invent metadata authority.
-- [`desktop_remote_access_settings_render_is_inert_and_device_debug_is_redacted`](../../app/festerm/src/desktop_remote_access/tests.rs) — Render-only remote-access settings never mutate state without explicit review.
+- [`desktop_remote_access_settings_render_is_inert_and_device_debug_is_redacted`](../../app/festerm/src/desktop_remote_access/tests.rs) — Render-only settings never mutate state without explicit review.
 
 Caveats:
 - Remote-access setup is a protected state machine; observations and actions must not be inferred from generic errors.
