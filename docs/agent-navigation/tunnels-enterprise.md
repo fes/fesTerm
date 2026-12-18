@@ -1,4 +1,4 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "dfdddd781537e510cc33058ea48d567af5aee871e927d25aa1180fe9414bc0ca"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "7c932a53e31837964c3b6e94b28d48785af2575f0b2d9ed1dde8c5d42e674eda"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
@@ -10,7 +10,7 @@ Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experime
 
 ## Local bind selection
 
-Use for: Choosing a socket source IP before SSH or tunnel connection setup.
+Use for: Choosing an outbound source IP before tunnel or SSH setup.
 
 - [`LocalBindDraft`](../../app/festerm/src/local_bind.rs) — Tracks mode, manual address, and discovered candidate source IPs.
 - [`parse_local_bind_address`](../../app/festerm/src/local_bind.rs) — Rejects wildcard, multicast, link-local, and mapped addresses.
@@ -43,7 +43,7 @@ Caveats:
 
 ## Session discovery
 
-Use for: Choosing the exact host endpoint and live session inventory item.
+Use for: Selecting the exact host endpoint and live session inventory item.
 
 - [`NativeSession`](../../app/festerm/src/discovery.rs) — Retains each runtime root and hosted-source identity exactly.
 - [`Inventory`](../../app/festerm/src/discovery.rs) — Coalesces native and hosted discovery while preserving distinct runtime roots.
@@ -57,9 +57,9 @@ Caveats:
 - Discovery emits real changes, not stale snapshots.
 - Hosted-runtime roots are intentionally split from default native roots.
 
-## HOST session identity
+## Host session identity
 
-Use for: Authenticating a selected host before opening a terminal or file channel.
+Use for: Authenticating the selected host before opening a terminal or file channel.
 
 - [`ApprovedContext`](../../crates/festerm-tunnel-bridge/src/host_client.rs) — Revalidates approval and binding before any network access.
 - [`HostSession`](../../crates/festerm-tunnel-bridge/src/host_client/session.rs) — Presents a live session only after adoption and confirmed activation.
