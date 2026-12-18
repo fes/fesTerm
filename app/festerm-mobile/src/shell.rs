@@ -640,7 +640,7 @@ fn settings_screen(
             widgets::switch_row(ui, "Background transfers", Some("Continue file transfers when switching apps, within system and lock limits."), &mut enabled, false);
             if enabled != state.background_transfers_enabled { actions.push(ShellAction::SetBackgroundTransfers(enabled)); }
             footnote(ui, "Changes apply after reconnecting Files. Transfers already started keep running.");
-            if button(ui, ButtonKind::Secondary, "Background transfers", true).clicked() { actions.push(ShellAction::OpenBackgroundTransfers); }
+            if button(ui, ButtonKind::Secondary, "View background transfers", true).clicked() { actions.push(ShellAction::OpenBackgroundTransfers); }
             });
         });
     }

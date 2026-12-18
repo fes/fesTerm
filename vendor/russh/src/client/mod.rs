@@ -178,6 +178,15 @@ enum Reply {
     },
 }
 
+/// Client authentication responses, cleared on drop and omitted from debug output.
+pub struct InteractiveResponses(zeroize::Zeroizing<Vec<String>>);
+
+impl std::fmt::Debug for InteractiveResponses {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("InteractiveResponses([REDACTED])")
+    }
+}
+
 #[derive(Debug)]
 #[allow(clippy::large_enum_variant)]
 pub enum Msg {
@@ -186,7 +195,7 @@ pub enum Msg {
         method: auth::Method,
     },
     AuthInfoResponse {
-        responses: Vec<String>,
+        responses: InteractiveResponses,
     },
     Signed {
         data: Vec<u8>,
@@ -416,8 +425,19 @@ impl<H: Handler> Handle<H> {
         &mut self,
         responses: Vec<String>,
     ) -> Result<KeyboardInteractiveAuthResponse, crate::Error> {
+        self.authenticate_keyboard_interactive_respond_zeroizing(zeroize::Zeroizing::new(responses))
+            .await
+    }
+
+    /// Sends keyboard-interactive answers owned by a zeroizing buffer.
+    pub async fn authenticate_keyboard_interactive_respond_zeroizing(
+        &mut self,
+        responses: zeroize::Zeroizing<Vec<String>>,
+    ) -> Result<KeyboardInteractiveAuthResponse, crate::Error> {
         self.sender
-            .send(Msg::AuthInfoResponse { responses })
+            .send(Msg::AuthInfoResponse {
+                responses: InteractiveResponses(responses),
+            })
             .await
             .map_err(|_| crate::Error::SendError)?;
         self.wait_recv_keyboard_interactive_reply().await

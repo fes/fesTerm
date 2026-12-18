@@ -47,6 +47,7 @@ impl SessionEventNotifier for Repaint {
 
 pub(super) struct LiveSsh {
     host_error: Option<String>,
+    ssh_error: Option<String>,
     #[cfg(feature = "host-clients")]
     host: Option<Arc<festerm_tunnel_bridge::host_client::HostSession>>,
     identity: Option<HostIdentity>,
@@ -57,6 +58,7 @@ pub(super) struct LiveSsh {
     password_resolver: Option<PasswordDecisionResolver>,
     host_prompt: Option<HostKeyPrompt>,
     password_prompt: Option<PasswordPrompt>,
+    password_focus_pending: bool,
     password: PasswordBuffer,
     pending_resize: Option<(Dimensions, Instant)>,
     running: bool,
@@ -83,6 +85,7 @@ pub(super) fn prompt_fixture(changed_key: bool, authentication: bool) -> LiveSsh
         live.status = "SSH password required";
         let prompt = PasswordPrompt::new("fixture-user", "example.test", 1, false);
         live.password_prompt = Some(prompt);
+        live.password_focus_pending = true;
     } else {
         live.status = "Review SSH host key";
         let prompt = HostKeyPrompt::new(
@@ -105,6 +108,7 @@ pub(super) fn prompt_fixture(changed_key: bool, authentication: bool) -> LiveSsh
 pub(super) fn disconnected_fixture() -> LiveSsh {
     LiveSsh {
         host_error: None,
+        ssh_error: None,
         #[cfg(feature = "host-clients")]
         host: None,
         identity: Some(HostIdentity::new("example.test", 22).expect("reserved fixture host")),
@@ -115,6 +119,7 @@ pub(super) fn disconnected_fixture() -> LiveSsh {
         password_resolver: None,
         host_prompt: None,
         password_prompt: None,
+        password_focus_pending: false,
         password: PasswordBuffer::default(),
         pending_resize: None,
         running: false,
@@ -146,6 +151,7 @@ impl LiveSsh {
     ) -> Self {
         Self {
             host_error: None,
+            ssh_error: None,
             identity: None,
             context: context.clone(),
             session: Some(host.clone()),
@@ -154,6 +160,7 @@ impl LiveSsh {
             password_resolver: None,
             host_prompt: None,
             password_prompt: None,
+            password_focus_pending: false,
             password: PasswordBuffer::default(),
             pending_resize: None,
             running: false,
@@ -200,6 +207,7 @@ impl LiveSsh {
         let session = attachment.session();
         Self {
             host_error: None,
+            ssh_error: None,
             #[cfg(feature = "host-clients")]
             host: None,
             identity: None,
@@ -210,6 +218,7 @@ impl LiveSsh {
             password_resolver: None,
             host_prompt: None,
             password_prompt: None,
+            password_focus_pending: false,
             password: PasswordBuffer::default(),
             pending_resize: None,
             running: true,
@@ -298,6 +307,7 @@ impl LiveSsh {
         let password_resolver = Some(session.password_decision_resolver());
         Ok(Self {
             host_error: None,
+            ssh_error: None,
             #[cfg(feature = "host-clients")]
             host: None,
             identity: Some(identity),
@@ -308,6 +318,7 @@ impl LiveSsh {
             password_resolver,
             host_prompt: None,
             password_prompt: None,
+            password_focus_pending: false,
             password: PasswordBuffer::default(),
             pending_resize: None,
             running: false,
@@ -409,7 +420,11 @@ impl LiveSsh {
     }
 
     #[cfg(feature = "host-clients")]
-    pub(super) fn suspend_preserving_host(&mut self, privacy: &super::host_clients::Privacy) {
+    pub(super) fn suspend_preserving_host(
+        &mut self,
+        privacy: &super::host_clients::Privacy,
+        preserve_direct: bool,
+    ) {
         self.pending_resize = None;
         if self
             .host
@@ -417,6 +432,23 @@ impl LiveSsh {
             .is_some_and(|host| privacy.retains_shell(host))
         {
             self.probe = None;
+            return;
+        }
+        self.suspend_for_background(preserve_direct);
+    }
+
+    pub(super) fn suspend_for_background(&mut self, preserve_direct: bool) {
+        self.pending_resize = None;
+        if preserve_direct
+            && !self.backend_recovery()
+            && self.input_enabled()
+            && self
+                .session
+                .as_ref()
+                .is_some_and(|session| session.lifecycle() == SessionLifecycle::Running)
+        {
+            // UIKit can suspend this process with the existing socket open.
+            // No reconnect or input replay is needed if the transport survives.
             return;
         }
         self.suspend();
@@ -450,6 +482,7 @@ impl LiveSsh {
         self.password.clear();
         self.host_prompt = None;
         self.password_prompt = None;
+        self.password_focus_pending = false;
         self.pending_resize = None;
         self.host_resolver = None;
         self.password_resolver = None;
@@ -612,6 +645,7 @@ impl LiveSsh {
                 Ok(SessionEvent::PasswordRequested(prompt)) => {
                     self.status = "SSH password required";
                     self.password.clear();
+                    self.password_focus_pending = true;
                     self.password_prompt = Some(prompt);
                 }
                 Ok(SessionEvent::Lifecycle(SessionLifecycle::Running)) => {
@@ -638,6 +672,15 @@ impl LiveSsh {
                                 "{}; no absence, automatic creation or input replay inferred.",
                                 error.message()
                             ));
+                        }
+                    }
+                    if !self.backend_recovery() {
+                        if let SessionEvent::Error(error)
+                        | SessionEvent::Lifecycle(
+                            SessionLifecycle::Failed(error) | SessionLifecycle::Disconnected(error),
+                        ) = &event
+                        {
+                            self.ssh_error = Some(error.message().to_owned());
                         }
                     }
                     let status = if self.tunnel.is_some() {
@@ -828,12 +871,21 @@ impl LiveSsh {
         }
     }
 
-    /// `(username@host, previous attempt failed)` while a password is requested.
-    pub(super) fn password_request(&self) -> Option<(String, bool)> {
+    pub(super) fn has_password_prompt(&self) -> bool {
+        self.password_prompt.is_some()
+    }
+
+    pub(super) fn ssh_error(&self) -> Option<&str> {
+        self.ssh_error.as_deref()
+    }
+
+    /// Returns the target, retry notice and one-shot focus request.
+    pub(super) fn password_request(&mut self) -> Option<(String, bool, bool)> {
         let prompt = self.password_prompt.as_ref()?;
         Some((
             format!("{}@{}", prompt.username(), prompt.host()),
             prompt.previous_attempt_failed(),
+            std::mem::take(&mut self.password_focus_pending),
         ))
     }
 
@@ -1022,6 +1074,7 @@ mod tests {
     pub(super) fn connection(session: Arc<FakeSession>) -> LiveSsh {
         LiveSsh {
             host_error: None,
+            ssh_error: None,
             #[cfg(feature = "host-clients")]
             host: None,
             identity: Some(HostIdentity::new("example.test", 22).unwrap()),
@@ -1032,6 +1085,7 @@ mod tests {
             password_resolver: None,
             host_prompt: None,
             password_prompt: None,
+            password_focus_pending: false,
             password: PasswordBuffer::default(),
             pending_resize: None,
             running: true,
@@ -2579,6 +2633,23 @@ mod tests {
     }
 
     #[test]
+    fn mobile_direct_ssh_background_retains_a_running_socket_but_clears_an_unfinished_login() {
+        let session = Arc::new(FakeSession::default());
+        let mut live = connection(session.clone());
+        live.suspend_for_background(true);
+        assert!(live.input_enabled());
+        assert_eq!(*session.shutdowns.lock().unwrap(), 0);
+
+        live.password_prompt = Some(PasswordPrompt::new("fixture", "example.test", 1, false));
+        live.password.0.push_str("fixture-only");
+        live.suspend_for_background(true);
+        assert!(!live.input_enabled());
+        assert!(live.password.0.is_empty());
+        assert!(live.password_prompt.is_none());
+        assert_eq!(*session.shutdowns.lock().unwrap(), 1);
+    }
+
+    #[test]
     fn mobile_live_ssh_dictation_permission_alert_keeps_plain_session_until_background() {
         use crate::{Lifecycle, MobileApp, NativeLifecycle, SuspensionHandle};
         use std::{cell::Cell, rc::Rc};
@@ -2593,9 +2664,11 @@ mod tests {
         let session = Arc::new(FakeSession::default());
         *app.sink.live.connection.borrow_mut() = Some(connection(session.clone()));
 
-        // Speech/Microphone alert: resign-active only, then active again.
+        // A microphone or paste-permission alert only resigns active.
         assert!(!native.suspended(true));
+        assert!(!native.accepts_events());
         assert!(!native.resumed());
+        assert!(native.accepts_events());
         assert!(lifecycle.get().active);
         assert_eq!(lifecycle.get().suspensions, 0);
         assert!(app.terminal_input_ready(lifecycle.get()));

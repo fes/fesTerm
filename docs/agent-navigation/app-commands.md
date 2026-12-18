@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "1f8099c4038924d317f1b784583d957bd3c81727976d9701ad71fb943442b91d"} -->
+<!-- agent-navigation: {"domain": "app-commands", "generator": "2", "model": "mai-code-1.1-flash", "sources": "fba4ed41d0d4a913a28ae10ab7e1aa2ce7341a7696ba0e6241fa6db45f2eb5db"} -->
 # Application commands, tabs, and input routing
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns the canonical app action pipeline, tab lifecycle and activation logic, and keyboard/editor gating that keeps widgets from implementing product policy.
+This domain owns the canonical app action pipeline, tab lifecycle, and key-scope gating that keep widgets and editor commands from making product-policy decisions.
 
 Canonical docs: [docs/application-command-model.md](../../docs/application-command-model.md), [docs/gui-action-graph.md](../../docs/gui-action-graph.md), [docs/keyboard-shortcuts.md](../../docs/keyboard-shortcuts.md)
 
@@ -13,17 +13,17 @@ Canonical docs: [docs/application-command-model.md](../../docs/application-comma
 Use for: Which app intent is the canonical mutation path for widgets and shortcuts?
 
 - [`AppCommand`](../../app/festerm/src/tabs.rs) — Canonical app action emitted by UI, launcher, and shortcuts
-- [`dispatch`](../../app/festerm/src/tabs.rs) — Single state mutation handoff into tabs and sessions
+- [`dispatch`](../../app/festerm/src/tabs.rs) — Single mutation handoff into tabs and sessions
 - [`AppState`](../../app/festerm/src/tabs.rs) — Window-owned tab stack, active tab, and activation history
 
 Evidence:
 - [`closing_a_tab_returns_to_the_one_it_was_opened_from`](../../app/festerm/src/tabs.rs) — Close path prefers opener history over neighbor fallback
-- [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — Fallback chooses the left neighbor when history is empty
+- [`without_a_history_a_close_falls_back_to_the_tab_on_the_left`](../../app/festerm/src/tabs.rs) — Fallback picks the left neighbor when history is empty
 
 Caveats:
 - Widgets do not own tab policy.
 - dispatch is the single mutation path.
-- Launcher and Settings are singleton tabs rather than close targets.
+- Launcher, Settings, and Profiles are singleton tabs, not close targets.
 
 ## Input gating
 
@@ -48,7 +48,7 @@ Use for: How should a typed Vim-style editor command resolve to a safe action?
 
 - [`ViCommand`](../../app/festerm/src/vi_command.rs) — Typed Ex command mapped to save, close, refresh, and substitution actions
 - [`parse`](../../app/festerm/src/vi_command.rs) — Parses one command line into a supported action or refusal
-- [`normal_mode_command`](../../app/festerm/src/vi_command.rs) — Maps ZZ and ZQ to the same safe editor actions as their Ex forms
+- [`normal_mode_command`](../../app/festerm/src/vi_command.rs) — Maps ZZ and ZQ to safe editor actions equivalent to Ex forms
 
 Evidence:
 - [`write_without_a_destination_is_the_ordinary_save`](../../app/festerm/src/vi_command.rs) — Plain save resolves through the ordinary save path

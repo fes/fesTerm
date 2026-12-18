@@ -1207,7 +1207,7 @@ impl MobileApp {
         );
         ui.checkbox(
             &mut self.hosts.create_if_missing,
-            "Start a session if none is running",
+            "Start the named session if it is missing",
         );
         if self.hosts.create_if_missing {
             ui.label("Session name");

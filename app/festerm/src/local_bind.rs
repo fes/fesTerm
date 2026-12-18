@@ -146,6 +146,7 @@ fn show_local_bind_draft_with_discovery(
     id_salt: impl std::hash::Hash + std::fmt::Debug + Copy,
     mut discover: impl FnMut() -> Result<Vec<DiscoveredLocalAddress>, String>,
 ) {
+    crate::screens::ssh_section_heading(ui, "Local IP address");
     ui.horizontal_wrapped(|ui| {
         ui.radio_value(&mut draft.mode, LocalBindMode::Automatic, "Automatic");
         ui.radio_value(&mut draft.mode, LocalBindMode::Fixed, "Use a specific IP");
@@ -328,6 +329,7 @@ mod tests {
             (LocalBindDraft::from_policy(LocalBindPolicy::Ask), 0),
         );
         harness.run();
+        harness.get_by_label("LOCAL IP ADDRESS");
         assert!(harness.state().0.resolved().is_err());
         assert_eq!(harness.state().1, 0);
         harness.get_by_label("Use a specific IP").click();

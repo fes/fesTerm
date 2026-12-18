@@ -45,18 +45,27 @@ struct MobileHost<'a> {
 
 impl ApplicationHandler<eframe::UserEvent> for MobileHost<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.lifecycle.resumed() {
+        let resume_after_suspension = self.lifecycle.resumed();
+        // A repaint queued while inactive may already have been discarded by
+        // this host. egui can coalesce another request until a frame runs, so
+        // let eframe schedule a fresh native redraw on every iOS activation.
+        if resume_after_suspension || cfg!(target_os = "ios") {
             self.app.resumed(event_loop);
+        }
+        if let Some(context) = self.repaint.get() {
+            context.request_repaint();
         }
     }
 
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
         // System permission/authentication alerts need not suspend transports.
         let prompt = festerm_ios_window::dictation_permission_prompt_in_flight();
-        if self.lifecycle.suspended(prompt) {
+        // UIKit also resigns active for alerts such as paste permission. Only
+        // Occluded(true) confirms that the iOS scene actually went away.
+        if self.lifecycle.suspended(cfg!(target_os = "ios") || prompt) {
             self.app.suspended(event_loop);
-            event_loop.set_control_flow(ControlFlow::Wait);
         }
+        event_loop.set_control_flow(ControlFlow::Wait);
     }
 
     fn memory_warning(&mut self, event_loop: &ActiveEventLoop) {
@@ -72,7 +81,12 @@ impl ApplicationHandler<eframe::UserEvent> for MobileHost<'_> {
         }
         // Never submit Metal drawables while UIKit has suspended the app.
         // Forward other events so resize/focus state remains current.
-        if !self.lifecycle.get().active && matches!(event, WindowEvent::RedrawRequested) {
+        if !self.lifecycle.accepts_events()
+            && matches!(
+                event,
+                WindowEvent::RedrawRequested | WindowEvent::KeyboardInput { .. }
+            )
+        {
             return;
         }
         if let WindowEvent::KeyboardInput { event: key, .. } = &event {
@@ -95,25 +109,25 @@ impl ApplicationHandler<eframe::UserEvent> for MobileHost<'_> {
     }
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
-        if self.lifecycle.get().active {
+        if self.lifecycle.accepts_events() {
             self.app.new_events(event_loop, cause);
         }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: eframe::UserEvent) {
-        if self.lifecycle.get().active {
+        if self.lifecycle.accepts_events() {
             self.app.user_event(event_loop, event);
         }
     }
 
     fn device_event(&mut self, event_loop: &ActiveEventLoop, id: DeviceId, event: DeviceEvent) {
-        if self.lifecycle.get().active {
+        if self.lifecycle.accepts_events() {
             self.app.device_event(event_loop, id, event);
         }
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if self.lifecycle.get().active {
+        if self.lifecycle.accepts_events() {
             self.app.about_to_wait(event_loop);
         } else {
             event_loop.set_control_flow(ControlFlow::Wait);

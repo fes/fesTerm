@@ -1168,6 +1168,7 @@ pub fn password_sheet(
     bounds: Rect,
     target: &str,
     retry: bool,
+    focus_initial: bool,
     password: &mut dyn egui::TextBuffer,
 ) -> PasswordDecision {
     let mut decision = PasswordDecision::None;
@@ -1187,7 +1188,7 @@ pub fn password_sheet(
                     .color(color::WARNING),
             );
         }
-        name_field(
+        let field = name_field(
             form_field(
                 ui,
                 [ui.available_width(), space::FIELD_HEIGHT],
@@ -1201,6 +1202,10 @@ pub fn password_sheet(
             ),
             "Password",
         );
+        if focus_initial {
+            field.request_focus();
+            ui.ctx().request_repaint();
+        }
         if button(ui, ButtonKind::Primary, "Authenticate", true).clicked() {
             decision = PasswordDecision::Submit;
         }
@@ -1228,7 +1233,7 @@ mod tests {
             .build_ui_state(
                 |ui, password: &mut String| {
                     let bounds = ui.ctx().content_rect();
-                    password_sheet(ui.ctx(), bounds, "dev@example.net", false, password);
+                    password_sheet(ui.ctx(), bounds, "dev@example.net", false, false, password);
                 },
                 String::new(),
             );

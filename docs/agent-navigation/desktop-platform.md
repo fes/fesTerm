@@ -1,10 +1,10 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "db68b970bbe0c394cae65da1fb31e525045929513e1e5f60b45e9c900531591c"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-1.1-flash", "sources": "69ff1b24a6a585e4fd43b86696fb42ace3431127535557034d863d2d9c40465b"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns packaged update gating, native OS hooks, and wake detection for install policy and desktop lifecycle events.
+Desktop platform integration owns packaged update gates, native OS hooks, and wake detection for install policy and desktop lifecycle events.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
@@ -12,7 +12,7 @@ Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md)
 
 Use for: Which packaged build may self-update and how install policy is enforced?
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install mode and self-update gate for packaged builds.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install mode selects whether packaged builds can self-update.
 - [`UpdateController`](../../app/festerm/src/updates.rs) — Builds the update backend and enforces runtime install policy.
 
 Evidence:
@@ -28,7 +28,7 @@ Caveats:
 
 Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
 
-- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY and native viewport smoke flow in the app loop.
+- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY and native viewport smoke flow inside the app loop.
 - [`test_child_path`](../../app/festerm/src/native_smoke.rs) — Finds the PTY child binary the smoke flow must launch.
 
 Evidence:

@@ -769,7 +769,14 @@ impl MobileApp {
                 }
             }
             Link::Password { target, retry } => {
-                match forms::password_sheet(ctx, bounds, &target, retry, &mut session.password) {
+                match forms::password_sheet(
+                    ctx,
+                    bounds,
+                    &target,
+                    retry,
+                    false,
+                    &mut session.password,
+                ) {
                     forms::PasswordDecision::Submit => session.submit_password(),
                     forms::PasswordDecision::Cancel => session.cancel_connect(),
                     forms::PasswordDecision::None => {}

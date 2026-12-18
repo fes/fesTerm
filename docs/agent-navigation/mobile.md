@@ -1,22 +1,22 @@
-<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "14085e817aeb3c4b05f2d54842552311b3471615465ee029c23015e749f430d8"} -->
+<!-- agent-navigation: {"domain": "mobile", "generator": "2", "model": "mai-code-1.1-flash", "sources": "2b838a70198bc01e3d733ca6c084cacd40d36d76d459d2f4651c3e369504fcfe"} -->
 # Mobile hosts (iOS and Android)
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Mobile owns the native lifecycle, saved-host resume and admission gates, and Android keyboard/privacy boundary for terminal sessions.
+Mobile owns the app lifecycle, host admission gates, file activity epochs, and Android input/privacy boundary for terminal sessions.
 
 Canonical docs: [app/festerm-mobile/README.md](../../app/festerm-mobile/README.md), [app/festerm-android/README.md](../../app/festerm-android/README.md), [docs/mobile-port-plan.md](../../docs/mobile-port-plan.md)
 
 ## Native lifecycle
 
-Use for: When the app boots, resumes, or suspends before the first shell draws.
+Use for: When the app boots, suspends, or resumes before the shell draws.
 
 - [`run_native`](../../app/festerm-mobile/src/runtime.rs) — Builds the native event loop and lock before first draw.
 - [`NativeLifecycle`](../../app/festerm-mobile/src/lib.rs) — Defers auth prompts and applies true background suspensions.
 
 Evidence:
-- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Proves deferred suspension and background retirement happen without repaint.
+- [`mobile_live_ssh_native_suspension_retires_without_a_ui_frame`](../../app/festerm-mobile/src/live_ssh.rs) — Proves deferred suspension retires unfinished sessions without a repaint.
 
 Caveats:
 - Lock, window, and keyboard bridges must exist before first draw.
@@ -46,7 +46,8 @@ Use for: When file actions, transfer panes, or remote writes are about to open o
 - [`files_admitted_token`](../../app/festerm-mobile/src/host_clients.rs) — Rejects stale or cancelled tokens after lock and privacy transitions.
 
 Evidence:
-- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Proves privacy invalidation retires stale admissions without a new epoch.
+- [`files_privacy_invalidation_between_admission_and_registration_never_mints_a_new_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Shows privacy invalidation retires stale admissions without a new epoch.
+- [`files_retry_foreground_admission_after_device_lock_and_home_uses_fresh_epoch`](../../app/festerm-mobile/src/host_clients_tests.rs) — Proves lock/home paths must reissue a fresh epoch and token.
 
 Caveats:
 - Listings stay stale until epoch matches the current request.
@@ -57,11 +58,10 @@ Caveats:
 
 Use for: When Android keyboard mode, window flags, and privacy transitions change.
 
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Keeps custom and hidden modes off the system IME target.
-- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Ties secure flags and cover/hide state to privacy changes.
+- [`app/festerm-android/java/io/github/fes/festerm/FestermActivity.java`](../../app/festerm-android/java/io/github/fes/festerm/FestermActivity.java) — Owns custom/hidden keyboard modes, secure flags, and privacy transitions.
 
 Evidence:
-- [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — Proves IME target and secure flags stay correct across modes.
+- [`app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java`](../../app/festerm-android/tests/java/io/github/fes/festerm/tests/PlatformSmoke.java) — Proves IME target and secure flags stay correct across keyboard modes.
 
 Caveats:
 - Custom and hidden modes must not become the system IME target.

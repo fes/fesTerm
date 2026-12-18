@@ -2309,7 +2309,6 @@ fn show_ssh_form(
             let submit_with_enter = destination_enter | authentication.submit_with_enter;
 
             ui.add_space(14.0);
-            ssh_section_heading(ui, "Local IP address");
             show_local_bind_draft(
                 ui,
                 &mut form.local_bind,
@@ -2689,7 +2688,6 @@ fn show_sftp_form(
             }
 
             ui.add_space(10.0);
-            ssh_section_heading(ui, "Local IP address");
             show_local_bind_draft(
                 ui,
                 &mut form.local_bind,

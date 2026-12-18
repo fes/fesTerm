@@ -2819,7 +2819,6 @@ pub(crate) fn show_profiles(
                                 )
                                 .show(ui, false);
                                 ui.add_space(10.0);
-                                ssh_section_heading(ui, "Local IP address");
                                 show_local_bind_draft(
                                     ui,
                                     &mut draft.local_bind,

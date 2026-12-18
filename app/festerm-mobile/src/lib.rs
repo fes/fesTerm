@@ -881,6 +881,7 @@ impl SuspensionHandle {
     }
 
     fn suspend_transports(&self, native_suspend: bool) {
+        let preserve_direct = cfg!(target_os = "ios");
         #[cfg(not(feature = "host-clients"))]
         let _ = native_suspend;
         #[cfg(unix)]
@@ -902,25 +903,24 @@ impl SuspensionHandle {
         self.stop_recording();
         if let Some(live) = self.connection.borrow_mut().as_mut() {
             #[cfg(feature = "host-clients")]
-            live.suspend_preserving_host(&self.host);
+            live.suspend_preserving_host(&self.host, preserve_direct);
             #[cfg(not(feature = "host-clients"))]
-            live.suspend();
+            live.suspend_for_background(preserve_direct);
         }
         for (_, live) in self.background.borrow_mut().iter_mut() {
             #[cfg(feature = "host-clients")]
-            live.suspend_preserving_host(&self.host);
+            live.suspend_preserving_host(&self.host, preserve_direct);
             #[cfg(not(feature = "host-clients"))]
-            live.suspend();
+            live.suspend_for_background(preserve_direct);
         }
     }
 }
 
 /// Applies native lifecycle callbacks to the shared [`Lifecycle`] and live sessions.
 ///
-/// winit reports `applicationWillResignActive` as `Suspended`. A dictation
-/// permission or owner-authentication alert only resigns active, so that
-/// suspension is deferred. If the app then really enters the
-/// background, the deferred suspension is applied as before.
+/// winit reports iOS resign-active as `Suspended`, even for a system alert.
+/// A temporary deactivation gates rendering and input. The actual background
+/// event retires unfinished logins and applies the session transport policy.
 pub struct NativeLifecycle {
     lifecycle: Rc<Cell<Lifecycle>>,
     #[cfg(feature = "live-ssh")]
@@ -954,6 +954,10 @@ impl NativeLifecycle {
         self.lifecycle.get()
     }
 
+    pub(crate) fn accepts_events(&self) -> bool {
+        self.get().active && !self.deferred
+    }
+
     fn update(&self, update: impl FnOnce(&mut Lifecycle)) {
         let mut state = self.lifecycle.get();
         update(&mut state);
@@ -974,15 +978,20 @@ impl NativeLifecycle {
         true
     }
 
-    /// Returns whether the app was suspended (false when deferred for a
-    /// system permission/authentication alert).
-    pub fn suspended(&mut self, permission_prompt: bool) -> bool {
-        if permission_prompt
+    /// Returns whether to suspend the renderer now. iOS resign-active waits
+    /// for a separate background event.
+    pub fn suspended(&mut self, defer_until_background: bool) -> bool {
+        if !self.get().active {
+            return false;
+        }
+        if defer_until_background
             || self
                 .app_lock
                 .as_ref()
                 .is_some_and(festerm_ios_lock::AppLock::authentication_prompt_in_flight)
         {
+            #[cfg(feature = "live-ssh")]
+            self.suspension.stop_recording();
             self.deferred = true;
             return false;
         }
@@ -2074,7 +2083,7 @@ impl MobileApp {
     /// the keyboard would flicker. Reuse the field's request while it keeps
     /// focus; the field scrolls itself back into view meanwhile.
     fn keep_field_keyboard(&mut self, ctx: &egui::Context) {
-        if self.terminal_surface() {
+        if self.terminal_surface() && !self.ssh_password_prompt_open() {
             self.field_ime = None;
             return;
         }
@@ -2484,8 +2493,8 @@ impl MobileApp {
         ))
     }
 
-    /// Retains tunnel sessions for a foreground host check. Plain SSH still stops.
-    /// Lost tabs may recover once when next active.
+    /// Apply the transport lifecycle policy to the active and parked tabs.
+    /// Lost tunnel tabs may recover once when next active.
     #[cfg(feature = "live-ssh")]
     fn suspend_sessions(&mut self) {
         // A delayed UI frame replays transport cleanup, not native auth lifecycle.
@@ -3470,8 +3479,15 @@ impl MobileApp {
                 if let Some(decision) = forms::host_verification_sheet(ctx, bounds, &model) {
                     live.resolve_host(decision);
                 }
-            } else if let Some((target, retry)) = live.password_request() {
-                match forms::password_sheet(ctx, bounds, &target, retry, live.password_buffer()) {
+            } else if let Some((target, retry, focus)) = live.password_request() {
+                match forms::password_sheet(
+                    ctx,
+                    bounds,
+                    &target,
+                    retry,
+                    focus,
+                    live.password_buffer(),
+                ) {
                     forms::PasswordDecision::Submit => live.submit_password(),
                     forms::PasswordDecision::Cancel => {
                         live.stop("Disconnected. Connect again for a fresh shell.")
@@ -4126,6 +4142,19 @@ impl MobileApp {
         }
     }
 
+    fn ssh_password_prompt_open(&self) -> bool {
+        #[cfg(feature = "live-ssh")]
+        return self
+            .sink
+            .live
+            .connection
+            .borrow()
+            .as_ref()
+            .is_some_and(live_ssh::LiveSsh::has_password_prompt);
+        #[cfg(not(feature = "live-ssh"))]
+        false
+    }
+
     fn terminal_input_ready(&self, lifecycle: Lifecycle) -> bool {
         let ready = lifecycle.active
             && !self.shell.sessions_sheet
@@ -4331,6 +4360,11 @@ impl MobileApp {
         #[cfg(feature = "live-ssh")]
         let dimensions_before = self.terminal.dimensions();
         let maximum_dimensions = self.maximum_terminal_dimensions();
+        // A disabled terminal filters the shared event queue. The password
+        // sheet is rendered after it and must receive the original events.
+        let password_events = self
+            .ssh_password_prompt_open()
+            .then(|| ui.input_mut(|input| std::mem::take(&mut input.events)));
         let mut input_batch = self.sink.input_batch();
         self.view.show_with_options(
             &mut terminal_ui,
@@ -4350,6 +4384,9 @@ impl MobileApp {
             },
         );
         input_batch.finish();
+        if let Some(events) = password_events {
+            ui.input_mut(|input| input.events = events);
+        }
         #[cfg(feature = "live-ssh")]
         if self.terminal.dimensions() != dimensions_before {
             if let Some(stream) = self
@@ -4497,7 +4534,15 @@ impl MobileApp {
             custom,
             detail: status
                 .starts_with("Input rejected")
-                .then(|| "Earlier accepted input may have executed.".to_owned()),
+                .then(|| "Earlier accepted input may have executed.".to_owned())
+                .or_else(|| {
+                    self.sink
+                        .live
+                        .connection
+                        .borrow()
+                        .as_ref()
+                        .and_then(|live| live.ssh_error().map(str::to_owned))
+                }),
             status: status.to_owned(),
             reattach: self
                 .active_spec()
