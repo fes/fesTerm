@@ -1544,13 +1544,7 @@ impl Controller {
                     }
                     match operation {
                         Operation::Enable => self.view.access_requested = Some(true),
-                        Operation::Disable => {
-                            self.view.access_requested = Some(false);
-                            self.automatic_requested = None;
-                            self.awaiting_account = false;
-                            self.startup_maintenance_pending = false;
-                            self.readiness_observation = None;
-                        }
+                        Operation::Disable | Operation::Uninstall => self.fence_access_request(),
                         _ => {}
                     }
                     if self.view.repair_status == Some(RepairStatus::ReviewRequired) {
@@ -1795,6 +1789,14 @@ impl Controller {
         };
         // Metadata operations never queue automatic Enable/Disable or native work.
         context.request_repaint();
+    }
+
+    fn fence_access_request(&mut self) {
+        self.view.access_requested = Some(false);
+        self.automatic_requested = None;
+        self.awaiting_account = false;
+        self.startup_maintenance_pending = false;
+        self.readiness_observation = None;
     }
 
     fn start(&mut self, operation: Operation, fence: bool, context: &egui::Context) {
@@ -2119,6 +2121,12 @@ impl Controller {
                                 }
                             }
                             self.view.scope = report.scope;
+                            if matches!(&self.view.scope, Scope::Present(snapshot) if
+                                matches!(snapshot.phase, Phase::CleanupPending | Phase::Removed))
+                            {
+                                self.fence_access_request();
+                                self.automatic_resume = None;
+                            }
                             self.view.release = report.release;
                             self.view.process = report.process;
                             self.view.last_run = report.last_run;

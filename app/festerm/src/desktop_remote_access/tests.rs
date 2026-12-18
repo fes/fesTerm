@@ -297,6 +297,53 @@ where
     }
 }
 
+#[test]
+fn desktop_remote_access_cleanup_retires_a_stale_enable_request() {
+    for operation in [Operation::Uninstall, Operation::Refresh] {
+        for phase in [Phase::CleanupPending, Phase::Removed] {
+            let before = provisioned_scope();
+            let mut after = before.clone();
+            let Scope::Present(snapshot) = &mut after else {
+                unreachable!();
+            };
+            Arc::make_mut(snapshot).phase = phase;
+            let expected = before.clone();
+            let observed = after.clone();
+            let mut controller = fixture(Arc::new(Fake(
+                move |request: Request, _: &CancellationToken| {
+                    assert_eq!(request.operation, operation);
+                    assert_eq!(request.expected, expected);
+                    Ok(Report {
+                        scope: observed.clone(),
+                        ..Report::default()
+                    })
+                },
+            )));
+            controller.view.scope = before;
+            controller.view.access_requested = Some(true);
+            controller.automatic_requested = Some(true);
+            let context = egui::Context::default();
+            if operation == Operation::Uninstall {
+                controller.action(Action::Review(operation), &context);
+                assert_eq!(controller.view.access_requested, Some(true));
+                controller.action(Action::Dismiss, &context);
+                assert_eq!(controller.view.access_requested, Some(true));
+                assert!(!controller.view.busy);
+                controller.action(Action::Review(operation), &context);
+                controller.action(Action::Confirm, &context);
+                assert_eq!(controller.view.access_requested, Some(false));
+            } else {
+                controller.action(Action::Refresh, &context);
+            }
+            drain(&mut controller, &context);
+            assert_eq!(controller.view.scope, after);
+            assert_eq!(controller.view.access_requested, Some(false));
+            assert!(controller.automatic_requested.is_none());
+            assert!(!controller.view.access_enabled());
+        }
+    }
+}
+
 pub(super) fn fixture(backend: Arc<dyn Backend>) -> Controller {
     Controller::new(
         Some(PathBuf::from("unused-desktop-remote-access-fixture")),
