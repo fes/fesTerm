@@ -1,89 +1,90 @@
-<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-1.1-flash", "sources": "2cae30cc647540cf246c0cf47c15f0bcbe7830bde8b401f23be29dd3f1571c34"} -->
+<!-- agent-navigation: {"domain": "terminal-ui", "generator": "2", "model": "mai-code-2-flash", "sources": "c362da9ddf6090ae374ef5c11b415692ad9b3922cbd67c7c1a031e89dc50778d"} -->
 # Terminal presentation and rendering
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-The terminal UI owns viewport-cached rendering, application-owned input routing, and native or software repaint selection without session I/O.
+The terminal UI owns viewport rendering and input presentation while app code selects native, software, or ordinary egui paint paths.
 
 Canonical docs: [docs/ui-test-plan.md](../../docs/ui-test-plan.md), [docs/gui-design.md](../../docs/gui-design.md)
 
 ## Input routing
 
-Use for: When keys, paste, focus, or mouse events must reach the terminal core without session I/O.
+Use for: Keys, paste, focus, mouse reports, or resize notifications must reach terminal code without session I/O.
 
-- [`EncodedInputSink`](../../crates/festerm-ui-egui/src/input.rs) — Application-owned sink for encoded terminal bytes and route diagnostics.
-- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware UI-to-core routing that drains bytes into the app sink.
-- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Viewport and input adapter owns local focus and event policy.
+- [`EncodedInputSink`](../../crates/festerm-ui-egui/src/input.rs) — Application-owned sink for encoded bytes and content-free routing diagnostics.
+- [`route_input`](../../crates/festerm-ui-egui/src/input.rs) — Mode-aware encoder draining bytes into the sink without PTY or session access.
+- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Viewport and event adapter owning focus, selection, paste, and mouse policy.
 
 Evidence:
-- [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Warm-path routing emits bytes with no core or view allocations.
+- [`warmed_character_routing_does_not_allocate_in_core_or_view`](../../crates/festerm-ui-egui/tests/routed_input_allocations.rs) — Warmed routing emits bytes without allocating in core or view.
 
 Caveats:
 - UI never performs PTY or session I/O.
-- Resize stays app-owned unless the backend explicitly owns terminal sizing.
-- Selection and focus decisions stay local unless the core accepts the event.
+- Selection and focus decisions remain local unless the core owns or accepts the event.
+- Resize forwarding is application-owned and backend-owned resize must be explicitly signaled.
 
-## Render cache
+## Grid render flow
 
-Use for: When terminal output changes or viewport geometry shifts and visible rows must repaint without stale artifacts.
+Use for: Terminal snapshots change or viewport geometry shifts and visible cells must be rebuilt or repainted.
 
-- [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Caches visible row snapshots and invalidates stale rows on redraw.
-- [`ResizeTracker`](../../crates/festerm-ui-egui/src/cache.rs) — Tracks requested terminal sizes and redraws after geometry changes.
-- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Owns viewport state and requests full redraws for stale geometry.
-
-Evidence:
-- [`full_redraw_rebuilds_unchanged_rows_and_preserves_terminal_and_view_state`](../../crates/festerm-ui-egui/src/view.rs) — Full redraw rebuilds all visible rows without mutating terminal state.
-
-Caveats:
-- A full refresh is required on dimension changes and viewport reflow.
-- Row correctness depends on matching the live row and screen generation.
-- A stale revision or skipped dirty row can leave artifacts after resize or clear.
-
-## Native painting
-
-Use for: When the app selects the Windows Direct2D path instead of ordinary egui painting for terminal frames.
-
-- [`install_from_environment`](../../app/festerm/src/direct2d.rs) — Gates native Direct2D only for eligible Windows Dx12 frame formats.
-- [`CompositionSelection`](../../app/festerm/src/direct2d.rs) — Chooses native composition, host-copy, and retained-frame capabilities.
-- [`eligible`](../../app/festerm/src/direct2d.rs) — Filters unsupported device, backend, and format combinations before native paint.
+- [`TerminalView`](../../crates/festerm-ui-egui/src/view.rs) — Owns viewport state and requests redraws for stale geometry or explicit refresh.
+- [`TerminalRenderCache`](../../crates/festerm-ui-egui/src/cache.rs) — Caches visible rendered rows and revises changed or fully refreshed rows.
+- [`ResizeTracker`](../../crates/festerm-ui-egui/src/cache.rs) — Debounces terminal size requests and applies accepted terminal resize outcomes.
+- [`paint_grid`](../../crates/festerm-ui-egui/src/renderer.rs) — Paints cached cells, glyph runs, colors, selection, and cursor presentation.
 
 Evidence:
-- [`integrated_direct2d_matches_terminal_pixels_and_translucent_fallback`](../../app/festerm/src/direct2d.rs) — Native output matches ordinary renderer pixels and fallback behavior.
+- [`full_redraw_rebuilds_unchanged_rows_and_preserves_terminal_and_view_state`](../../crates/festerm-ui-egui/src/view.rs) — Full redraw rebuilds rows without mutating terminal or view state.
+- [`all_dirty_changed_grid_invalidates_all_revisions`](../../crates/festerm-ui-egui/src/cache.rs) — Changed-grid invalidation covers row revision correctness.
+- [`rendered_terminal_frames_match_reviewed_snapshots`](../../crates/festerm-ui-egui/src/renderer.rs) — Production renderer pixels are checked against reviewed snapshots.
 
 Caveats:
-- Unsupported frames and device failures must fall back to ordinary egui painting.
-- Native Direct2D is gated by Windows x64 Dx12 and eligible framebuffer formats.
-- Surface updates stay transparent to terminal state and app-owned input flow.
+- Dimension or viewport-offset changes require full refresh.
+- Row validity depends on matching live row and screen generation.
+- Skipped dirty rows or stale revisions can leave stale or mispositioned content.
 
-## Software fallback
+## Native Direct2D painting
 
-Use for: When panel and viewport backgrounds need a software paint path without native composition.
+Use for: The app may replace ordinary egui composition for eligible terminal frames on Windows.
 
-- [`RootPanelBackground`](../../app/festerm/src/software_background.rs) — Rewrites eligible root background fills into a cheaper software paint path.
-- [`opaque_window_frame`](../../app/festerm/src/software_background.rs) — Recognizes eligible large opaque window-frame fills for optimization.
-- [`PanelRenderer`](../../app/festerm/src/software_background.rs) — Owns the software GPU pipeline used for optimized background replacement.
+- [`install_from_environment`](../../app/festerm/src/direct2d.rs) — Installs the native painter when adapter and frame conditions pass.
+- [`CompositionSelection`](../../app/festerm/src/direct2d.rs) — Selects native, host-copy, and retained-frame composition capabilities.
+- [`eligible`](../../app/festerm/src/direct2d.rs) — Rejects unsupported device, backend, and framebuffer format combinations.
 
 Evidence:
-- [`root_panel_conversion_leaves_small_cells_ordinary_and_bounds_callbacks`](../../app/festerm/src/software_background.rs) — Only eligible large opaque fills are converted and callback bounds stay correct.
+- [`integrated_direct2d_matches_terminal_pixels_and_translucent_fallback`](../../app/festerm/src/direct2d.rs) — Native output matches terminal pixels and transparent fallback behavior.
 
 Caveats:
-- A frame only uses the optimized path when callback and format checks pass.
-- Software painting stays transparent to terminal state and app ownership.
-- Opaque replacements must not disturb local focus, selection, or input routing.
+- Native eligibility requires Windows x64 plus the implementation's CPU, Dx12, and Bgra/Rgba format checks.
+- Unsupported frames or initialization failure must retain ordinary egui-wgpu composition.
+- Document retention and host copy must remain transparent to terminal state and input routing.
 
-## Resize cursor
+## Software background fallback
 
-Use for: When window-edge cursor feedback and resize gestures must respect native decoration and click ownership.
+Use for: Large opaque panel frames need a cheaper GPU-backed software paint path.
 
-- [`handle_resize_border`](../../crates/festerm-ui-egui/src/chrome.rs) — Starts native or undecorated resize drags on owned edge regions.
-- [`set_resize_border_cursor`](../../crates/festerm-ui-egui/src/chrome.rs) — Applies hover feedback without stealing click ownership from controls.
-- [`resize_border_regions`](../../crates/festerm-ui-egui/src/chrome.rs) — Defines the invisible edge hit zones that map to OS resize behavior.
+- [`RootPanelBackground`](../../app/festerm/src/software_background.rs) — Plugin that replaces eligible root background fills in the egui paint list.
+- [`opaque_window_frame`](../../app/festerm/src/software_background.rs) — Recognizes window-frame shapes eligible for frame replacement.
+- [`PanelRenderer`](../../app/festerm/src/software_background.rs) — Owns software GPU rendering and panel shape conversion.
 
 Evidence:
-- [`window_resize_cursor_preserves_overlapping_real_close_control_ownership`](../../crates/festerm-ui-egui/src/chrome.rs) — Real controls keep cursor and click ownership while resize feedback remains correct.
+- [`root_panel_conversion_leaves_small_cells_ordinary_and_bounds_callbacks`](../../app/festerm/src/software_background.rs) — Small cells stay ordinary and callback bounds remain correct.
 
 Caveats:
-- Headless output does not qualify actual OS cursor rectangles.
-- Native dragging and DPI are still owned by the platform window manager.
-- Hover feedback must never steal cursor ownership from a real control click.
+- Conversion is limited by paint support, viewport, callback, size, and format checks.
+- Replacement paint must not alter selection, focus, or input ownership.
+- Opaque substitutions must preserve the original clipped area and fallback behavior.
+
+## Resize cursor ownership
+
+Use for: Window-edge hover or resize gestures interact with native decoration and real controls.
+
+- [`resize_border_regions`](../../crates/festerm-ui-egui/src/chrome.rs) — Defines edge hit zones mapping to OS resize directions.
+- [`handle_resize_border`](../../crates/festerm-ui-egui/src/chrome.rs) — Starts native or undecorated resize drags in owned border regions.
+- [`set_resize_border_cursor`](../../crates/festerm-ui-egui/src/chrome.rs) — Applies cursor feedback after layout without taking control ownership.
+
+Evidence:
+- [`window_resize_cursor_preserves_overlapping_real_close_control_ownership`](../../crates/festerm-ui-egui/src/chrome.rs) — Real controls retain cursor and click ownership over resize feedback.
+
+Caveats:
+- Hover feedback must yield to overlapping controls.

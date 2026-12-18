@@ -1,86 +1,93 @@
-<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-1.1-flash", "sources": "7b650ff2d45bfba15a138c7e92899056db3ba9e7780b6adaeb9c0c80318652e8"} -->
+<!-- agent-navigation: {"domain": "tunnels-enterprise", "generator": "2", "model": "mai-code-2-flash", "sources": "5b9c435e982836c845f4c7d13eeca76689a3d56f7181eaf4e7441fa913e7c901"} -->
 # Dev tunnels, enterprise, and PowerShell
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-This domain owns host-local consent, exact session discovery, and host-rooted trust boundaries for enterprise dev tunnels.
+This domain owns host-local consent, exact tunnel/session discovery, rooted file and PowerShell trust, and native host lifecycle enforcement.
 
 Canonical docs: [docs/dev-tunnels-experiment.md](../../docs/dev-tunnels-experiment.md), [docs/dev-tunnel-files-protocol.md](../../docs/dev-tunnel-files-protocol.md), [docs/remote-observation-protocol.md](../../docs/remote-observation-protocol.md), [docs/powershell-enterprise.md](../../docs/powershell-enterprise.md), [docs/host-release-artifacts.md](../../docs/host-release-artifacts.md), [docs/adr/0084-host-based-dev-tunnels.md](../../docs/adr/0084-host-based-dev-tunnels.md)
 
-## Local bind
+## Local source binding
 
-Use for: When choosing the socket source IP before SSH or tunnel startup.
+Use for: Choosing or applying the socket source IP for SSH or tunnel connections.
 
-- [`LocalBindDraft`](../../app/festerm/src/local_bind.rs) — Draft and validation state for local source IP selections.
-- [`parse_local_bind_address`](../../app/festerm/src/local_bind.rs) — Rejects wildcard, multicast, link-local, and mapped addresses.
-
-Evidence:
-- [`malformed_and_scoped_source_addresses_are_rejected_before_connecting`](../../app/festerm/src/local_bind.rs) — Proves invalid source addresses are blocked before connection.
-
-Caveats:
-- Ask mode must resolve before the backend profile is built.
-- Automatic mode must not inject a source bind address.
-- Discovery must ignore unsupported routes silently.
-
-## Host consent
-
-Use for: When enabling or restoring a saved host profile before a tunnel can start.
-
-- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Validates consent, filesystem policy, and startup gates.
-- [`Store`](../../crates/festerm-host-setup/src/lifecycle.rs) — Authorizes foreground settings and binds the exact enable ticket.
+- [`LocalBindDraft`](../../app/festerm/src/local_bind.rs) — Tracks automatic, fixed, and unresolved Ask binding modes.
+- [`parse_local_bind_address`](../../app/festerm/src/local_bind.rs) — Validates numeric source addresses before profile construction.
 
 Evidence:
-- [`host_enable_requires_exact_foreground_settings_and_binds_the_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — Proves drifted settings are rejected and the approved ticket is bound.
+- [`malformed_and_scoped_source_addresses_are_rejected_before_connecting`](../../app/festerm/src/local_bind.rs) — Rejects wildcard, multicast, link-local, mapped, and malformed inputs.
 
 Caveats:
-- Settings must be re-confirmed after drift before runtime continues.
-- Local start checks refuse stale or unknown authority instead of reusing state.
-- Filesystem policy is gated on explicit provider-authorized remote access.
+- Automatic mode must not add a fixed bind address.
 
-## Session discovery
+## Consent lifecycle
 
-Use for: When selecting the exact host endpoint and live session inventory item.
+Use for: Enabling, restoring, provisioning, or stopping a host profile.
 
-- [`Inventory`](../../app/festerm/src/discovery.rs) — Coalesces native and hosted roots without collapsing distinct sessions.
-- [`NativeSession`](../../app/festerm/src/discovery.rs) — Carries each runtime root and source for exact selection.
+- [`Settings`](../../crates/festerm-host-setup/src/lifecycle.rs) — Validates startup, filesystem consent, and ordinary-access policy.
+- [`Store`](../../crates/festerm-host-setup/src/lifecycle.rs) — Owns the protected lifecycle journal and exact operation leases.
+- [`setup_if_current`](../../crates/festerm-host-setup/src/controller.rs) — Foreground entry point that binds setup to the reviewed exact snapshot.
+- [`update_if_current`](../../crates/festerm-host-setup/src/controller.rs) — Binds stopped replacement work to the current consent and identity.
 
 Evidence:
-- [`native_inventory_keeps_same_name_sessions_in_their_exact_roots`](../../app/festerm/src/discovery.rs) — Proves same-name sessions stay distinct and preserve exact labels.
+- [`host_enable_requires_exact_foreground_settings_and_binds_the_ticket`](../../crates/festerm-host-setup/src/lifecycle.rs) — Rejects settings drift and binds the approved enable ticket.
 
 Caveats:
-- Selection must match the exact host label and current binding.
-- Discovery emits real changes, not stale snapshots.
-- Hosted-runtime roots are intentionally split from default native roots.
+- A pending ticket never survives settings drift; users must re-confirm.
 
-## PowerShell trust
+## Exact local startup
 
-Use for: When keeping file or PowerShell access inside the host-rooted trust boundary.
+Use for: Starting or reusing a saved local profile from the exact catalog session.
 
-- [`PowerShellEndpoint`](../../crates/festerm-powershell/src/lib.rs) — Holds the explicit SSH subsystem endpoint and bind address.
-- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — Runs structured PSRP over a bounded subsystem stream, not PTY or shell.
+- [`ensure`](../../crates/festerm-host-setup/src/local_profiles.rs) — Checks lifecycle, recipe, authority, and startup context before creating a session.
+- [`Services`](../../crates/festerm-host-setup/src/services.rs) — Resolves the native helper stage and opens the local profile operation.
 
 Evidence:
-- [`opt_in_real_pwsh_ssh_subsystem_runs_structured_psrp`](../../crates/festerm-powershell/tests/psrp_ssh_pwsh.rs) — Proves PSRP stays on the explicit SSH subsystem without PTY fallback.
+- [`local_profile_settings_mismatch_is_actionable_without_start_reservation`](../../crates/festerm-host-setup/src/local_profiles.rs) — Rejects drift without reserving or starting another generation.
 
 Caveats:
-- Mutations must stay inside the validated root and allowed locations.
-- No shell or PTY fallback is accepted once the subsystem path is chosen.
-- Either side fails closed when the trusted path or SSH channel is not proven.
+- Cleanup, removed, stale, and settings-pending states cannot start a fallback shell.
 
-## Cloud setup
+## Native service replacement
 
-Use for: When enabling a host through cloud identity, exact consent, and local helper gating.
+Use for: Reconfiguring a stopped host or replacing old and candidate helper releases.
 
-- [`CloudHostAdapter`](../../crates/festerm-host-setup/src/cloud.rs) — Desktop and headless cloud adapter with exact lifetime and scope checks.
-- [`ensure`](../../crates/festerm-host-setup/src/local_profiles.rs) — Starts or reuses a saved local profile only with exact lifecycle consent.
-- [`Manifest`](../../crates/festerm-host-setup/src/artifacts.rs) — Signed host or helper metadata that gates acceptable artifacts.
+- [`complete_setup`](../../crates/festerm-host-setup/src/services/reconfiguration.rs) — Fences policy projection and requires the exact stopped native state.
+- [`complete_setup_with`](../../crates/festerm-host-setup/src/services/reconfiguration.rs) — Reopens and authenticates both the old and selected complete releases.
+- [`ReleaseMetadata`](../../crates/festerm-host-setup/src/services/replacement.rs) — Read-only update eligibility metadata, not execution authority.
+- [`ReplacementReport`](../../crates/festerm-host-setup/src/services/replacement.rs) — Reports durable replacement state and pinned old/new provenance.
 
 Evidence:
-- [`host_owner_setup_missing_mac_helper_capability_refuses_before_ticket_or_sign_in`](../../crates/festerm-host-setup/src/cloud.rs) — Proves helper qualification and consent are checked before sign-in or launch.
-- [`local_profile_settings_mismatch_is_actionable_without_start_reservation`](../../crates/festerm-host-setup/src/local_profiles.rs) — Proves local profile startup rejects drift without creating a new reservation.
+- [`windows_stopped_update_commits_exact_task_and_preserves_bundle_policy_and_grants`](../../crates/festerm-host-setup/src/services/replacement/windows_tests.rs) — Proves exact task, policy, bundle, and grant fences survive commit.
 
 Caveats:
-- The exact ticket and identity must match the current foreground settings.
-- Helper qualification and signed artifacts are separate from account authorization.
-- A startup check cannot create consent or repair a stale local profile.
+- Startup policy changes that cannot be projected require explicit replacement.
+
+## Session and trust routes
+
+Use for: Selecting exact hosted sessions or keeping file and PowerShell operations inside host-rooted trust.
+
+- [`Inventory`](../../app/festerm/src/discovery.rs) — Coalesces native and hosted roots without collapsing same-name sessions.
+- [`NativeSession`](../../app/festerm/src/discovery.rs) — Carries exact runtime root and source for selection.
+- [`PowerShellEndpoint`](../../crates/festerm-powershell/src/lib.rs) — Defines the explicit SSH subsystem endpoint and bind address.
+- [`PowerShellSshSession`](../../crates/festerm-powershell/src/lib.rs) — Runs bounded structured PSRP over the SSH subsystem.
+
+Evidence:
+- [`native_inventory_keeps_same_name_sessions_in_their_exact_roots`](../../app/festerm/src/discovery.rs) — Keeps same-name sessions distinct with exact labels.
+
+Caveats:
+- Selection must match the exact host label and live binding.
+
+## Cloud host setup
+
+Use for: Qualifying cloud identity, helper artifacts, consent, and native setup.
+
+- [`CloudHostAdapter`](../../crates/festerm-host-setup/src/cloud.rs) — Desktop and headless cloud setup with exact lifetime and scope checks.
+- [`Manifest`](../../crates/festerm-host-setup/src/artifacts.rs) — Signed helper and host artifact metadata that gates qualification.
+
+Evidence:
+- [`host_owner_setup_missing_mac_helper_capability_refuses_before_ticket_or_sign_in`](../../crates/festerm-host-setup/src/cloud.rs) — Checks helper qualification before ticket or sign-in effects.
+
+Caveats:
+- Helper qualification is separate from account authorization.

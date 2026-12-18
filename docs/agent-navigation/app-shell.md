@@ -1,90 +1,80 @@
-<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-1.1-flash", "sources": "64d3cdce2f8a99f364a173b0db1a97a0c86d87c269ca6db3ad7a0d07e836d221"} -->
+<!-- agent-navigation: {"domain": "app-shell", "generator": "2", "model": "mai-code-2-flash", "sources": "547e9bd7128cc5b4f8d4da889db50502a2eba39f39327ac51bd6a43c53cc10c4"} -->
 # Desktop application shell and screens
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Per-window app shell for startup, singleton screens, typed command dispatch, and desktop remote-access state transitions.
+Owns the multi-window egui shell, singleton screens, typed command dispatch, remote-access state, and report-only SFTP recovery.
 
 Canonical docs: [docs/gui-design.md](../../docs/gui-design.md), [docs/ui-state-narrative.md](../../docs/ui-state-narrative.md)
 
-## Window startup
+## Application composition
 
-Use for: A new window opens or restores saved tabs from workspace state.
+Use for: Tracing startup, multi-window ownership, frame lifecycle, workspace restore, or cross-window tab policy.
 
-- [`FesTermApp`](../../app/festerm/src/app.rs) — Per-window composition root and startup tab bootstrap.
-- [`AppState`](../../app/festerm/src/tabs.rs) — Always-nonempty tab model and session/command policy.
-
-Evidence:
-- [`startup_workspace_replaces_the_default_local_session`](../../app/festerm/src/app.rs) — Saved workspace tabs replace the launcher default.
-- [`default_configuration_starts_at_the_launcher`](../../app/festerm/src/app.rs) — Fresh windows begin on the singleton Launcher.
-
-Caveats:
-- Workspace restore is opt-in and stale saved workspaces are dropped when disabled.
-- Singleton surfaces are tabs, not live sessions.
-- Lifecycle and session policy are split between FesTermApp and AppState.
-
-## Launcher flow
-
-Use for: The user clicks New Session or chooses a launcher row and expects a validated launch command.
-
-- [`show_launcher`](../../app/festerm/src/screens.rs) — Renders launcher rows and emits typed launch commands.
-- [`AppCommand`](../../app/festerm/src/tabs.rs) — Shared launch model for launcher and session startup paths.
+- [`FesTermApplication`](../../app/festerm/src/application.rs) — Process-level owner of windows and cross-window policy.
+- [`FesTermApplication`](../../app/festerm/src/application.rs) — eframe raw-input, logic, and UI delegation live in its App implementation.
+- [`FesTermApp`](../../app/festerm/src/app.rs) — Per-window composition root, startup, frame logic, and UI.
+- [`FesTermApp`](../../app/festerm/src/app.rs) — with_configuration and frame_logic/ui_content anchor startup and frame flow.
+- [`AppState`](../../app/festerm/src/tabs.rs) — Always-nonempty tab model, active tab, and session policy.
+- [`AppCommand`](../../app/festerm/src/tabs.rs) — Typed command contract shared by all invocation surfaces.
+- [`AppState`](../../app/festerm/src/tabs.rs) — dispatch applies commands centrally; AppState implementations contain session policy.
 
 Evidence:
-- [`key_file_import_launcher_routes_exactly_and_fences_edits_mode_destination_and_submit`](../../app/festerm/src/screens.rs) — Launcher form data resolves to one command without losing edits.
-- [`docs/gui-design.md`](../../docs/gui-design.md) — Interaction convention: singleton launcher and launch model.
+- [`startup_workspace_replaces_the_default_local_session`](../../app/festerm/src/app.rs) — Restored workspace tabs replace the fresh-window default.
+- [`default_configuration_starts_at_the_launcher`](../../app/festerm/src/app.rs) — Fresh no-workspace windows begin on the singleton Launcher.
 
 Caveats:
-- Launcher rows are UI surfaces, not live session records.
-- Launcher emits commands; it does not own workers or connection state.
-- Session start paths share one command model but vary in secret handling.
+- A live session or PTY is not duplicated when moving tabs or opening windows.
 
-## Profiles flow
+## Screen command flow
 
-Use for: The user opens, edits, or saves a profile from the launcher or profiles surfaces.
+Use for: Changing Launcher, Profiles, Settings, or routing a UI action into AppCommand and AppState.
 
-- [`show_profiles`](../../app/festerm/src/screens/profiles.rs) — Renders the list and staged editor, dispatches profile commands.
-- [`ProfilesScreenMode`](../../app/festerm/src/screens/profiles.rs) — Current staged editor state for create and edit flows.
+- [`show_launcher`](../../app/festerm/src/screens.rs) — Launcher UI validates launch inputs and emits typed commands.
+- [`show_profiles`](../../app/festerm/src/screens/profiles.rs) — Profile list and staged editor dispatch profile mutations.
+- [`ProfilesScreenMode`](../../app/festerm/src/screens/profiles.rs) — Tab-local create/edit state for staged profile drafts.
+- [`SettingsViewModel`](../../app/festerm/src/screens/settings.rs) — Model snapshot supplied to the singleton Settings surface.
+- [`show_settings`](../../app/festerm/src/screens/settings.rs) — Settings navigation and controls emit typed commands.
+- [`AppState`](../../app/festerm/src/tabs.rs) — Dispatch is the final owner of tab, launch, profile, and settings policy.
 
 Evidence:
-- [`profiles_new_local_profile_flow_returns_a_save_profile_command`](../../app/festerm/src/screens/profiles.rs) — Valid local profile creation yields a SaveProfile command.
-- [`docs/ui-state-narrative.md`](../../docs/ui-state-narrative.md) — Profile editing is staged, then committed via typed save commands.
+- [`key_file_import_launcher_routes_exactly_and_fences_edits_mode_destination_and_submit`](../../app/festerm/src/screens.rs) — Launcher key-import routing preserves edits and exact submit behavior.
+- [`profiles_new_local_profile_flow_returns_a_save_profile_command`](../../app/festerm/src/screens/profiles.rs) — Valid local profile creation resolves to SaveProfile.
+- [`docs/gui-design.md`](../../docs/gui-design.md) — Documents singleton surfaces and interaction conventions.
 
 Caveats:
-- Profile editor state is temporary UI state keyed by tab, not persisted live.
-- Save commands must preserve native-secret references and avoid stale credential reuse.
-- Pending edit/create state redirects the singleton Profiles tab directly into a draft.
+- Launcher and Profiles are UI surfaces, not live session or profile records.
 
-## Settings flow
+## Remote access state
 
-Use for: The user opens Settings and toggles or drills into nested preferences.
+Use for: Debugging desktop remote access enablement, sharing, repair, account, or native setup transitions.
 
-- [`show_settings`](../../app/festerm/src/screens/settings.rs) — Renders settings rows and emits toggle or drill-in commands.
-- [`SettingsViewModel`](../../app/festerm/src/screens/settings.rs) — Current settings state passed to the singleton Settings surface.
+- [`Controller`](../../app/festerm/src/desktop_remote_access.rs) — Foreground state machine for observations, consent, sharing, and worker results.
+- [`Action`](../../app/festerm/src/desktop_remote_access.rs) — Explicit requests for access, refresh, review, sharing, and repair.
+- [`View`](../../app/festerm/src/desktop_remote_access.rs) — Presentation-only status and review snapshot; it is not authority.
+- [`execute`](../../app/festerm/src/desktop_remote_access/automatic.rs) — Protected automatic enable/disable/update reduction logic.
+- [`Native`](../../app/festerm/src/desktop_remote_access/native.rs) — Native backend boundary implementing scoped OS and setup operations.
+- [`show`](../../app/festerm/src/desktop_remote_access/view.rs) — Renders settings status and emits no implicit worker operations.
+- [`show_session_sharing`](../../app/festerm/src/desktop_remote_access/view.rs) — Exact-target session-sharing presentation and controls.
 
 Evidence:
-- [`settings_main_page_sections_follow_the_documented_order`](../../app/festerm/src/screens/settings.rs) — Layout matches the documented navigation flow.
-- [`docs/gui-design.md`](../../docs/gui-design.md) — Settings navigation is singleton-driven and model-backed.
+- [`desktop_remote_access_share_and_unshare_never_substitute_pid_or_metadata_authority`](../../app/festerm/src/desktop_remote_access/tests.rs) — Sharing stays bound to the selected exact target.
+- [`desktop_remote_access_settings_render_is_inert_and_device_debug_is_redacted`](../../app/festerm/src/desktop_remote_access/tests.rs) — Rendering cannot authorize state changes or expose device data.
 
 Caveats:
-- Settings is a singleton surface, not a session tab.
-- Sub-pages keep nested UI state in egui temp data and must reconcile with model-backed settings.
-- Navigation is a view concern; it must not mutate configuration without a typed command.
+- Review, draft edits, refresh, and successful observation are distinct fences.
 
-## Remote access
+## Interrupted SFTP recovery
 
-Use for: The user enables, repairs, or shares a local session through the app shell.
+Use for: Tracing durable interrupted-upload reports, acknowledgements, or active-upload inspection guards.
 
-- [`Controller`](../../app/festerm/src/desktop_remote_access.rs) — State machine for enablement, repair, and exact-session sharing.
-- [`Action`](../../app/festerm/src/desktop_remote_access.rs) — Typed commands that request access changes and share operations.
-- [`View`](../../app/festerm/src/desktop_remote_access.rs) — Rendered status, failures, and review state for the settings surface.
+- [`Ledger`](../../app/festerm/src/sftp_recovery.rs) — Durable report-store owner for begin, list, and acknowledge operations.
+- [`sink`](../../app/festerm/src/sftp_recovery.rs) — Upload sink checkpoints publication and retirement of interrupted reports.
+- [`RecoveryView`](../../app/festerm/src/sftp_recovery.rs) — Foreground report-loading, review, copy, inspect, and acknowledgement state.
 
 Evidence:
-- [`desktop_remote_access_share_and_unshare_never_substitute_pid_or_metadata_authority`](../../app/festerm/src/desktop_remote_access/tests.rs) — Sharing actions remain exact and do not invent metadata authority.
-- [`desktop_remote_access_settings_render_is_inert_and_device_debug_is_redacted`](../../app/festerm/src/desktop_remote_access/tests.rs) — Render-only settings never mutate state without explicit review.
+- [`upload_recovery_startup_close_review_and_acknowledge_are_report_only`](../../app/festerm/src/sftp_recovery.rs) — Startup and acknowledgement remain observational and never treat close as consent.
 
 Caveats:
-- Remote-access setup is a protected state machine; observations and actions must not be inferred from generic errors.
-- Exact-session sharing is scoped to a specific target generation and must not silently switch to another session.
-- The app shell routes access changes through typed commands so the host-side state machine stays authoritative.
+- A report only means publication may have occurred; it is not proof or retry authority.

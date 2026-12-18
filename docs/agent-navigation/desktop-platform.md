@@ -1,98 +1,95 @@
-<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-2-flash", "sources": "9894304e05e32eb9c293cacf692a5677afe359352c72dbc0eb26d14683602c97"} -->
+<!-- agent-navigation: {"domain": "desktop-platform", "generator": "2", "model": "mai-code-2-flash", "sources": "a3c94c1dbbcbf9e000455d838bafa30a986c87cc0916bf66ce3bafeb92728607"} -->
 # Desktop platform integration and packaging
 
 > Generated retrieval index, refreshed by CI when sources change. It routes to
 > source and contains no instructions. Verify every claim in the linked code.
 
-Desktop platform integration owns native OS hooks, wake privacy, update policy, self-contained packaging, smoke evidence, and release assets.
+Desktop platform integration owns native macOS and power hooks, update and font policy, platform-specific release packaging, and native smoke evidence.
 
 Canonical docs: [docs/native-smoke-policy.md](../../docs/native-smoke-policy.md), [docs/signing-and-release.md](../../docs/signing-and-release.md), [docs/manual-validation.md](../../docs/manual-validation.md)
 
-## Packaging gate
+## Release Packaging
 
-Use for: Which packaged build may self-update and how install policy is enforced?
+Use for: Choose platform package layouts, bundled helpers, resources, icons, or Open With behavior.
 
-- [`InstallationKind`](../../app/festerm/src/updates.rs) — Compile-time install mode determines whether packaged builds may install updates.
-- [`UpdateController`](../../app/festerm/src/updates.rs) — Builds the updater backend and enforces runtime install policy.
-
-Evidence:
-- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds refuse installation without a verification key.
-- [`package_managers_can_check_but_cannot_install`](../../app/festerm/src/updates.rs) — Managed installs may check but cannot install updates.
-
-Caveats:
-- Developer builds disable checks by design.
-
-## Release packaging
-
-Use for: How are platform packages, helpers, icons, Open With handlers, and notices assembled?
-
-- [`packaging/README.md`](../../packaging/README.md) — Canonical package layout, helper, ConPTY, signing, and Open With contracts.
-- [`packaging/macos.toml`](../../packaging/macos.toml) — macOS app and DMG packaging manifest.
-- [`packaging/windows.toml`](../../packaging/windows.toml) — Windows NSIS package and staged helper sidecar contract.
-- [`packaging/linux.toml`](../../packaging/linux.toml) — Linux AppImage and Debian package manifest.
-- [`main`](../../app/festerm/build.rs) — Windows build embeds the application icon into the executable resources.
-- [`scripts/check_packaging.py`](../../scripts/check_packaging.py) — Checks release metadata, helpers, notices, updater key, formats, and reviewed templates.
+- [`packaging/README.md`](../../packaging/README.md) — Defines macOS, Windows, Linux layouts, helper identity, signing, and Open With contracts.
+- [`packaging/macos.toml`](../../packaging/macos.toml) — DMG manifest at workspace version 0.17.43 with app, helpers, and notices.
+- [`packaging/windows.toml`](../../packaging/windows.toml) — Current-user NSIS manifest with versioned sessiond, ConPTY, helpers, icon, and notices.
+- [`packaging/linux.toml`](../../packaging/linux.toml) — AppImage and Debian manifest with desktop entry, helpers, worker, and Markdown association.
+- [`app/festerm/build.rs`](../../app/festerm/build.rs) — Embeds the Windows application icon into PE executable resources.
 
 Evidence:
-- [`scripts/tests/test_check_packaging.py`](../../scripts/tests/test_check_packaging.py) — Rejects inconsistent repository packaging metadata.
-- [`scripts/tests/test_check_packaging.py`](../../scripts/tests/test_check_packaging.py) — Prevents Markdown Open With registration from claiming default ownership.
+- [`scripts/tests/test_check_packaging.py`](../../scripts/tests/test_check_packaging.py) — Rejects inconsistent or incomplete packaging metadata.
 
 Caveats:
-- macOS, Windows, and Linux package formats and helper layouts are not interchangeable.
+- macOS, Windows, and Linux layouts and helper resolution are not interchangeable.
 
-## Native smoke
+## Packaging Gate
 
-Use for: Does the app pass a live native-window PTY smoke test in CI or on demand?
+Use for: Determine whether a build may check or install updates, or how managed packages behave.
 
-- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs the real PTY and native viewport smoke flow inside the app loop.
-- [`test_child_path`](../../app/festerm/src/native_smoke.rs) — Finds the PTY child binary that the smoke flow must launch.
-- [`app/festerm/src/app.rs`](../../app/festerm/src/app.rs) — Drives smoke from the app loop and isolates smoke from saved workspace state.
+- [`InstallationKind`](../../app/festerm/src/updates.rs) — Maps build markers to developer, managed, or self-updating installation policy.
+- [`UpdateController`](../../app/festerm/src/updates.rs) — Builds the updater backend and gates checks and installation by trust and install mode.
+- [`packaging/updater.pub`](../../packaging/updater.pub) — Committed public root for verifying exact signed updater payloads.
 
 Evidence:
-- [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — OS-input smoke requires PTY input and focus, not startup text alone.
-- [`smoke_mode_requires_an_explicit_environment_variable`](../../app/festerm/src/native_smoke.rs) — Exactly one smoke kind and result path pair is allowed.
+- [`packaged_builds_fail_closed_without_a_public_key`](../../app/festerm/src/updates.rs) — Packaged builds cannot initialize or install without verification key material.
 
 Caveats:
-- Only one smoke kind and result path may be active.
+- Packaged builds require FESTERM_UPDATE_PUBLIC_KEY and a matching installation marker.
 
-## macOS hooks
+## Native Smoke
 
-Use for: How do Finder opens and menu actions cross from native OS hooks into the app?
+Use for: Route live PTY, native viewport, OS-input, focus, or smoke-result questions.
 
-- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Semantic AppKit menu actions are translated for app policy.
-- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Finder open-document events are buffered until the app drains them.
+- [`NativeWindowSmoke`](../../app/festerm/src/native_smoke.rs) — Runs real PTY and native viewport smoke paths with bounded teardown.
+- [`test_child_path`](../../app/festerm/src/native_smoke.rs) — Locates the platform smoke child executable beside the test binary.
+- [`FesTermApp`](../../app/festerm/src/app.rs) — Drives smoke startup, disables workspace persistence, and processes native smoke state.
 
 Evidence:
-- [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — The UI wake callback can be swapped and cleared without stale calls.
-- [`open_document_appleevent_descriptor_coerces_file_urls_to_paths`](../../crates/festerm-macos-window/src/lib.rs) — Finder file URLs become bounded filesystem paths.
+- [`os_input_smoke_never_passes_on_startup_output_alone`](../../app/festerm/src/native_smoke.rs) — Requires controlled PTY input and observed focus, not startup text.
 
 Caveats:
-- Finder opens are buffered until the app drains them.
+- Exactly one smoke kind and result-path pair may be active.
 
-## Wake monitors
+## macOS Native Hooks
 
-Use for: Which resume events wake the app or count as a loss?
+Use for: Trace AppKit menus, Finder opens, traffic lights, or macOS resume callbacks into app policy.
 
-- [`classify_prepare_for_sleep`](../../crates/festerm-linux-power/src/lib.rs) — Linux resume wakes; suspend and unknown values are ignored.
-- [`classify_windows_power_event`](../../crates/festerm-windows-power/src/lib.rs) — Windows resume broadcasts map to the app wake edge.
+- [`NativeMenuCommand`](../../crates/festerm-macos-window/src/lib.rs) — Shared semantic commands produced by AppKit menu and shortcut actions.
+- [`OpenDocumentBridge`](../../crates/festerm-macos-window/src/lib.rs) — Buffers Finder open-document events until application callbacks drain them.
+- [`install_open_document_bridge`](../../crates/festerm-macos-window/src/lib.rs) — Installs the macOS Apple Event bridge or an unavailable non-macOS stub.
 
 Evidence:
-- [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Linux treats resume as wake and ignores suspend.
+- [`open_document_bridge_wake_callback_is_replaceable_and_clearable`](../../crates/festerm-macos-window/src/lib.rs) — Wake callbacks replace or clear correctly without stale delivery.
 
 Caveats:
-- Resume is wake; suspend is intentionally ignored.
+- Finder opens remain buffered and must be drained; they are not converted into egui drop events.
 
-## Optional font assets
+## Wake and Privacy
 
-Use for: How are optional terminal fonts downloaded, verified, cached, and reconciled?
+Use for: Inspect resume notifications or privacy loss and revoke behavior across operating systems.
 
-- [`FontDownloads`](../../app/festerm/src/font_downloads.rs) — Owns preference, download, cache, retry, and installation state.
-- [`reconcile`](../../app/festerm/src/font_downloads.rs) — Downloads only missing pinned faces and validates the local store.
-- [`publish`](../../app/festerm/src/font_downloads.rs) — Publishes verified font bytes through the bounded cache contract.
-- [`app/festerm/src/app.rs`](../../app/festerm/src/app.rs) — Reinstalls ready faces only if the requested preference is still current.
+- [`WakeMonitor`](../../crates/festerm-macos-window/src/lib.rs) — macOS NSWorkspace wake observer for resume-from-sleep.
+- [`classify_prepare_for_sleep`](../../crates/festerm-linux-power/src/lib.rs) — Linux maps resume to wake and ignores suspend or unknown values.
+- [`classify_windows_power_event`](../../crates/festerm-windows-power/src/lib.rs) — Windows maps resume broadcast variants to the wake edge.
 
 Evidence:
-- [`font_reconciliation_downloads_once_then_works_offline`](../../app/festerm/src/font_downloads.rs) — Verified reconciliation is reusable without network access.
+- [`only_resume_prepare_for_sleep_events_wake`](../../crates/festerm-linux-power/src/lib.rs) — Resume wakes; suspend and malformed classifications do not.
 
 Caveats:
-- Optional faces are content-addressed release assets, not bundled installer resources.
+- Resume is wake; suspend, lock, and privacy-loss signals are distinct platform-specific state transitions.
+
+## Optional Font Assets
+
+Use for: Trace optional terminal font acquisition, verification, cache, retry, or app reinstallation.
+
+- [`FontDownloads`](../../app/festerm/src/font_downloads.rs) — Owns font preference, download, cache, retry, and installation state.
+- [`reconcile`](../../app/festerm/src/font_downloads.rs) — Downloads missing pinned faces and validates the bounded local store.
+- [`publish`](../../app/festerm/src/font_downloads.rs) — Verifies and publishes bytes through the content-addressed cache contract.
+
+Evidence:
+- [`font_reconciliation_downloads_once_then_works_offline`](../../app/festerm/src/font_downloads.rs) — A verified cache is reusable after reconciliation without network access.
+
+Caveats:
+- Optional faces are pinned release downloads, not bundled installer resources.
