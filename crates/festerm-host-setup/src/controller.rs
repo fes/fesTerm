@@ -40,22 +40,47 @@ pub(crate) fn revoked_runtime_released(store: &Store, expected: &Snapshot) -> io
         if current != expected || current.phase != Phase::StopRequested {
             return Err(refused("host.runtime_consent_changed"));
         }
-        read_run_record(directory, current)?;
-        match storage::open_private_file(directory, Path::new(LOCK), false) {
-            Ok(file) => match Lease::exclusive(file) {
-                Ok(_lease) => Ok(true),
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(false),
-                Err(error) => Err(error),
-            },
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                match storage::open_private_file(directory, Path::new(RECORD), false) {
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
-                    _ => Err(refused("host.runtime_lock_missing_reconciliation_required")),
-                }
-            }
+        match stopped_runtime_lease(directory, current) {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(false),
             Err(error) => Err(error),
         }
     })
+}
+
+pub(crate) fn stopped_runtime_lease(
+    directory: &std::fs::File,
+    current: &Snapshot,
+) -> io::Result<Option<Lease>> {
+    let history = read_run_record(directory, current)?;
+    match storage::open_private_file(directory, Path::new(LOCK), false) {
+        Ok(file) => Lease::exclusive(file).map(Some),
+        Err(error) if error.kind() == io::ErrorKind::NotFound && history.is_none() => Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            Err(refused("host.runtime_lock_missing_reconciliation_required"))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Foreground Windows Desktop repair. Reuse the exact tunnel without
+/// provisioning or starting a HOST; normal Enable remains a separate action.
+pub async fn restore_desktop_cleanup(
+    store: &Store,
+    state: &Path,
+    stage: &TrustedStage,
+    expected: &Snapshot,
+    cancel: &CancellationToken,
+) -> io::Result<Snapshot> {
+    if !cfg!(windows) {
+        return Err(refused("host.service_unsupported_platform"));
+    }
+    CloudHostAdapter::new(store)
+        .with_retained_cleanup_tunnel(expected, cancel, || {
+            Services::current_user(store, state)?
+                .restore_cleanup_registration(stage, expected, cancel)
+        })
+        .await
 }
 
 pub mod managed;

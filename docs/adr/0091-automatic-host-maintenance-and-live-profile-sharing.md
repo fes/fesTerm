@@ -37,9 +37,26 @@ The lifecycle tombstone proves native cleanup and authenticated cloud absence;
 an observed pending or unreadable native replacement still fences retirement.
 The host is not recreated, enabled or connected, and foreign or corrupt
 maintenance records stay intact. `CleanupPending` never reenters ordinary
-Disable: guided repair offers only the exact, foreground Uninstall/cleanup
-retry. A cloud resource that still exists remains pending and is never deleted
-automatically; the provider review is separate from authenticated absence.
+Disable or Enable. Uninstall retries remain foreground and exact: a cloud
+resource that still exists is never deleted automatically and the provider
+review is separate from authenticated absence.
+
+On Windows Desktop, **Review restore** is a separate foreground confirmation
+to cancel incomplete removal. It uses the bound account to re-observe the
+exact retained tunnel, then proves the old task and settled update's tasks
+absent and the host runtime lease free. Only the exact current signed package
+may reserve and register a new stopped task under the cleanup epoch. After
+verifying that registration, the lifecycle advances to `Disabled` with the
+same installation, binding, settings and catalog. This gives saved profiles
+their local Connect route back without opening remote access or changing
+running sessions. Normal Enable still requires separate consent. A matching
+older maintenance record is retired only after disabled restoration completes;
+it never authorizes or resumes the restore. On interruption the task
+reservation is retained for another exact reviewed attempt, or for cleanup
+when the native outcome can be confirmed.
+Absent, changed, foreign or unverified cloud evidence does not authorize
+restoration. `Removed` remains a tombstone; ordinary startup never selects
+this path. There is no provider creation, deletion, or endpoint-ready claim.
 
 Permission edits remain drafts until Apply settings; typing a folder path must
 not repeatedly stop the host. Applying a policy change performs the necessary
@@ -189,8 +206,12 @@ and may report that in-place profile sharing is unsupported.
   Reviewed policy mismatch must refuse without native effects or journal edits;
   successful Start with pre-start terminal history must observe finitely rather
   than repeat Start or leave an indefinite progress state.
-  Cleanup-pending diagnosis must offer only exact foreground Uninstall review;
-  it must not queue Disable, Enable, Start or a shell. Matching removed-host
+  Cleanup-pending diagnosis must require foreground review for exact Uninstall
+  or Windows Desktop Restore; it must not queue Disable, Enable, Start or a
+  shell. Prove exact account/receipt and Scheduler fences, same-reservation
+  retry after an interrupted Create, safe disabled completion, preservation
+  of catalog/profile authority, and discard of only superseded maintenance.
+  Matching removed-host
   journal retirement must preserve foreign, corrupt and unsettled native
   replacement state and never enable a host. Saved local profiles must explain
   cleanup/removed state without reserving or launching a replacement.
@@ -211,7 +232,9 @@ and may report that in-place profile sharing is unsupported.
   requires fresh same-host authority and exact private-source verification while
   preserving its immutable binding. Initial Bind/Switch remain epoch-strict;
   future epochs, changed identities, revocation and cancellation still refuse.
-- **Native/manual evidence required:** `DT-05` and `DT-08`: isolated signed host
+- **Native/manual evidence required:** `HOSTSETUP-01`: isolated signed Windows
+  Desktop restore with a real retained tunnel, scheduled task and saved
+  local profile. `DT-05` and `DT-08`: isolated signed host
   setup/update/failure recovery and live profile toggle with unchanged shell
   identity. New evidence must retain platform/build attribution.
 - **Coverage superseded:** Manual click-sequence expectations in normal host

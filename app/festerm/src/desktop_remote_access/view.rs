@@ -63,7 +63,14 @@ pub(crate) fn show(
     let cleanup_pending =
         matches!(&view.scope, Scope::Present(snapshot) if snapshot.phase == Phase::CleanupPending);
     if cleanup_pending {
-        settings_note(ui, "Saved local profiles cannot start while host cleanup is pending. Retry cleanup; if the cloud tunnel still exists, independently review it with the provider. Remote access stays off.");
+        settings_note(ui, "Saved local profiles cannot start while host cleanup is pending. Remote access stays off.");
+        if view.can_review_cleanup_restore()
+            && view.review.is_none()
+            && !view.busy
+            && action_button(ui, ActionButtonRole::Accent, "Review restore…").clicked()
+        {
+            action = Some(Action::Review(Operation::RestoreHost));
+        }
         if view.cleanup_verified_for_manual_review {
             settings_note(ui, "Open Cloud cleanup / Recovery below for the last authenticated receipt. Verify the current account and tunnel there before any provider action.");
         }
@@ -117,13 +124,16 @@ pub(crate) fn show(
                 if matches!(
                     view.repair_status,
                     Some(
-                        RepairStatus::Checking | RepairStatus::Restarting | RepairStatus::Cleaning
+                        RepairStatus::Checking
+                            | RepairStatus::Restarting
+                            | RepairStatus::Cleaning
+                            | RepairStatus::Restoring
                     )
                 ) {
-                    if view.repair_status == Some(RepairStatus::Cleaning) {
-                        "Retrying cleanup for this exact host…"
-                    } else {
-                        "Running repair checks…"
+                    match view.repair_status {
+                        Some(RepairStatus::Cleaning) => "Retrying cleanup for this exact host…",
+                        Some(RepairStatus::Restoring) => "Restoring the Windows task…",
+                        _ => "Running repair checks…",
                     }
                 } else if requested {
                     "Setting up remote access…"
@@ -683,6 +693,18 @@ pub(crate) fn show(
                     Operation::Disable => {
                         ui.label("Revoke first, drain host leases and stop remote exposure. Persistent shells are NOT stopped or restarted.");
                     }
+                    Operation::RestoreHost => {
+                        if let Scope::Present(snapshot) = &view.scope {
+                            ui.label(format!("Host: {}", snapshot.settings.friendly_name));
+                        }
+                        if let Some(context) = &view.cleanup {
+                            ui.label(format!("GitHub account ID: {}", context.account_id));
+                            ui.label(format!("Dev Tunnel: {} / {}", context.cluster, context.tunnel_id));
+                        }
+                        ui.label("Cancel pending removal only if fesTerm verifies the original tunnel and can rebuild the missing Windows task using this version's signed host components.");
+                        ui.label("The existing tunnel, saved profiles, and running shells are kept. Nothing is deleted or started.");
+                        settings_note(ui, "Remote access stays off. Retry your saved local profiles after the restore. Turning access on requires a separate Enable action.");
+                    }
                     Operation::Uninstall => {
                         if cleanup_pending {
                             ui.label("Retry cleanup for this exact host. Its native registration may already be removed; retry checks it without reinstalling.");
@@ -927,7 +949,7 @@ fn cleanup(ui: &mut egui::Ui, view: &View) {
             context.installation, context.epoch, context.account_id, context.cluster,
             context.tunnel_id, context.ownership_label, context.incarnation
         ));
-        settings_note(ui, "Keep CleanupPending while present or uncertain. Only an authenticated verified-absence retry commits Removed. Nothing opens or deletes automatically.");
+        settings_note(ui, "Only an authenticated verified-absence cleanup retry marks the host removed. Nothing opens or deletes automatically.");
     }
 }
 
@@ -1022,6 +1044,7 @@ fn confirmation_labels(
         Operation::Disable => ("Disable remote access?", "Disable access"),
         Operation::Uninstall if cleanup_pending => ("Retry host cleanup?", "Retry cleanup"),
         Operation::Uninstall => ("Remove this host?", "Remove host"),
+        Operation::RestoreHost => ("Restore this host?", "Restore with access off"),
         Operation::Share(_) => ("Review session sharing?", "Continue"),
         Operation::ApplyAccess(_) | Operation::ApplyReviewedAccess(_) => {
             ("Repair remote access?", "Apply repairs")

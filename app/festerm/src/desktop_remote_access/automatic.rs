@@ -170,6 +170,62 @@ fn settled_release(current: &Report) -> Result<(), Failure> {
     Ok(())
 }
 
+pub(super) fn restore_cleanup(
+    request: Request,
+    cancel: &CancellationToken,
+    progress: SyncSender<Progress>,
+) -> Result<Report, Failure> {
+    restore_cleanup_with(request, cancel, progress, native::execute_step)
+}
+
+fn restore_cleanup_with(
+    request: Request,
+    cancel: &CancellationToken,
+    progress: SyncSender<Progress>,
+    step: impl FnOnce(Request, &CancellationToken, SyncSender<Progress>) -> Result<Report, Failure>,
+) -> Result<Report, Failure> {
+    if cancel.is_cancelled() {
+        return Err(Failure::Cancelled);
+    }
+    let Scope::Present(expected) = &request.expected else {
+        return Err(Failure::ScopeChanged);
+    };
+    if request.operation != Operation::RestoreHost
+        || expected.origin != Origin::Desktop
+        || expected.phase != Phase::CleanupPending
+        || expected.binding.is_none()
+    {
+        return Err(Failure::Reconciliation);
+    }
+    let journal = Journal::open(&request.root)?.ok_or(Failure::ScopeChanged)?;
+    let intent = journal.read()?;
+    if intent.as_ref().is_some_and(|intent| {
+        !same_identity(&intent.expected, expected) || intent.expected.epoch >= expected.epoch
+    }) {
+        return Err(Failure::Maintenance(MaintenanceIssue::ScopeChanged));
+    }
+    let expected = expected.clone();
+    let mut report = step(request, cancel, progress)?;
+    if report.failure.is_none() {
+        if !matches!(&report.scope, Scope::Present(current)
+            if same_identity(&expected, current)
+                && current.phase == Phase::Disabled
+                && Some(current.epoch) == expected.epoch.checked_add(1)
+                && current.settings == expected.settings)
+        {
+            return Err(Failure::ScopeChanged);
+        }
+        // Only a completed deny-only restore can retire old maintenance.
+        // If interrupted here, its older epoch can never replay and the
+        // existing Abandon Maintenance review can discard it while Disabled.
+        if intent.is_some() {
+            report.failure = journal.clear().err();
+        }
+    }
+    report.automatic_desired = None;
+    Ok(report)
+}
+
 pub(super) fn abandon(
     request: Request,
     cancel: &CancellationToken,
@@ -1001,6 +1057,74 @@ mod tests {
                 } else {
                     assert!(journal.read().unwrap().is_none());
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn cleanup_restore_retires_only_superseded_matching_maintenance_after_commit() {
+        for case in ["success", "interrupted", "foreign", "different result"] {
+            let directory = storage::private_test_directory();
+            let (mut request, mut state) =
+                fixture(directory.path(), false, festerm_host_setup::VERSION);
+            let mut intent = retained(&state);
+            intent.desired = true;
+            intent.in_flight = true;
+            intent.target_version = "0.0.1".into();
+            if case == "foreign" {
+                intent.expected.installation = uuid::Uuid::new_v4().to_string();
+            }
+            Journal::open(directory.path())
+                .unwrap()
+                .unwrap()
+                .write(&intent)
+                .unwrap();
+            let Scope::Present(snapshot) = &mut state.scope else {
+                unreachable!()
+            };
+            Arc::make_mut(snapshot).epoch += 2;
+            Arc::make_mut(snapshot).phase = Phase::CleanupPending;
+            request.expected = state.scope.clone();
+            request.operation = Operation::RestoreHost;
+            let (progress, _) = mpsc::sync_channel(8);
+            let result = restore_cleanup_with(
+                request.clone(),
+                &CancellationToken::new(),
+                progress,
+                |step, _, _| {
+                    assert_ne!(case, "foreign");
+                    assert_eq!(step.expected, request.expected);
+                    assert_eq!(step.operation, Operation::RestoreHost);
+                    let mut report = report_copy(&state);
+                    if case == "interrupted" {
+                        report.failure = Some(Failure::Cancelled);
+                    } else if let Scope::Present(snapshot) = &mut report.scope {
+                        let current = Arc::make_mut(snapshot);
+                        current.phase = Phase::Disabled;
+                        current.epoch += if case == "success" { 1 } else { 2 };
+                    }
+                    Ok(report)
+                },
+            );
+            let journal = Journal::open(directory.path()).unwrap().unwrap();
+            let retained = journal.read().unwrap();
+            match case {
+                "success" => {
+                    let report = result.unwrap();
+                    assert!(report.failure.is_none());
+                    assert!(report.automatic_desired.is_none());
+                    assert!(retained.is_none());
+                }
+                "interrupted" => assert_eq!(result.unwrap().failure, Some(Failure::Cancelled)),
+                "foreign" => assert_eq!(
+                    result.err(),
+                    Some(Failure::Maintenance(MaintenanceIssue::ScopeChanged))
+                ),
+                "different result" => assert_eq!(result.err(), Some(Failure::ScopeChanged)),
+                _ => unreachable!(),
+            }
+            if case != "success" {
+                assert_eq!(retained.unwrap().expected, intent.expected);
             }
         }
     }

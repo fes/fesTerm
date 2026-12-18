@@ -1,9 +1,136 @@
-//! Explicit Enable completion, never startup recovery or binary replacement.
+//! Foreground Enable completion and deny-only restoration, never startup recovery.
 use super::*;
 use crate::enrollment::{EnrollmentSnapshot, OwnerEnrollment};
 use tokio_util::sync::CancellationToken;
 
 impl<R: CommandRunner> Services<'_, R> {
+    pub(crate) fn restore_cleanup_registration(
+        &self,
+        stage: &TrustedStage,
+        expected: &Snapshot,
+        cancel: &CancellationToken,
+    ) -> io::Result<Snapshot> {
+        if self.context.platform != Platform::Windows
+            || expected.origin != Origin::Desktop
+            || expected.phase != Phase::CleanupPending
+        {
+            return Err(refused("host.service_cleanup_restore_unconfirmed"));
+        }
+        let fence = || {
+            if cancel.is_cancelled() {
+                return Err(refused("host.cloud_cancelled"));
+            }
+            if self.fence(expected.epoch, Phase::CleanupPending)? != *expected {
+                return Err(refused("host.foreground_scope_changed"));
+            }
+            Ok(())
+        };
+        if stage.version() != crate::VERSION {
+            return Err(refused("host.native_recovery_current_helpers_required"));
+        }
+        stage.sessiond_path()?;
+        let _operation = self.lease()?;
+        fence()?;
+        let _runtime = self.with_record(|directory, current| {
+            if current != expected {
+                return Err(refused("host.foreground_scope_changed"));
+            }
+            crate::controller::stopped_runtime_lease(directory, current)
+        })?;
+        self.require_cleanup_replacement_absent()?;
+        let (_, prior) = self.registration()?;
+        let prior = prior.ok_or_else(|| refused("host.service_cleanup_restore_unconfirmed"))?;
+        let mut record = if prior.removed {
+            if self.observe(&prior)? != ProcessState::Absent {
+                return Err(refused("host.service_cleanup_restore_unconfirmed"));
+            }
+            let record = self.prepare_registration(stage, expected, true)?;
+            if self.observe(&record)? != ProcessState::Absent {
+                return Err(refused("host.service_foreign_native_definition"));
+            }
+            self.with_record(|directory, current| {
+                if current != expected
+                    || self.read_registration(directory, current)?.as_ref() != Some(&prior)
+                {
+                    return Err(refused("host.foreground_scope_changed"));
+                }
+                if cancel.is_cancelled() {
+                    return Err(refused("host.cloud_cancelled"));
+                }
+                // Cleanup advances the epoch; only this repair can reserve a
+                // task in it. Retain the reservation before any Create call.
+                self.validate_registration(&record, current)?;
+                storage::replace_private(
+                    directory,
+                    Path::new(RECORD),
+                    &serde_json::to_vec(&record)
+                        .map_err(|_| refused("host.service_invalid_receipt"))?,
+                )
+            })?;
+            record
+        } else if prior.epoch == expected.epoch
+            && prior.version == 6
+            && !prior.retiring_definition
+            && prior.resource == definitions::resource(expected, expected.epoch)
+            && prior.settings == expected.settings
+        {
+            prior
+        } else {
+            return Err(refused("host.service_cleanup_restore_unconfirmed"));
+        };
+        stage.revalidate_registration(&record)?;
+        fence()?;
+        let observed = self.task(&record, TaskAction::Query)?;
+        match (observed.xml, observed.security) {
+            (None, None) if record.native_snapshot.is_none() => {
+                if !record.native_submitted {
+                    record.native_submitted = true;
+                    self.save(&record, expected.epoch, Phase::CleanupPending)?;
+                }
+                // An interrupted submit may retry only this same reservation;
+                // TASK_CREATE never replaces a task if the first call won.
+                fence()?;
+                self.create_windows_task(&mut record)?;
+            }
+            (Some(xml), Some(security))
+                if record.native_submitted
+                    && record.native_security.as_ref() == Some(&security) =>
+            {
+                if let Some(known) = &record.native_snapshot {
+                    if known != &xml {
+                        return Err(refused("host.service_foreign_native_definition"));
+                    }
+                } else {
+                    let before = record.clone();
+                    record.native_expected = Some(self.expected_task_xml(&record, &xml)?);
+                    record.native_snapshot = Some(xml);
+                    self.remember_created_task(&before, &record)?;
+                }
+            }
+            _ => return Err(refused("host.service_cleanup_restore_unconfirmed")),
+        }
+        if !matches!(
+            self.observe(&record)?,
+            ProcessState::Stopped | ProcessState::Failed
+        ) {
+            return Err(refused("host.service_cleanup_restore_unconfirmed"));
+        }
+        stage.revalidate_registration(&record)?;
+        self.store
+            .complete_desktop_cleanup_restore(expected, |directory, current| {
+                if cancel.is_cancelled() {
+                    return Err(refused("host.cloud_cancelled"));
+                }
+                let opened = storage::private_directory(&self.state, false)?;
+                if !trusted::same(directory, &opened)?
+                    || self.read_registration(directory, current)?.as_ref() != Some(&record)
+                {
+                    return Err(refused("host.foreground_scope_changed"));
+                }
+                Ok(())
+            })
+    }
+
     pub(crate) fn complete_setup(
         &self,
         selected: &TrustedStage,

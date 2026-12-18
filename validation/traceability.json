@@ -4035,6 +4035,7 @@
       ],
       "automated_tests": [
         "guided_repair_cleanup_is_visible_without_details_and_confirms_only_exact_retry",
+        "guided_cleanup_restore_requires_confirmation_and_keeps_remote_off",
         "maintenance_refresh_classifies_retained_work_without_replaying_or_exposing_versions",
         "desktop_remote_access_native_preserves_only_typed_diagnostic_before_classification",
         "desktop_remote_access_native_diagnostic_matches_new_owned_enable_epoch_not_replacement",
@@ -6470,6 +6471,7 @@
         "ADR-0091"
       ],
       "automated_tests": [
+        "restored_disabled_host_admits_original_saved_profile_without_remote_enable",
         "termination_consent_is_default_off_and_preserves_legacy_canonical_bytes",
         "native_service_stopped_termination_projection_requires_review_and_preserves_other_settings",
         "remote_terminate_review_is_cancel_default_and_cancel_retires_preparation_without_end",
@@ -7301,6 +7303,10 @@
         "guided_repair_cleanup_removal_finishes_without_reenable_or_profile_start",
         "guided_repair_cleanup_refuses_foreign_private_busy_and_invalid_evidence",
         "cleanup_pending_retry_and_access_switch_never_queue_ordinary_disable_or_enable",
+        "cleanup_restore_retires_only_superseded_matching_maintenance_after_commit",
+        "host_cloud_restore_requires_authenticated_original_tunnel",
+        "windows_cleanup_restore_preserves_catalog_and_reuses_registered_task_on_enable",
+        "windows_cleanup_restore_refuses_unconfirmed_native_or_obsolete_scope",
         "maintenance_removed_retires_only_matching_metadata_after_native_settlement",
         "automatic_cleanup_pending_never_rewinds_to_disable_or_rewrites_maintenance",
         "automatic_removed_host_off_is_idempotent_without_rewriting_maintenance",
@@ -7870,6 +7876,7 @@
         "HOST-04/DIAG-01 signed Mac25 reached Listening31 while the first GUI Enable reported service_start Busy at mac_parent_current after successful child observation. The parent can retry only the same protected full-scope read within the original child transport deadline. The competing lock holder remains unknown. Corrected signed26 Mac RO33/WRITE37 first-result components are accepted in validation/dev-tunnels/files-provider-native-components.json, without identifying the historical holder or claiming forced-contention native coverage.",
         "Mac HOST20 later first Disable15\u219216 and explicit manual authenticated Enable17 plus postcycle existing I/O are component evidence. The initial online acquisition refusal remains failed; no combined-release claim. Historical Mac\u2192Windows OFF prerequisite was blocked on Windows HOST20 verification after Disable39. A separately attributed genuine signed HOST15-to21 stopped update and Enable40 reached Listening, preserving all27; the first final-scope observation warning remains recorded. The full OFF case subsequently passed on that cohort; no clean first-Enable result or combined-release qualification is inferred.",
         "ADR 0091 simplified automatic maintenance/live export: deterministic regression coverage is separate from pending isolated signed native update, exact-shell Off/On, Desktop/mobile visual and real-service acceptance; prior native results are historical component evidence only.",
+        "Signed Windows Desktop restore needs real scheduled-task replacement, bound native credential and provider verification, Cancel/retry behavior, saved local profile Connect while off, and separately reviewed Enable and attachment to the same tunnel. Fake Scheduler and provider evidence does not qualify those native outcomes.",
         "Catalog Save lifecycle admission covers current Desktop lease across preflight/conditional configuration save/selected catalog CAS, Disabled metadata edits and reductions, stable known-saved partial outcomes and generation-fenced editor acknowledgement. Read-only reconciliation never replays a write; definitely-not-applied intents require fresh explicit opt-in with the same binding. This is implementation coverage, not native GUI/ACL/live-session acceptance or permission to initialize an existing recordless root; ordinary unbound local connections and all existing recovery gates are unchanged.",
         "Explicit HOST-04 profile-metadata recovery has actual backend/controller/rendered fixtures for read-only review, Cancel/default focus, planned Disabled completion, Busy/partial Resume, duplicate/unknown refusal, root/draft fencing and worker drain/known fact after Cancel. Completed Disabled/unbound recovery selects ordinary local profile use until lifecycle advancement, without creating owner, ACL repair/adoption, native/cloud/session sharing or an automatic On effect. Signed Windows GUI/ACL/installed first-setup qualification and owner failure causality remain pending."
       ]
@@ -7897,6 +7904,7 @@
         "ADR-0091"
       ],
       "automated_tests": [
+        "windows_cleanup_restore_retries_only_the_reserved_task_after_interruption",
         "official_host_bundle_identity_is_exact_current_native_host_only",
         "official_host_bundle_six_signed_targets_return_owned_authenticated_bytes",
         "official_host_bundle_rejects_signed_identity_mismatch_tamper_and_untrusted_key",

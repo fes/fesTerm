@@ -9043,6 +9043,23 @@ Removed and that the next launch neither enables a host nor starts a shell.
 Matching stale maintenance metadata may retire at that point; foreign or
 unreadable records remain. Controlled native/GUI and real-provider cleanup
 qualification remain separate from the deterministic routing and journal tests.
+
+HOSTSETUP-01 / HOST-02 / HOST-04 / HOST-06 / DIAG-01 Windows restore: on an
+isolated signed Desktop installation with a matching still-present tunnel,
+removed Task Scheduler registration, stale same-host maintenance intent and
+a retained stopped saved profile, verify startup does not reinstall or enable
+anything. Diagnose offers both reviews; Cancel leaves cleanup pending. Confirm
+**Restore with access off**, verify a single current signed stopped task for
+the same account/binding, unchanged saved profile and other durable sessions,
+and no provider create/delete or remote listener. Explicitly connect the
+original saved profile while off, then separately review Enable and verify
+real same-tunnel attachment. Interrupt before and after registration and
+confirm only an exact reviewed retry resumes it. Offline, absent or changed
+tunnels, pending native updates and a Removed installation must not restore.
+Model coverage does not replace signed Windows Task Scheduler, native
+credential store, provider, or confirmation usability evidence; those are
+pending.
+
 DT-02 usability: Profiles shows Search/New Profile without a repeated heading;
 its compact Dev Tunnel profiles entry still opens the offline recipe list at
 wide and narrow desktop widths. Controller/structural cases are automated;

@@ -4453,12 +4453,21 @@ When host cleanup is pending, the main Remote access area explains that saved
 local profiles cannot start and offers **Review cleanup…** alongside
 **Diagnose & repair**, outside Details. The reviewed action retries only that
 exact host's Uninstall/cleanup; it never rewinds to Disable, enables access or
-starts a shell. A retained interrupted setup/update is identified without
+starts a shell. On Windows Desktop, an available local receipt also exposes
+**Review restore…**. The Cancel-default review names the host, original
+account and tunnel, and distinguishes **Restore with access off** from
+finishing removal. The worker must verify the live original tunnel and
+the exact stopped Windows task before it reports restoration. It uses the
+current signed components and never starts the host, deletes the tunnel or
+changes the saved profiles. The success state says remote access is still
+off and directs users to retry local Connect or separately turn access on.
+A retained interrupted setup/update is identified without
 exposing raw component paths or release strings; signing in again does not
 clear it. If the cloud tunnel still exists, the explicit provider review stays
 separate and no resource is deleted automatically. Only authenticated absence
-can mark the host removed. On refresh or successful uninstall, matching stale
-maintenance metadata may then be retired without enabling the removed host.
+can mark the host removed. Matching stale maintenance metadata can retire
+after verified removal or completed disabled restoration; neither enables
+the host.
 Foreign or corrupt metadata and pending/unreadable native replacement work
 remain protected. A saved local profile tied to a removed host explains that
 a separate local profile is needed rather than silently launching a fallback.

@@ -248,7 +248,10 @@ fn guided_repair_cleanup_is_visible_without_details_and_confirms_only_exact_retr
     harness.run();
     harness.get_by_label("Diagnose & repair");
     harness.get_by_label("A previous host setup or update was interrupted. Open Diagnose & repair to review the exact host.");
-    harness.get_by_label("Saved local profiles cannot start while host cleanup is pending. Retry cleanup; if the cloud tunnel still exists, independently review it with the provider. Remote access stays off.");
+    harness.get_by_label(
+        "Saved local profiles cannot start while host cleanup is pending. Remote access stays off.",
+    );
+    assert!(harness.query_by_label("Review restore…").is_none());
     harness.get_by_label(
         "Signing in again does not clear this request; it is not replayed automatically.",
     );

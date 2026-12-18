@@ -627,6 +627,7 @@ consent/revocation lease to advance during an outstanding native effect.
 | `start(&TrustedStage, epoch)` | Provisioned, exact current epoch | Require current protected enrollment/vault policy, revalidate the whole executable bundle, explicitly start and boundedly reconcile Running/Transitioning; Windows requires the compiled cloud/runtime controller |
 | `stop(epoch)` | StopRequested, exact current epoch | Reconcile pending replacement first; otherwise stop only the exact owned resource and require stopped/failed/absent observation; Windows additionally proves protected run-lease release without Scheduler Stop; unpublished absence is allowed only with full fences and no replacement history |
 | `cleanup(epoch)` | CleanupPending, exact current epoch | Reconcile both pending replacement resources first; otherwise remove only the exact owned native registration/definition and require observed absence; unpublished absence requires full fences and no replacement history, including Committed/Aborted |
+| Desktop `restore_cleanup_registration` | CleanupPending, exact reviewed Windows Desktop scope; bound cloud proof held by controller | Verify removed task and settled replacement tasks are absent; reserve a current signed worker task without starting it, then confirm stopped and publish Disabled |
 | `replace_stopped(&TrustedStage, from_version, epoch)` | Disabled, exact current epoch, free foreground-runtime lease | Authenticate complete old/new signed bundles, reserve/journal, retire old and commit observed stopped new registration without enabling access |
 | `replacement_status()` | Valid private update journal, if present | Report Prepared/Applying/Committed/Aborted history and exact cached provenance, never availability |
 
@@ -645,6 +646,16 @@ not a denial condition. Missing runtime lock with retained history still require
 reconciliation; Services does not add a blanket no-run-history precondition.
 Even settled update history proves prior registration: a lost active receipt
 therefore refuses rather than claiming never-published absence.
+
+The Windows Desktop restore does not change Disable, normal installation,
+uninstall, or Headless authority. Only the separately reviewed restore can
+reserve a task at the cleanup epoch, with the old runtime excluded and the
+original cloud identity still present. Its durable reservation pins the
+canonical task XML, account security and current signed stage. An interrupted
+Create may observe or submit only that same reservation using create-only
+registration; no update, task start, or foreign-task removal is allowed. The
+lifecycle remains fenced until exact stopped observation and the final
+protected Disabled publication. `Removed` cannot enter this operation.
 
 `Observation` carries installation, origin, current epoch and
 `ProcessState::{Absent,Stopped,Running,Failed,Transitioning}`. Running is **not**

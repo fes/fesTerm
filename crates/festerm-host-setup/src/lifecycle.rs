@@ -842,6 +842,34 @@ impl Store {
         })
     }
 
+    /// Cancel incomplete Desktop removal after exact cloud and stopped native
+    /// proof. This grants no Enable ticket or permission to listen.
+    #[cfg(all(
+        feature = "cloud",
+        feature = "host-runtime",
+        feature = "native-services"
+    ))]
+    pub(crate) fn complete_desktop_cleanup_restore(
+        &self,
+        expected: &Snapshot,
+        verify_registration: impl FnOnce(&File, &Snapshot) -> io::Result<()>,
+    ) -> io::Result<Snapshot> {
+        let _lease = self.lease()?;
+        let mut current = self.read()?;
+        if &current != expected
+            || current.origin != Origin::Desktop
+            || current.phase != Phase::CleanupPending
+        {
+            return Err(refused("host.foreground_scope_changed"));
+        }
+        verify_registration(&self.directory, &current)?;
+        advance(&mut current)?;
+        current.phase = Phase::Disabled;
+        current.validate(self.origin)?;
+        storage::replace_private(&self.directory, Path::new(RECORD), &current.encoded()?)?;
+        Ok(current)
+    }
+
     /// Keep a tombstone; startup/config import cannot reconstruct revoked consent.
     pub fn confirm_removed(&self, epoch: u64, exact: &Binding) -> io::Result<()> {
         self.change(|record| {

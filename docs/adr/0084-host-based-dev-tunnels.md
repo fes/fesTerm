@@ -230,6 +230,11 @@ uncertainty/reconciliation guidance, never a purported verified deletion target.
 Present/unknown cloud state retains CleanupPending and unsuccessful uninstall;
 only a subsequent authenticated exact absence observation commits Removed.
 Manual removal itself is neither a local tombstone nor acceptance evidence.
+A separate Windows Desktop review can cancel incomplete removal by restoring
+the stopped native task for the authenticated original tunnel and committing
+Disabled; it cannot start hosting, resurrect Removed, or act on changed or
+uncertain provider evidence. See
+[ADR 0091](0091-automatic-host-maintenance-and-live-profile-sharing.md#decision).
 
 ### 4. Session state and lifetime
 
