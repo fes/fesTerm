@@ -1,0 +1,12 @@
+{
+  "engine": "0.1.0",
+  "project": "fes/fesTerm",
+  "owner": "fes",
+  "specialists": {
+    "security": ["auth", "credential", "tunnel", "remote", "security", "token", "ssh"],
+    "reliability": ["src/discovery.rs", "src/host_clients.rs", "live_ssh", "session", "persist", "protocol", "pty", "remote", "storage"],
+    "architecture": ["architecture", "adr/", "cargo.toml", "protocol"]
+  },
+  "protected": ["agents.md", ".github/", "governance", "agent-delivery-process", "validation/", "scripts/", "requirements.md", "compatibility.md", "architecture.md", "cargo.toml"],
+  "checks": ["build", "tests", "lint", "traceability", "scope"]
+}
