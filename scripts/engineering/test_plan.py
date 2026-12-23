@@ -46,3 +46,13 @@ class Tests(unittest.TestCase):
         index = "docs/agent-navigation/ssh.md"
         self.assertEqual(routing_paths([index]), ["documentation"])
         self.assertEqual(routing_paths([index, "src/ssh.rs"]), ["src/ssh.rs"])
+
+    def test_session_sources(self):
+        import json
+        from plan import routing_paths
+        profile = json.loads(Path(__file__).with_name("profile.json").read_text())
+        for source in ("app/festerm/src/discovery.rs", "app/festerm-mobile/src/host_clients.rs",
+                       "app/festerm-mobile/src/live_ssh.rs"):
+            paths = routing_paths([source, "docs/agent-navigation/sessions.md"])
+            self.assertTrue(any(token in path for token in profile["specialists"]["reliability"]
+                                for path in paths), source)
