@@ -34,3 +34,13 @@ Every run requested general review. Additional recommendations follow.
 These are routing observations only. Inspect #1035 for remote view changes
 and #1038 for an ADR edit before making specialist review mandatory by path.
 Generated navigation files and routine traceability edits can inflate risk.
+
+## Calibration
+
+Ignore generated docs/agent-navigation paths for routing, keeping all paths in
+the report. Index-only edits request general review. Explicitly classify live_ssh
+as reliability-sensitive so #1037 preserves session review without depending on
+a generated index. The six original recommendations remain unchanged. Retain
+specialists for actual remote access view edits until semantic evidence supports
+narrowing them. Check for working tree changes and HEAD drift before and after
+traceability. Run in a dedicated clean checkout without concurrent writers.

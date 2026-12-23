@@ -20,13 +20,26 @@ def changes(root, base):
                  base + "^{commit}").decode().strip()
     head = git(root, "rev-parse", "HEAD").decode().strip()
     start = git(root, "merge-base", target, head).decode().strip()
-    raw = git(root, "diff", "--no-renames", "--name-only", "-z", start, head, "--")
+    raw = git(root, "diff", "--no-ext-diff", "--ignore-submodules=none",
+              "--no-renames", "--name-only", "-z", start, head, "--")
     return start, head, [p.decode() for p in raw.split(b"\0") if p]
+
+
+def require_clean(root, head):
+    if (git(root, "status", "--porcelain", "--ignore-submodules=none", "-uall")
+            or git(root, "rev-parse", "HEAD").decode().strip() != head):
+        raise SystemExit("Traceability requires a clean checkout at the reported HEAD")
+
+
+def routing_paths(paths):
+    # Generated indexes describe unrelated domains. Retain the complete diff in JSON.
+    return [p for p in paths if not p.startswith("docs/agent-navigation/")] or ["documentation"]
 
 
 def evaluate(engine, change):
     if hashlib.sha256(engine).hexdigest() != DIGEST:
         raise ValueError("engine digest mismatch")
+    change = dict(change, paths=routing_paths(change["paths"]))
     profile = Path(__file__).with_name("profile.json")
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
@@ -52,6 +65,8 @@ def main():
     start, head, paths = changes(ROOT, args.base)
     if not paths:
         parser.error("no committed changes against base")
+    if args.traceability:
+        require_clean(ROOT, head)
     engine = git(args.engine, "show", PIN + ":policy.py")
     report = evaluate(engine, dict(paths=paths, author="unverified", head=head,
                                    risks=args.risk, within_scope=args.within_scope))
@@ -59,6 +74,7 @@ def main():
     if args.traceability:
         check = subprocess.run([sys.executable, "scripts/check_validation_traceability.py",
                                 "--base", start], cwd=ROOT, stdout=sys.stderr)
+        require_clean(ROOT, head)
         report["local_traceability_exit"] = check.returncode
     print(json.dumps(report, indent=2))
     return report.get("local_traceability_exit", 0)

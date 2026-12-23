@@ -4,7 +4,7 @@
   "owner": "fes",
   "specialists": {
     "security": ["auth", "credential", "tunnel", "remote", "security", "token", "ssh"],
-    "reliability": ["session", "persist", "protocol", "pty", "remote", "storage"],
+    "reliability": ["live_ssh", "session", "persist", "protocol", "pty", "remote", "storage"],
     "architecture": ["architecture", "adr/", "cargo.toml", "protocol"]
   },
   "protected": ["agents.md", ".github/", "governance", "agent-delivery-process", "validation/", "scripts/", "requirements.md", "compatibility.md", "architecture.md", "cargo.toml"],
